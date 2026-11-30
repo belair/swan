@@ -257,6 +257,30 @@ static void testCheckpointPreservesOpenArrayDelimiters() {
     require(lexer.tokenize().ok());
 }
 
+
+static void testMultilineArraysIgnoreInternalIndentation() {
+    basicc::Lexer lexer(
+        "let: values = [\n"
+        "    1,\n"
+        "    [2, 3],\n"
+        "    4\n"
+        "]\n");
+    const auto result = lexer.tokenize();
+    require(result.ok());
+
+    std::size_t newlines = 0;
+    std::size_t indents = 0;
+    std::size_t dedents = 0;
+    for (const auto& token : result.tokens) {
+        newlines += token.kind == TokenKind::Newline;
+        indents += token.kind == TokenKind::Indent;
+        dedents += token.kind == TokenKind::Dedent;
+    }
+    require(newlines == 2);
+    require(indents == 0);
+    require(dedents == 0);
+}
+
 int main() {
     testBasicCExampleAndIndentation(); testEveryReservedKeyword(); testOperatorsAndPunctuation();
     testStringsCommentsAndNewlines(); testNumericTokens(); testLocations();
@@ -268,5 +292,6 @@ int main() {
     testArrayAndNestedArrayTokenization();
     testDelimiterDiagnostics();
     testCheckpointPreservesOpenArrayDelimiters();
+    testMultilineArraysIgnoreInternalIndentation();
     return 0;
 }
