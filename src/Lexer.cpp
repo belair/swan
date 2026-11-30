@@ -501,21 +501,73 @@ void Lexer::scanRawString() {
     std::string value;
     bool closed = false;
 
-    if (peek() == '#') {
-        std::size_t hashCount = 0;
-        while (!atEnd() && peek() == '#') {
-            advance();
-            ++hashCount;
+    if (peek() == 'R' && peekNext() == '"') {
+        advance();
+        advance();
+
+        std::string delimiter;
+        while (!atEnd() && peek() != '(') {
+            const char ch = peek();
+            if (delimiter.size() == 16 || ch == ' ' || ch == '\t' ||
+                ch == '\r' || ch == '\n' || ch == '\\' || ch == ')') {
+                enqueueError("invalid C++ raw string delimiter", start,
+                             source_.substr(start.offset, offset_ - start.offset));
+                return;
+            }
+            delimiter.push_back(advance());
         }
+
+        if (atEnd()) {
+            enqueueError("unterminated C++ raw string delimiter", start,
+                         source_.substr(start.offset, offset_ - start.offset));
+            return;
+        }
+
+        advance();
+        const std::string terminator = ")" + delimiter + "\"";
+        while (!atEnd()) {
+            if (source_.compare(offset_, terminator.size(), terminator) == 0) {
+                for (std::size_t i = 0; i < terminator.size(); ++i) advance();
+                closed = true;
+                break;
+            }
+            if (peek() == '\r' || peek() == '\n') {
+                const char newline = advance();
+                if (newline == '\r' && peek() == '\n') advance();
+                value.push_back('\n');
+                ++line_;
+                column_ = 1;
+                atLineStart_ = true;
+                continue;
+            }
+            value.push_back(advance());
+            atLineStart_ = false;
+        }
+    } else {
+        std::size_t hashCount = 0;
+        if (peek() == 'r') {
+            advance();
+            while (!atEnd() && peek() == '#') {
+                advance();
+                ++hashCount;
+            }
+        } else {
+            while (!atEnd() && peek() == '#') {
+                advance();
+                ++hashCount;
+            }
+        }
+
         if (atEnd() || peek() != '"') {
-            enqueueError("malformed Swift raw string delimiter", start,
+            enqueueError("malformed raw string delimiter", start,
                          source_.substr(start.offset, offset_ - start.offset));
             return;
         }
 
         advance();
         const bool multiline = peek() == '"' && peekNext() == '"' &&
-                               offset_ + 2 < source_.size() && source_[offset_ + 2] == '"';
+                               offset_ + 2 < source_.size() &&
+                               source_[offset_ + 2] == '"';
         if (multiline) {
             advance();
             advance();
@@ -541,86 +593,6 @@ void Lexer::scanRawString() {
             value.push_back(advance());
             atLineStart_ = false;
         }
-    } else if (peek() == 'R' && peekNext() == '"') {
-        advance();
-        advance();
-        std::string delimiter;
-        while (!atEnd() && peek() != '(') {
-            const char ch = peek();
-            if (delimiter.size() == 16 || ch == ' ' || ch == '\t' ||
-                ch == '\r' || ch == '\n' || ch == '\\' || ch == ')') {
-                enqueueError("invalid C++ raw string delimiter", start,
-                             source_.substr(start.offset, offset_ - start.offset));
-                return;
-            }
-            delimiter.push_back(advance());
-        }
-        if (atEnd()) {
-            enqueueError("unterminated C++ raw string delimiter", start,
-                         source_.substr(start.offset, offset_ - start.offset));
-            return;
-        }
-        advance();
-        const std::string terminator = ")" + delimiter + "\"";
-        while (!atEnd()) {
-            if (source_.compare(offset_, terminator.size(), terminator) == 0) {
-                for (std::size_t i = 0; i < terminator.size(); ++i) advance();
-                closed = true;
-                break;
-            }
-            if (peek() == '\r' || peek() == '\n') {
-                const char newline = advance();
-                if (newline == '\r' && peek() == '\n') advance();
-                value.push_back('\n');
-                ++line_;
-                column_ = 1;
-                atLineStart_ = true;
-                continue;
-            }
-            value.push_back(advance());
-            atLineStart_ = false;
-        }
-    } else {
-        advance();
-        std::size_t hashCount = 0;
-        while (!atEnd() && peek() == '#') {
-            advance();
-            ++hashCount;
-        }
-        if (atEnd() || peek() != '"') {
-            enqueueError("malformed raw string delimiter", start,
-                         source_.substr(start.offset, offset_ - start.offset));
-            return;
-        }
-        advance();
-
-        while (!atEnd()) {
-            if (peek() == '"') {
-                std::size_t matchedHashes = 0;
-                while (matchedHashes < hashCount &&
-                       offset_ + 1 + matchedHashes < source_.size() &&
-                       source_[offset_ + 1 + matchedHashes] == '#') {
-                    ++matchedHashes;
-                }
-                if (matchedHashes == hashCount) {
-                    advance();
-                    for (std::size_t i = 0; i < hashCount; ++i) advance();
-                    closed = true;
-                    break;
-                }
-            }
-            if (peek() == '\r' || peek() == '\n') {
-                const char newline = advance();
-                if (newline == '\r' && peek() == '\n') advance();
-                value.push_back('\n');
-                ++line_;
-                column_ = 1;
-                atLineStart_ = true;
-                continue;
-            }
-            value.push_back(advance());
-            atLineStart_ = false;
-        }
     }
 
     if (!closed) {
@@ -628,6 +600,7 @@ void Lexer::scanRawString() {
                      source_.substr(start.offset, offset_ - start.offset));
         return;
     }
+
     atLineStart_ = false;
     enqueue(TokenKind::String, std::move(value), start);
 }
