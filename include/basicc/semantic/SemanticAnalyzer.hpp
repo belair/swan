@@ -21,6 +21,10 @@ struct AnalysisOptions {
     // Names provided by the Basic-C runtime and therefore available without
     // an import or user declaration.
     std::vector<std::string> builtins{"log", "print"};
+    std::vector<std::string> builtinTypes{
+        "Int", "int", "Float", "float", "String", "string",
+        "Bool", "bool", "Void", "void"
+    };
 };
 
 struct AnalysisResult {
@@ -53,7 +57,6 @@ private:
     std::size_t symbolsDeclared_{0};
     SemanticModel model_;
 
-    void declareProgram(const ast::Program&);
     void predeclare(const ast::Stmt&);
     void analyzeStatements(const std::vector<std::unique_ptr<ast::Stmt>>&);
     void analyzeStatement(const ast::Stmt&);
