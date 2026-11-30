@@ -1,0 +1,1507 @@
+#include "basicc/ir/IR.hpp"
+
+#include <algorithm>
+#include <string>
+#include <unordered_set>
+#include <utility>
+
+namespace basicc::ir {
+namespace {
+
+Type makeType(TypeKind kind, const std::string& name) {
+    Type type;
+    type.kind = kind;
+    type.name = name;
+    return type;
+}
+
+Type typeFromName(const std::string& name) {
+    if (name == "Void" || name == "void") {
+        return makeType(TypeKind::Void, "void");
+    }
+    if (name == "Bool" || name == "Boolean" || name == "bool") {
+        return makeType(TypeKind::Bool, "bool");
+    }
+    if (name == "Int" || name == "Integer" || name == "int") {
+        return makeType(TypeKind::Int, "i64");
+    }
+    if (name == "Float" || name == "Double" || name == "float") {
+        return makeType(TypeKind::Float, "f64");
+    }
+    if (name == "String" || name == "string") {
+        return makeType(TypeKind::String, "string");
+    }
+    if (name == "Null" || name == "null") {
+        return makeType(TypeKind::Null, "null");
+    }
+    if (name.empty()) {
+        return makeType(TypeKind::Unknown, "unknown");
+    }
+    return makeType(TypeKind::Aggregate, name);
+}
+
+Type literalType(const ast::Expr& expression) {
+    using Kind = ast::Expr::Kind;
+
+    switch (expression.kind) {
+    case Kind::Integer:
+        return makeType(TypeKind::Int, "i64");
+    case Kind::Float:
+        return makeType(TypeKind::Float, "f64");
+    case Kind::String:
+        return makeType(TypeKind::String, "string");
+    case Kind::Boolean:
+        return makeType(TypeKind::Bool, "bool");
+    case Kind::Null:
+        return makeType(TypeKind::Null, "null");
+    default:
+        return makeType(TypeKind::Unknown, "unknown");
+    }
+}
+
+bool isBooleanResult(const std::string& operation) {
+    return operation == "==" ||
+           operation == "!=" ||
+           operation == "<" ||
+           operation == "<=" ||
+           operation == ">" ||
+           operation == ">=" ||
+           operation == "&&" ||
+           operation == "||" ||
+           operation == "and" ||
+           operation == "or";
+}
+
+} // namespace
+
+struct IRGenerator::FunctionBuilder {
+    Function function;
+    std::vector<Diagnostic>& diagnostics;
+    const semantic::SemanticModel& semanticModel;
+    ValueId nextValue{1};
+    BlockId nextBlock{1};
+    BlockId currentBlock{InvalidBlock};
+    std::unordered_map<SymbolId, ValueId> localStorage;
+    std::vector<BlockId> breakTargets;
+    std::vector<BlockId> continueTargets;
+
+    FunctionBuilder(
+        const std::string& name,
+        Type returnType,
+        bool external,
+        std::vector<Diagnostic>& output,
+        const semantic::SemanticModel& model
+    )
+        : diagnostics(output),
+          semanticModel(model) {
+        function.name = name;
+        function.returnType = std::move(returnType);
+        function.external = external;
+
+        if (!external) {
+            currentBlock = createBlock("entry");
+        }
+    }
+
+    ValueId newValue() {
+        return nextValue++;
+    }
+
+    BlockId createBlock(const std::string& name) {
+        BasicBlock block;
+        block.id = nextBlock++;
+        block.name = name;
+        function.blocks.push_back(std::move(block));
+        return function.blocks.back().id;
+    }
+
+    BasicBlock* findBlock(BlockId id) {
+        auto found = std::find_if(
+            function.blocks.begin(),
+            function.blocks.end(),
+            [id](const BasicBlock& block) {
+                return block.id == id;
+            }
+        );
+
+        if (found == function.blocks.end()) {
+            return nullptr;
+        }
+
+        return &*found;
+    }
+
+    bool isTerminated() const {
+        if (currentBlock == InvalidBlock) {
+            return true;
+        }
+
+        auto found = std::find_if(
+            function.blocks.begin(),
+            function.blocks.end(),
+            [this](const BasicBlock& block) {
+                return block.id == currentBlock;
+            }
+        );
+
+        return found == function.blocks.end() ||
+               found->terminator.kind != Terminator::Kind::None;
+    }
+
+    void emit(
+        Opcode opcode,
+        ValueId result,
+        Type type,
+        std::vector<ValueId> operands,
+        const std::string& text,
+        SourceLocation location,
+        SymbolId symbol = InvalidSymbol
+    ) {
+        if (isTerminated()) {
+            return;
+        }
+
+        BasicBlock* block = findBlock(currentBlock);
+
+        if (block == nullptr) {
+            diagnostics.push_back({
+                "IR builder cannot find its current basic block",
+                location
+            });
+            return;
+        }
+
+        Instruction instruction;
+        instruction.opcode = opcode;
+        instruction.result = result;
+        instruction.type = std::move(type);
+        instruction.operands = std::move(operands);
+        instruction.text = text;
+        instruction.location = location;
+        instruction.symbol = symbol;
+        block->instructions.push_back(std::move(instruction));
+    }
+
+    ValueId emitValue(
+        Opcode opcode,
+        Type type,
+        std::vector<ValueId> operands,
+        const std::string& text,
+        SourceLocation location,
+        SymbolId symbol = InvalidSymbol
+    ) {
+        const ValueId result = newValue();
+
+        emit(
+            opcode,
+            result,
+            std::move(type),
+            std::move(operands),
+            text,
+            location,
+            symbol
+        );
+
+        return result;
+    }
+
+    void terminate(const Terminator& terminator) {
+        if (isTerminated()) {
+            return;
+        }
+
+        BasicBlock* block = findBlock(currentBlock);
+
+        if (block == nullptr) {
+            diagnostics.push_back({
+                "IR builder cannot terminate a missing basic block",
+                terminator.location
+            });
+            return;
+        }
+
+        block->terminator = terminator;
+    }
+
+    void branch(BlockId target, SourceLocation location) {
+        Terminator terminator;
+        terminator.kind = Terminator::Kind::Branch;
+        terminator.first = target;
+        terminator.location = location;
+        terminate(terminator);
+    }
+
+    SymbolId declarationId(const ast::Stmt& statement) const {
+        auto found = semanticModel.declarations.find(&statement);
+
+        if (found == semanticModel.declarations.end()) {
+            return InvalidSymbol;
+        }
+
+        return found->second;
+    }
+
+    SymbolId referenceId(const ast::Expr& expression) const {
+        auto found = semanticModel.resolvedReferences.find(&expression);
+
+        if (found == semanticModel.resolvedReferences.end()) {
+            return InvalidSymbol;
+        }
+
+        return found->second;
+    }
+
+    ValueId lowerIdentifier(const ast::Expr& expression) {
+        const SymbolId symbol = referenceId(expression);
+
+        if (symbol == InvalidSymbol) {
+            diagnostics.push_back({
+                "IR cannot resolve identifier '" + expression.value + "'",
+                expression.location
+            });
+            return InvalidValue;
+        }
+
+        auto slot = localStorage.find(symbol);
+
+        if (slot != localStorage.end()) {
+            return emitValue(
+                Opcode::Load,
+                makeType(TypeKind::Unknown, "unknown"),
+                {slot->second},
+                expression.value,
+                expression.location,
+                symbol
+            );
+        }
+
+        const semantic::SymbolInfo* info = semanticModel.find(symbol);
+
+        if (info != nullptr &&
+            (info->kind == semantic::SymbolKind::Function ||
+             info->kind == semantic::SymbolKind::Builtin)) {
+            return emitValue(
+                Opcode::FunctionReference,
+                makeType(TypeKind::Pointer, "function"),
+                {},
+                expression.value,
+                expression.location,
+                symbol
+            );
+        }
+
+        diagnostics.push_back({
+            "IR has no local storage for identifier '" + expression.value + "'",
+            expression.location
+        });
+
+        return InvalidValue;
+    }
+
+    ValueId lowerCall(const ast::Expr& expression) {
+        if (!expression.left) {
+            diagnostics.push_back({
+                "IR encountered a call without a callee",
+                expression.location
+            });
+            return InvalidValue;
+        }
+
+        std::vector<ValueId> arguments;
+
+        for (const auto& argument : expression.arguments) {
+            if (argument) {
+                arguments.push_back(lowerExpression(*argument));
+            }
+        }
+
+        if (expression.left->kind == ast::Expr::Kind::Identifier) {
+            const SymbolId symbol = referenceId(*expression.left);
+
+            if (symbol == InvalidSymbol) {
+                diagnostics.push_back({
+                    "IR cannot resolve the called function",
+                    expression.left->location
+                });
+                return InvalidValue;
+            }
+
+            return emitValue(
+                Opcode::Call,
+                makeType(TypeKind::Unknown, "unknown"),
+                std::move(arguments),
+                expression.left->value,
+                expression.location,
+                symbol
+            );
+        }
+
+        const ValueId callee = lowerExpression(*expression.left);
+        arguments.insert(arguments.begin(), callee);
+
+        return emitValue(
+            Opcode::IndirectCall,
+            makeType(TypeKind::Unknown, "unknown"),
+            std::move(arguments),
+            {},
+            expression.location
+        );
+    }
+
+    ValueId lowerAssignment(const ast::Expr& expression) {
+        if (!expression.left || !expression.right) {
+            diagnostics.push_back({
+                "IR encountered an incomplete assignment",
+                expression.location
+            });
+            return InvalidValue;
+        }
+
+        const ValueId value = lowerExpression(*expression.right);
+        const ast::Expr& target = *expression.left;
+
+        if (target.kind == ast::Expr::Kind::Identifier) {
+            const SymbolId symbol = referenceId(target);
+            auto slot = localStorage.find(symbol);
+
+            if (slot == localStorage.end()) {
+                diagnostics.push_back({
+                    "IR cannot find storage for assignment target '" + target.value + "'",
+                    target.location
+                });
+                return value;
+            }
+
+            emit(
+                Opcode::Store,
+                InvalidValue,
+                makeType(TypeKind::Void, "void"),
+                {slot->second, value},
+                target.value,
+                expression.location,
+                symbol
+            );
+
+            return value;
+        }
+
+        if (target.kind == ast::Expr::Kind::Member && target.left) {
+            const ValueId object = lowerExpression(*target.left);
+
+            emit(
+                Opcode::SetMember,
+                InvalidValue,
+                makeType(TypeKind::Void, "void"),
+                {object, value},
+                target.value,
+                expression.location
+            );
+
+            return value;
+        }
+
+        if (target.kind == ast::Expr::Kind::Index && target.left && target.right) {
+            const ValueId object = lowerExpression(*target.left);
+            const ValueId index = lowerExpression(*target.right);
+
+            emit(
+                Opcode::SetIndex,
+                InvalidValue,
+                makeType(TypeKind::Void, "void"),
+                {object, index, value},
+                {},
+                expression.location
+            );
+
+            return value;
+        }
+
+        diagnostics.push_back({
+            "IR encountered an unsupported assignment target",
+            target.location
+        });
+
+        return value;
+    }
+
+    ValueId lowerExpression(const ast::Expr& expression) {
+        using Kind = ast::Expr::Kind;
+
+        switch (expression.kind) {
+        case Kind::Identifier:
+            return lowerIdentifier(expression);
+
+        case Kind::Integer:
+        case Kind::Float:
+        case Kind::String:
+        case Kind::Boolean:
+        case Kind::Null:
+            return emitValue(
+                Opcode::Constant,
+                literalType(expression),
+                {},
+                expression.value,
+                expression.location
+            );
+
+        case Kind::Group:
+            return expression.left
+                ? lowerExpression(*expression.left)
+                : InvalidValue;
+
+        case Kind::Unary: {
+            if (!expression.right) {
+                return InvalidValue;
+            }
+
+            const ValueId operand = lowerExpression(*expression.right);
+
+            return emitValue(
+                Opcode::Unary,
+                makeType(TypeKind::Unknown, "unknown"),
+                {operand},
+                expression.value,
+                expression.location
+            );
+        }
+
+        case Kind::Binary: {
+            if (!expression.left || !expression.right) {
+                diagnostics.push_back({
+                    "IR encountered an incomplete binary expression",
+                    expression.location
+                });
+                return InvalidValue;
+            }
+
+            const ValueId left = lowerExpression(*expression.left);
+            const ValueId right = lowerExpression(*expression.right);
+
+            Type resultType = literalType(*expression.left);
+
+            if (isBooleanResult(expression.value)) {
+                resultType = makeType(TypeKind::Bool, "bool");
+            }
+
+            return emitValue(
+                Opcode::Binary,
+                resultType,
+                {left, right},
+                expression.value,
+                expression.location
+            );
+        }
+
+        case Kind::Assignment:
+            return lowerAssignment(expression);
+
+        case Kind::Call:
+            return lowerCall(expression);
+
+        case Kind::Member: {
+            if (!expression.left) {
+                return InvalidValue;
+            }
+
+            const ValueId object = lowerExpression(*expression.left);
+
+            return emitValue(
+                Opcode::GetMember,
+                makeType(TypeKind::Unknown, "unknown"),
+                {object},
+                expression.value,
+                expression.location
+            );
+        }
+
+        case Kind::Index: {
+            if (!expression.left || !expression.right) {
+                return InvalidValue;
+            }
+
+            const ValueId object = lowerExpression(*expression.left);
+            const ValueId index = lowerExpression(*expression.right);
+
+            return emitValue(
+                Opcode::GetIndex,
+                makeType(TypeKind::Unknown, "unknown"),
+                {object, index},
+                {},
+                expression.location
+            );
+        }
+        }
+
+        return InvalidValue;
+    }
+
+    void lowerVariable(const ast::Stmt& statement) {
+        const ValueId slot = emitValue(
+            Opcode::Allocate,
+            makeType(TypeKind::Pointer, "ptr"),
+            {},
+            statement.name,
+            statement.location,
+            declarationId(statement)
+        );
+
+        const SymbolId symbol = declarationId(statement);
+
+        if (symbol == InvalidSymbol) {
+            diagnostics.push_back({
+                "IR cannot find the semantic declaration for '" + statement.name + "'",
+                statement.location
+            });
+            return;
+        }
+
+        localStorage[symbol] = slot;
+
+        if (statement.expression) {
+            const ValueId initial = lowerExpression(*statement.expression);
+
+            emit(
+                Opcode::Store,
+                InvalidValue,
+                typeFromName(statement.annotation),
+                {slot, initial},
+                statement.name,
+                statement.location,
+                symbol
+            );
+        }
+    }
+
+    void lowerScoped(
+        const std::vector<std::unique_ptr<ast::Stmt>>& statements
+    ) {
+        const auto previousStorage = localStorage;
+
+        lowerStatements(statements);
+
+        localStorage = previousStorage;
+    }
+
+    void lowerStatements(
+        const std::vector<std::unique_ptr<ast::Stmt>>& statements
+    ) {
+        for (const auto& statement : statements) {
+            if (!statement || isTerminated()) {
+                continue;
+            }
+
+            lowerStatement(*statement);
+        }
+    }
+
+    void lowerConditional(const ast::Stmt& statement) {
+        if (!statement.condition) {
+            diagnostics.push_back({
+                "Conditional statement has no condition",
+                statement.location
+            });
+            return;
+        }
+
+        const ValueId condition = lowerExpression(*statement.condition);
+        const BlockId thenBlock = createBlock("if.then");
+        const BlockId elseBlock = createBlock("if.else");
+        const BlockId mergeBlock = createBlock("if.end");
+
+        Terminator conditional;
+        conditional.kind = Terminator::Kind::ConditionalBranch;
+        conditional.condition = condition;
+        conditional.first = thenBlock;
+        conditional.second = elseBlock;
+        conditional.location = statement.location;
+        terminate(conditional);
+
+        currentBlock = thenBlock;
+        lowerScoped(statement.body);
+
+        if (!isTerminated()) {
+            branch(mergeBlock, statement.location);
+        }
+
+        currentBlock = elseBlock;
+        lowerScoped(statement.alternative);
+
+        if (!isTerminated()) {
+            branch(mergeBlock, statement.location);
+        }
+
+        currentBlock = mergeBlock;
+    }
+
+    void lowerWhile(const ast::Stmt& statement) {
+        const BlockId conditionBlock = createBlock("while.condition");
+        const BlockId bodyBlock = createBlock("while.body");
+        const BlockId exitBlock = createBlock("while.exit");
+
+        branch(conditionBlock, statement.location);
+        currentBlock = conditionBlock;
+
+        if (!statement.condition) {
+            diagnostics.push_back({
+                "While loop has no condition",
+                statement.location
+            });
+            branch(exitBlock, statement.location);
+            currentBlock = exitBlock;
+            return;
+        }
+
+        const ValueId condition = lowerExpression(*statement.condition);
+
+        Terminator conditional;
+        conditional.kind = Terminator::Kind::ConditionalBranch;
+        conditional.condition = condition;
+        conditional.first = bodyBlock;
+        conditional.second = exitBlock;
+        conditional.location = statement.location;
+        terminate(conditional);
+
+        breakTargets.push_back(exitBlock);
+        continueTargets.push_back(conditionBlock);
+
+        currentBlock = bodyBlock;
+        lowerScoped(statement.body);
+
+        if (!isTerminated()) {
+            branch(conditionBlock, statement.location);
+        }
+
+        breakTargets.pop_back();
+        continueTargets.pop_back();
+
+        currentBlock = exitBlock;
+    }
+
+    void lowerLoop(const ast::Stmt& statement) {
+        const BlockId bodyBlock = createBlock("loop.body");
+        const BlockId exitBlock = createBlock("loop.exit");
+
+        branch(bodyBlock, statement.location);
+
+        breakTargets.push_back(exitBlock);
+        continueTargets.push_back(bodyBlock);
+
+        currentBlock = bodyBlock;
+        lowerScoped(statement.body);
+
+        if (!isTerminated()) {
+            branch(bodyBlock, statement.location);
+        }
+
+        breakTargets.pop_back();
+        continueTargets.pop_back();
+
+        currentBlock = exitBlock;
+    }
+
+    void lowerRangeFor(const ast::Stmt& statement) {
+        if (!statement.expression || !statement.condition) {
+            diagnostics.push_back({
+                "Range loop is missing a lower or upper bound",
+                statement.location
+            });
+            return;
+        }
+
+        const ValueId lowerBound = lowerExpression(*statement.expression);
+        const ValueId upperBound = lowerExpression(*statement.condition);
+        const SymbolId loopSymbol = declarationId(statement);
+
+        if (loopSymbol == InvalidSymbol) {
+            diagnostics.push_back({
+                "Range loop has no semantic loop-variable binding",
+                statement.location
+            });
+            return;
+        }
+
+        const auto previousStorage = localStorage;
+        const ValueId loopStorage = emitValue(
+            Opcode::Allocate,
+            makeType(TypeKind::Pointer, "ptr"),
+            {},
+            statement.name,
+            statement.location,
+            loopSymbol
+        );
+
+        localStorage[loopSymbol] = loopStorage;
+
+        emit(
+            Opcode::Store,
+            InvalidValue,
+            makeType(TypeKind::Int, "i64"),
+            {loopStorage, lowerBound},
+            statement.name,
+            statement.location,
+            loopSymbol
+        );
+
+        const BlockId conditionBlock = createBlock("for.range.condition");
+        const BlockId bodyBlock = createBlock("for.range.body");
+        const BlockId incrementBlock = createBlock("for.range.increment");
+        const BlockId exitBlock = createBlock("for.range.exit");
+
+        branch(conditionBlock, statement.location);
+        currentBlock = conditionBlock;
+
+        const ValueId currentValue = emitValue(
+            Opcode::Load,
+            makeType(TypeKind::Int, "i64"),
+            {loopStorage},
+            statement.name,
+            statement.location,
+            loopSymbol
+        );
+
+        const ValueId comparison = emitValue(
+            Opcode::Binary,
+            makeType(TypeKind::Bool, "bool"),
+            {currentValue, upperBound},
+            "<=",
+            statement.location
+        );
+
+        Terminator conditional;
+        conditional.kind = Terminator::Kind::ConditionalBranch;
+        conditional.condition = comparison;
+        conditional.first = bodyBlock;
+        conditional.second = exitBlock;
+        conditional.location = statement.location;
+        terminate(conditional);
+
+        breakTargets.push_back(exitBlock);
+        continueTargets.push_back(incrementBlock);
+
+        currentBlock = bodyBlock;
+        lowerScoped(statement.body);
+
+        if (!isTerminated()) {
+            branch(incrementBlock, statement.location);
+        }
+
+        currentBlock = incrementBlock;
+
+        const ValueId previousValue = emitValue(
+            Opcode::Load,
+            makeType(TypeKind::Int, "i64"),
+            {loopStorage},
+            statement.name,
+            statement.location,
+            loopSymbol
+        );
+
+        const ValueId one = emitValue(
+            Opcode::Constant,
+            makeType(TypeKind::Int, "i64"),
+            {},
+            "1",
+            statement.location
+        );
+
+        const ValueId nextValue = emitValue(
+            Opcode::Binary,
+            makeType(TypeKind::Int, "i64"),
+            {previousValue, one},
+            "+",
+            statement.location
+        );
+
+        emit(
+            Opcode::Store,
+            InvalidValue,
+            makeType(TypeKind::Int, "i64"),
+            {loopStorage, nextValue},
+            statement.name,
+            statement.location,
+            loopSymbol
+        );
+
+        branch(conditionBlock, statement.location);
+
+        breakTargets.pop_back();
+        continueTargets.pop_back();
+
+        currentBlock = exitBlock;
+        localStorage = previousStorage;
+    }
+
+    void lowerIterableFor(const ast::Stmt& statement) {
+        if (!statement.expression) {
+            diagnostics.push_back({
+                "Iterable loop has no source expression",
+                statement.location
+            });
+            return;
+        }
+
+        const SymbolId loopSymbol = declarationId(statement);
+
+        if (loopSymbol == InvalidSymbol) {
+            diagnostics.push_back({
+                "Iterable loop has no semantic loop-variable binding",
+                statement.location
+            });
+            return;
+        }
+
+        const auto previousStorage = localStorage;
+        const ValueId iterable = lowerExpression(*statement.expression);
+
+        const ValueId iterator = emitValue(
+            Opcode::IteratorBegin,
+            makeType(TypeKind::Iterator, "iterator"),
+            {iterable},
+            {},
+            statement.location
+        );
+
+        const ValueId iteratorStorage = emitValue(
+            Opcode::Allocate,
+            makeType(TypeKind::Pointer, "ptr"),
+            {},
+            statement.name + ".iterator",
+            statement.location
+        );
+
+        emit(
+            Opcode::Store,
+            InvalidValue,
+            makeType(TypeKind::Void, "void"),
+            {iteratorStorage, iterator},
+            statement.name + ".iterator",
+            statement.location
+        );
+
+        const ValueId elementStorage = emitValue(
+            Opcode::Allocate,
+            makeType(TypeKind::Pointer, "ptr"),
+            {},
+            statement.name,
+            statement.location,
+            loopSymbol
+        );
+
+        localStorage[loopSymbol] = elementStorage;
+
+        const BlockId conditionBlock = createBlock("for.each.condition");
+        const BlockId bodyBlock = createBlock("for.each.body");
+        const BlockId exitBlock = createBlock("for.each.exit");
+
+        branch(conditionBlock, statement.location);
+        currentBlock = conditionBlock;
+
+        const ValueId hasNext = emitValue(
+            Opcode::IteratorHasNext,
+            makeType(TypeKind::Bool, "bool"),
+            {iteratorStorage},
+            {},
+            statement.location
+        );
+
+        Terminator conditional;
+        conditional.kind = Terminator::Kind::ConditionalBranch;
+        conditional.condition = hasNext;
+        conditional.first = bodyBlock;
+        conditional.second = exitBlock;
+        conditional.location = statement.location;
+        terminate(conditional);
+
+        breakTargets.push_back(exitBlock);
+        continueTargets.push_back(conditionBlock);
+
+        currentBlock = bodyBlock;
+
+        const ValueId nextElement = emitValue(
+            Opcode::IteratorNext,
+            makeType(TypeKind::Unknown, "unknown"),
+            {iteratorStorage},
+            {},
+            statement.location
+        );
+
+        emit(
+            Opcode::Store,
+            InvalidValue,
+            makeType(TypeKind::Unknown, "unknown"),
+            {elementStorage, nextElement},
+            statement.name,
+            statement.location,
+            loopSymbol
+        );
+
+        lowerScoped(statement.body);
+
+        if (!isTerminated()) {
+            branch(conditionBlock, statement.location);
+        }
+
+        breakTargets.pop_back();
+        continueTargets.pop_back();
+
+        currentBlock = exitBlock;
+        localStorage = previousStorage;
+    }
+
+    void lowerFor(const ast::Stmt& statement) {
+        if (statement.annotation == "range") {
+            lowerRangeFor(statement);
+            return;
+        }
+
+        lowerIterableFor(statement);
+    }
+
+    void lowerMatch(const ast::Stmt& statement) {
+        if (!statement.expression) {
+            diagnostics.push_back({
+                "Match statement has no subject expression",
+                statement.location
+            });
+            return;
+        }
+
+        const ValueId subject = lowerExpression(*statement.expression);
+        const BlockId mergeBlock = createBlock("match.end");
+        BlockId testBlock = currentBlock;
+
+        for (std::size_t index = 0; index < statement.body.size(); ++index) {
+            const auto& arm = statement.body[index];
+
+            if (!arm) {
+                continue;
+            }
+
+            const bool lastArm = index + 1 == statement.body.size();
+            const BlockId armBlock = createBlock("match.arm");
+            const BlockId nextTestBlock = lastArm
+                ? mergeBlock
+                : createBlock("match.next");
+
+            currentBlock = testBlock;
+
+            if (arm->pattern) {
+                const ValueId pattern = lowerExpression(*arm->pattern);
+                const ValueId comparison = emitValue(
+                    Opcode::Binary,
+                    makeType(TypeKind::Bool, "bool"),
+                    {subject, pattern},
+                    "==",
+                    arm->location
+                );
+
+                Terminator conditional;
+                conditional.kind = Terminator::Kind::ConditionalBranch;
+                conditional.condition = comparison;
+                conditional.first = armBlock;
+                conditional.second = nextTestBlock;
+                conditional.location = arm->location;
+                terminate(conditional);
+            } else {
+                branch(armBlock, arm->location);
+            }
+
+            currentBlock = armBlock;
+            lowerScoped(arm->body);
+
+            if (!isTerminated()) {
+                branch(mergeBlock, arm->location);
+            }
+
+            testBlock = nextTestBlock;
+        }
+
+        if (!statement.body.empty()) {
+            currentBlock = mergeBlock;
+        }
+    }
+
+    void lowerControlTransfer(bool isBreak, SourceLocation location) {
+        const auto& targets = isBreak ? breakTargets : continueTargets;
+
+        if (targets.empty()) {
+            diagnostics.push_back({
+                isBreak
+                    ? "Break is not inside an IR loop"
+                    : "Continue is not inside an IR loop",
+                location
+            });
+            return;
+        }
+
+        branch(targets.back(), location);
+    }
+
+    void lowerStatement(const ast::Stmt& statement) {
+        using Kind = ast::Stmt::Kind;
+
+        switch (statement.kind) {
+        case Kind::Variable:
+            lowerVariable(statement);
+            return;
+
+        case Kind::Expression:
+            if (statement.expression) {
+                if (statement.expression->kind == ast::Expr::Kind::Identifier &&
+                    statement.expression->value == "break") {
+                    lowerControlTransfer(true, statement.location);
+                } else if (statement.expression->kind == ast::Expr::Kind::Identifier &&
+                           statement.expression->value == "continue") {
+                    lowerControlTransfer(false, statement.location);
+                } else {
+                    static_cast<void>(lowerExpression(*statement.expression));
+                }
+            }
+            return;
+
+        case Kind::If:
+        case Kind::Guard:
+            lowerConditional(statement);
+            return;
+
+        case Kind::While:
+            lowerWhile(statement);
+            return;
+
+        case Kind::Loop:
+            lowerLoop(statement);
+            return;
+
+        case Kind::For:
+            lowerFor(statement);
+            return;
+
+        case Kind::Block:
+            lowerScoped(statement.body);
+            return;
+
+        case Kind::Return: {
+            Terminator terminator;
+            terminator.kind = Terminator::Kind::Return;
+            terminator.location = statement.location;
+
+            if (statement.expression) {
+                terminator.value = lowerExpression(*statement.expression);
+            }
+
+            terminate(terminator);
+            return;
+        }
+
+        case Kind::Match:
+            lowerMatch(statement);
+            return;
+
+        case Kind::Function:
+        case Kind::Import:
+        case Kind::Export:
+        case Kind::Type:
+        case Kind::Struct:
+        case Kind::Enum:
+        case Kind::Field:
+        case Kind::Variant:
+        case Kind::MatchArm:
+            return;
+        }
+    }
+};
+
+namespace {
+
+void collectFunctions(
+    const std::vector<std::unique_ptr<ast::Stmt>>& statements,
+    std::vector<const ast::Stmt*>& functions
+) {
+    for (const auto& statement : statements) {
+        if (!statement) {
+            continue;
+        }
+
+        if (statement->kind == ast::Stmt::Kind::Function) {
+            functions.push_back(statement.get());
+        }
+
+        collectFunctions(statement->body, functions);
+        collectFunctions(statement->alternative, functions);
+    }
+}
+
+void collectDeclarations(
+    const std::vector<std::unique_ptr<ast::Stmt>>& statements,
+    Module& module,
+    const semantic::SemanticModel& model
+) {
+    for (const auto& statement : statements) {
+        if (!statement) {
+            continue;
+        }
+
+        if (statement->kind == ast::Stmt::Kind::Struct ||
+            statement->kind == ast::Stmt::Kind::Enum) {
+            TypeDeclaration declaration;
+            declaration.name = statement->name;
+            declaration.kind = statement->kind == ast::Stmt::Kind::Struct
+                ? "struct"
+                : "enum";
+
+            const semantic::SymbolInfo* typeSymbol = model.declaredBy(*statement);
+
+            if (typeSymbol != nullptr) {
+                declaration.symbol = typeSymbol->id;
+            }
+
+            const auto* members = model.membersOf(*statement);
+
+            if (members != nullptr) {
+                for (const SymbolId memberId : *members) {
+                    const semantic::SymbolInfo* member = model.find(memberId);
+
+                    if (member == nullptr) {
+                        continue;
+                    }
+
+                    TypeMember loweredMember;
+                    loweredMember.symbol = memberId;
+                    loweredMember.name = member->name;
+                    loweredMember.type = typeFromName(member->declaredType);
+                    declaration.members.push_back(std::move(loweredMember));
+                }
+            }
+
+            module.types.push_back(std::move(declaration));
+        }
+
+        if (statement->kind == ast::Stmt::Kind::Import) {
+            module.imports.push_back(statement->name);
+        }
+
+        if (statement->kind == ast::Stmt::Kind::Export) {
+            if (statement->expression &&
+                statement->expression->kind == ast::Expr::Kind::Identifier) {
+                module.exports.push_back(statement->expression->value);
+            } else if (!statement->name.empty()) {
+                module.exports.push_back(statement->name);
+            }
+        }
+
+        collectDeclarations(statement->body, module, model);
+        collectDeclarations(statement->alternative, module, model);
+    }
+}
+
+} // namespace
+
+GenerationResult IRGenerator::generate(
+    const ast::Program& program,
+    const semantic::AnalysisResult& semanticResult
+) {
+    GenerationResult result;
+
+    if (!semanticResult.ok()) {
+        result.diagnostics.push_back({
+            "IR generation requires successful semantic analysis",
+            {}
+        });
+        return result;
+    }
+
+    result.module.symbols = semanticResult.model.symbols;
+
+    collectDeclarations(program.statements, result.module, semanticResult.model);
+
+    std::vector<const ast::Stmt*> functions;
+    collectFunctions(program.statements, functions);
+
+    for (const ast::Stmt* declaration : functions) {
+        if (declaration == nullptr) {
+            continue;
+        }
+
+        const semantic::SymbolInfo* functionSymbol =
+            semanticResult.model.declaredBy(*declaration);
+
+        if (functionSymbol == nullptr) {
+            result.diagnostics.push_back({
+                "Function has no semantic symbol binding",
+                declaration->location
+            });
+            continue;
+        }
+
+        FunctionBuilder builder(
+            declaration->name,
+            typeFromName(declaration->annotation),
+            declaration->isExtern,
+            result.diagnostics,
+            semanticResult.model
+        );
+
+        builder.function.symbol = functionSymbol->id;
+
+        const auto* parameterIds =
+            semanticResult.model.parametersOf(*declaration);
+
+        if (parameterIds != nullptr) {
+            for (std::size_t index = 0;
+                 index < declaration->parameters.size();
+                 ++index) {
+                const std::string& parameterText = declaration->parameters[index];
+                const std::size_t separator = parameterText.find(':');
+                const std::string parameterName = parameterText.substr(0, separator);
+                std::string parameterType;
+
+                if (separator != std::string::npos) {
+                    parameterType = parameterText.substr(separator + 1);
+                }
+
+                SymbolId parameterSymbol = InvalidSymbol;
+
+                if (index < parameterIds->size()) {
+                    parameterSymbol = (*parameterIds)[index];
+                }
+
+                Parameter parameter;
+                parameter.value = builder.newValue();
+                parameter.symbol = parameterSymbol;
+                parameter.name = parameterName;
+                parameter.type = typeFromName(parameterType);
+                builder.function.parameters.push_back(parameter);
+
+                if (!declaration->isExtern && parameterSymbol != InvalidSymbol) {
+                    const ValueId slot = builder.emitValue(
+                        Opcode::Allocate,
+                        makeType(TypeKind::Pointer, "ptr"),
+                        {},
+                        parameterName,
+                        declaration->location,
+                        parameterSymbol
+                    );
+
+                    builder.localStorage[parameterSymbol] = slot;
+
+                    builder.emit(
+                        Opcode::Store,
+                        InvalidValue,
+                        typeFromName(parameterType),
+                        {slot, parameter.value},
+                        parameterName,
+                        declaration->location,
+                        parameterSymbol
+                    );
+                }
+            }
+        }
+
+        if (!declaration->isExtern) {
+            builder.lowerStatements(declaration->body);
+
+            if (!builder.isTerminated()) {
+                Terminator implicitReturn;
+                implicitReturn.kind = Terminator::Kind::Return;
+                implicitReturn.location = declaration->location;
+                builder.terminate(implicitReturn);
+            }
+        }
+
+        result.module.functions.push_back(std::move(builder.function));
+    }
+
+    FunctionBuilder initializer(
+        "__basic_module_init",
+        makeType(TypeKind::Void, "void"),
+        false,
+        result.diagnostics,
+        semanticResult.model
+    );
+
+    bool hasInitializer = false;
+
+    for (const auto& statement : program.statements) {
+        if (!statement) {
+            continue;
+        }
+
+        if (statement->kind == ast::Stmt::Kind::Function ||
+            statement->kind == ast::Stmt::Kind::Struct ||
+            statement->kind == ast::Stmt::Kind::Enum ||
+            statement->kind == ast::Stmt::Kind::Type ||
+            statement->kind == ast::Stmt::Kind::Import ||
+            statement->kind == ast::Stmt::Kind::Export) {
+            continue;
+        }
+
+        hasInitializer = true;
+        initializer.lowerStatement(*statement);
+    }
+
+    if (hasInitializer) {
+        if (!initializer.isTerminated()) {
+            Terminator implicitReturn;
+            implicitReturn.kind = Terminator::Kind::Return;
+            initializer.terminate(implicitReturn);
+        }
+
+        result.module.functions.push_back(std::move(initializer.function));
+    }
+
+    Verifier verifier;
+    const auto verificationDiagnostics = verifier.verify(result.module);
+
+    result.diagnostics.insert(
+        result.diagnostics.end(),
+        verificationDiagnostics.begin(),
+        verificationDiagnostics.end()
+    );
+
+    return result;
+}
+
+std::vector<Diagnostic> Verifier::verify(const Module& module) const {
+    std::vector<Diagnostic> diagnostics;
+
+    for (const Function& function : module.functions) {
+        if (function.external) {
+            if (!function.blocks.empty()) {
+                diagnostics.push_back({
+                    "External function '" + function.name + "' has executable blocks",
+                    {}
+                });
+            }
+            continue;
+        }
+
+        if (function.blocks.empty()) {
+            diagnostics.push_back({
+                "Defined function '" + function.name + "' has no entry block",
+                {}
+            });
+            continue;
+        }
+
+        std::unordered_set<BlockId> blockIds;
+        std::unordered_set<ValueId> valueIds;
+
+        for (const BasicBlock& block : function.blocks) {
+            if (block.id == InvalidBlock || !blockIds.insert(block.id).second) {
+                diagnostics.push_back({
+                    "Function '" + function.name + "' has an invalid or duplicate block ID",
+                    {}
+                });
+            }
+
+            for (const Instruction& instruction : block.instructions) {
+                if (instruction.result != InvalidValue &&
+                    !valueIds.insert(instruction.result).second) {
+                    diagnostics.push_back({
+                        "Function '" + function.name + "' has a duplicate value ID",
+                        instruction.location
+                    });
+                }
+            }
+
+            if (block.terminator.kind == Terminator::Kind::None) {
+                diagnostics.push_back({
+                    "Basic block '" + block.name + "' has no terminator",
+                    {}
+                });
+            }
+        }
+
+        for (const BasicBlock& block : function.blocks) {
+            const Terminator& terminator = block.terminator;
+
+            if (terminator.kind == Terminator::Kind::Branch ||
+                terminator.kind == Terminator::Kind::ConditionalBranch) {
+                if (blockIds.find(terminator.first) == blockIds.end()) {
+                    diagnostics.push_back({
+                        "Basic block '" + block.name + "' branches to a missing block",
+                        terminator.location
+                    });
+                }
+            }
+
+            if (terminator.kind == Terminator::Kind::ConditionalBranch &&
+                blockIds.find(terminator.second) == blockIds.end()) {
+                diagnostics.push_back({
+                    "Basic block '" + block.name + "' has a conditional edge to a missing block",
+                    terminator.location
+                });
+            }
+        }
+    }
+
+    return diagnostics;
+}
+
+const char* opcodeName(Opcode opcode) noexcept {
+    switch (opcode) {
+    case Opcode::Constant:
+        return "constant";
+    case Opcode::FunctionReference:
+        return "function_ref";
+    case Opcode::Allocate:
+        return "alloca";
+    case Opcode::Load:
+        return "load";
+    case Opcode::Store:
+        return "store";
+    case Opcode::Unary:
+        return "unary";
+    case Opcode::Binary:
+        return "binary";
+    case Opcode::Call:
+        return "call";
+    case Opcode::IndirectCall:
+        return "call_indirect";
+    case Opcode::GetMember:
+        return "get_member";
+    case Opcode::SetMember:
+        return "set_member";
+    case Opcode::GetIndex:
+        return "get_index";
+    case Opcode::SetIndex:
+        return "set_index";
+    case Opcode::IteratorBegin:
+        return "iterator_begin";
+    case Opcode::IteratorHasNext:
+        return "iterator_has_next";
+    case Opcode::IteratorNext:
+        return "iterator_next";
+    }
+
+    return "unknown";
+}
+
+const char* typeKindName(TypeKind kind) noexcept {
+    switch (kind) {
+    case TypeKind::Void:
+        return "void";
+    case TypeKind::Bool:
+        return "bool";
+    case TypeKind::Int:
+        return "integer";
+    case TypeKind::Float:
+        return "floating";
+    case TypeKind::String:
+        return "string";
+    case TypeKind::Null:
+        return "null";
+    case TypeKind::Pointer:
+        return "pointer";
+    case TypeKind::Iterator:
+        return "iterator";
+    case TypeKind::Aggregate:
+        return "aggregate";
+    case TypeKind::Unknown:
+        return "unknown";
+    }
+
+    return "unknown";
+}
+
+} // namespace basicc::ir

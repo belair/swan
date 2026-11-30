@@ -5,7 +5,7 @@ simple, colon-oriented syntax. Source files use the `.bac` extension.
 
 ## Project status
 
-The C++ lexer, recursive-descent parser, and semantic analyzer are implemented
+The C++ lexer, recursive-descent parser, semantic analyzer, and semantic-model-backed Basic-C IR are implemented
 and covered by automated tests. The repository provides token inspection and
 source validation tools. Static type inference, executable code generation,
 and the standard library remain planned; this is not yet a complete compiler.
@@ -17,7 +17,7 @@ and the standard library remain planned; this is not yet a complete compiler.
     -> Basic-C lexer (C++)
     -> Basic-C parser (C++)
     -> semantic analysis                 (scopes, symbols, calls, control flow)
-    -> Basic-C IR                         [in development]
+    -> Basic-C IR                         (implemented)
     -> IR optimization                    [planned]
     -> C source generation                [planned]
     -> Clang
@@ -106,12 +106,16 @@ Ensure `~/.local/bin` is on your `PATH`.
 ## Repository layout
 
 ```text
-include/basicc/       Public lexer, parser, and semantic headers
-src/                  Lexer, parser, and semantic implementation
+include/basicc/       Public lexer, parser, semantic, and IR headers
+src/                  Lexer, parser, semantic, and IR implementation
 tools/                bac-lex and bac-check command-line tools
-tests/                Lexer, parser, and CLI integration tests
+tests/                Lexer, parser, semantic, IR, and CLI integration tests
 examples/             Basic-C example programs
 ```
+
+## Compiler IR documentation
+
+- [Basic-C Intermediate Representation](docs/IR.md)
 
 ## Frontend documentation
 
