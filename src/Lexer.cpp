@@ -28,7 +28,8 @@ const std::unordered_map<std::string, TokenKind> keywords = {
 
 class Scanner {
 public:
-    explicit Scanner(const std::string& source) : source_(source) {
+    explicit Scanner(const std::string& source, const std::string& filename)
+        : source_(source), filename_(filename) {
         indentation_.push_back(0);
     }
 
@@ -82,6 +83,7 @@ public:
 
 private:
     const std::string& source_;
+    const std::string filename_;
     std::size_t offset_ = 0;
     std::size_t line_ = 1;
     std::size_t column_ = 1;
@@ -123,7 +125,7 @@ private:
         tokens_.push_back({kind, std::move(text), where});
     }
     void error(const std::string& message, SourceLocation where) {
-        errors_.push_back({message, where});
+        errors_.push_back({message, where, filename_});
     }
     void emitError(const std::string& message, SourceLocation where,
                    std::string text = {}) {
@@ -329,11 +331,11 @@ private:
 
 } // namespace
 
-Lexer::Lexer(std::string source, std::string)
-    : source_(std::move(source)) {}
+Lexer::Lexer(std::string source, std::string filename)
+    : source_(std::move(source)), filename_(std::move(filename)) {}
 
 LexResult Lexer::tokenize() {
-    return Scanner(source_).run();
+    return Scanner(source_, filename_).run();
 }
 
 } // namespace basicc
