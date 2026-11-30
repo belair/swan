@@ -380,9 +380,17 @@ std::string SemanticAnalyzer::inferExpressionType(const ast::Expr& expression) {
     case K::Unary: {
         const auto operand = expression.right
             ? inferExpressionType(*expression.right) : std::string{};
-        if (expression.value == "await" && asyncDepth_ == 0)
-            report("'await' is only valid inside an async function", expression.location);
-        if (expression.value == "!" || expression.value == "not") {
+        if (expression.value == "await") {
+            if (asyncDepth_ == 0)
+                report("'await' is only valid inside an async function", expression.location);
+            if (operand.size() > 6 && operand.compare(0, 5, "Task<") == 0 &&
+                operand.back() == '>') {
+                result = operand.substr(5, operand.size() - 6);
+            } else if (!operand.empty()) {
+                report("'await' requires an asynchronous operation, got " + operand,
+                       expression.location);
+            }
+        } else if (expression.value == "!" || expression.value == "not") {
             if (!operand.empty() && canonicalType(operand) != "bool")
                 report("Logical negation requires bool, got " + operand, expression.location);
             result = "bool";
@@ -548,12 +556,16 @@ std::string SemanticAnalyzer::inferExpressionType(const ast::Expr& expression) {
     case K::Call: {
         if (expression.left) {
             const auto* callee = model_.resolve(*expression.left);
-            if (callee && callee->kind == SymbolKind::Function)
-                result = callee->returnType;
-            else if (expression.left->kind == K::Identifier &&
-                     std::find(options_.builtins.begin(), options_.builtins.end(),
-                               expression.left->value) != options_.builtins.end())
+            if (callee && callee->kind == SymbolKind::Function) {
+                result = callee->isAsync
+                    ? "Task<" + (callee->returnType.empty() ? std::string("void") :
+                                  callee->returnType) + ">"
+                    : callee->returnType;
+            } else if (expression.left->kind == K::Identifier &&
+                       std::find(options_.builtins.begin(), options_.builtins.end(),
+                                 expression.left->value) != options_.builtins.end()) {
                 result = "void";
+            }
         }
         break;
     }
