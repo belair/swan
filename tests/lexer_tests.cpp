@@ -347,6 +347,37 @@ static void testUnterminatedBlockComment() {
     require(result.errors.front().message == "unterminated block comment");
 }
 
+
+static void testRawAndMultilineStrings() {
+    basicc::Lexer lexer(R"BAC(let: raw = r#"raw \n text"#
+let: multi = """first
+second"""
+)BAC");
+    const auto result = lexer.tokenize();
+    require(result.ok());
+
+    bool raw = false;
+    bool multiline = false;
+    for (const auto& token : result.tokens) {
+        if (token.kind != TokenKind::String) continue;
+        raw |= token.lexeme == R"(raw \n text)";
+        multiline |= token.lexeme == "first\nsecond";
+    }
+    require(raw && multiline);
+}
+
+static void testUnterminatedRawAndMultilineStrings() {
+    basicc::Lexer raw("let: value = r##\"never closed\"#");
+    const auto rawResult = raw.tokenize();
+    require(!rawResult.ok());
+    require(rawResult.errors.front().message == "unterminated raw string literal");
+
+    basicc::Lexer multiline("let: value = \"\"\"never closed");
+    const auto multilineResult = multiline.tokenize();
+    require(!multilineResult.ok());
+    require(multilineResult.errors.front().message == "unterminated string literal");
+}
+
 int main() {
     testBasicCExampleAndIndentation(); testEveryReservedKeyword(); testOperatorsAndPunctuation();
     testStringsCommentsAndNewlines(); testNumericTokens(); testLocations();
@@ -363,5 +394,7 @@ int main() {
     testMalformedNumericLiterals();
     testNestedBlockComments();
     testUnterminatedBlockComment();
+    testRawAndMultilineStrings();
+    testUnterminatedRawAndMultilineStrings();
     return 0;
 }
