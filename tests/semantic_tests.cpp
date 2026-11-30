@@ -58,6 +58,10 @@ int main() {
     assert(aliasCompatible.ok());
     auto optionalNull = analyze("let value ?? = null\n");
     assert(optionalNull.ok());
+    auto optionalNonNull = analyze("let value ?? = 42\n");
+    assert(!optionalNonNull.ok());
+    auto shortStringAlias = analyze("let value str = \"swan\"\n");
+    assert(shortStringAlias.ok());
     auto aliasMismatch = analyze(
         "type UserId = int\n"
         "let id UserId = \"invalid\"\n");
@@ -84,6 +88,24 @@ int main() {
         "    age int\n"
         "let username String = User.name\n");
     assert(aggregateMembers.ok());
+    auto structConstruction = analyze(
+        "struct User\n"
+        "    name String\n"
+        "    age int\n"
+        "let user User = User(\"Ada\", 37)\n");
+    assert(structConstruction.ok());
+    auto structConstructionMismatch = analyze(
+        "struct User\n"
+        "    name String\n"
+        "    age int\n"
+        "let user User = User(37, \"Ada\")\n");
+    assert(!structConstructionMismatch.ok());
+    auto structConstructionArity = analyze(
+        "struct User\n"
+        "    name String\n"
+        "    age int\n"
+        "let user User = User(\"Ada\")\n");
+    assert(!structConstructionArity.ok());
     auto forwardAggregateMember = analyze(
         "fn getName() -> String\n"
         "    return User.name\n"
