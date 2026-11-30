@@ -591,5 +591,37 @@ int main() {
     assert(missingAggregateResult.diagnostics.front().message.find(
         "undeclared aggregate type") != std::string::npos);
 
+    // Stack-backed arrays cannot escape through a function return.
+    basicc::ir::Module escapingArray;
+    basicc::ir::Function arrayFactory;
+    arrayFactory.symbol = 1;
+    arrayFactory.name = "main";
+    arrayFactory.returnType = {basicc::ir::TypeKind::Array, "int"};
+    basicc::ir::BasicBlock arrayEntry;
+    arrayEntry.id = 1;
+    arrayEntry.name = "entry";
+    basicc::ir::Instruction arrayElement;
+    arrayElement.opcode = basicc::ir::Opcode::Constant;
+    arrayElement.result = 1;
+    arrayElement.type = {basicc::ir::TypeKind::Int, "i64"};
+    arrayElement.text = "7";
+    arrayEntry.instructions.push_back(arrayElement);
+    basicc::ir::Instruction arrayValue;
+    arrayValue.opcode = basicc::ir::Opcode::ArrayConstruct;
+    arrayValue.result = 2;
+    arrayValue.type = {basicc::ir::TypeKind::Array, "int"};
+    arrayValue.operands = {1};
+    arrayEntry.instructions.push_back(arrayValue);
+    arrayEntry.terminator.kind = basicc::ir::Terminator::Kind::Return;
+    arrayEntry.terminator.value = 2;
+    arrayFactory.blocks.push_back(arrayEntry);
+    escapingArray.functions.push_back(arrayFactory);
+    const auto escapingArrayResult =
+        basicc::codegen::CBackend{}.generate(escapingArray);
+    assert(!escapingArrayResult.ok());
+    assert(escapingArrayResult.source.empty());
+    assert(escapingArrayResult.diagnostics.front().message.find(
+        "stack-backed") != std::string::npos);
+
     return 0;
 }
