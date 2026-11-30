@@ -9,6 +9,7 @@ endif()
 if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     message(FATAL_ERROR "Basic-C requires clang++ for its C++ frontend. Configure with -DCMAKE_CXX_COMPILER=clang++.")
 endif()
+
 message(STATUS "Basic-C C compiler: ${CMAKE_C_COMPILER}")
 message(STATUS "Basic-C C++ compiler: ${CMAKE_CXX_COMPILER}")
 
@@ -16,7 +17,10 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-add_library(basicc_lexer src/Token.cpp src/Lexer.cpp)
+add_library(basicc_lexer
+    src/Token.cpp
+    src/Lexer.cpp
+)
 target_include_directories(basicc_lexer PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_compile_options(basicc_lexer PRIVATE -Wall -Wextra -Wpedantic)
 
@@ -28,11 +32,17 @@ target_compile_options(basicc_parser PRIVATE -Wall -Wextra -Wpedantic)
 add_executable(bac-lex tools/bac-lex.cpp)
 target_link_libraries(bac-lex PRIVATE basicc_lexer)
 
+add_executable(bac-check tools/bac-check.cpp)
+target_link_libraries(bac-check PRIVATE basicc_parser)
+
 enable_testing()
+
 add_executable(basicc_lexer_tests tests/lexer_tests.cpp)
 target_link_libraries(basicc_lexer_tests PRIVATE basicc_lexer)
+target_compile_options(basicc_lexer_tests PRIVATE -UNDEBUG)
 add_test(NAME basicc_lexer_tests COMMAND basicc_lexer_tests)
 
 add_executable(basicc_parser_smoke tests/parser_smoke.cpp)
 target_link_libraries(basicc_parser_smoke PRIVATE basicc_parser)
+target_compile_options(basicc_parser_smoke PRIVATE -UNDEBUG)
 add_test(NAME basicc_parser_smoke COMMAND basicc_parser_smoke)

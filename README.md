@@ -1,10 +1,18 @@
 # Basic-C
 
-Basic-C is an indentation-based programming language using the `.bac` file extension.
+Basic-C is a small, indentation-based programming language with a deliberately
+simple, colon-oriented syntax. Source files use the `.bac` extension.
+
+## Project status
+
+The C++ lexer and recursive-descent parser are implemented and covered by
+automated tests. Semantic analysis, type checking, code generation, and the
+standard library are still planned work; this repository is not yet a complete
+compiler.
 
 ## Compiler architecture
 
-The compiler is written in C++. The Basic-C frontend translates `.bac` source into C or C++ source, then invokes **Clang** to produce native machine code. Clang is the backend compiler; Basic-C does not implement its own machine-code generator.
+The planned compiler pipeline is:
 
 ```text
 .bac source
@@ -16,57 +24,76 @@ The compiler is written in C++. The Basic-C frontend translates `.bac` source in
     -> native executable
 ```
 
-## Lexer interface for parser integration
+Basic-C uses Clang as its native compilation backend. It does not implement a
+machine-code generator of its own.
 
-Parser implementations should include:
+## Language preview
 
-- `basicc/Token.hpp` for `TokenKind`, `Token`, and `SourceLocation`.
-- `basicc/Lexer.hpp` for `Lexer`, `LexResult`, and `LexError`.
+```basic
+let: age = 13
 
-Minimal use:
-
-```cpp
-#include "basicc/Lexer.hpp"
-
-basicc::Lexer lexer(sourceText, "main.bac");
-basicc::LexResult result = lexer.tokenize();
-
-if (!result.ok()) {
-    // Report result.errors before parsing.
-}
-const std::vector<basicc::Token>& tokens = result.tokens;
+if: age < 13
+    log: You are not allowed in this app!
+else:
+    log: Welcome!
 ```
 
-Token streams include `Newline`, `Indent`, and `Dedent` so the parser can construct indentation-based blocks. Every token carries a 1-based line and column. The stream always ends with `EndOfFile`.
+Function and command calls use a colon after the callee. For example,
+`log: Hello, World!`. Parenthesized calls are also supported, for example
+`print(message)`.
 
-See [LEXER.md](LEXER.md) for the complete lexer token contract, diagnostics, and supported lexical forms.
+## Requirements
 
-## Parser tests
+- CMake 3.16 or newer
+- Clang and clang++ with C++17 support
+- Git (to clone the repository)
 
-The parser integration test sends tokens produced by the repository lexer directly into the parser:
+## Build
 
 ```sh
-cmake --build build
+git clone https://github.com/lstudiolab/basic-c.git
+cd basic-c
+
+cmake -S . -B build \
+  -DCMAKE_C_COMPILER=clang \
+  -DCMAKE_CXX_COMPILER=clang++
+cmake --build build --parallel
 ctest --test-dir build --output-on-failure
 ```
 
-## Build with Clang
+The CMake project intentionally rejects non-Clang C and C++ compilers.
 
-Requirements: CMake 3.16+, and Clang/LLVM with a C++17 standard library.
+## Command-line tools
+
+### Check Basic-C syntax
 
 ```sh
-cmake -S . -B build -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_C_COMPILER=clang
-cmake --build build
+./build/bac-check examples/hello.bac
 ```
 
-Run the lexer:
+The checker runs the lexer and parser, prints source-positioned diagnostics,
+and exits with status code `0` only when both stages succeed.
+
+### Inspect lexer tokens
 
 ```sh
 ./build/bac-lex examples/hello.bac
 ```
 
+## Frontend documentation
+
+- [Lexer contract and token reference](LEXER.md)
+- [Parser grammar, AST, and integration API](PARSER.md)
+
 ## Initial language keywords
 
-`fn`, `fn-thread`, `import`, `struct`, `enum`, `type`, `export`, `let`, `var`, `const`, `extern`, `if`, `else`, `while`, `for`, `in`, `loop`, `block`, `guard`, `match`, `return`, `break`, `continue`, `null`, `self`, `true`, `false`, `from`, and `upto`.
+`fn`, `fn-thread`, `import`, `struct`, `enum`, `type`, `export`,
+`let`, `var`, `const`, `extern`, `if`, `else`, `while`, `for`,
+`in`, `loop`, `block`, `guard`, `match`, `return`, `break`,
+`continue`, `null`, `self`, `true`, `false`, `from`, and `upto`.
 
-Colon-based function calls such as `log: Hello, World!` are part of the language syntax. The parser defines their grammatical interpretation.
+## Continuous integration
+
+GitHub Actions configures the project with Clang, builds all targets, and runs
+the lexer and parser test suites. Test assertions are explicitly kept enabled,
+including in Release configurations.
