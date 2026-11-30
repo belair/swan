@@ -212,7 +212,10 @@ void SemanticAnalyzer::analyzeFunction(const ast::Stmt& statement) {
     for (const auto& parameter : statement.parameters) {
         const auto separator = parameter.find(':');
         const auto name = parameter.substr(0, separator);
-        declare(name, "parameter", statement.location);
+        if (declare(name, "parameter", statement.location)) {
+            const auto& parameterSymbol = scopes_[currentScope_].symbols.at(name);
+            model_.functionParameters[&statement].push_back(parameterSymbol.id);
+        }
     }
     analyzeStatements(statement.body);
     leaveScope();
