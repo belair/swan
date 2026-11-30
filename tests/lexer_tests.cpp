@@ -1,10 +1,14 @@
 #include "basicc/Lexer.hpp"
 
-#include <cassert>
+#include <cstdlib>
 #include <string>
 #include <vector>
 
 using basicc::TokenKind;
+
+static void require(bool condition) {
+    if (!condition) std::abort();
+}
 
 static std::vector<TokenKind> kinds(const basicc::LexResult& result) {
     std::vector<TokenKind> output;
@@ -21,7 +25,7 @@ static void testBasicCExampleAndIndentation() {
         "    log: Welcome!\n";
     basicc::Lexer lexer(source, "indentation.bac");
     const auto result = lexer.tokenize();
-    assert(result.ok());
+    require(result.ok());
     const auto tokens = kinds(result);
     assert(tokens.front() == TokenKind::KwLet);
     assert(tokens.back() == TokenKind::EndOfFile);
