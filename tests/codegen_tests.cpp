@@ -260,5 +260,29 @@ int main() {
     assert(!missingMain.ok());
     assert(missingMain.source.empty());
 
+    // A by-value recursive aggregate has no finite C object layout.
+    auto recursiveLayout = module;
+    recursiveLayout.types[1].members.push_back({
+        23, "next", {basicc::ir::TypeKind::Aggregate, "Player"}
+    });
+    const auto recursiveResult =
+        basicc::codegen::CBackend{}.generate(recursiveLayout);
+    assert(!recursiveResult.ok());
+    assert(recursiveResult.source.empty());
+    assert(recursiveResult.diagnostics.front().message.find(
+        "Recursive by-value struct layout") != std::string::npos);
+
+    // Aggregate fields must resolve to declarations in the same module.
+    auto missingAggregate = module;
+    missingAggregate.types[1].members.push_back({
+        24, "unknown", {basicc::ir::TypeKind::Aggregate, "MissingType"}
+    });
+    const auto missingAggregateResult =
+        basicc::codegen::CBackend{}.generate(missingAggregate);
+    assert(!missingAggregateResult.ok());
+    assert(missingAggregateResult.source.empty());
+    assert(missingAggregateResult.diagnostics.front().message.find(
+        "undeclared aggregate type") != std::string::npos);
+
     return 0;
 }
