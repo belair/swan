@@ -99,5 +99,28 @@ int main() {
     assert(!rejected.ok());
     assert(malformedModule.functions.front().blocks.size() == 1);
 
+    // Sparse externally-authored IDs must take the guarded fallback
+    // rather than allocating a dense table indexed by the largest ID.
+    Module sparseModule;
+    Function sparseFunction;
+    sparseFunction.name = "sparse_id_fixture";
+
+    BasicBlock sparseEntry;
+    sparseEntry.id = 1;
+    sparseEntry.name = "entry";
+    sparseEntry.instructions.push_back(
+        makeConstant(1000000, "unused_sparse_value")
+    );
+    sparseEntry.terminator.kind = Terminator::Kind::Return;
+    sparseFunction.blocks.push_back(sparseEntry);
+    sparseModule.functions.push_back(sparseFunction);
+
+    const OptimizationResult sparseResult =
+        optimizer.optimize(sparseModule, OptimizationLevel::Basic);
+
+    assert(sparseResult.ok());
+    assert(sparseResult.statistics.instructionsRemoved == 1);
+    assert(sparseModule.functions.front().blocks.front().instructions.empty());
+
     return 0;
 }
