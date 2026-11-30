@@ -31,9 +31,22 @@ The parser consumes Newline, Indent, and Dedent tokens from the lexer. Always st
 let immutable int = 1
 var mutable int = 2
 const fixed int = 3
+let enabled bool = ?
+let disabled bool = none
 
 fn add(a int, b int) -> int
     return a + b
+
+fn create_buffer()
+    let buffer = alloc 1024
+    return buffer
+
+fn create_player() -> Player
+    let player = new Player()
+    return player
+
+fn convert(value int) -> float
+    return cast value
 
 if mutable > 0
     print(mutable)
@@ -54,7 +67,9 @@ enum State
 
 Implemented parser paths include variable declarations, typed function parameters and return types, extern functions, async function prefixes, imports/exports, type aliases, structs, enums, if/else, guard/else, while, loop, block, iterable/range for loops, match/case, return, break, continue, and expression statements.
 
-The lexer reserves the current Swan keyword vocabulary. Some reserved words still have lexical recognition only; they do not yet have complete AST, semantic, or IR behavior. Exception handling, allocation, classes/unions, operators, namespaces, contracts, and concurrency semantics remain incomplete.
+The lexer recognizes the complete declared keyword vocabulary. The parser handles indentation-delimited blocks, whitespace-separated type annotations, Boolean false aliases, async and thread function prefixes, switch/match forms, and prefix expression forms for `await`, `try`, `new`, `alloc`, `cast`, and `throw`. These prefix forms are represented as unary AST expressions; this does not mean their runtime or semantic behavior is complete.
+
+Exception propagation and catch clauses, allocation semantics, class/union layout, operator declarations, namespaces, contracts, visibility enforcement, and concurrency semantics still require semantic-analysis and IR implementation.
 
 ## AST and diagnostics
 
