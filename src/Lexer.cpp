@@ -36,7 +36,7 @@ Lexer::Lexer(std::string source,std::string filename)
 void Lexer::reset(){
     offset_=0;line_=1;column_=1;atLineStart_=true;finished_=false;
     lastTokenKind_=TokenKind::EndOfFile;indentation_.assign(1,0);
-    pending_.clear();lookahead_.reset();errors_.clear();
+    pending_.clear();lookahead_.reset();errors_.clear();delimiters_.clear();
 }
 bool Lexer::atEnd()const noexcept{return offset_>=source_.size();}
 char Lexer::peek()const noexcept{return atEnd()?'\0':source_[offset_];}
@@ -119,9 +119,21 @@ void Lexer::scanPunctuation(){
     switch(c){
         case ':':enqueue(TokenKind::Colon,":",start);break;case ',':enqueue(TokenKind::Comma,",",start);break;
         case '.':enqueue(TokenKind::Dot,".",start);break;case '(':enqueue(TokenKind::LeftParen,"(",start);break;
-        case ')':enqueue(TokenKind::RightParen,")",start);break;case '[':enqueue(TokenKind::LeftBracket,"[",start);break;
-        case ']':enqueue(TokenKind::RightBracket,"]",start);break;case '{':enqueue(TokenKind::LeftBrace,"{",start);break;
-        case '}':enqueue(TokenKind::RightBrace,"}",start);break;case '+':enqueue(TokenKind::Plus,"+",start);break;
+        case ')':
+            if (delimiters_.empty() || delimiters_.back().opening != TokenKind::LeftParen)
+                enqueueError("unmatched closing parenthesis ')'",start,")");
+            else { delimiters_.pop_back(); enqueue(TokenKind::RightParen,")",start); }
+            break;case '[':enqueue(TokenKind::LeftBracket,"[",start);break;
+        case ']':
+            if (delimiters_.empty() || delimiters_.back().opening != TokenKind::LeftBracket)
+                enqueueError("unmatched closing bracket ']'",start,"]");
+            else { delimiters_.pop_back(); enqueue(TokenKind::RightBracket,"]",start); }
+            break;case '{':enqueue(TokenKind::LeftBrace,"{",start);break;
+        case '}':
+            if (delimiters_.empty() || delimiters_.back().opening != TokenKind::LeftBrace)
+                enqueueError("unmatched closing brace '}'",start,"}");
+            else { delimiters_.pop_back(); enqueue(TokenKind::RightBrace,"}",start); }
+            break;case '+':enqueue(TokenKind::Plus,"+",start);break;
         case '-':if(match('>'))enqueue(TokenKind::Arrow,"->",start);else enqueue(TokenKind::Minus,"-",start);break;
         case '*':enqueue(TokenKind::Star,"*",start);break;case '/':enqueue(TokenKind::Slash,"/",start);break;
         case '%':enqueue(TokenKind::Percent,"%",start);break;
@@ -136,6 +148,12 @@ void Lexer::scanPunctuation(){
 }
 void Lexer::finish(){
     if(finished_)return;
+    for (auto it = delimiters_.rbegin(); it != delimiters_.rend(); ++it) {
+        const char* name = it->opening == TokenKind::LeftParen ? "parenthesis" :
+                           it->opening == TokenKind::LeftBracket ? "bracket" : "brace";
+        error(std::string("unclosed opening ") + name, it->location);
+    }
+    delimiters_.clear();
     if(lastTokenKind_!=TokenKind::Newline&&lastTokenKind_!=TokenKind::Indent&&
        lastTokenKind_!=TokenKind::Dedent&&lastTokenKind_!=TokenKind::EndOfFile)
         enqueue(TokenKind::Newline,"",location());
@@ -171,7 +189,7 @@ Token Lexer::nextToken(){
 }
 const Token& Lexer::peekNextToken(){if(!lookahead_)lookahead_=nextToken();return*lookahead_;}
 LexerState Lexer::saveState()const{
-    return{offset_,line_,column_,atLineStart_,finished_,lastTokenKind_,indentation_,pending_,lookahead_,errors_,sourceFingerprint_};
+    return{offset_,line_,column_,atLineStart_,finished_,lastTokenKind_,indentation_,delimiters_,pending_,lookahead_,errors_,sourceFingerprint_};
 }
 void Lexer::restoreState(const LexerState&s){
     if (s.sourceFingerprint != sourceFingerprint_ ||
@@ -181,6 +199,13 @@ void Lexer::restoreState(const LexerState&s){
         s.indentation.empty() ||
         s.indentation.front() != 0) {
         throw std::invalid_argument("invalid lexer checkpoint for this source");
+    }
+
+    for (const auto& delimiter : s.delimiters) {
+        if (delimiter.location.offset > source_.size() || delimiter.location.line == 0 || delimiter.location.column == 0 ||
+            (delimiter.opening != TokenKind::LeftParen && delimiter.opening != TokenKind::LeftBracket && delimiter.opening != TokenKind::LeftBrace)) {
+            throw std::invalid_argument("invalid delimiter stack in lexer checkpoint");
+        }
     }
 
     for (std::size_t i = 1; i < s.indentation.size(); ++i) {
@@ -205,7 +230,7 @@ void Lexer::restoreState(const LexerState&s){
         throw std::invalid_argument("invalid lookahead token in lexer checkpoint");
     }
     offset_=s.offset;line_=s.line;column_=s.column;atLineStart_=s.atLineStart;
-    finished_=s.finished;lastTokenKind_=s.lastTokenKind;indentation_=s.indentation;
+    finished_=s.finished;lastTokenKind_=s.lastTokenKind;indentation_=s.indentation;delimiters_=s.delimiters;
     pending_=s.pending;lookahead_=s.lookahead;errors_=s.errors;
 }
 LexResult Lexer::tokenize(){
