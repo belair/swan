@@ -123,5 +123,40 @@ int main() {
 
     assert(verifierDiagnostics.empty());
 
+    basicc::ir::Module malformedModule;
+    basicc::ir::Function malformedFunction;
+    malformedFunction.name = "malformed";
+    basicc::ir::BasicBlock malformedBlock;
+    malformedBlock.id = 1;
+    malformedBlock.name = "entry";
+
+    basicc::ir::Instruction malformedLoad;
+    malformedLoad.opcode = basicc::ir::Opcode::Load;
+    malformedLoad.result = 1;
+    malformedLoad.operands = {999};
+    malformedBlock.instructions.push_back(malformedLoad);
+
+    basicc::ir::Terminator malformedReturn;
+    malformedReturn.kind = basicc::ir::Terminator::Kind::Return;
+    malformedReturn.value = 999;
+    malformedBlock.terminator = malformedReturn;
+    malformedFunction.blocks.push_back(malformedBlock);
+    malformedModule.functions.push_back(malformedFunction);
+
+    const auto malformedDiagnostics = verifier.verify(malformedModule);
+    assert(malformedDiagnostics.size() >= 2);
+
+    basicc::ir::Module unterminatedModule;
+    basicc::ir::Function unterminatedFunction;
+    unterminatedFunction.name = "unterminated";
+    basicc::ir::BasicBlock unterminatedBlock;
+    unterminatedBlock.id = 1;
+    unterminatedBlock.name = "entry";
+    unterminatedFunction.blocks.push_back(unterminatedBlock);
+    unterminatedModule.functions.push_back(unterminatedFunction);
+
+    const auto unterminatedDiagnostics = verifier.verify(unterminatedModule);
+    assert(!unterminatedDiagnostics.empty());
+
     return 0;
 }
