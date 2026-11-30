@@ -48,7 +48,7 @@ int main() {
     secondField.opcode = basicc::ir::Opcode::Constant;
     secondField.result = 4;
     secondField.type = {basicc::ir::TypeKind::String, "string"};
-    secondField.text = "\\"Swan\\"";
+    secondField.text = "\"Swan\"";
     entry.instructions.push_back(secondField);
 
     basicc::ir::TypeDeclaration player;
