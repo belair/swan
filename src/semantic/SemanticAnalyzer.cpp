@@ -414,12 +414,22 @@ void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
         break;
     case K::If:
     case K::Guard:
-        if (statement.condition) analyzeExpression(*statement.condition);
+        if (statement.condition) {
+            analyzeExpression(*statement.condition);
+            const auto type = inferExpressionType(*statement.condition);
+            if (!type.empty() && canonicalType(type) != "bool")
+                report("Condition must be bool, got " + type, statement.condition->location);
+        }
         analyzeBlock(statement.body);
         if (!statement.alternative.empty()) analyzeBlock(statement.alternative);
         break;
     case K::While:
-        if (statement.condition) analyzeExpression(*statement.condition);
+        if (statement.condition) {
+            analyzeExpression(*statement.condition);
+            const auto type = inferExpressionType(*statement.condition);
+            if (!type.empty() && canonicalType(type) != "bool")
+                report("While condition must be bool, got " + type, statement.condition->location);
+        }
         ++loopDepth_;
         analyzeBlock(statement.body);
         --loopDepth_;
