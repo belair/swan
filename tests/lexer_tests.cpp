@@ -108,6 +108,24 @@ static void testRepeatedTokenizationIsStable() {
         require(a.tokens[i].location.column==b.tokens[i].location.column);
     }
 }
+static void testStandaloneCarriageReturnLineEndings() {
+    basicc::Lexer lexer("let: first = 1\rlet: second = 2\r    log: done\r");
+    const auto result = lexer.tokenize();
+    require(result.ok());
+    std::size_t newlines = 0;
+    bool secondOnLineTwo = false;
+    bool logOnLineThree = false;
+    for (const auto& token : result.tokens) {
+        if (token.kind == TokenKind::Newline) ++newlines;
+        if (token.lexeme == "second")
+            secondOnLineTwo = token.location.line == 2 && token.location.column == 6;
+        if (token.lexeme == "log")
+            logOnLineThree = token.location.line == 3 && token.location.column == 5;
+    }
+    require(newlines == 3);
+    require(secondOnLineTwo && logOnLineThree);
+}
+
 static void testEmptyAndNoFinalNewline() {
     basicc::Lexer empty(""); const auto a=empty.tokenize();
     require(a.ok()&&a.tokens.size()==1&&a.tokens.front().kind==TokenKind::EndOfFile);
@@ -120,6 +138,6 @@ int main() {
     testStringsCommentsAndNewlines(); testNumericTokens(); testLocations();
     testBlankAndCommentIndentationIsIgnored(); testInvalidIndentation(); testUnterminatedString();
     testInvalidOperator(); testAsciiIdentifiersAndFnThreadBoundary(); testUnknownEscapeIsDiagnosed();
-    testRepeatedTokenizationIsStable(); testEmptyAndNoFinalNewline();
+    testRepeatedTokenizationIsStable(); testStandaloneCarriageReturnLineEndings(); testEmptyAndNoFinalNewline();
     return 0;
 }
