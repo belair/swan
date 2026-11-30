@@ -117,36 +117,33 @@ struct IRGenerator::FunctionBuilder {
     }
 
     BasicBlock* findBlock(BlockId id) {
-        auto found = std::find_if(
-            function.blocks.begin(),
-            function.blocks.end(),
-            [id](const BasicBlock& block) {
-                return block.id == id;
-            }
-        );
-
-        if (found == function.blocks.end()) {
+        // Blocks created by this builder receive dense, monotonically increasing
+        // IDs starting at one. Keep the vector as the canonical storage and use
+        // that invariant instead of scanning every block for each emitted IR op.
+        if (id == InvalidBlock || id > function.blocks.size()) {
             return nullptr;
         }
 
-        return &*found;
+        BasicBlock& block = function.blocks[static_cast<std::size_t>(id - 1)];
+
+        if (block.id != id) {
+            return nullptr;
+        }
+
+        return &block;
     }
 
     bool isTerminated() const {
-        if (currentBlock == InvalidBlock) {
+        if (currentBlock == InvalidBlock ||
+            currentBlock > function.blocks.size()) {
             return true;
         }
 
-        auto found = std::find_if(
-            function.blocks.begin(),
-            function.blocks.end(),
-            [this](const BasicBlock& block) {
-                return block.id == currentBlock;
-            }
-        );
+        const BasicBlock& block =
+            function.blocks[static_cast<std::size_t>(currentBlock - 1)];
 
-        return found == function.blocks.end() ||
-               found->terminator.kind != Terminator::Kind::None;
+        return block.id != currentBlock ||
+               block.terminator.kind != Terminator::Kind::None;
     }
 
     void emit(
