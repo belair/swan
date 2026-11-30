@@ -602,9 +602,62 @@ void Lexer::scanRawString() {
     atLineStart_ = false;
     enqueue(TokenKind::String, std::move(value), start);
 }
+void Lexer::scanOperator(char first, SourceLocation start) {
+    const auto isOperatorCharacter = [](char ch) {
+        switch (ch) {
+            case '+': case '-': case '*': case '/': case '%':
+            case '=': case '!': case '<': case '>':
+            case '&': case '|': case '^': case '~': case '?':
+                return true;
+            default:
+                return false;
+        }
+    };
+
+    std::string spelling(1, first);
+    while (!atEnd() && isOperatorCharacter(peek())) {
+        spelling.push_back(advance());
+    }
+
+    static const std::unordered_map<std::string, TokenKind> operators = {
+        {"+", TokenKind::Plus}, {"-", TokenKind::Minus},
+        {"*", TokenKind::Star}, {"/", TokenKind::Slash},
+        {"%", TokenKind::Percent}, {"=", TokenKind::Equal},
+        {"==", TokenKind::EqualEqual}, {"!", TokenKind::Bang},
+        {"!=", TokenKind::BangEqual}, {"<", TokenKind::Less},
+        {"<=", TokenKind::LessEqual}, {">", TokenKind::Greater},
+        {">=", TokenKind::GreaterEqual}, {"&&", TokenKind::AndAnd},
+        {"||", TokenKind::OrOr}, {"->", TokenKind::Arrow},
+        {"+=", TokenKind::PlusEqual}, {"-=", TokenKind::MinusEqual},
+        {"*=", TokenKind::StarEqual}, {"/=", TokenKind::SlashEqual},
+        {"%=", TokenKind::PercentEqual}, {"&", TokenKind::Ampersand},
+        {"|", TokenKind::Pipe}, {"^", TokenKind::Caret},
+        {"~", TokenKind::Tilde}, {"&=", TokenKind::AmpersandEqual},
+        {"|=", TokenKind::PipeEqual}, {"^=", TokenKind::CaretEqual},
+        {"<<", TokenKind::ShiftLeft}, {">>", TokenKind::ShiftRight},
+        {"<<=", TokenKind::ShiftLeftEqual}, {">>=", TokenKind::ShiftRightEqual},
+        {"?", TokenKind::Question}, {"??", TokenKind::QuestionQuestion},
+        {"?.", TokenKind::QuestionDot}, {"=>", TokenKind::FatArrow},
+        {"<=>", TokenKind::Spaceship}, {"->*", TokenKind::ArrowStar}
+    };
+
+    const auto found = operators.find(spelling);
+    if (found != operators.end()) {
+        enqueue(found->second, std::move(spelling), start);
+    } else {
+        enqueue(TokenKind::CustomOperator, std::move(spelling), start);
+    }
+}
+
 void Lexer::scanPunctuation(){
     const auto start = location();
     const char ch = advance();
+    if (ch == '+' || ch == '-' || ch == '*' || ch == '/' || ch == '%' ||
+        ch == '=' || ch == '!' || ch == '<' || ch == '>' || ch == '&' ||
+        ch == '|' || ch == '^' || ch == '~' || ch == '?') {
+        scanOperator(ch, start);
+        return;
+    }
     switch (ch) {
         case ':':
             if (match(':')) enqueue(TokenKind::DoubleColon, "::", start);
@@ -617,7 +670,8 @@ void Lexer::scanPunctuation(){
             enqueue(TokenKind::Semicolon, ";", start);
             break;
         case '.':
-            if (match('.')) {
+            if (match('*')) enqueue(TokenKind::DotStar, ".*", start);
+            else if (match('.')) {
                 if (match('.')) enqueue(TokenKind::Ellipsis, "...", start);
                 else if (match('=')) enqueue(TokenKind::RangeInclusive, "..=", start);
                 else enqueue(TokenKind::Range, "..", start);
@@ -660,72 +714,6 @@ void Lexer::scanPunctuation(){
                 delimiters_.pop_back();
                 enqueue(TokenKind::RightBrace, "}", start);
             }
-            break;
-        case '+':
-            if (match('=')) enqueue(TokenKind::PlusEqual, "+=", start);
-            else enqueue(TokenKind::Plus, "+", start);
-            break;
-        case '-':
-            if (match('>')) enqueue(TokenKind::Arrow, "->", start);
-            else if (match('=')) enqueue(TokenKind::MinusEqual, "-=", start);
-            else enqueue(TokenKind::Minus, "-", start);
-            break;
-        case '*':
-            if (match('=')) enqueue(TokenKind::StarEqual, "*=", start);
-            else enqueue(TokenKind::Star, "*", start);
-            break;
-        case '/':
-            if (match('=')) enqueue(TokenKind::SlashEqual, "/=", start);
-            else enqueue(TokenKind::Slash, "/", start);
-            break;
-        case '%':
-            if (match('=')) enqueue(TokenKind::PercentEqual, "%=", start);
-            else enqueue(TokenKind::Percent, "%", start);
-            break;
-        case '=':
-            if (match('=')) enqueue(TokenKind::EqualEqual, "==", start);
-            else if (match('>')) enqueue(TokenKind::FatArrow, "=>", start);
-            else enqueue(TokenKind::Equal, "=", start);
-            break;
-        case '!':
-            if (match('=')) enqueue(TokenKind::BangEqual, "!=", start);
-            else enqueue(TokenKind::Bang, "!", start);
-            break;
-        case '<':
-            if (match('<')) {
-                if (match('=')) enqueue(TokenKind::ShiftLeftEqual, "<<=", start);
-                else enqueue(TokenKind::ShiftLeft, "<<", start);
-            } else if (match('=')) enqueue(TokenKind::LessEqual, "<=", start);
-            else enqueue(TokenKind::Less, "<", start);
-            break;
-        case '>':
-            if (match('>')) {
-                if (match('=')) enqueue(TokenKind::ShiftRightEqual, ">>=", start);
-                else enqueue(TokenKind::ShiftRight, ">>", start);
-            } else if (match('=')) enqueue(TokenKind::GreaterEqual, ">=", start);
-            else enqueue(TokenKind::Greater, ">", start);
-            break;
-        case '&':
-            if (match('&')) enqueue(TokenKind::AndAnd, "&&", start);
-            else if (match('=')) enqueue(TokenKind::AmpersandEqual, "&=", start);
-            else enqueue(TokenKind::Ampersand, "&", start);
-            break;
-        case '|':
-            if (match('|')) enqueue(TokenKind::OrOr, "||", start);
-            else if (match('=')) enqueue(TokenKind::PipeEqual, "|=", start);
-            else enqueue(TokenKind::Pipe, "|", start);
-            break;
-        case '^':
-            if (match('=')) enqueue(TokenKind::CaretEqual, "^=", start);
-            else enqueue(TokenKind::Caret, "^", start);
-            break;
-        case '~':
-            enqueue(TokenKind::Tilde, "~", start);
-            break;
-        case '?':
-            if (match('?')) enqueue(TokenKind::QuestionQuestion, "??", start);
-            else if (match('.')) enqueue(TokenKind::QuestionDot, "?.", start);
-            else enqueue(TokenKind::Question, "?", start);
             break;
         default:
             enqueueError(std::string("unexpected character '") + ch + "'", start,
@@ -950,6 +938,10 @@ std::string_view tokenKindName(TokenKind kind) noexcept {
         BASIC_C_TOKEN(Range);
         BASIC_C_TOKEN(RangeInclusive);
         BASIC_C_TOKEN(Ellipsis);
+        BASIC_C_TOKEN(Spaceship);
+        BASIC_C_TOKEN(DotStar);
+        BASIC_C_TOKEN(ArrowStar);
+        BASIC_C_TOKEN(CustomOperator);
 #undef BASIC_C_TOKEN
     }
     return "Unknown";
