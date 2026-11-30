@@ -1,7 +1,14 @@
 #include "basicc/codegen/CodeGenerator.hpp"
 
 #include <cassert>
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
 #include <string>
+
+#ifndef BASIC_C_COMPILER_PATH
+#define BASIC_C_COMPILER_PATH "clang"
+#endif
 
 int main() {
     basicc::ir::Module module;
@@ -128,6 +135,19 @@ int main() {
     assert(generated.source.find("v6 = v5.score") != std::string::npos);
     assert(generated.source.find("(*v7)(int64_t)") != std::string::npos);
     assert(generated.source.find("v8 = v7(v2)") != std::string::npos);
+
+    const std::string generatedPath = "basicc_codegen_generated_test.c";
+    {
+        std::ofstream generatedFile(generatedPath);
+        assert(generatedFile.good());
+        generatedFile << generated.source;
+    }
+    const std::string compileCommand =
+        std::string("\\\"") + BASIC_C_COMPILER_PATH +
+        "\\\" -std=c11 -Werror -fsyntax-only \\"" + generatedPath + "\\\"";
+    const int compileStatus = std::system(compileCommand.c_str());
+    std::remove(generatedPath.c_str());
+    assert(compileStatus == 0);
 
     // An empty module cannot become an executable because it has no entry point.
     const basicc::ir::Module empty;

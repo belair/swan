@@ -79,6 +79,9 @@ target_compile_options(basicc_codegen PRIVATE -Wall -Wextra -Wpedantic)
 add_executable(basicc_codegen_tests tests/codegen_tests.cpp)
 target_link_libraries(basicc_codegen_tests PRIVATE basicc_codegen)
 target_compile_options(basicc_codegen_tests PRIVATE -UNDEBUG)
+target_compile_definitions(basicc_codegen_tests PRIVATE
+    BASIC_C_COMPILER_PATH="${CMAKE_C_COMPILER}"
+)
 add_test(NAME basicc_codegen_tests COMMAND basicc_codegen_tests)
 
 add_executable(basicc_ir_optimizer_tests tests/ir_optimizer_tests.cpp)
