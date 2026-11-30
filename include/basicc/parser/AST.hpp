@@ -16,7 +16,7 @@ struct Expr {
 };
 
 struct Stmt {
-    enum class Kind { Variable, Expression, If, Guard, While, Loop, Block, For, Function, Return, Import, Export, Type, Struct, Enum, Match, MatchArm };
+    enum class Kind { Variable, Expression, If, Guard, While, Loop, Block, For, Function, Return, Import, Export, Type, Struct, Enum, Field, Variant, Match, MatchArm };
     Kind kind{Kind::Expression};
     SourceLocation location{};
     std::string name;
