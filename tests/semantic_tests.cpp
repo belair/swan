@@ -225,6 +225,20 @@ int main() {
         "    return name\n"
         "greet(42)\n");
     assert(!argumentMismatch.ok());
+    auto nestedCallTypes = analyze(
+        "fn getValue() -> int\n"
+        "    return 42\n"
+        "fn consume(value int) -> int\n"
+        "    return value\n"
+        "let result int = consume(getValue())\n");
+    assert(nestedCallTypes.ok());
+    auto nestedCallMismatch = analyze(
+        "fn getValue() -> String\n"
+        "    return \"forty-two\"\n"
+        "fn consume(value int) -> int\n"
+        "    return value\n"
+        "let result int = consume(getValue())\n");
+    assert(!nestedCallMismatch.ok());
     auto returnMismatch = analyze(
         "fn count() -> int\n"
         "    return \"one\"\n");
