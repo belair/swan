@@ -74,10 +74,17 @@ functions have no executable blocks, block IDs are unique, parameter and
 instruction result IDs are unique, every block has a terminator, and every
 branch target belongs to the same function. It also validates value references
 used by instructions and terminators, rejects invalid value IDs, and checks
-the operand arity of each opcode. The verifier is intentionally structural:
-full SSA dominance, type consistency, call signatures, and ABI validation
-belong to later verification passes once the semantic type model and backend
-contracts are finalized.
+the operand arity of each opcode. It also builds the function control-flow
+graph, computes reachability and dominator sets, rejects same-block
+use-before-definition, and verifies that cross-block definitions dominate
+their uses. Function parameters are treated as entry-independent definitions
+that are available throughout the function. Unreachable blocks are checked
+for local instruction ordering; cross-block dominance is evaluated for
+reachable code.
+
+Type consistency, call-signature validation, and ABI validation remain
+separate milestones. They require a finalized semantic type model and target
+calling-convention contract; the verifier does not fabricate those guarantees.
 
 ## Type-system boundary
 
