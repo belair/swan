@@ -206,6 +206,43 @@ static void testUnknownEscapeDiagnosticPointsAtEscape() {
     require(result.errors.front().location.offset == 4);
 }
 
+
+static void testArrayAndNestedArrayTokenization() {
+    basicc::Lexer lexer("let: values = [1, 2, [3, 4], names[0]]");
+    const auto result = lexer.tokenize();
+    require(result.ok());
+
+    const std::vector<TokenKind> expected = {
+        TokenKind::KwLet, TokenKind::Colon, TokenKind::Identifier, TokenKind::Equal,
+        TokenKind::LeftBracket, TokenKind::Integer, TokenKind::Comma, TokenKind::Integer,
+        TokenKind::Comma, TokenKind::LeftBracket, TokenKind::Integer, TokenKind::Comma,
+        TokenKind::Integer, TokenKind::RightBracket, TokenKind::Comma,
+        TokenKind::Identifier, TokenKind::LeftBracket, TokenKind::Integer,
+        TokenKind::RightBracket, TokenKind::RightBracket, TokenKind::Newline,
+        TokenKind::EndOfFile
+    };
+    require(kinds(result) == expected);
+}
+
+static void testDelimiterDiagnostics() {
+    basicc::Lexer missingClose("[1, [2, 3]");
+    const auto missing = missingClose.tokenize();
+    require(!missing.ok());
+    require(missing.errors.size() == 1);
+    require(missing.errors.front().message.find("unclosed opening bracket") != std::string::npos);
+
+    basicc::Lexer extraClose("[1, 2]]");
+    const auto extra = extraClose.tokenize();
+    require(!extra.ok());
+    require(extra.errors.size() == 1);
+    require(extra.tokens[extra.tokens.size() - 3].kind == TokenKind::Error);
+
+    basicc::Lexer wrongClose("(1, 2]");
+    const auto wrong = wrongClose.tokenize();
+    require(!wrong.ok());
+    require(wrong.errors.size() == 2);
+}
+
 int main() {
     testBasicCExampleAndIndentation(); testEveryReservedKeyword(); testOperatorsAndPunctuation();
     testStringsCommentsAndNewlines(); testNumericTokens(); testLocations();
@@ -214,5 +251,7 @@ int main() {
     testRepeatedTokenizationIsStable(); testStandaloneCarriageReturnLineEndings(); testIncrementalLookaheadAndCheckpoint(); testTokenizeAfterIncrementalUseResets(); testEmptyAndNoFinalNewline();
     testCheckpointCannotCrossSourceInstances(); testCheckpointRejectsCorruptIndentationStack();
     testUnknownEscapeDiagnosticPointsAtEscape();
+    testArrayAndNestedArrayTokenization();
+    testDelimiterDiagnostics();
     return 0;
 }
