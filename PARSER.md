@@ -40,11 +40,12 @@ After building, validate a source file with:
 ./build/bac-check path/to/file.bac
 ```
 
-The command runs the lexer followed by the parser. Diagnostics include the
+The command runs the lexer, parser, and semantic analyzer. Parser diagnostics are
+forwarded through the semantic-analysis entry point. Diagnostics include the
 source filename, one-based line, and one-based column. Exit codes are:
 
-- `0`: lexing and parsing succeeded.
-- `1`: source contains a lexical or parser error.
+- `0`: lexing, parsing, and implemented semantic checks succeeded.
+- `1`: source contains a lexical, parser, or semantic error.
 - `2`: command usage or file I/O error.
 
 ## Grammar currently implemented
