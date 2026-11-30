@@ -95,10 +95,15 @@ enum or translate token kinds between the lexer and parser.
   including signed exponents and leading-dot forms such as `.5e-2`.
 - Malformed radix prefixes, digit separators, and exponents produce lexical
   diagnostics and `Error` tokens.
-- Single-quoted and double-quoted strings are supported.
+- Single-quoted and double-quoted strings are supported; triple-double-quoted
+  strings may span multiple physical lines.
+- Raw strings use `r"..."` or Swift-style hash delimiters such as
+  `r#"..."#` and `r##"..."##`. Raw strings preserve backslashes and newlines.
 - String escapes: `\\n`, `\\r`, `\\t`, `\\0`, `\\\\`, `\\"`, and `\\'`.
 - `#` and `//` begin line comments.
 - `/* ... */` block comments may span lines and nest recursively.
+- Unterminated block comments and string forms are diagnosed at their opening
+  source location.
 
 ### Operators and punctuation
 
