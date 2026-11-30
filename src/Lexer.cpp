@@ -349,6 +349,11 @@ void Lexer::scanNumber(){
             if (peek() == '+' || peek() == '-') advance();
             consumeDigits(10);
         }
+
+        if (isIdentifierStart(peek())) {
+            valid = false;
+            while (!atEnd() && isIdentifierPart(peek())) advance();
+        }
     }
 
     std::string spelling = source_.substr(begin, offset_ - begin);
@@ -765,7 +770,7 @@ void Lexer::scanUntilToken(){
 Token Lexer::nextToken(){
     if(lookahead_){Token t=std::move(*lookahead_);lookahead_.reset();return t;}
     scanUntilToken();
-    if(pending_.empty())return{TokenKind::EndOfFile,"",location()};
+    if(pending_.empty())return{TokenKind::EndOfFile,"",location(),location()};
     Token t=std::move(pending_.front());pending_.pop_front();return t;
 }
 const Token& Lexer::peekNextToken(){if(!lookahead_)lookahead_=nextToken();return*lookahead_;}
