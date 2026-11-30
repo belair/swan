@@ -237,6 +237,10 @@ void SemanticAnalyzer::analyzeExpression(const ast::Expr& expression) {
         const auto* symbol = lookup(expression.value);
         if (symbol) {
             model_.resolvedReferences[&expression] = symbol->id;
+        } else if (expression.value == "self" && !currentAggregateType_.empty()) {
+            const auto aggregate = model_.typeSymbols.find(currentAggregateType_);
+            if (aggregate != model_.typeSymbols.end())
+                model_.resolvedReferences[&expression] = aggregate->second;
         } else if (expression.value != "self" &&
                    std::find(options_.builtins.begin(), options_.builtins.end(), expression.value) == options_.builtins.end() &&
                    std::find(options_.builtinTypes.begin(), options_.builtinTypes.end(), expression.value) == options_.builtinTypes.end()) {
@@ -355,6 +359,10 @@ std::string SemanticAnalyzer::inferExpressionType(const ast::Expr& expression) {
         result = "null";
         break;
     case K::Identifier: {
+        if (expression.value == "self" && !currentAggregateType_.empty()) {
+            result = currentAggregateType_;
+            break;
+        }
         const auto* symbol = lookup(expression.value);
         if (symbol) {
             if (symbol->kind == Symbol::Kind::Type) result = symbol->name;
@@ -613,6 +621,8 @@ void SemanticAnalyzer::analyzeAggregate(const ast::Stmt& statement) {
         scope == aggregateScopeIndices_.end()) return;
 
     const auto parentScope = scopes_[scope->second].parent;
+    const auto enclosingAggregateType = currentAggregateType_;
+    currentAggregateType_ = statement.name;
     currentScope_ = scope->second;
 
     auto& memberIds = model_.aggregateMembers[&statement];
@@ -627,6 +637,7 @@ void SemanticAnalyzer::analyzeAggregate(const ast::Stmt& statement) {
         if (member) analyzeStatement(*member);
     }
     currentScope_ = parentScope;
+    currentAggregateType_ = enclosingAggregateType;
 }
 
 void SemanticAnalyzer::analyzeFunction(const ast::Stmt& statement) {
@@ -1007,6 +1018,7 @@ AnalysisResult SemanticAnalyzer::analyze(const ast::Program& program) {
     loopDepth_ = 0;
     functionDepth_ = 0;
     currentReturnType_.clear();
+    currentAggregateType_.clear();
     symbolsDeclared_ = 0;
     scopes_.push_back(Scope{});
     for (const auto& builtin : options_.builtins) {
