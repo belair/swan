@@ -98,7 +98,11 @@ enum class TokenKind {
     FatArrow,
     Range,
     RangeInclusive,
-    Ellipsis
+    Ellipsis,
+    Spaceship,
+    DotStar,
+    ArrowStar,
+    CustomOperator
 };
 
 struct SourceLocation {
