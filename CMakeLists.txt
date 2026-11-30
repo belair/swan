@@ -58,6 +58,22 @@ target_link_libraries(basicc_ir PUBLIC basicc_semantic)
 
 target_compile_options(basicc_ir PRIVATE -Wall -Wextra -Wpedantic)
 
+add_library(basicc_optimizer src/ir/Optimizer.cpp)
+target_include_directories(basicc_optimizer PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+    $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+)
+target_link_libraries(basicc_optimizer PUBLIC basicc_ir)
+target_compile_options(basicc_optimizer PRIVATE -Wall -Wextra -Wpedantic)
+
+add_library(basicc_compiler src/Compiler.cpp)
+target_include_directories(basicc_compiler PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+    $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+)
+target_link_libraries(basicc_compiler PUBLIC basicc_optimizer)
+target_compile_options(basicc_compiler PRIVATE -Wall -Wextra -Wpedantic)
+
 add_executable(bac-lex tools/bac-lex.cpp)
 target_link_libraries(bac-lex PRIVATE basicc_lexer)
 target_compile_definitions(bac-lex PRIVATE BASIC_C_VERSION="${PROJECT_VERSION}")
@@ -67,6 +83,11 @@ target_link_libraries(bac-check PRIVATE basicc_semantic)
 target_compile_definitions(bac-check PRIVATE BASIC_C_VERSION="${PROJECT_VERSION}")
 
 enable_testing()
+
+add_executable(basicc_compiler_tests tests/compiler_tests.cpp)
+target_link_libraries(basicc_compiler_tests PRIVATE basicc_compiler)
+target_compile_options(basicc_compiler_tests PRIVATE -UNDEBUG)
+add_test(NAME basicc_compiler_tests COMMAND basicc_compiler_tests)
 
 add_executable(basicc_lexer_tests tests/lexer_tests.cpp)
 target_link_libraries(basicc_lexer_tests PRIVATE basicc_lexer)
@@ -151,7 +172,7 @@ if(BASIC_C_ENABLE_FUZZING)
     )
 endif()
 
-install(TARGETS basicc_lexer basicc_parser basicc_semantic basicc_ir bac-lex bac-check
+install(TARGETS basicc_lexer basicc_parser basicc_semantic basicc_ir basicc_optimizer basicc_compiler bac-lex bac-check
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
