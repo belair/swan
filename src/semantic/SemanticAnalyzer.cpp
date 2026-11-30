@@ -230,6 +230,24 @@ void SemanticAnalyzer::analyzeBlock(const std::vector<std::unique_ptr<ast::Stmt>
     leaveScope();
 }
 
+void SemanticAnalyzer::analyzeAggregate(const ast::Stmt& statement) {
+    enterScope();
+    for (const auto& member : statement.body)
+        if (member) predeclare(*member);
+
+    auto& memberIds = model_.aggregateMembers[&statement];
+    for (const auto& member : statement.body) {
+        if (!member) continue;
+        const auto found = model_.declarations.find(member.get());
+        if (found != model_.declarations.end())
+            memberIds.push_back(found->second);
+    }
+
+    for (const auto& member : statement.body)
+        if (member) analyzeStatement(*member);
+    leaveScope();
+}
+
 void SemanticAnalyzer::analyzeFunction(const ast::Stmt& statement) {
     const auto enclosingLoopDepth = loopDepth_;
     loopDepth_ = 0;
@@ -334,7 +352,7 @@ void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
         break;
     case K::Struct:
     case K::Enum:
-        analyzeBlock(statement.body);
+        analyzeAggregate(statement);
         break;
     case K::Field:
         validateTypeName(statement.annotation, statement.location);
