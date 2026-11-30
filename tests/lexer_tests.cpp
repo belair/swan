@@ -28,8 +28,8 @@ int main() {
         assert(tokens.back() == TokenKind::EndOfFile);
         assert(tokens[0] == TokenKind::KwLet);
         assert(tokens[1] == TokenKind::Colon);
-        assert(tokens[4] == TokenKind::Equal);
-        assert(tokens[5] == TokenKind::Integer);
+        assert(tokens[3] == TokenKind::Equal);
+        assert(tokens[4] == TokenKind::Integer);
         bool sawIndent = false, sawDedent = false;
         for (const auto kind : tokens) {
             sawIndent |= kind == TokenKind::Indent;
