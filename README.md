@@ -22,8 +22,9 @@ The C++ lexer, recursive-descent parser, semantic analyzer, Basic-C IR, end-to-e
     -> native executable
 ```
 
-Basic-C uses Clang as its native compilation backend. It does not implement a
-machine-code generator of its own.
+Basic-C is designed to use Clang as its native compilation backend rather than
+implementing a machine-code generator of its own. The C/LLVM emission stage is
+not implemented yet.
 
 ## Language preview
 
@@ -78,7 +79,7 @@ The checker runs the complete implemented pipeline: lexer, parser, semantic anal
 invocation and reports source-positioned diagnostics. Exit codes are:
 
 - `0` when every file passes lexing, parsing, semantic analysis, IR generation, IR verification, and optimization.
-- `1` when at least one source contains a lexical, parser, or semantic error.
+- `1` when at least one source contains a lexical, parser, semantic, IR generation, IR verification, or optimization error.
 - `2` for invalid command usage or a file I/O error.
 
 ### Inspect tokens
