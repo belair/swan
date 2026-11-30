@@ -14,11 +14,31 @@ namespace {
 using namespace ir;
 
 std::string cIdentifier(const std::string& value) {
+    static const std::unordered_set<std::string> keywords = {
+        "auto", "break", "case", "char", "const", "continue", "default",
+        "do", "double", "else", "enum", "extern", "float", "for", "goto",
+        "if", "inline", "int", "long", "register", "restrict", "return",
+        "short", "signed", "sizeof", "static", "struct", "switch", "typedef",
+        "union", "unsigned", "void", "volatile", "while", "_Alignas",
+        "_Alignof", "_Atomic", "_Bool", "_Complex", "_Generic", "_Imaginary",
+        "_Noreturn", "_Static_assert", "_Thread_local"
+    };
+
     std::string result;
-    for (unsigned char ch : value)
-        result.push_back(std::isalnum(ch) || ch == '_' ? static_cast<char>(ch) : '_');
-    if (result.empty() || std::isdigit(static_cast<unsigned char>(result.front())))
+    result.reserve(value.size() + 5);
+    for (unsigned char ch : value) {
+        result.push_back(std::isalnum(ch) || ch == '_'
+            ? static_cast<char>(ch)
+            : '_');
+    }
+
+    if (result.empty() ||
+        std::isdigit(static_cast<unsigned char>(result.front())) ||
+        result.front() == '_' ||
+        keywords.find(result) != keywords.end()) {
         result.insert(0, "swan_");
+    }
+
     return result;
 }
 
@@ -125,7 +145,8 @@ std::string escapeCString(const std::string& input) {
         case '\0': out << "\\0"; break;
         default:
             if (ch < 0x20 || ch >= 0x7f) {
-                out << "\\x" << std::hex << std::setw(2)
+                // Fixed-width octal escapes cannot consume following hex digits.
+                out << "\\\\" << std::oct << std::setw(3)
                     << std::setfill('0') << static_cast<unsigned int>(ch)
                     << std::dec;
             } else out << static_cast<char>(ch);
@@ -377,6 +398,14 @@ private:
                 out << "    (void)printf(";
                 const Type argType = valueTypes_.count(in.operands[0])
                     ? valueTypes_.at(in.operands[0]) : Type{};
+                if (argType.kind != TypeKind::String &&
+                    argType.kind != TypeKind::Float &&
+                    argType.kind != TypeKind::Bool &&
+                    argType.kind != TypeKind::Int) {
+                    error("print/log cannot format values of type '" +
+                          argType.name + "'", in.location);
+                    return;
+                }
                 if (argType.kind == TypeKind::String)
                     out << "\"%s" << (in.text == "println" ? "\\n" : "") << "\", ";
                 else if (argType.kind == TypeKind::Float)

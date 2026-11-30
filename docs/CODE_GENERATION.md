@@ -35,3 +35,14 @@ currently use C's target ABI and require layout-compatible field types; recursiv
 by-value aggregate layouts and cross-module aggregate ABI are not yet validated.
 This backend is a code-generation milestone, not a claim that the complete Swan
 language or end-to-end compiler is finished.
+
+
+### C backend hardening
+
+The backend sanitizes C reserved words and reserved leading-underscore identifiers
+when emitting source-level type and member names. String literals use fixed-width
+octal escapes for non-printable and non-ASCII bytes so a following hexadecimal
+character cannot be consumed as part of a C hexadecimal escape. The print/log
+intrinsic accepts only the scalar types for which the backend emits a matching
+format string; unsupported aggregate, pointer, null, and iterator values produce
+a diagnostic instead of malformed C.

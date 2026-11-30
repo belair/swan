@@ -58,12 +58,19 @@ int main() {
     secondField.text = "\"Swan\"";
     entry.instructions.push_back(secondField);
 
+    basicc::ir::Instruction controlString;
+    controlString.opcode = basicc::ir::Opcode::Constant;
+    controlString.result = 11;
+    controlString.type = {basicc::ir::TypeKind::String, "string"};
+    controlString.text = std::string("\"") + static_cast<char>(1) + "A\"";
+    entry.instructions.push_back(controlString);
+
     basicc::ir::TypeDeclaration player;
     player.symbol = 20;
     player.name = "Player";
     player.kind = "struct";
     player.members.push_back({21, "score", {basicc::ir::TypeKind::Int, "i64"}});
-    player.members.push_back({22, "name", {basicc::ir::TypeKind::String, "string"}});
+    player.members.push_back({22, "switch", {basicc::ir::TypeKind::String, "string"}});
     module.types.push_back(player);
 
     basicc::ir::Instruction construct;
@@ -166,6 +173,8 @@ int main() {
     assert(generated.source.find("malloc") == std::string::npos);
     assert(generated.source.find("struct swan_type_Player") != std::string::npos);
     assert(generated.source.find(".score = v2") != std::string::npos);
+    assert(generated.source.find(".swan_switch = v4") != std::string::npos);
+    assert(generated.source.find("v11 = \"\\001A\";") != std::string::npos);
     assert(generated.source.find("v6 = v5.score") != std::string::npos);
     assert(generated.source.find("slot_1.score = v2") != std::string::npos);
     assert(generated.source.find("(*v7)(int64_t)") != std::string::npos);
