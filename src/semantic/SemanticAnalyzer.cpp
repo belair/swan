@@ -313,6 +313,16 @@ void SemanticAnalyzer::analyzeCall(const ast::Expr& expression) {
             message << "Function '" << name << "' expects " << symbol->arity
                     << " argument(s), but " << expression.arguments.size() << " provided";
             report(message.str(), expression.location);
+        } else if (symbol && symbol->kind == Symbol::Kind::Function) {
+            const auto count = std::min(symbol->parameterTypes.size(), expression.arguments.size());
+            for (std::size_t i = 0; i < count; ++i) {
+                if (symbol->parameterTypes[i].empty() || !expression.arguments[i]) continue;
+                const auto actual = inferExpressionType(*expression.arguments[i]);
+                if (!actual.empty() && !typesCompatible(symbol->parameterTypes[i], actual))
+                    report("Argument " + std::to_string(i + 1) + " of '" + name +
+                           "' expects " + symbol->parameterTypes[i] + ", got " + actual,
+                           expression.arguments[i]->location);
+            }
         }
     } else {
         analyzeExpression(*expression.left);
