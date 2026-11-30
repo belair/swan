@@ -30,7 +30,7 @@ int main(int argc, char** argv) {
     }
 
     for (const auto& error : result.errors) {
-        std::cerr << argv[1] << ':' << error.location.line << ':'
+        std::cerr << (error.filename.empty() ? argv[1] : error.filename) << ':' << error.location.line << ':'
                   << error.location.column << ": lexer error: "
                   << error.message << '\n';
     }
