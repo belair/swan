@@ -37,6 +37,7 @@ private:
     std::unique_ptr<ast::Stmt> statement();
     std::unique_ptr<ast::Stmt> variableDeclaration(ast::Stmt::BindingKind);
     std::string typeAnnotation();
+    bool consumeTypeGreater();
     std::unique_ptr<ast::Stmt> ifStatement();
     std::unique_ptr<ast::Stmt> guardStatement();
     std::unique_ptr<ast::Stmt> matchStatement();
