@@ -285,6 +285,57 @@ int main() {
     asyncCompute.blocks.push_back(asyncEntry);
     module.functions.push_back(asyncCompute);
 
+    basicc::semantic::SymbolInfo dynamicFunctionSymbol;
+    dynamicFunctionSymbol.id = 71;
+    dynamicFunctionSymbol.name = "dynamicApply";
+    dynamicFunctionSymbol.kind = basicc::semantic::SymbolKind::Function;
+    module.symbols.push_back(dynamicFunctionSymbol);
+    basicc::semantic::SymbolInfo callbackParameterSymbol;
+    callbackParameterSymbol.id = 72;
+    callbackParameterSymbol.name = "callback";
+    callbackParameterSymbol.kind = basicc::semantic::SymbolKind::Parameter;
+    callbackParameterSymbol.declaredType = "Function<int,int>";
+    module.symbols.push_back(callbackParameterSymbol);
+    basicc::semantic::SymbolInfo valueParameterSymbol;
+    valueParameterSymbol.id = 73;
+    valueParameterSymbol.name = "value";
+    valueParameterSymbol.kind = basicc::semantic::SymbolKind::Parameter;
+    valueParameterSymbol.declaredType = "int";
+    module.symbols.push_back(valueParameterSymbol);
+
+    basicc::ir::Function dynamicApply;
+    dynamicApply.symbol = 71;
+    dynamicApply.name = "dynamicApply";
+    dynamicApply.returnType = {basicc::ir::TypeKind::Int, "i64"};
+    basicc::ir::Parameter callbackParameter;
+    callbackParameter.value = 1;
+    callbackParameter.symbol = 72;
+    callbackParameter.name = "callback";
+    callbackParameter.type = {
+        basicc::ir::TypeKind::Pointer,
+        "Function<int,int>"
+    };
+    dynamicApply.parameters.push_back(callbackParameter);
+    basicc::ir::Parameter valueParameter;
+    valueParameter.value = 2;
+    valueParameter.symbol = 73;
+    valueParameter.name = "value";
+    valueParameter.type = {basicc::ir::TypeKind::Int, "i64"};
+    dynamicApply.parameters.push_back(valueParameter);
+    basicc::ir::BasicBlock dynamicEntry;
+    dynamicEntry.id = 1;
+    dynamicEntry.name = "entry";
+    basicc::ir::Instruction dynamicInvoke;
+    dynamicInvoke.opcode = basicc::ir::Opcode::IndirectCall;
+    dynamicInvoke.result = 3;
+    dynamicInvoke.type = {basicc::ir::TypeKind::Int, "i64"};
+    dynamicInvoke.operands = {1, 2};
+    dynamicEntry.instructions.push_back(dynamicInvoke);
+    dynamicEntry.terminator.kind = basicc::ir::Terminator::Kind::Return;
+    dynamicEntry.terminator.value = 3;
+    dynamicApply.blocks.push_back(dynamicEntry);
+    module.functions.push_back(dynamicApply);
+
     basicc::ir::Instruction functionReference;
     functionReference.opcode = basicc::ir::Opcode::FunctionReference;
     functionReference.result = 7;
@@ -492,6 +543,9 @@ int main() {
     assert(generated.source.find("struct swan_task_int") != std::string::npos);
     assert(generated.source.find(".result = v1") != std::string::npos);
     assert(generated.source.find("if (!v42.completed) __builtin_trap()") != std::string::npos);
+    assert(generated.source.find("struct swan_closure v1") != std::string::npos);
+    assert(generated.source.find("v1.has_environment") != std::string::npos);
+    assert(generated.source.find("((int64_t (*) (void *, int64_t))v1.function)") != std::string::npos);
 
 
     const std::string generatedPath = "basicc_codegen_generated_test.c";

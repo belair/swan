@@ -178,6 +178,15 @@ int main() {
         "        return self.name\n");
     assert(selfMember.ok());
 
+    auto dynamicFunctionValue = analyze(
+        "fn apply(callback Function<int,int>, value int) -> int\n"
+        "    return callback(value)\n"
+        "fn increment(value int) -> int\n"
+        "    return value + 1\n"
+        "fn main() -> int\n"
+        "    return apply(increment, 41)\n");
+    assert(dynamicFunctionValue.ok());
+
     auto asyncAwait = analyze(
         "async fn compute(value int) -> int\n"
         "    return value + 1\n"

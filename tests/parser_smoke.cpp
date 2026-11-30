@@ -159,6 +159,15 @@ int main() {
 
     {
         const auto parsed = parse(
+            "fn apply(callback Function<int,int>, value int) -> int\n"
+            "    return callback(value)\n");
+        assert(parsed.ok());
+        assert(parsed.program.statements[0]->parameters[0] ==
+               "callback:Function<int,int>");
+    }
+
+    {
+        const auto parsed = parse(
             "let values = [1, 2, 3]\n");
         assert(parsed.ok());
         assert(parsed.program.statements[0]->expression->kind ==

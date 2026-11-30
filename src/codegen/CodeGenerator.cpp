@@ -1,6 +1,7 @@
 #include "basicc/codegen/CodeGenerator.hpp"
 
 #include <cctype>
+#include <algorithm>
 #include <cstdint>
 #include <functional>
 #include <iomanip>
@@ -66,6 +67,9 @@ Type symbolTypeFromName(const std::string& name) {
         return {TypeKind::Float, "f64"};
     if (name == "string" || name == "String" || name == "Str" || name == "str")
         return {TypeKind::String, "string"};
+    if (name == "function" ||
+        (name.size() > 10 && name.compare(0, 9, "Function<") == 0 && name.back() == 62))
+        return {TypeKind::Pointer, name};
     if (name.size() > 7 && name.compare(0, 6, "Array<") == 0 &&
         name.back() == '>')
         return {TypeKind::Array, name.substr(6, name.size() - 7)};
@@ -76,6 +80,11 @@ Type symbolTypeFromName(const std::string& name) {
         name == "i64" || name.empty())
         return {TypeKind::Int, "i64"};
     return {TypeKind::Aggregate, name};
+}
+
+bool isFunctionTypeName(const std::string& name) {
+    return name == "function" ||
+        (name.size() > 10 && name.compare(0, 9, "Function<") == 0 && name.back() == 62);
 }
 
 std::string cType(const Type& type) {
@@ -90,7 +99,7 @@ std::string cType(const Type& type) {
     case TypeKind::Task: return "struct swan_task_" + cIdentifier(type.name);
     case TypeKind::Null: return "void *";
     case TypeKind::Pointer:
-        return type.name == "function" ? "struct swan_closure" : "void *";
+        return isFunctionTypeName(type.name) ? "struct swan_closure" : "void *";
     case TypeKind::Aggregate: return "struct swan_type_" + cIdentifier(type.name);
     case TypeKind::Enum: return "int64_t";
     case TypeKind::Unknown: return "int64_t";
@@ -154,8 +163,8 @@ Type symbolType(const Module& module, SymbolId id) {
             return {TypeKind::String, "string"};
         if (name == "Void" || name == "void")
             return {TypeKind::Void, "void"};
-        if (name == "function")
-            return {TypeKind::Pointer, "function"};
+        if (isFunctionTypeName(name))
+            return {TypeKind::Pointer, name};
         if (name.size() > 7 && name.compare(0, 6, "Array<") == 0 &&
             name.back() == '>')
             return {TypeKind::Array, name.substr(6, name.size() - 7)};
@@ -393,7 +402,7 @@ public:
             const auto functionSymbol = valueFunctionSymbols_.find(item.first);
             if (functionSymbol == valueFunctionSymbols_.end() &&
                 item.second.kind == TypeKind::Pointer &&
-                item.second.name != "function") {
+                !isFunctionTypeName(item.second.name)) {
                 error("IR value type '" + item.second.name +
                       "' requires pointer lowering", {});
                 continue;
@@ -774,52 +783,62 @@ private:
             out << "    " << result << ".function = (void (*)(void))&"
                 << fnName(target->symbol) << ";\n"
                 << "    " << result << ".environment = "
-                << environmentExpression(*target) << ";\n";
+                << environmentExpression(*target) << ";\n"
+                << "    " << result << ".has_environment = "
+                << (target->external ? "false" : "true") << ";\n";
             return;
         }
         case Opcode::IndirectCall: {
             if (in.operands.empty()) break;
-            const auto targetSymbol = valueFunctionSymbols_.find(in.operands[0]);
-            if (targetSymbol == valueFunctionSymbols_.end()) {
-                error("Indirect call target has no statically known function signature",
-                      in.location);
+            const auto calleeType = valueTypes_.find(in.operands[0]);
+            if (calleeType == valueTypes_.end() ||
+                calleeType->second.kind != TypeKind::Pointer ||
+                !isFunctionTypeName(calleeType->second.name)) {
+                error("Indirect call target is not a function value", in.location);
                 return;
             }
-            const Function* target = functionForSymbol(module_, targetSymbol->second);
-            if (!target || in.operands.size() - 1 != target->parameters.size()) {
-                error("Indirect call argument count does not match the target signature",
-                      in.location);
-                return;
-            }
-            out << "    ";
-            if (effectiveReturnType(*target).kind != TypeKind::Void)
-                out << result << " = ";
-            out << "((" << cType(effectiveReturnType(*target)) << " (*)(";
-            bool hasParameter = false;
-            if (!target->external) {
-                out << "void *";
-                hasParameter = true;
-            }
-            if (target->parameters.empty() && target->external) {
-                out << "void";
-            }
-            for (std::size_t i = 0; i < target->parameters.size(); ++i) {
-                if (hasParameter || i != 0) out << ", ";
-                out << cType(target->parameters[i].type);
-                hasParameter = true;
-            }
-            out << "))" << operand(in, 0) << ".function)(";
-            bool hasArgument = false;
-            if (!target->external) {
-                out << operand(in, 0) << ".environment";
-                hasArgument = true;
-            }
-            for (std::size_t i = 1; i < in.operands.size(); ++i) {
-                if (hasArgument || i > 1) out << ", ";
-                out << operand(in, i);
-                hasArgument = true;
-            }
-            out << ");\n";
+            const Type returnType = in.type.kind == TypeKind::Unknown
+                ? Type{TypeKind::Int, "i64"} : in.type;
+            const bool returnsVoid = returnType.kind == TypeKind::Void;
+            const auto emitArguments = [&](bool includeEnvironment) {
+                bool hasArgument = false;
+                if (includeEnvironment) {
+                    out << operand(in, 0) << ".environment";
+                    hasArgument = true;
+                }
+                for (std::size_t index = 1; index < in.operands.size(); ++index) {
+                    if (hasArgument || index > 1) out << ", ";
+                    out << operand(in, index);
+                    hasArgument = true;
+                }
+            };
+            const auto emitFunctionType = [&](bool includeEnvironment) {
+                out << "((" << cType(returnType) << " (*) (";
+                bool hasParameter = false;
+                if (includeEnvironment) {
+                    out << "void *";
+                    hasParameter = true;
+                }
+                for (std::size_t index = 1; index < in.operands.size(); ++index) {
+                    if (hasParameter || index > 1) out << ", ";
+                    const auto argumentType = valueTypes_.find(in.operands[index]);
+                    out << cType(argumentType == valueTypes_.end()
+                        ? Type{TypeKind::Int, "i64"} : argumentType->second);
+                    hasParameter = true;
+                }
+                if (!hasParameter) out << "void";
+                out << "))" << operand(in, 0) << ".function)(";
+                emitArguments(includeEnvironment);
+                out << ")";
+            };
+            out << "    if (" << operand(in, 0) << ".has_environment) {\n"
+                << "        ";
+            if (!returnsVoid) out << result << " = ";
+            emitFunctionType(true);
+            out << ";\n    } else {\n        ";
+            if (!returnsVoid) out << result << " = ";
+            emitFunctionType(false);
+            out << ";\n    }\n";
             return;
         }
         case Opcode::GetIndex:
@@ -1060,7 +1079,7 @@ Result CBackend::generate(const ir::Module& module) const {
         << "struct swan_array { void *data; size_t length; size_t element_size; };\n"
         << "struct swan_iterator { const char *string_data; struct swan_array array; "
         << "size_t index; bool is_string; char character[2]; };\n"
-        << "struct swan_closure { void (*function)(void); void *environment; };\n\n";
+        << "struct swan_closure { void (*function)(void); void *environment; bool has_environment; };\n\n";
 
     for (const ir::TypeDeclaration& type : module.types)
         out << "struct swan_type_" << cIdentifier(type.name) << ";\n";
@@ -1105,7 +1124,7 @@ Result CBackend::generate(const ir::Module& module) const {
             taskValueTypes.push_back(type.name);
         }
     };
-    for (const ir::SymbolInfo& symbol : module.symbols)
+    for (const semantic::SymbolInfo& symbol : module.symbols)
         addTaskType(symbolType(module, symbol.id));
     for (const ir::Function& function : module.functions) {
         addTaskType(function.returnType);

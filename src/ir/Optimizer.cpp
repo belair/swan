@@ -27,6 +27,7 @@ bool isPureRemovable(const Instruction& instruction) {
     case Opcode::Allocate:
     case Opcode::Load:
     case Opcode::Store:
+    case Opcode::TaskGet:
     case Opcode::Call:
     case Opcode::IndirectCall:
     case Opcode::SetMember:

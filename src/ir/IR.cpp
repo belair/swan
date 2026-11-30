@@ -45,8 +45,10 @@ Type typeFromName(
         name.back() == '>') {
         return makeType(TypeKind::Task, name.substr(5, name.size() - 6));
     }
-    if (name == "function") {
-        return makeType(TypeKind::Pointer, "function");
+    if (name == "function" ||
+        (name.size() > 10 && name.compare(0, 9, "Function<") == 0 &&
+         name.back() == '>')) {
+        return makeType(TypeKind::Pointer, name);
     }
     if (name == "Null" || name == "null") {
         return makeType(TypeKind::Null, "null");

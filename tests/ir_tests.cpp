@@ -122,6 +122,32 @@ int main() {
     assert(sawIteratorHasNext);
     assert(sawIteratorNext);
 
+    auto dynamicFunctionProgram = buildFrontend(
+        "fn apply(callback Function<int,int>, value int) -> int\n"
+        "    return callback(value)\n"
+        "fn increment(value int) -> int\n"
+        "    return value + 1\n"
+        "fn main() -> int\n"
+        "    return apply(increment, 41)\n"
+    );
+    assert(dynamicFunctionProgram.semantic.ok());
+    auto dynamicFunctionIR = generator.generate(
+        dynamicFunctionProgram.program,
+        dynamicFunctionProgram.semantic
+    );
+    assert(dynamicFunctionIR.ok());
+    bool sawDynamicIndirectCall = false;
+    for (const auto& function : dynamicFunctionIR.module.functions) {
+        if (function.name != "apply") continue;
+        for (const auto& block : function.blocks) {
+            for (const auto& instruction : block.instructions) {
+                sawDynamicIndirectCall |= instruction.opcode ==
+                    basicc::ir::Opcode::IndirectCall;
+            }
+        }
+    }
+    assert(sawDynamicIndirectCall);
+
     auto asyncAwaitProgram = buildFrontend(
         "async fn compute(value int) -> int\n"
         "    return value + 1\n"

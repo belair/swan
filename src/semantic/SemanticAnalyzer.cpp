@@ -12,6 +12,39 @@ namespace {
 bool numericType(const std::string& type) {
     return type == "int" || type == "float" || type == "Int" || type == "Float";
 }
+std::vector<std::string> genericTypeArguments(
+    const std::string& type,
+    const std::string& base
+) {
+    const std::string prefix = base + "<";
+    if (type.size() <= prefix.size() ||
+        type.compare(0, prefix.size(), prefix) != 0 || type.back() != '>') return {};
+    const std::string contents = type.substr(prefix.size(), type.size() - prefix.size() - 1);
+    std::vector<std::string> arguments;
+    std::size_t start = 0;
+    int depth = 0;
+    for (std::size_t index = 0; index < contents.size(); ++index) {
+        if (contents[index] == '<') ++depth;
+        else if (contents[index] == '>') --depth;
+        else if (contents[index] == ',' && depth == 0) {
+            arguments.push_back(contents.substr(start, index - start));
+            start = index + 1;
+        }
+    }
+    arguments.push_back(contents.substr(start));
+    for (std::string& argument : arguments) {
+        const auto first = argument.find_first_not_of(" \t");
+        const auto last = argument.find_last_not_of(" \t");
+        if (first == std::string::npos) argument.clear();
+        else argument = argument.substr(first, last - first + 1);
+    }
+    return arguments;
+}
+
+bool isFunctionType(const std::string& type) {
+    return !genericTypeArguments(type, "Function").empty();
+}
+
 bool blockAlwaysReturns(
     const std::vector<std::unique_ptr<ast::Stmt>>& statements,
     const std::unordered_set<const ast::Stmt*>& exhaustiveMatches);
@@ -80,6 +113,12 @@ void SemanticAnalyzer::report(const std::string& message, SourceLocation locatio
 
 void SemanticAnalyzer::validateTypeName(const std::string& name, SourceLocation location) {
     if (name.empty()) return;
+    const auto functionArguments = genericTypeArguments(name, "Function");
+    if (!functionArguments.empty()) {
+        for (const std::string& argument : functionArguments)
+            validateTypeName(argument, location);
+        return;
+    }
     const auto* symbol = lookup(name);
     const bool builtin = std::find(options_.builtinTypes.begin(), options_.builtinTypes.end(), name)
                          != options_.builtinTypes.end();
@@ -365,6 +404,15 @@ std::string SemanticAnalyzer::canonicalType(const std::string& type) const {
             current.back() == '>') {
             return "Array<" + canonicalType(current.substr(6, current.size() - 7)) + ">";
         }
+        const auto functionArguments = genericTypeArguments(current, "Function");
+        if (!functionArguments.empty()) {
+            std::string result = "Function<";
+            for (std::size_t index = 0; index < functionArguments.size(); ++index) {
+                if (index) result += ",";
+                result += canonicalType(functionArguments[index]);
+            }
+            return result + ">";
+        }
         const auto* symbol = lookup(current);
         if (!symbol || symbol->kind != Symbol::Kind::Type ||
             symbol->declaredType.empty()) return current;
@@ -379,6 +427,17 @@ bool SemanticAnalyzer::typesCompatible(const std::string& expected, const std::s
         return value.size() > 7 && value.compare(0, 6, "Array<") == 0 &&
                value.back() == '>';
     };
+    const auto expectedFunction = genericTypeArguments(expected, "Function");
+    const auto actualFunction = genericTypeArguments(actual, "Function");
+    if (!expectedFunction.empty() || !actualFunction.empty()) {
+        if (expectedFunction.empty() ||
+            expectedFunction.size() != actualFunction.size()) return false;
+        for (std::size_t index = 0; index < expectedFunction.size(); ++index) {
+            if (!typesCompatible(expectedFunction[index], actualFunction[index]))
+                return false;
+        }
+        return true;
+    }
     if (isArray(expected) || isArray(actual)) {
         if (!isArray(expected) || !isArray(actual)) return false;
         return typesCompatible(
@@ -459,9 +518,21 @@ std::string SemanticAnalyzer::inferExpressionType(const ast::Expr& expression) {
         }
         const auto* symbol = lookup(expression.value);
         if (symbol) {
-            if (symbol->kind == Symbol::Kind::Type) result = symbol->name;
-            else if (symbol->kind == Symbol::Kind::Function) result = "function";
-            else result = symbol->declaredType;
+            if (symbol->kind == Symbol::Kind::Type) {
+                result = symbol->name;
+            } else if (symbol->kind == Symbol::Kind::Function) {
+                std::string returnType = symbol->isAsync
+                    ? "Task<" + (symbol->returnType.empty() ? std::string("void") :
+                                  symbol->returnType) + ">"
+                    : (symbol->returnType.empty() ? std::string("void") :
+                       symbol->returnType);
+                result = "Function<" + returnType;
+                for (const std::string& parameterType : symbol->parameterTypes)
+                    result += "," + parameterType;
+                result += ">";
+            } else {
+                result = symbol->declaredType;
+            }
         }
         break;
     }
@@ -703,7 +774,18 @@ std::string SemanticAnalyzer::inferExpressionType(const ast::Expr& expression) {
             } else if (callee && model_.functionValues.find(callee->id) !=
                                       model_.functionValues.end()) {
                 const auto* target = model_.find(model_.functionValues.at(callee->id));
-                if (target) result = target->returnType;
+                if (target) {
+                    result = target->isAsync
+                        ? "Task<" + (target->returnType.empty()
+                            ? std::string("void") : target->returnType) + ">"
+                        : target->returnType;
+                }
+            } else if (callee && isFunctionType(callee->declaredType)) {
+                const auto signature = genericTypeArguments(
+                    callee->declaredType,
+                    "Function"
+                );
+                if (!signature.empty()) result = signature.front();
             } else if (expression.left->kind == K::Identifier) {
                 const auto* named = lookup(expression.left->value);
                 if (named && named->kind == Symbol::Kind::Type) {
@@ -767,6 +849,7 @@ void SemanticAnalyzer::analyzeCall(const ast::Expr& expression) {
             return;
         }
         if (symbol && symbol->kind != Symbol::Kind::Function &&
+            !isFunctionType(symbol->declaredType) &&
             model_.functionValues.find(symbol->id) == model_.functionValues.end()) {
             report("'" + callee.value + "' is not callable", callee.location);
             return;
@@ -780,6 +863,36 @@ void SemanticAnalyzer::analyzeCall(const ast::Expr& expression) {
         const auto target = model_.functionValues.find(callable->id);
         if (target != model_.functionValues.end())
             callable = model_.find(target->second);
+    }
+    if (callable && callable->kind != SymbolKind::Function &&
+        isFunctionType(callable->declaredType)) {
+        const auto signature = genericTypeArguments(
+            callable->declaredType,
+            "Function"
+        );
+        if (signature.empty()) {
+            report("Function value has an invalid signature type", callee.location);
+            return;
+        }
+        if (signature.size() - 1 != expression.arguments.size()) {
+            report("Function value expects " +
+                   std::to_string(signature.size() - 1) +
+                   " argument(s), but " +
+                   std::to_string(expression.arguments.size()) + " provided",
+                   expression.location);
+            return;
+        }
+        for (std::size_t index = 1; index < signature.size(); ++index) {
+            if (!expression.arguments[index - 1]) continue;
+            const std::string actual =
+                inferExpressionType(*expression.arguments[index - 1]);
+            if (!actual.empty() && !typesCompatible(signature[index], actual)) {
+                report("Function argument " + std::to_string(index) +
+                       " expects " + signature[index] + ", got " + actual,
+                       expression.arguments[index - 1]->location);
+            }
+        }
+        return;
     }
     if (callable && callable->kind == SymbolKind::Variant) {
         if (callable->arity != expression.arguments.size()) {

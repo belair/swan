@@ -176,6 +176,31 @@ std::unique_ptr<S> Parser::declaration() {
     return statement();
 }
 
+std::string Parser::typeAnnotation() {
+    if (!isTypeToken(peek().kind)) {
+        report("Expected type name");
+        return {};
+    }
+    std::string name = advance().lexeme;
+    if (!match(K::Less)) return name;
+
+    std::vector<std::string> arguments;
+    if (!check(K::Greater)) {
+        do {
+            arguments.push_back(typeAnnotation());
+        } while (match(K::Comma));
+    }
+    consume(K::Greater, "Expected '>' after generic type arguments");
+
+    name += "<";
+    for (std::size_t index = 0; index < arguments.size(); ++index) {
+        if (index) name += ",";
+        name += arguments[index];
+    }
+    name += ">";
+    return name;
+}
+
 std::unique_ptr<S> Parser::variableDeclaration(S::BindingKind bindingKind) {
     auto node = std::make_unique<S>();
     node->kind = S::Kind::Variable;
@@ -188,8 +213,9 @@ std::unique_ptr<S> Parser::variableDeclaration(S::BindingKind bindingKind) {
         consume(K::Identifier, "Expected variable name");
     }
 
-    if (isTypeToken(peek().kind) && peek(1).kind == K::Equal) {
-        node->annotation = advance().lexeme;
+    if (isTypeToken(peek().kind) &&
+        (peek(1).kind == K::Equal || peek(1).kind == K::Less)) {
+        node->annotation = typeAnnotation();
     } else if (match(K::QuestionQuestion)) {
         node->annotation = "optional";
     }
@@ -343,7 +369,7 @@ std::unique_ptr<S> Parser::functionDeclaration(bool isExtern) {
 
             std::string parameter = advance().lexeme;
             if (isTypeToken(peek().kind)) {
-                parameter += ":" + advance().lexeme;
+                parameter += ":" + typeAnnotation();
             } else {
                 report("Expected parameter type");
             }
@@ -354,7 +380,7 @@ std::unique_ptr<S> Parser::functionDeclaration(bool isExtern) {
 
     if (match(K::Arrow)) {
         if (isTypeToken(peek().kind)) {
-            node->annotation = advance().lexeme;
+            node->annotation = typeAnnotation();
         } else {
             report("Expected return type after '->'");
         }
@@ -440,7 +466,7 @@ std::unique_ptr<S> Parser::statement() {
         node->location = peek().location;
         node->name = advance().lexeme;
         if (isTypeToken(peek().kind)) {
-            node->annotation = advance().lexeme;
+            node->annotation = typeAnnotation();
         } else {
             report("Expected field type");
         }
@@ -467,7 +493,7 @@ std::unique_ptr<S> Parser::statement() {
                         report("Expected enum payload field type");
                         break;
                     }
-                    payload += ":" + advance().lexeme;
+                    payload += ":" + typeAnnotation();
                     node->parameters.push_back(std::move(payload));
                 } while (match(K::Comma));
             }
