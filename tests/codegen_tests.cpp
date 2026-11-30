@@ -173,7 +173,7 @@ int main() {
     assert(generated.source.find("malloc") == std::string::npos);
     assert(generated.source.find("struct swan_type_Player") != std::string::npos);
     assert(generated.source.find(".score = v2") != std::string::npos);
-    assert(generated.source.find(".swan_switch = v4") != std::string::npos);
+    assert(generated.source.find(".swan_switch_a5a87ac5b0b379b1 = v4") != std::string::npos);
     assert(generated.source.find("v11 = \"\\001A\";") != std::string::npos);
     assert(generated.source.find("v6 = v5.score") != std::string::npos);
     assert(generated.source.find("slot_1.score = v2") != std::string::npos);

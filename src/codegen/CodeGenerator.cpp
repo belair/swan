@@ -32,11 +32,24 @@ std::string cIdentifier(const std::string& value) {
             : '_');
     }
 
-    if (result.empty() ||
+    const bool requiresMangle =
+        result.empty() ||
         std::isdigit(static_cast<unsigned char>(result.front())) ||
         result.front() == '_' ||
-        keywords.find(result) != keywords.end()) {
-        result.insert(0, "swan_");
+        keywords.find(result) != keywords.end() ||
+        result != value;
+
+    if (requiresMangle) {
+        std::uint64_t hash = 14695981039346656037ull;
+        for (unsigned char ch : value) {
+            hash ^= ch;
+            hash *= 1099511628211ull;
+        }
+
+        std::ostringstream suffix;
+        suffix << "swan_" << result << "_" << std::hex
+               << std::setw(16) << std::setfill('0') << hash;
+        return suffix.str();
     }
 
     return result;
