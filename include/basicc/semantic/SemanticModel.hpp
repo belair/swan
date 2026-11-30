@@ -52,6 +52,8 @@ struct SymbolInfo {
 struct AggregateInfo {
     SymbolId symbol{0};
     bool isEnum{false};
+    // Preserves source declaration order for positional value construction.
+    std::vector<SymbolId> membersInDeclarationOrder;
     std::unordered_map<std::string, SymbolId> members;
 };
 
