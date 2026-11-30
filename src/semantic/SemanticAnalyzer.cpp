@@ -221,6 +221,8 @@ void SemanticAnalyzer::predeclare(const ast::Stmt& statement) {
             auto& symbol = scopes_[currentScope_].symbols.at(statement.name);
             symbol.declaredType = statement.annotation;
             model_.symbols[symbol.id].declaredType = statement.annotation;
+            model_.symbols[symbol.id].isMutable = symbol.mutableBinding;
+            model_.symbols[symbol.id].isConstant = symbol.compileTimeConstant;
             model_.declarations[&statement] = symbol.id;
         }
         break;
@@ -722,6 +724,8 @@ void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
             symbol.mutableBinding = statement.bindingKind == ast::Stmt::BindingKind::Var;
             symbol.compileTimeConstant = false;
             model_.symbols[symbol.id].declaredType = statement.annotation;
+            model_.symbols[symbol.id].isMutable = symbol.mutableBinding;
+            model_.symbols[symbol.id].isConstant = symbol.compileTimeConstant;
             model_.declarations[&statement] = symbol.id;
         }
         validateTypeName(statement.annotation, statement.location);
@@ -766,6 +770,7 @@ void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
                     };
                     const bool constant = isConstant(isConstant, *statement.expression);
                     symbol.compileTimeConstant = constant;
+                    model_.symbols[symbol.id].isConstant = constant;
                     if (!constant)
                         report("Initializer for const '" + statement.name +
                                "' must be a compile-time constant expression",
