@@ -144,17 +144,17 @@ int main() {
     assert(matchReturn.ok());
 
     auto stringIndex = analyze(
-        "let first String = \\"abc\\"[0]\n");
+        "let first String = \"abc\"[0]\n");
     assert(stringIndex.ok());
     auto invalidStringIndex = analyze(
-        "let first String = \\"abc\\"[\\"zero\\"]\n");
+        "let first String = \"abc\"[\"zero\"]\n");
     assert(!invalidStringIndex.ok());
     auto numericRange = analyze(
         "for index in 0 upto 10\n"
         "    let value int = index\n");
     assert(numericRange.ok());
     auto invalidRange = analyze(
-        "for index in \\"zero\\" upto 10\n"
+        "for index in \"zero\" upto 10\n"
         "    pass\n");
     assert(!invalidRange.ok());
 
