@@ -968,7 +968,6 @@ std::string_view tokenKindName(TokenKind kind) noexcept {
         BASIC_C_TOKEN(KwFrom);
         BASIC_C_TOKEN(KwUpto);
         BASIC_C_TOKEN(KwReserved);
-        BASIC_C_TOKEN(KwReserved);
         BASIC_C_TOKEN(Power);
         BASIC_C_TOKEN(IntegerDivide);
         BASIC_C_TOKEN(PlusPlus);
