@@ -60,14 +60,6 @@ target_link_libraries(basicc_ir PUBLIC basicc_semantic)
 
 target_compile_options(basicc_ir PRIVATE -Wall -Wextra -Wpedantic)
 
-add_library(basicc_codegen src/codegen/CodeGenerator.cpp)
-target_include_directories(basicc_codegen PUBLIC
-    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-    $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
-)
-target_link_libraries(basicc_codegen PUBLIC basicc_optimizer)
-target_compile_options(basicc_codegen PRIVATE -Wall -Wextra -Wpedantic)
-
 add_executable(basicc_codegen_tests tests/codegen_tests.cpp)
 target_link_libraries(basicc_codegen_tests PRIVATE basicc_codegen)
 target_compile_options(basicc_codegen_tests PRIVATE -UNDEBUG)
@@ -80,6 +72,14 @@ target_include_directories(basicc_optimizer PUBLIC
 )
 target_link_libraries(basicc_optimizer PUBLIC basicc_ir)
 target_compile_options(basicc_optimizer PRIVATE -Wall -Wextra -Wpedantic)
+
+add_library(basicc_codegen src/codegen/CodeGenerator.cpp)
+target_include_directories(basicc_codegen PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+    $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+)
+target_link_libraries(basicc_codegen PUBLIC basicc_optimizer)
+target_compile_options(basicc_codegen PRIVATE -Wall -Wextra -Wpedantic)
 
 add_executable(basicc_ir_optimizer_tests tests/ir_optimizer_tests.cpp)
 target_link_libraries(basicc_ir_optimizer_tests PRIVATE basicc_optimizer)

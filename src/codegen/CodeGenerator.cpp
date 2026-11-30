@@ -48,6 +48,29 @@ Type symbolType(const Module& module, SymbolId id) {
     return {TypeKind::Int, "i64"};
 }
 
+Type effectiveReturnType(const Function& function) {
+    if (function.returnType.kind != TypeKind::Unknown)
+        return function.returnType;
+    std::unordered_map<ValueId, Type> types;
+    for (const Parameter& parameter : function.parameters)
+        types[parameter.value] = parameter.type;
+    bool hasValueReturn = false;
+    Type inferred{TypeKind::Void, "void"};
+    for (const BasicBlock& block : function.blocks) {
+        for (const Instruction& instruction : block.instructions)
+            if (instruction.result != InvalidValue)
+                types[instruction.result] = instruction.type;
+        if (block.terminator.kind == Terminator::Kind::Return &&
+            block.terminator.value != InvalidValue) {
+            hasValueReturn = true;
+            const auto found = types.find(block.terminator.value);
+            inferred = found != types.end() && found->second.kind != TypeKind::Unknown
+                ? found->second : Type{TypeKind::Int, "i64"};
+        }
+    }
+    return hasValueReturn ? inferred : Type{TypeKind::Void, "void"};
+}
+
 std::string fnName(SymbolId id) {
     return "swan_fn_" + std::to_string(id);
 }
@@ -133,7 +156,7 @@ public:
 
     std::string emit() {
         std::ostringstream out;
-        out << cType(function_.returnType) << " " << fnName(function_.symbol) << "(";
+        out << cType(effectiveReturnType(function_)) << " " << fnName(function_.symbol) << "(";
         if (function_.parameters.empty()) out << "void";
         for (std::size_t i = 0; i < function_.parameters.size(); ++i) {
             if (i) out << ", ";
@@ -346,20 +369,14 @@ Result CBackend::generate(const ir::Module& module) const {
         << "#include <stddef.h>\n#include <stdio.h>\n\n";
 
     for (const ir::Function& function : module.functions) {
-        if (function.external) {
-            out << cType(function.returnType) << " " << fnName(function.symbol) << "(";
-            if (function.parameters.empty()) out << "void";
-            for (std::size_t i = 0; i < function.parameters.size(); ++i) {
-                if (i) out << ", ";
-                out << cType(function.parameters[i].type) << " p"
-                    << function.parameters[i].value;
-            }
-            out << ");\n";
-        } else {
-            FunctionEmitter emitter(module, function, result.diagnostics);
-            // Emit prototypes in a separate pass below; body definitions follow.
-            (void)emitter;
+        out << cType(effectiveReturnType(function)) << " " << fnName(function.symbol) << "(";
+        if (function.parameters.empty()) out << "void";
+        for (std::size_t i = 0; i < function.parameters.size(); ++i) {
+            if (i) out << ", ";
+            out << cType(function.parameters[i].type) << " p"
+                << function.parameters[i].value;
         }
+        out << ");\n";
     }
     out << "\n";
     for (const ir::Function& function : module.functions) {
@@ -374,7 +391,7 @@ Result CBackend::generate(const ir::Module& module) const {
     }
     if (mainFunction) {
         out << "int main(void) {\n";
-        if (mainFunction->returnType.kind == ir::TypeKind::Void)
+        if (effectiveReturnType(*mainFunction).kind == ir::TypeKind::Void)
             out << "    " << fnName(mainFunction->symbol) << "();\n    return 0;\n";
         else
             out << "    return (int)" << fnName(mainFunction->symbol) << "();\n";
