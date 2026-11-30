@@ -1,39 +1,92 @@
 #pragma once
+
 #include "basicc/Token.hpp"
+
 #include <memory>
 #include <string>
 #include <vector>
 
 namespace basicc::ast {
+
 struct Expr {
-    enum class Kind { Identifier, Integer, Float, String, Boolean, Null, Array, Unary, Binary, Assignment, Call, Member, Index, Group };
+    enum class Kind {
+        Identifier,
+        Integer,
+        Float,
+        String,
+        Boolean,
+        Null,
+        Array,
+        Unary,
+        Binary,
+        Assignment,
+        Call,
+        Member,
+        Index,
+        Group
+    };
+
     Kind kind{Kind::Null};
     SourceLocation location{};
     std::string value;
     bool isOptionalAccess{false};
+
     std::unique_ptr<Expr> left;
     std::unique_ptr<Expr> right;
     std::vector<std::unique_ptr<Expr>> arguments;
 };
 
 struct Stmt {
-    enum class BindingKind { Let, Var, Const };
-    enum class Kind { Variable, Expression, If, Guard, While, Loop, Block, For, Function, Return, Import, Export, Type, Struct, Enum, Field, Variant, Match, MatchArm };
+    enum class BindingKind {
+        Let,
+        Var,
+        Const
+    };
+
+    enum class Kind {
+        Variable,
+        Expression,
+        If,
+        Guard,
+        While,
+        Loop,
+        Block,
+        For,
+        Function,
+        Return,
+        Import,
+        Export,
+        Type,
+        Struct,
+        Enum,
+        Field,
+        Variant,
+        Match,
+        MatchArm
+    };
+
     Kind kind{Kind::Expression};
     SourceLocation location{};
     std::string name;
     std::string annotation;
+
     bool isExtern{false};
     bool isAsync{false};
     bool isThread{false};
+
     BindingKind bindingKind{BindingKind::Let};
+
     std::unique_ptr<Expr> expression;
     std::unique_ptr<Expr> condition;
     std::unique_ptr<Expr> pattern;
+
     std::vector<std::unique_ptr<Stmt>> body;
     std::vector<std::unique_ptr<Stmt>> alternative;
     std::vector<std::string> parameters;
 };
 
-struct Program { std::vector<std::unique_ptr<Stmt>> statements; };
+struct Program {
+    std::vector<std::unique_ptr<Stmt>> statements;
+};
+
 } // namespace basicc::ast
