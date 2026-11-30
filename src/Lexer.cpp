@@ -71,7 +71,8 @@ void Lexer::scanIndentation(){
 void Lexer::consumeNewline(){
     const auto start=location();
     if(peek()=='\r'){advance();if(peek()=='\n')advance();}else advance();
-    enqueue(TokenKind::Newline,"",start);++line_;column_=1;atLineStart_=true;
+    if (delimiters_.empty()) enqueue(TokenKind::Newline,"",start);
+    ++line_;column_=1;atLineStart_=true;
 }
 void Lexer::skipComment(){while(!atEnd()&&peek()!='\n'&&peek()!='\r')advance();}
 void Lexer::scanIdentifier(){
@@ -164,7 +165,11 @@ void Lexer::scanUntilToken(){
     while(pending_.empty()&&!finished_){
         if(atEnd()){finish();break;}
         if(atLineStart_){
-            scanIndentation();
+            if (delimiters_.empty()) {
+                scanIndentation();
+            } else {
+                while (!atEnd() && (peek() == ' ' || peek() == '\t')) advance();
+            }
             if(atEnd())continue;
             if(peek()=='\n'||peek()=='\r'){consumeNewline();break;}
             if(startsComment()){skipComment();continue;}
