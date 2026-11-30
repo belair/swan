@@ -1,6 +1,8 @@
 #pragma once
 
 #include "basicc/parser/AST.hpp"
+#include "basicc/parser/Parser.hpp"
+#include "basicc/semantic/SemanticModel.hpp"
 #include <cstddef>
 #include <string>
 #include <vector>
@@ -25,6 +27,7 @@ struct AnalysisResult {
     std::vector<Diagnostic> diagnostics;
     std::size_t symbolsDeclared{0};
     std::size_t scopesCreated{0};
+    SemanticModel model;
     bool ok() const noexcept;
 };
 
@@ -32,6 +35,10 @@ class SemanticAnalyzer {
 public:
     explicit SemanticAnalyzer(AnalysisOptions options = {});
     ~SemanticAnalyzer();
+    // Preferred entry point: propagates parser diagnostics and only analyzes
+    // a syntactically valid AST.
+    AnalysisResult analyze(const parser::ParseResult& parsed);
+    // Lower-level entry point for callers that already own a valid AST.
     AnalysisResult analyze(const ast::Program& program);
 
 private:
@@ -44,6 +51,7 @@ private:
     std::size_t loopDepth_{0};
     std::size_t functionDepth_{0};
     std::size_t symbolsDeclared_{0};
+    SemanticModel model_;
 
     void declareProgram(const ast::Program&);
     void predeclare(const ast::Stmt&);
