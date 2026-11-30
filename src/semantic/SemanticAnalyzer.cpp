@@ -1209,3 +1209,8 @@ AnalysisResult SemanticAnalyzer::analyze(const ast::Program& program) {
         }
     };
     inspectStatements(inspectStatements, program.statements);
+
+    return {diagnostics_, symbolsDeclared_, scopes_.size(), std::move(model_)};
+}
+
+} // namespace basicc::semantic
