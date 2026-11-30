@@ -31,6 +31,7 @@ void printEscaped(const std::string& value) {
 
 void printUsage(std::ostream& output) {
     output << "Basic-C lexer " << BASIC_C_VERSION << "\n"
+           << "Tokenize a Basic-C source file and print its token stream.\n"
            << "Usage: bac-lex <source.bac>\n"
            << "       bac-lex --help\n"
            << "       bac-lex --version\n";
@@ -48,6 +49,11 @@ int main(int argc, char** argv) {
         return 0;
     }
     if (argc != 2) {
+        printUsage(std::cerr);
+        return 2;
+    }
+    if (argv[1][0] == '-') {
+        std::cerr << "bac-lex: unknown option '" << argv[1] << "'\\n";
         printUsage(std::cerr);
         return 2;
     }
