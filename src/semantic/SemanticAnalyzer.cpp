@@ -142,7 +142,6 @@ void SemanticAnalyzer::predeclare(const ast::Stmt& statement) {
         if (declare(statement.name, "field", statement.location)) {
             auto& symbol = scopes_[currentScope_].symbols.at(statement.name);
             symbol.declaredType = statement.annotation;
-            symbol.mutableBinding = statement.bindingKind == ast::Stmt::BindingKind::Var;
             model_.symbols[symbol.id].declaredType = statement.annotation;
             model_.declarations[&statement] = symbol.id;
         }
@@ -295,6 +294,7 @@ void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
         if (declare(statement.name, "variable", statement.location)) {
             auto& symbol = scopes_[currentScope_].symbols.at(statement.name);
             symbol.declaredType = statement.annotation;
+            symbol.mutableBinding = statement.bindingKind == ast::Stmt::BindingKind::Var;
             model_.symbols[symbol.id].declaredType = statement.annotation;
             model_.declarations[&statement] = symbol.id;
         }
