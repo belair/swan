@@ -143,8 +143,8 @@ int main() {
         generatedFile << generated.source;
     }
     const std::string compileCommand =
-        std::string("\\\"") + BASIC_C_COMPILER_PATH +
-        "\\\" -std=c11 -Werror -fsyntax-only \\"" + generatedPath + "\\\"";
+        std::string(BASIC_C_COMPILER_PATH) +
+        " -std=c11 -Werror -fsyntax-only " + generatedPath;
     const int compileStatus = std::system(compileCommand.c_str());
     std::remove(generatedPath.c_str());
     assert(compileStatus == 0);
