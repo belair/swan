@@ -181,6 +181,7 @@ void Lexer::skipBlockComment() {
             } else {
                 advance();
             }
+            if (delimiters_.empty()) enqueue(TokenKind::Newline, "", location());
             ++line_;
             column_ = 1;
             atLineStart_ = true;
@@ -189,7 +190,10 @@ void Lexer::skipBlockComment() {
         advance();
     }
 
-    if (depth != 0) error("unterminated block comment", start);
+    if (depth != 0) {
+        enqueueError("unterminated block comment", start,
+                     source_.substr(start.offset, offset_ - start.offset));
+    }
 }
 void Lexer::scanIdentifier(){
     const auto start = location();
