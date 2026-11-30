@@ -321,5 +321,33 @@ int main() {
         verifier.verify(invalidInstructionModule);
     assert(!invalidInstructionDiagnostics.empty());
 
+    basicc::ir::Module malformedTerminatorModule;
+    basicc::ir::Function malformedTerminatorFunction;
+    malformedTerminatorFunction.name = "malformed_terminator";
+
+    basicc::ir::BasicBlock malformedTerminatorEntry;
+    malformedTerminatorEntry.id = 1;
+    malformedTerminatorEntry.name = "entry";
+
+    basicc::ir::Terminator malformedBranch;
+    malformedBranch.kind = basicc::ir::Terminator::Kind::Branch;
+    malformedBranch.first = 2;
+    malformedBranch.second = 3;
+    malformedTerminatorEntry.terminator = malformedBranch;
+
+    basicc::ir::BasicBlock malformedTerminatorTarget;
+    malformedTerminatorTarget.id = 2;
+    malformedTerminatorTarget.name = "target";
+    malformedTerminatorTarget.terminator.kind =
+        basicc::ir::Terminator::Kind::Return;
+
+    malformedTerminatorFunction.blocks.push_back(malformedTerminatorEntry);
+    malformedTerminatorFunction.blocks.push_back(malformedTerminatorTarget);
+    malformedTerminatorModule.functions.push_back(malformedTerminatorFunction);
+
+    const auto malformedTerminatorDiagnostics =
+        verifier.verify(malformedTerminatorModule);
+    assert(!malformedTerminatorDiagnostics.empty());
+
     return 0;
 }
