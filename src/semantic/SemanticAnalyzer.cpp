@@ -83,6 +83,7 @@ void SemanticAnalyzer::validateTypeName(const std::string& name, SourceLocation 
     const auto* symbol = lookup(name);
     const bool builtin = std::find(options_.builtinTypes.begin(), options_.builtinTypes.end(), name)
                          != options_.builtinTypes.end();
+    if (name == "optional") return;
     if (!builtin && (!symbol || symbol->kind != Symbol::Kind::Type))
         report("Unknown type '" + name + "'", location);
 }
