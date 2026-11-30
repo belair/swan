@@ -90,6 +90,23 @@ calling-convention contract; the verifier does not fabricate those guarantees.
 
 The current frontend does not yet provide complete static type inference,
 mutability metadata, or ABI details. The IR therefore preserves unknown types
-as `unknown` instead of inventing type guarantees. The next compiler milestone
-is to extend semantic type checking and then add a C emitter that maps these
-operations to C constructs before invoking Clang.
+as `unknown` instead of inventing type guarantees.
+
+## Optimization
+
+The optimizer verifies the module before and after transformation. Its basic
+pipeline removes unreachable blocks and dead instructions only when removing
+them cannot change observable behavior. At present, only unused constants and
+function references qualify for dead-instruction elimination. Arithmetic,
+loads, member/index reads, calls, allocations, stores, and iterator operations
+are retained because their semantics may trap, access mutable state, allocate,
+or produce observable effects. Optimization statistics report visited
+functions, removed blocks, removed instructions, and executed passes.
+
+The integrated `basicc::Compiler` pipeline runs lexing, parsing, semantic
+analysis, IR generation, verification, and optimization in order. Each
+diagnostic records the stage and source location; compilation stops at the
+first failing stage.
+
+The next compiler milestone is to extend semantic type checking and then add a
+C emitter that maps these operations to C constructs before invoking Clang.
