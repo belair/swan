@@ -71,6 +71,7 @@ private:
     void scanIdentifier();
     void scanNumber();
     void scanString();
+    void scanRawString();
     void scanPunctuation();
     void finish();
     void scanUntilToken();
