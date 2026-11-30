@@ -1,4 +1,4 @@
-import: std
+import std
 
-fn: main()
-    log: Hello, World!
+fn main()
+    print("Hello, World!")
