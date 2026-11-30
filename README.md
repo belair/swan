@@ -5,10 +5,7 @@ simple, colon-oriented syntax. Source files use the `.bac` extension.
 
 ## Project status
 
-The C++ lexer, recursive-descent parser, semantic analyzer, and semantic-model-backed Basic-C IR are implemented
-and covered by automated tests. The repository provides token inspection and
-source validation tools. Static type inference, executable code generation,
-and the standard library remain planned; this is not yet a complete compiler.
+The C++ lexer, recursive-descent parser, semantic analyzer, Basic-C IR, end-to-end compiler orchestration, IR verifier, and conservative IR optimizer are implemented and covered by automated tests. The repository provides token inspection and full frontend-to-optimized-IR validation. Native code generation, complete static type inference, ABI/runtime support, module linking, and the standard library remain planned; this is not yet a native executable compiler.
 
 ## Compiler architecture
 
@@ -18,8 +15,9 @@ and the standard library remain planned; this is not yet a complete compiler.
     -> Basic-C parser (C++)
     -> semantic analysis                 (scopes, symbols, calls, control flow)
     -> Basic-C IR                         (implemented)
-    -> IR optimization                    [planned]
-    -> C source generation                [planned]
+    -> IR verification                    (implemented)
+    -> IR optimization                    (implemented)
+    -> C/LLVM code generation             [planned]
     -> Clang
     -> native executable
 ```
@@ -79,7 +77,7 @@ Release-mode test targets explicitly keep assertions enabled.
 The checker runs the complete implemented pipeline: lexer, parser, semantic analyzer, IR generation, IR verification, and IR optimization. It can validate multiple files in one
 invocation and reports source-positioned diagnostics. Exit codes are:
 
-- `0` when every file passes lexing, parsing, and implemented semantic checks.
+- `0` when every file passes lexing, parsing, semantic analysis, IR generation, IR verification, and optimization.
 - `1` when at least one source contains a lexical, parser, or semantic error.
 - `2` for invalid command usage or a file I/O error.
 
@@ -113,9 +111,10 @@ tests/                Lexer, parser, semantic, IR, and CLI integration tests
 examples/             Basic-C example programs
 ```
 
-## Compiler IR documentation
+## Compiler documentation
 
-- [Basic-C Intermediate Representation](docs/IR.md)\n- [End-to-end compiler pipeline and optimization](docs/COMPILER_PIPELINE.md)
+- [Basic-C Intermediate Representation](docs/IR.md)
+- [End-to-end compiler pipeline and optimization](docs/COMPILER_PIPELINE.md)
 
 ## Frontend documentation
 
