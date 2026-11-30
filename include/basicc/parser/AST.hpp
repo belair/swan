@@ -16,12 +16,14 @@ struct Expr {
 };
 
 struct Stmt {
+    enum class BindingKind { Let, Var, Const };
     enum class Kind { Variable, Expression, If, Guard, While, Loop, Block, For, Function, Return, Import, Export, Type, Struct, Enum, Field, Variant, Match, MatchArm };
     Kind kind{Kind::Expression};
     SourceLocation location{};
     std::string name;
     std::string annotation;
     bool isExtern{false};
+    BindingKind bindingKind{BindingKind::Let};
     std::unique_ptr<Expr> expression;
     std::unique_ptr<Expr> condition;
     std::unique_ptr<Expr> pattern;
