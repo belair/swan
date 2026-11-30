@@ -29,7 +29,8 @@ Type typeFromName(const std::string& name) {
     if (name == "Float" || name == "Double" || name == "float") {
         return makeType(TypeKind::Float, "f64");
     }
-    if (name == "String" || name == "string") {
+    if (name == "String" || name == "Str" || name == "str" ||
+        name == "string") {
         return makeType(TypeKind::String, "string");
     }
     if (name == "Null" || name == "null") {
