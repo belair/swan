@@ -231,6 +231,8 @@ void SemanticAnalyzer::analyzeBlock(const std::vector<std::unique_ptr<ast::Stmt>
 }
 
 void SemanticAnalyzer::analyzeFunction(const ast::Stmt& statement) {
+    const auto enclosingLoopDepth = loopDepth_;
+    loopDepth_ = 0;
     ++functionDepth_;
     validateTypeName(statement.annotation, statement.location);
     enterScope();
@@ -251,6 +253,7 @@ void SemanticAnalyzer::analyzeFunction(const ast::Stmt& statement) {
     analyzeStatements(statement.body);
     leaveScope();
     --functionDepth_;
+    loopDepth_ = enclosingLoopDepth;
 }
 
 void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
