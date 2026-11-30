@@ -1568,6 +1568,49 @@ std::vector<Diagnostic> Verifier::verify(const Module& module) const {
 
             const Terminator& terminator = block.terminator;
 
+            if (terminator.kind == Terminator::Kind::Branch &&
+                (terminator.second != InvalidBlock ||
+                 terminator.condition != InvalidValue ||
+                 terminator.value != InvalidValue)) {
+                report(
+                    "Branch terminator in block '" + block.name +
+                        "' contains fields that are not valid for an unconditional branch",
+                    terminator.location
+                );
+            }
+
+            if (terminator.kind == Terminator::Kind::ConditionalBranch &&
+                terminator.value != InvalidValue) {
+                report(
+                    "Conditional branch in block '" + block.name +
+                        "' contains an unexpected return value",
+                    terminator.location
+                );
+            }
+
+            if (terminator.kind == Terminator::Kind::Return &&
+                (terminator.first != InvalidBlock ||
+                 terminator.second != InvalidBlock ||
+                 terminator.condition != InvalidValue)) {
+                report(
+                    "Return terminator in block '" + block.name +
+                        "' contains unexpected control-flow fields",
+                    terminator.location
+                );
+            }
+
+            if (terminator.kind == Terminator::Kind::Unreachable &&
+                (terminator.first != InvalidBlock ||
+                 terminator.second != InvalidBlock ||
+                 terminator.condition != InvalidValue ||
+                 terminator.value != InvalidValue)) {
+                report(
+                    "Unreachable terminator in block '" + block.name +
+                        "' must not contain operands or branch targets",
+                    terminator.location
+                );
+            }
+
             if (terminator.kind == Terminator::Kind::Branch ||
                 terminator.kind == Terminator::Kind::ConditionalBranch) {
                 if (terminator.first == InvalidBlock ||
