@@ -6,20 +6,19 @@ simple, colon-oriented syntax. Source files use the `.bac` extension.
 ## Project status
 
 The C++ lexer and recursive-descent parser are implemented and covered by
-automated tests. Semantic analysis, type checking, code generation, and the
-standard library are still planned work; this repository is not yet a complete
+automated tests. The repository currently provides a lexer inspection tool and
+a syntax checker. Semantic analysis, type checking, executable code generation,
+and the standard library are still planned work; this is not yet a complete
 compiler.
 
 ## Compiler architecture
-
-The planned compiler pipeline is:
 
 ```text
 .bac source
     -> Basic-C lexer (C++)
     -> Basic-C parser (C++)
-    -> semantic analysis
-    -> C/C++ code generation
+    -> semantic analysis                 [planned]
+    -> C source generation                [planned]
     -> Clang
     -> native executable
 ```
@@ -46,9 +45,9 @@ Function and command calls use a colon after the callee. For example,
 
 - CMake 3.16 or newer
 - Clang and clang++ with C++17 support
-- Git (to clone the repository)
+- Git
 
-## Build
+## Build and test
 
 ```sh
 git clone https://github.com/lstudiolab/basic-c.git
@@ -56,28 +55,56 @@ cd basic-c
 
 cmake -S . -B build \
   -DCMAKE_C_COMPILER=clang \
-  -DCMAKE_CXX_COMPILER=clang++
+  -DCMAKE_CXX_COMPILER=clang++ \
+  -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel
 ctest --test-dir build --output-on-failure
 ```
 
 The CMake project intentionally rejects non-Clang C and C++ compilers.
+Release-mode test targets explicitly keep assertions enabled.
 
 ## Command-line tools
 
-### Check Basic-C syntax
+### Check source syntax
 
 ```sh
 ./build/bac-check examples/hello.bac
 ```
 
 The checker runs the lexer and parser, prints source-positioned diagnostics,
-and exits with status code `0` only when both stages succeed.
+and exits with:
 
-### Inspect lexer tokens
+- `0` when lexing and parsing succeed.
+- `1` when the source contains a lexical or parser error.
+- `2` for invalid command usage or file I/O errors.
+
+### Inspect tokens
 
 ```sh
 ./build/bac-lex examples/hello.bac
+```
+
+The lexer tool prints each token's line, column, kind, and lexeme.
+
+## Install
+
+To install the command-line tools, libraries, and public headers:
+
+```sh
+cmake --install build --prefix ~/.local
+```
+
+Ensure `~/.local/bin` is on your `PATH`.
+
+## Repository layout
+
+```text
+include/basicc/       Public lexer, token, and parser headers
+src/                  Lexer and parser implementation
+tools/                bac-lex and bac-check command-line tools
+tests/                Lexer, parser, and CLI integration tests
+examples/             Basic-C example programs
 ```
 
 ## Frontend documentation
@@ -85,15 +112,7 @@ and exits with status code `0` only when both stages succeed.
 - [Lexer contract and token reference](LEXER.md)
 - [Parser grammar, AST, and integration API](PARSER.md)
 
-## Initial language keywords
-
-`fn`, `fn-thread`, `import`, `struct`, `enum`, `type`, `export`,
-`let`, `var`, `const`, `extern`, `if`, `else`, `while`, `for`,
-`in`, `loop`, `block`, `guard`, `match`, `return`, `break`,
-`continue`, `null`, `self`, `true`, `false`, `from`, and `upto`.
-
 ## Continuous integration
 
-GitHub Actions configures the project with Clang, builds all targets, and runs
-the lexer and parser test suites. Test assertions are explicitly kept enabled,
-including in Release configurations.
+GitHub Actions configures the project with Clang in Release mode, builds every
+target, and runs lexer, parser, and command-line integration tests.

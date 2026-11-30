@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(BasicC LANGUAGES C CXX)
+project(BasicC VERSION 0.1.0 LANGUAGES C CXX)
 
 # Basic-C's frontend is C++; Clang is the required native compiler backend.
 # Configure with -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++.
@@ -10,6 +10,7 @@ if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     message(FATAL_ERROR "Basic-C requires clang++ for its C++ frontend. Configure with -DCMAKE_CXX_COMPILER=clang++.")
 endif()
 
+message(STATUS "Basic-C version: ${PROJECT_VERSION}")
 message(STATUS "Basic-C C compiler: ${CMAKE_C_COMPILER}")
 message(STATUS "Basic-C C++ compiler: ${CMAKE_CXX_COMPILER}")
 
@@ -17,15 +18,23 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+include(GNUInstallDirs)
+
 add_library(basicc_lexer
     src/Token.cpp
     src/Lexer.cpp
 )
-target_include_directories(basicc_lexer PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_include_directories(basicc_lexer PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+    $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+)
 target_compile_options(basicc_lexer PRIVATE -Wall -Wextra -Wpedantic)
 
 add_library(basicc_parser src/parser/Parser.cpp)
-target_include_directories(basicc_parser PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_include_directories(basicc_parser PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+    $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+)
 target_link_libraries(basicc_parser PUBLIC basicc_lexer)
 target_compile_options(basicc_parser PRIVATE -Wall -Wextra -Wpedantic)
 
@@ -46,3 +55,29 @@ add_executable(basicc_parser_smoke tests/parser_smoke.cpp)
 target_link_libraries(basicc_parser_smoke PRIVATE basicc_parser)
 target_compile_options(basicc_parser_smoke PRIVATE -UNDEBUG)
 add_test(NAME basicc_parser_smoke COMMAND basicc_parser_smoke)
+
+# Exercise the actual command-line program, not only its underlying libraries.
+add_test(NAME bac_check_valid_source
+    COMMAND bac-check ${CMAKE_CURRENT_SOURCE_DIR}/examples/hello.bac
+)
+add_test(NAME bac_check_invalid_source
+    COMMAND ${CMAKE_COMMAND}
+        -DPROGRAM=$<TARGET_FILE:bac-check>
+        -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/invalid.bac
+        -DEXPECTED_EXIT=1
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli_test.cmake
+)
+add_test(NAME bac_check_missing_file
+    COMMAND ${CMAKE_COMMAND}
+        -DPROGRAM=$<TARGET_FILE:bac-check>
+        -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/does-not-exist.bac
+        -DEXPECTED_EXIT=2
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli_test.cmake
+)
+
+install(TARGETS basicc_lexer basicc_parser bac-lex bac-check
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+)
+install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
