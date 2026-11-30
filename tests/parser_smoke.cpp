@@ -129,6 +129,29 @@ int main() {
     }
 
     {
+        const auto parsed = parse(
+            "struct Player\n"
+            "    public health int\n"
+            "    public speed float\n"
+            "fn create_player() -> Player\n"
+            "    let player = new Player()\n"
+            "    let storage = alloc 1024\n"
+            "    let converted = cast health\n"
+            "    return player\n");
+
+        assert(parsed.ok());
+        const auto& factory = parsed.program.statements[1];
+        assert(factory->kind == basicc::ast::Stmt::Kind::Function);
+        assert(factory->body.size() == 4);
+        assert(factory->body[0]->expression->kind == basicc::ast::Expr::Kind::Unary);
+        assert(factory->body[0]->expression->value == "new");
+        assert(factory->body[1]->expression->kind == basicc::ast::Expr::Kind::Unary);
+        assert(factory->body[1]->expression->value == "alloc");
+        assert(factory->body[2]->expression->kind == basicc::ast::Expr::Kind::Unary);
+        assert(factory->body[2]->expression->value == "cast");
+    }
+
+    {
         const auto parsed = parse("let broken int =\n");
         assert(!parsed.ok());
         assert(!parsed.diagnostics.empty());
