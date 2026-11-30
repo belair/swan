@@ -105,12 +105,12 @@ enum or translate token kinds between the lexer and parser.
   diagnostics and `Error` tokens.
 - Single-quoted and double-quoted strings are supported; triple-double-quoted
   strings may span multiple physical lines.
-- Raw strings use `r"..."` or Swift-style hash delimiters such as
-  `r#"..."#` and `r##"..."##`. Raw strings preserve backslashes and newlines. C++-style `R"tag(...)tag"`
-  delimiters are also supported.
+- Raw strings use Rust-style `r"..."` / `r#"..."#`, Swift-style `#"..."#` /
+  `##"..."##` (including triple-quoted multiline forms), and C++-style
+  `R"tag(...)tag"` delimiters. Raw strings preserve backslashes and newlines.
 - Unicode escapes support Swift-style `\u{1F600}` and fixed-width C++-style
   `\u03A9` / `\U0001F600`; valid Unicode scalar values are encoded as UTF-8.
-- String escapes: `\\n`, `\\r`, `\\t`, `\\0`, `\\\\`, `\\"`, and `\\'`.
+- String escapes: `\n`, `\r`, `\t`, `\0`, `\\`, `\"`, and `\'`.
 - `#` and `//` begin line comments.
 - `/* ... */` block comments may span lines and nest recursively.
 - Unterminated block comments and string forms are diagnosed at their opening
