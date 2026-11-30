@@ -100,6 +100,22 @@ int main() {
         "    name String\n"
         "let age int = User.name\n");
     assert(!memberTypeMismatch.ok());
+    auto fieldAssignment = analyze(
+        "struct User\n"
+        "    name String\n"
+        "fn rename() -> void\n"
+        "    self.name = \"Swan\"\n");
+    assert(fieldAssignment.ok());
+    auto invalidMemberAssignment = analyze(
+        "struct User\n"
+        "    fn getName() -> String\n"
+        "        return \"Swan\"\n"
+        "User.getName = \"Swan\"\n");
+    assert(!invalidMemberAssignment.ok());
+    auto invalidFieldInitializer = analyze(
+        "struct User\n"
+        "    age int = \"old\"\n");
+    assert(!invalidFieldInitializer.ok());
 
     auto methodCall = analyze(
         "struct Math\n"
@@ -220,6 +236,18 @@ int main() {
 
     auto initializerMismatch = analyze("let count int = \"many\"\n");
     assert(!initializerMismatch.ok());
+    auto invalidArithmetic = analyze("let result int = true + 1\n");
+    assert(!invalidArithmetic.ok());
+    auto invalidLogical = analyze("let result bool = 1 and true\n");
+    assert(!invalidLogical.ok());
+    auto invalidCompoundAssignment = analyze(
+        "var count int = 1\n"
+        "count += \"one\"\n");
+    assert(!invalidCompoundAssignment.ok());
+    auto readonlyStringIndex = analyze(
+        "var value String = \"abc\"\n"
+        "value[0] = \"x\"\n");
+    assert(!readonlyStringIndex.ok());
     auto argumentMismatch = analyze(
         "fn greet(name String) -> String\n"
         "    return name\n"
