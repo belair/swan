@@ -24,7 +24,7 @@ struct AnalysisOptions {
     std::vector<std::string> builtins{"log", "print"};
     std::vector<std::string> builtinTypes{
         "Int", "int", "Float", "float", "String", "string",
-        "Bool", "bool", "Void", "void"
+        "Bool", "bool", "Void", "void", "Str", "str"
     };
 };
 
