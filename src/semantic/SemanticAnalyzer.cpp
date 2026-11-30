@@ -13,6 +13,7 @@ struct SemanticAnalyzer::Symbol {
     std::string name;
     std::size_t arity{0};
     std::string declaredType;
+    bool mutableBinding{false};
     SymbolId id{0};
     SourceLocation location{};
 };
@@ -141,6 +142,7 @@ void SemanticAnalyzer::predeclare(const ast::Stmt& statement) {
         if (declare(statement.name, "field", statement.location)) {
             auto& symbol = scopes_[currentScope_].symbols.at(statement.name);
             symbol.declaredType = statement.annotation;
+            symbol.mutableBinding = statement.bindingKind == ast::Stmt::BindingKind::Var;
             model_.symbols[symbol.id].declaredType = statement.annotation;
             model_.declarations[&statement] = symbol.id;
         }
@@ -180,6 +182,12 @@ void SemanticAnalyzer::analyzeExpression(const ast::Expr& expression) {
              expression.left->kind != K::Index)) {
             report("Invalid assignment target", expression.location);
         } else {
+            if (expression.left->kind == K::Identifier) {
+                const auto* target = lookup(expression.left->value);
+                if (target && target->kind == Symbol::Kind::Variable && !target->mutableBinding) {
+                    report("Cannot assign to immutable binding '" + target->name + "'", expression.location);
+                }
+            }
             analyzeExpression(*expression.left);
         }
         if (expression.right) analyzeExpression(*expression.right);
