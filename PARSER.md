@@ -1,10 +1,10 @@
 # Swan parser
 
-The Swan parser is a C++17 recursive-descent parser. It consumes the shared \`basicc::Token\` stream emitted by the Swan lexer and produces the AST consumed by semantic analysis.
+The Swan parser is a C++17 recursive-descent parser. It consumes the shared `basicc::Token` stream emitted by the Swan lexer and produces the AST consumed by semantic analysis.
 
 ## Frontend integration
 
-\`\`\`cpp
+```cpp
 #include "basicc/Lexer.hpp"
 #include "basicc/parser/Parser.hpp"
 
@@ -24,26 +24,26 @@ auto parsed = parser.parse();
 if (!parsed.ok()) {
     // Report parser diagnostics. Do not run semantic analysis.
 }
-\`\`\`
+```
 
-The parser consumes \`Newline\`, \`Indent\`, and \`Dedent\` tokens. It guarantees forward progress during recovery, preserves enclosing \`Dedent\` tokens, and accumulates source-positioned diagnostics.
+The parser consumes `Newline`, `Indent`, and `Dedent` tokens. It guarantees forward progress during recovery, preserves enclosing `Dedent` tokens, and accumulates source-positioned diagnostics.
 
 ## Grammar surface
 
 The parser handles the following syntax using indentation-delimited blocks and no braces or colon separators:
 
-- \`let\`, \`var\`, and \`const\` declarations with inferred or explicit types and required initializers.
-- Functions, typed parameters, return annotations, \`extern\`, \`async\`, and \`thread_fn\`.
+- `let`, `var`, and `const` declarations with inferred or explicit types and required initializers.
+- Functions, typed parameters, return annotations, `extern`, `async`, and `thread_fn`.
 - Imports, exports, type aliases, structs, classes, unions, root aggregates, enums, and enum payload declarations.
-- \`if\` / \`else if\` / \`else\`, \`guard\` / \`else\`, \`while\`, \`loop\`, \`for\` / \`in\`, and \`for\` / \`upto\`.
-- \`match\` / \`case\`, \`switch\` as a match alias, return, break, continue, pass, and nested blocks.
+- `if` / `else if` / `else`, `guard` / `else`, `while`, `loop`, `for` / `in`, and `for` / `upto`.
+- `match` / `case`, `switch` as a match alias, return, break, continue, pass, and nested blocks.
 - Qualified and nested generic type annotations, optional type suffixes, and array type suffixes.
 - Array literals, calls, member access, optional member access, indexing, optional indexing, grouping, unary and postfix operators, and assignment expressions.
 - Logical, bitwise, equality, comparison, shift, arithmetic, integer-division, remainder, and exponentiation operators.
 
 Example:
 
-\`\`\`swan
+```swan
 import std
 
 const limit int = 10
@@ -76,7 +76,7 @@ fn main()
             print("empty")
         case 6
             print("complete")
-\`\`\`
+```
 
 ## Expression precedence
 
@@ -98,13 +98,13 @@ Expressions use a layered precedence parser. From lower to higher precedence:
 14. Exponentiation (right associative).
 15. Calls, member access, indexing, and postfix operators.
 
-Exponentiation binds more tightly than a leading unary sign, so \`-2 ** 3\` parses as \`-(2 ** 3)\`.
+Exponentiation binds more tightly than a leading unary sign, so `-2 ** 3` parses as `-(2 ** 3)`.
 
 ## AST and diagnostics
 
-The AST is defined in \`include/basicc/parser/AST.hpp\`. Expressions and statements own their children. The parser preserves optional postfix-access information in the AST instead of encoding it into member names.
+The AST is defined in `include/basicc/parser/AST.hpp`. Expressions and statements own their children. The parser preserves optional postfix-access information in the AST instead of encoding it into member names.
 
-The parser returns a \`ParseResult\` containing the program and diagnostics. A failed parse may contain a partial AST for diagnostic tooling, but semantic analysis must only consume a successful result. The preferred semantic analyzer entry point accepts the \`ParseResult\` directly.
+The parser returns a `ParseResult` containing the program and diagnostics. A failed parse may contain a partial AST for diagnostic tooling, but semantic analysis must only consume a successful result. The preferred semantic analyzer entry point accepts the `ParseResult` directly.
 
 ## Explicit AST limitations
 
