@@ -40,9 +40,11 @@ target_compile_options(basicc_parser PRIVATE -Wall -Wextra -Wpedantic)
 
 add_executable(bac-lex tools/bac-lex.cpp)
 target_link_libraries(bac-lex PRIVATE basicc_lexer)
+target_compile_definitions(bac-lex PRIVATE BASIC_C_VERSION="${PROJECT_VERSION}")
 
 add_executable(bac-check tools/bac-check.cpp)
 target_link_libraries(bac-check PRIVATE basicc_parser)
+target_compile_definitions(bac-check PRIVATE BASIC_C_VERSION="${PROJECT_VERSION}")
 
 enable_testing()
 
@@ -56,9 +58,14 @@ target_link_libraries(basicc_parser_smoke PRIVATE basicc_parser)
 target_compile_options(basicc_parser_smoke PRIVATE -UNDEBUG)
 add_test(NAME basicc_parser_smoke COMMAND basicc_parser_smoke)
 
-# Exercise the actual command-line program, not only its underlying libraries.
+# Exercise the actual command-line programs, not only their underlying libraries.
 add_test(NAME bac_check_valid_source
     COMMAND bac-check ${CMAKE_CURRENT_SOURCE_DIR}/examples/hello.bac
+)
+add_test(NAME bac_check_multiple_sources
+    COMMAND bac-check
+        ${CMAKE_CURRENT_SOURCE_DIR}/examples/hello.bac
+        ${CMAKE_CURRENT_SOURCE_DIR}/examples/hello.bac
 )
 add_test(NAME bac_check_invalid_source
     COMMAND ${CMAKE_COMMAND}
@@ -74,6 +81,10 @@ add_test(NAME bac_check_missing_file
         -DEXPECTED_EXIT=2
         -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli_test.cmake
 )
+add_test(NAME bac_check_version COMMAND bac-check --version)
+add_test(NAME bac_check_help COMMAND bac-check --help)
+add_test(NAME bac_lex_version COMMAND bac-lex --version)
+add_test(NAME bac_lex_help COMMAND bac-lex --help)
 
 install(TARGETS basicc_lexer basicc_parser bac-lex bac-check
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}

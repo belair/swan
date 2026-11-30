@@ -6,10 +6,9 @@ simple, colon-oriented syntax. Source files use the `.bac` extension.
 ## Project status
 
 The C++ lexer and recursive-descent parser are implemented and covered by
-automated tests. The repository currently provides a lexer inspection tool and
-a syntax checker. Semantic analysis, type checking, executable code generation,
-and the standard library are still planned work; this is not yet a complete
-compiler.
+automated tests. The repository provides a lexer inspection tool and a syntax
+checker. Semantic analysis, type checking, executable code generation, and the
+standard library are still planned work; this is not yet a complete compiler.
 
 ## Compiler architecture
 
@@ -70,19 +69,24 @@ Release-mode test targets explicitly keep assertions enabled.
 
 ```sh
 ./build/bac-check examples/hello.bac
+./build/bac-check examples/hello.bac another-file.bac
+./build/bac-check --help
+./build/bac-check --version
 ```
 
-The checker runs the lexer and parser, prints source-positioned diagnostics,
-and exits with:
+The checker runs the lexer and parser. It can validate multiple files in one
+invocation and reports source-positioned diagnostics. Exit codes are:
 
-- `0` when lexing and parsing succeed.
-- `1` when the source contains a lexical or parser error.
-- `2` for invalid command usage or file I/O errors.
+- `0` when every file parses successfully.
+- `1` when at least one source contains a lexical or parser error.
+- `2` for invalid command usage or a file I/O error.
 
 ### Inspect tokens
 
 ```sh
 ./build/bac-lex examples/hello.bac
+./build/bac-lex --help
+./build/bac-lex --version
 ```
 
 The lexer tool prints each token's line, column, kind, and lexeme.

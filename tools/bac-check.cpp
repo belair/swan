@@ -7,7 +7,16 @@
 #include <string>
 #include <utility>
 
+#ifndef BASIC_C_VERSION
+#define BASIC_C_VERSION "0.1.0"
+#endif
+
 namespace {
+
+void printUsage(std::ostream& output) {
+    output << "Usage: bac-check [--help] [--version] <source.bac>...\n"
+              "Parse one or more Basic-C source files and report syntax errors.\n";
+}
 
 void printLexicalDiagnostics(const basicc::LexResult& result,
                              const std::string& fallbackFilename) {
@@ -20,15 +29,7 @@ void printLexicalDiagnostics(const basicc::LexResult& result,
     }
 }
 
-} // namespace
-
-int main(int argc, char** argv) {
-    if (argc != 2) {
-        std::cerr << "usage: bac-check <source.bac>\n";
-        return 2;
-    }
-
-    const std::string filename = argv[1];
+int checkFile(const std::string& filename) {
     std::ifstream input(filename, std::ios::binary);
     if (!input) {
         std::cerr << "bac-check: cannot open '" << filename << "'\n";
@@ -53,12 +54,44 @@ int main(int argc, char** argv) {
                   << diagnostic.message << '\n';
     }
 
-    if (!parsed.ok()) {
-        return 1;
-    }
+    if (!parsed.ok()) return 1;
 
     std::cout << filename << ": syntax OK ("
               << parsed.program.statements.size()
               << " top-level statements)\n";
     return 0;
+}
+
+} // namespace
+
+int main(int argc, char** argv) {
+    if (argc == 2 && (std::string(argv[1]) == "--help" ||
+                      std::string(argv[1]) == "-h")) {
+        printUsage(std::cout);
+        return 0;
+    }
+    if (argc == 2 && std::string(argv[1]) == "--version") {
+        std::cout << "bac-check " << BASIC_C_VERSION << '\n';
+        return 0;
+    }
+    if (argc < 2) {
+        printUsage(std::cerr);
+        return 2;
+    }
+
+    int result = 0;
+    for (int i = 1; i < argc; ++i) {
+        const std::string argument = argv[i];
+        if (argument == "--help" || argument == "-h" ||
+            argument == "--version" || (!argument.empty() && argument[0] == '-')) {
+            std::cerr << "bac-check: unexpected option '" << argument << "'\n";
+            printUsage(std::cerr);
+            return 2;
+        }
+
+        const int fileResult = checkFile(argument);
+        if (fileResult == 2) result = 2;
+        else if (fileResult == 1 && result == 0) result = 1;
+    }
+    return result;
 }
