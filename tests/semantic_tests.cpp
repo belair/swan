@@ -226,6 +226,23 @@ int main() {
     assert(mutableBinding.ok());
     auto constant = analyze("const item int = 1\nitem = 2\n");
     assert(!constant.ok());
+    auto bindingMetadata = analyze(
+        "let frozen int = 1\n"
+        "var mutable int = 2\n"
+        "const fixed int = 3\n");
+    assert(bindingMetadata.ok());
+    bool foundLet = false;
+    bool foundVar = false;
+    bool foundConst = false;
+    for (const auto& symbol : bindingMetadata.model.symbols) {
+        if (symbol.name == "frozen")
+            foundLet = !symbol.isMutable && !symbol.isConstant;
+        if (symbol.name == "mutable")
+            foundVar = symbol.isMutable && !symbol.isConstant;
+        if (symbol.name == "fixed")
+            foundConst = !symbol.isMutable && symbol.isConstant;
+    }
+    assert(foundLet && foundVar && foundConst);
 
     auto arity = analyze(
         "fn add(a int, b int)\n"
