@@ -191,6 +191,7 @@ void Lexer::skipBlockComment() {
         advance();
     }
 
+    if (depth == 0) atLineStart_ = false;
     if (depth != 0) {
         enqueueError("unterminated block comment", start,
                      source_.substr(start.offset, offset_ - start.offset));
