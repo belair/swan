@@ -7,11 +7,11 @@ int main() {
     basicc::Compiler compiler;
 
     const std::string validSource =
-        "fn: main()\n"
-        "    log: Hello, World!\n";
+        "fn main()\n"
+        "    print(\"Hello, World!\")\n";
 
     const basicc::CompilationResult valid =
-        compiler.compile(validSource, "valid.bac");
+        compiler.compile(validSource, "valid.swan");
 
     assert(valid.ok());
     assert(valid.statistics.tokenCount > 0);
@@ -19,10 +19,10 @@ int main() {
     assert(valid.statistics.functionCount > 0);
 
     const std::string lexicalError =
-        "let: value = \"unterminated\n";
+        "let value = \"unterminated\n";
 
     const basicc::CompilationResult invalidLexical =
-        compiler.compile(lexicalError, "invalid-lexical.bac");
+        compiler.compile(lexicalError, "invalid-lexical.swan");
 
     assert(!invalidLexical.ok());
     assert(!invalidLexical.diagnostics.empty());
@@ -30,10 +30,10 @@ int main() {
            basicc::CompilationStage::Lexing);
 
     const std::string semanticError =
-        "let: value: MissingType = 1\n";
+        "let value MissingType = 1\n";
 
     const basicc::CompilationResult invalidSemantic =
-        compiler.compile(semanticError, "invalid-semantic.bac");
+        compiler.compile(semanticError, "invalid-semantic.swan");
 
     assert(!invalidSemantic.ok());
     assert(!invalidSemantic.diagnostics.empty());
@@ -46,7 +46,7 @@ int main() {
 
     basicc::Compiler noOptimizationCompiler(noOptimizationOptions);
     const basicc::CompilationResult unoptimized =
-        noOptimizationCompiler.compile(validSource, "unoptimized.bac");
+        noOptimizationCompiler.compile(validSource, "unoptimized.swan");
 
     assert(unoptimized.ok());
     assert(unoptimized.statistics.optimization.instructionsRemoved == 0);
