@@ -54,6 +54,7 @@ through `SemanticModel::typeOf(const ast::Expr&)`. The analyzer handles:
 - Numeric arithmetic, string concatenation, comparison, logical, bitwise,
   shift, remainder, and integer-division operators.
 - Direct calls and calls to methods declared in aggregates.
+- Positional struct construction, checked against field order and field types.
 - Struct field access and enum variant access through member expressions.
 - String indexing with integer indices.
 
@@ -126,19 +127,16 @@ arguments, optional payload types, closures, destructuring patterns, or
 ownership/borrow declarations. The parser can recognize additional prefix forms such as `try`, `throw`, and
 `cast`; their error and conversion models are not fully defined yet. The
 analyzer diagnoses unsupported forms rather than assigning guessed types. Null-coalescing assignment is
-also rejected until optional payload types are represented. Consequently,
-semantic analysis cannot provide
-element-type inference for general collections, generic constraint checking,
-optional/nullability flow analysis, closure capture analysis, or ownership and
-lifetime checking yet. These require language syntax and AST design before
+also rejected until optional payload types are represented. Consequently, semantic analysis cannot provide element-type inference for
+general collections, generic constraint checking, optional/nullability flow
+analysis, closure capture analysis, or destructuring binding analysis yet. These require language syntax and AST design before
 they can be implemented correctly.
 
 The current AST also does not retain access modifiers on aggregate members, so
 private-member visibility cannot be enforced. Import declarations are recorded
 as module symbols, but module discovery and cross-module name resolution are
-not yet implemented. Match exhaustiveness is proven
-for Boolean and enum subjects; arbitrary user-defined algebraic data types are
-not represented. Definite assignment beyond declaration initialization and
+not yet implemented. Match exhaustiveness is proven for Boolean and enum subjects; arbitrary
+user-defined algebraic data types are not represented. Definite assignment beyond declaration initialization and
 simple lexical scope rules is not yet a separate data-flow pass.
 
 ## Build integration
