@@ -41,6 +41,38 @@ loads, allocations, calls, iterator state operations, or aggregate writes.
 This avoids changing observable behavior while the language's complete type,
 memory, and effect systems are still being developed.
 
+## Memory-management contract
+
+Basic-C does not target a tracing garbage collector. The compiler is responsible
+for determining storage duration and emitting deterministic storage operations.
+
+The intended generated-program contract is:
+
+- Scalar locals and temporaries use registers or statically planned stack slots.
+- Fixed-size aggregates use stack or static storage when their lifetime and size
+  are known at compile time.
+- No implicit per-object runtime heap allocation is permitted.
+- No tracing or stop-the-world garbage collector is part of the runtime.
+- Programs that require dynamically sized storage must use an explicit,
+  caller-provided storage region or an explicitly selected allocator API.
+- The compiler must prove object lifetimes do not outlive their storage. If it
+  cannot prove a safe placement, compilation must diagnose the program rather
+  than silently insert an unbounded allocation.
+
+This is a language/runtime contract, not a claim that the current compiler
+implementation is already allocation-free. The compiler itself processes
+arbitrary-sized source files and therefore still needs backing storage. Its
+frontend currently contains individually allocated AST nodes
+(`std::unique_ptr`) and dynamically growing standard containers. Replacing
+those with compilation-lifetime arenas and contiguous node storage is a
+separate implementation task. Such arenas are bulk-reclaimed; they are not a
+garbage collector and do not manage objects in generated programs.
+
+The IR optimizer's normal dense-`ValueId` dead-code-elimination path now uses
+a contiguous value-state table and a vector worklist. Sparse externally-authored
+IR retains a guarded associative fallback so an unusual ID cannot force a
+huge dense allocation.
+
 ## API example
 
 ```cpp
