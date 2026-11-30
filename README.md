@@ -39,6 +39,8 @@ const std::vector<basicc::Token>& tokens = result.tokens;
 
 Token streams include `Newline`, `Indent`, and `Dedent` so the parser can construct indentation-based blocks. Every token carries a 1-based line and column. The stream always ends with `EndOfFile`.
 
+See [LEXER.md](LEXER.md) for the complete lexer token contract, diagnostics, and supported lexical forms.
+
 ## Parser tests
 
 The parser integration test sends tokens produced by the repository lexer directly into the parser:
