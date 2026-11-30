@@ -425,12 +425,27 @@ struct IRGenerator::FunctionBuilder {
                 return InvalidValue;
             }
 
+            Type callType = expressionType(
+                expression,
+                makeType(TypeKind::Unknown, "unknown")
+            );
+
+            if (callType.kind == TypeKind::Void) {
+                emit(
+                    Opcode::Call,
+                    InvalidValue,
+                    std::move(callType),
+                    std::move(arguments),
+                    expression.left->value,
+                    expression.location,
+                    symbol
+                );
+                return InvalidValue;
+            }
+
             return emitValue(
                 Opcode::Call,
-                expressionType(
-                    expression,
-                    makeType(TypeKind::Unknown, "unknown")
-                ),
+                std::move(callType),
                 std::move(arguments),
                 expression.left->value,
                 expression.location,
@@ -441,9 +456,26 @@ struct IRGenerator::FunctionBuilder {
         const ValueId callee = lowerExpression(*expression.left);
         arguments.insert(arguments.begin(), callee);
 
+        Type callType = expressionType(
+            expression,
+            makeType(TypeKind::Unknown, "unknown")
+        );
+
+        if (callType.kind == TypeKind::Void) {
+            emit(
+                Opcode::IndirectCall,
+                InvalidValue,
+                std::move(callType),
+                std::move(arguments),
+                {},
+                expression.location
+            );
+            return InvalidValue;
+        }
+
         return emitValue(
             Opcode::IndirectCall,
-            makeType(TypeKind::Unknown, "unknown"),
+            std::move(callType),
             std::move(arguments),
             {},
             expression.location
@@ -1580,8 +1612,9 @@ std::vector<Diagnostic> Verifier::verify(const Module& module) const {
                     instruction.opcode == Opcode::Load ||
                     instruction.opcode == Opcode::Unary ||
                     instruction.opcode == Opcode::Binary ||
-                    instruction.opcode == Opcode::Call ||
-                    instruction.opcode == Opcode::IndirectCall ||
+                    ((instruction.opcode == Opcode::Call ||
+                      instruction.opcode == Opcode::IndirectCall) &&
+                     instruction.type.kind != TypeKind::Void) ||
                     instruction.opcode == Opcode::GetMember ||
                     instruction.opcode == Opcode::GetIndex ||
                     instruction.opcode == Opcode::IteratorBegin ||
