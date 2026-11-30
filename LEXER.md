@@ -31,7 +31,7 @@ enum or translate token kinds between the lexer and parser.
   without a line-ending character receives a synthetic `Newline`.
 - Indented blocks are represented by `Indent` and `Dedent`.
 - Blank and comment-only lines do not change indentation levels.
-- Indentation uses spaces or tabs. A tab advances indentation by four columns.
+- Indentation uses spaces or tabs. A tab advances indentation to the next four-column boundary.
   Mixing spaces and tabs on a non-blank code line is diagnosed.
 - Indentation must return to a previously seen level. Invalid dedents produce
   diagnostics.
