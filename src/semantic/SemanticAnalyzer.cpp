@@ -36,6 +36,15 @@ void SemanticAnalyzer::report(const std::string& message, SourceLocation locatio
     diagnostics_.push_back({Severity::Error, message, location});
 }
 
+void SemanticAnalyzer::validateTypeName(const std::string& name, SourceLocation location) {
+    if (name.empty()) return;
+    const auto* symbol = lookup(name);
+    const bool builtin = std::find(options_.builtinTypes.begin(), options_.builtinTypes.end(), name)
+                         != options_.builtinTypes.end();
+    if (!builtin && (!symbol || symbol->kind != Symbol::Kind::Type))
+        report("Unknown type '" + name + "'", location);
+}
+
 void SemanticAnalyzer::enterScope() {
     Scope scope;
     scope.parent = currentScope_;
@@ -223,6 +232,7 @@ void SemanticAnalyzer::analyzeBlock(const std::vector<std::unique_ptr<ast::Stmt>
 
 void SemanticAnalyzer::analyzeFunction(const ast::Stmt& statement) {
     ++functionDepth_;
+    validateTypeName(statement.annotation, statement.location);
     enterScope();
     for (const auto& parameter : statement.parameters) {
         const auto separator = parameter.find(':');
@@ -233,6 +243,7 @@ void SemanticAnalyzer::analyzeFunction(const ast::Stmt& statement) {
             if (typeSeparator != std::string::npos) {
                 parameterSymbol.declaredType = parameter.substr(typeSeparator + 1);
                 model_.symbols[parameterSymbol.id].declaredType = parameterSymbol.declaredType;
+                validateTypeName(parameterSymbol.declaredType, statement.location);
             }
             model_.functionParameters[&statement].push_back(parameterSymbol.id);
         }
@@ -252,6 +263,7 @@ void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
             model_.symbols[symbol.id].declaredType = statement.annotation;
             model_.declarations[&statement] = symbol.id;
         }
+        validateTypeName(statement.annotation, statement.location);
         if (statement.expression) analyzeExpression(*statement.expression);
         break;
     case K::Function:
@@ -322,6 +334,7 @@ void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
         analyzeBlock(statement.body);
         break;
     case K::Field:
+        validateTypeName(statement.annotation, statement.location);
         if (statement.expression) analyzeExpression(*statement.expression);
         break;
     case K::Variant:
