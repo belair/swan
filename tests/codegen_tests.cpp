@@ -358,7 +358,7 @@ int main() {
     assert(generated.source.find("v32 = *((int64_t *)v30->array.data") != std::string::npos);
     assert(generated.source.find("v33 = v27.length") != std::string::npos);
     assert(generated.source.find("struct swan_type_Outcome") != std::string::npos);
-    assert(generated.source.find(".payload.Some = { .value = v25 }") != std::string::npos);
+    assert(generated.source.find(".payload.Some = {.value = v25}") != std::string::npos);
     assert(generated.source.find("v36 = (v34.tag == v35.tag)") != std::string::npos);
 
 
