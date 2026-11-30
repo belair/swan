@@ -614,16 +614,38 @@ std::unique_ptr<S> Parser::statement() {
         return e;
     }
     std::unique_ptr<E> Parser::unary() {
-        if(match(K::Bang)||match(K::Minus)) {
-            auto o=previous();
-            auto n=std::make_unique<E>();
-            n->kind=E::Kind::Unary;
-            n->location=o.location;
-            n->value=o.lexeme;
-            n->right=unary();
-            return n;
+        if (match(K::Bang) || match(K::Minus)) {
+            const auto operation = previous();
+            auto node = std::make_unique<E>();
+            node->kind = E::Kind::Unary;
+            node->location = operation.location;
+            node->value = operation.lexeme;
+            node->right = unary();
+            return node;
         }
-        if(check(K::KwReserved)&&(peek().lexeme=="not" || peek().lexeme=="await" || peek().lexeme=="try")) { auto o=advance(); auto n=std::make_unique<E>(); n->kind=E::Kind::Unary; n->location=o.location; n->value=o.lexeme; n->right=unary(); return n; }
+
+        if (check(K::KwReserved)) {
+            const std::string& keyword = peek().lexeme;
+            const bool isPrefixOperator =
+                keyword == "not" ||
+                keyword == "await" ||
+                keyword == "try" ||
+                keyword == "new" ||
+                keyword == "alloc" ||
+                keyword == "cast" ||
+                keyword == "throw";
+
+            if (isPrefixOperator) {
+                const auto operation = advance();
+                auto node = std::make_unique<E>();
+                node->kind = E::Kind::Unary;
+                node->location = operation.location;
+                node->value = operation.lexeme;
+                node->right = unary();
+                return node;
+            }
+        }
+
         return power();
     }
     std::unique_ptr<E> Parser::power() {
