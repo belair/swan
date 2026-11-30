@@ -51,7 +51,13 @@ private:
     std::unique_ptr<ast::Expr> expression();
     std::unique_ptr<ast::Expr> assignment();
     std::unique_ptr<ast::Expr> logicalOr();
+    std::unique_ptr<ast::Expr> logicalXor();
     std::unique_ptr<ast::Expr> logicalAnd();
+    std::unique_ptr<ast::Expr> bitwiseOr();
+    std::unique_ptr<ast::Expr> bitwiseXor();
+    std::unique_ptr<ast::Expr> bitwiseAnd();
+    std::unique_ptr<ast::Expr> shift();
+    std::unique_ptr<ast::Expr> power();
     std::unique_ptr<ast::Expr> equality();
     std::unique_ptr<ast::Expr> comparison();
     std::unique_ptr<ast::Expr> term();
