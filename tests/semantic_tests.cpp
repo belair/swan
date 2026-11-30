@@ -178,6 +178,15 @@ int main() {
         "        return self.name\n");
     assert(selfMember.ok());
 
+    auto nestedClosure = analyze(
+        "fn outer(value int) -> int\n"
+        "    var offset int = 5\n"
+        "    fn inner() -> int\n"
+        "        return value + offset\n"
+        "    let callback = inner\n"
+        "    return callback()\n");
+    assert(nestedClosure.ok());
+
     auto payloadEnum = analyze(
         "enum Result\n"
         "    Ok(value int)\n"

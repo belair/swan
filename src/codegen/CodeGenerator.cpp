@@ -82,8 +82,9 @@ std::string cType(const Type& type) {
     case TypeKind::String: return "const char *";
     case TypeKind::Array: return "struct swan_array";
     case TypeKind::Iterator: return "struct swan_iterator *";
-    case TypeKind::Null:
-    case TypeKind::Pointer: return "void *";
+    case TypeKind::Null: return "void *";
+    case TypeKind::Pointer:
+        return type.name == "function" ? "struct swan_closure" : "void *";
     case TypeKind::Aggregate: return "struct swan_type_" + cIdentifier(type.name);
     case TypeKind::Enum: return "int64_t";
     case TypeKind::Unknown: return "int64_t";
@@ -147,6 +148,8 @@ Type symbolType(const Module& module, SymbolId id) {
             return {TypeKind::String, "string"};
         if (name == "Void" || name == "void")
             return {TypeKind::Void, "void"};
+        if (name == "function")
+            return {TypeKind::Pointer, "function"};
         if (name.size() > 7 && name.compare(0, 6, "Array<") == 0 &&
             name.back() == '>')
             return {TypeKind::Array, name.substr(6, name.size() - 7)};
@@ -285,6 +288,13 @@ public:
                     }
                     if (instruction.opcode == Opcode::FunctionReference)
                         valueFunctionSymbols_[instruction.result] = instruction.symbol;
+                    if (instruction.opcode == Opcode::Load) {
+                        const auto capturedFunction =
+                            slotFunctionSymbols_.find(instruction.symbol);
+                        if (capturedFunction != slotFunctionSymbols_.end())
+                            valueFunctionSymbols_[instruction.result] =
+                                capturedFunction->second;
+                    }
                     if (instruction.opcode == Opcode::IndirectCall &&
                         !instruction.operands.empty()) {
                         const auto target = valueFunctionSymbols_.find(instruction.operands[0]);
@@ -296,21 +306,69 @@ public:
                     if (instruction.opcode != Opcode::Allocate)
                         valueTypes_[instruction.result] = type;
                 }
+                if (instruction.opcode == Opcode::Store &&
+                    instruction.symbol != InvalidSymbol &&
+                    instruction.operands.size() == 2) {
+                    const auto storedFunction =
+                        valueFunctionSymbols_.find(instruction.operands[1]);
+                    if (storedFunction != valueFunctionSymbols_.end())
+                        slotFunctionSymbols_[instruction.symbol] =
+                            storedFunction->second;
+                }
                 if (instruction.opcode == Opcode::Allocate &&
-                    instruction.symbol != InvalidSymbol)
+                    instruction.symbol != InvalidSymbol &&
+                    !isCapturedSymbol(instruction.symbol))
                     slots_.insert(instruction.symbol);
             }
         }
     }
 
+    bool isCapturedSymbol(SymbolId symbol) const {
+        for (const Parameter& capture : function_.captures) {
+            if (capture.symbol == symbol) return true;
+        }
+        return false;
+    }
+
+    std::string capturePointer(SymbolId symbol) const {
+        for (std::size_t index = 0; index < function_.captures.size(); ++index) {
+            if (function_.captures[index].symbol == symbol) {
+                return "((struct swan_env_" + std::to_string(function_.symbol) +
+                    " *)environment)->capture_" + std::to_string(index);
+            }
+        }
+        return "&" + slotName(symbol);
+    }
+
+    std::string environmentExpression(const Function& target) const {
+        if (target.captures.empty()) return "NULL";
+        std::ostringstream out;
+        out << "&(struct swan_env_" << target.symbol << "){";
+        for (std::size_t index = 0; index < target.captures.size(); ++index) {
+            if (index) out << ", ";
+            out << ".capture_" << index << " = "
+                << capturePointer(target.captures[index].symbol);
+        }
+        out << "}";
+        return out.str();
+    }
+
     std::string emit() {
         std::ostringstream out;
         out << cType(effectiveReturnType(function_)) << " " << fnName(function_.symbol) << "(";
-        if (function_.parameters.empty()) out << "void";
+        bool hasParameter = false;
+        if (!function_.external) {
+            out << "void *environment";
+            hasParameter = true;
+        }
+        if (function_.parameters.empty() && function_.external) {
+            out << "void";
+        }
         for (std::size_t i = 0; i < function_.parameters.size(); ++i) {
-            if (i) out << ", ";
+            if (hasParameter || i != 0) out << ", ";
             out << cType(function_.parameters[i].type) << " "
                 << valueName(function_.parameters[i].value);
+            hasParameter = true;
         }
         out << ")";
         if (function_.external) return out.str() + ";\n";
@@ -325,25 +383,15 @@ public:
                 continue;
             const auto functionSymbol = valueFunctionSymbols_.find(item.first);
             if (functionSymbol == valueFunctionSymbols_.end() &&
-                item.second.kind == TypeKind::Pointer) {
+                item.second.kind == TypeKind::Pointer &&
+                item.second.name != "function") {
                 error("IR value type '" + item.second.name +
                       "' requires pointer lowering", {});
                 continue;
             }
             if (functionSymbol != valueFunctionSymbols_.end()) {
-                const Function* target = functionForSymbol(module_, functionSymbol->second);
-                if (!target) {
-                    error("Function reference points to an unknown function symbol", {});
-                    continue;
-                }
-                out << "    " << cType(effectiveReturnType(*target)) << " (*"
-                    << valueName(item.first) << ")(";
-                if (target->parameters.empty()) out << "void";
-                for (std::size_t i = 0; i < target->parameters.size(); ++i) {
-                    if (i) out << ", ";
-                    out << cType(target->parameters[i].type);
-                }
-                out << ") = NULL;\n";
+                out << "    struct swan_closure " << valueName(item.first)
+                    << " = {0};\n";
             } else {
                 out << "    " << cType(item.second) << " " << valueName(item.first)
                     << " = {0};\n";
@@ -444,15 +492,25 @@ private:
                 error("Load has no symbol-backed stack slot", in.location);
                 return;
             }
-            out << "    " << result << " = " << slotName(in.symbol) << ";\n";
+            if (isCapturedSymbol(in.symbol)) {
+                out << "    " << result << " = *(" << capturePointer(in.symbol)
+                    << ");\n";
+            } else {
+                out << "    " << result << " = " << slotName(in.symbol) << ";\n";
+            }
             return;
         case Opcode::Store:
             if (in.symbol == InvalidSymbol) {
                 error("Store has no symbol-backed stack slot", in.location);
                 return;
             }
-            out << "    " << slotName(in.symbol) << " = "
-                << operand(in, 1) << ";\n";
+            if (isCapturedSymbol(in.symbol)) {
+                out << "    *(" << capturePointer(in.symbol) << ") = "
+                    << operand(in, 1) << ";\n";
+            } else {
+                out << "    " << slotName(in.symbol) << " = "
+                    << operand(in, 1) << ";\n";
+            }
             return;
         case Opcode::Unary:
             if (in.operands.size() != 1) break;
@@ -585,9 +643,15 @@ private:
                 if (effectiveReturnType(*callee).kind != TypeKind::Void)
                     out << result << " = ";
                 out << fnName(callee->symbol) << "(";
+                bool hasArgument = false;
+                if (!callee->external) {
+                    out << environmentExpression(*callee);
+                    hasArgument = true;
+                }
                 for (std::size_t i = 0; i < in.operands.size(); ++i) {
-                    if (i) out << ", ";
+                    if (hasArgument || i != 0) out << ", ";
                     out << operand(in, i);
+                    hasArgument = true;
                 }
                 out << ");\n";
                 return;
@@ -674,7 +738,10 @@ private:
                 error("Function reference points to an unknown function symbol", in.location);
                 return;
             }
-            out << "    " << result << " = &" << fnName(target->symbol) << ";\n";
+            out << "    " << result << ".function = (void (*)(void))&"
+                << fnName(target->symbol) << ";\n"
+                << "    " << result << ".environment = "
+                << environmentExpression(*target) << ";\n";
             return;
         }
         case Opcode::IndirectCall: {
@@ -694,10 +761,30 @@ private:
             out << "    ";
             if (effectiveReturnType(*target).kind != TypeKind::Void)
                 out << result << " = ";
-            out << operand(in, 0) << "(";
+            out << "((" << cType(effectiveReturnType(*target)) << " (*)(";
+            bool hasParameter = false;
+            if (!target->external) {
+                out << "void *";
+                hasParameter = true;
+            }
+            if (target->parameters.empty() && target->external) {
+                out << "void";
+            }
+            for (std::size_t i = 0; i < target->parameters.size(); ++i) {
+                if (hasParameter || i != 0) out << ", ";
+                out << cType(target->parameters[i].type);
+                hasParameter = true;
+            }
+            out << "))" << operand(in, 0) << ".function)(";
+            bool hasArgument = false;
+            if (!target->external) {
+                out << operand(in, 0) << ".environment";
+                hasArgument = true;
+            }
             for (std::size_t i = 1; i < in.operands.size(); ++i) {
-                if (i > 1) out << ", ";
+                if (hasArgument || i > 1) out << ", ";
                 out << operand(in, i);
+                hasArgument = true;
             }
             out << ");\n";
             return;
@@ -836,6 +923,7 @@ private:
     std::vector<Diagnostic>& diagnostics_;
     std::unordered_map<ValueId, Type> valueTypes_;
     std::unordered_map<ValueId, SymbolId> valueFunctionSymbols_;
+    std::unordered_map<SymbolId, SymbolId> slotFunctionSymbols_;
     std::unordered_set<ValueId> parameterValues_;
     std::unordered_set<SymbolId> slots_;
 };
@@ -938,7 +1026,8 @@ Result CBackend::generate(const ir::Module& module) const {
         << "#include <stddef.h>\n#include <stdio.h>\n#include <string.h>\n\n"
         << "struct swan_array { void *data; size_t length; size_t element_size; };\n"
         << "struct swan_iterator { const char *string_data; struct swan_array array; "
-        << "size_t index; bool is_string; char character[2]; };\n\n";
+        << "size_t index; bool is_string; char character[2]; };\n"
+        << "struct swan_closure { void (*function)(void); void *environment; };\n\n";
 
     for (const ir::TypeDeclaration& type : module.types)
         out << "struct swan_type_" << cIdentifier(type.name) << ";\n";
@@ -978,10 +1067,22 @@ Result CBackend::generate(const ir::Module& module) const {
     out << "\n";
 
     for (const ir::Function& function : module.functions) {
+        if (function.external || function.captures.empty()) continue;
+        out << "struct swan_env_" << function.symbol << " {\n";
+        for (std::size_t index = 0; index < function.captures.size(); ++index) {
+            out << "    " << cType(function.captures[index].type) << " *capture_"
+                << index << ";\n";
+        }
+        out << "};\n";
+    }
+    out << "\n";
+
+    for (const ir::Function& function : module.functions) {
         out << cType(effectiveReturnType(function)) << " " << fnName(function.symbol) << "(";
-        if (function.parameters.empty()) out << "void";
+        if (!function.external) out << "void *environment";
+        if (function.parameters.empty() && function.external) out << "void";
         for (std::size_t i = 0; i < function.parameters.size(); ++i) {
-            if (i) out << ", ";
+            if (i || !function.external) out << ", ";
             out << cType(function.parameters[i].type) << " p"
                 << function.parameters[i].value;
         }
@@ -1001,9 +1102,9 @@ Result CBackend::generate(const ir::Module& module) const {
     if (mainFunction) {
         out << "int main(void) {\n";
         if (effectiveReturnType(*mainFunction).kind == ir::TypeKind::Void)
-            out << "    " << fnName(mainFunction->symbol) << "();\n    return 0;\n";
+            out << "    " << fnName(mainFunction->symbol) << "(NULL);\n    return 0;\n";
         else
-            out << "    return (int)" << fnName(mainFunction->symbol) << "();\n";
+            out << "    return (int)" << fnName(mainFunction->symbol) << "(NULL);\n";
         out << "}\n";
     } else {
         result.diagnostics.push_back({

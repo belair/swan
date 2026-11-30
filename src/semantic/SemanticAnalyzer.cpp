@@ -700,6 +700,10 @@ std::string SemanticAnalyzer::inferExpressionType(const ast::Expr& expression) {
                     : callee->returnType;
             } else if (callee && callee->kind == SymbolKind::Variant) {
                 result = callee->declaredType;
+            } else if (callee && model_.functionValues.find(callee->id) !=
+                                      model_.functionValues.end()) {
+                const auto* target = model_.find(model_.functionValues.at(callee->id));
+                if (target) result = target->returnType;
             } else if (expression.left->kind == K::Identifier) {
                 const auto* named = lookup(expression.left->value);
                 if (named && named->kind == Symbol::Kind::Type) {
@@ -762,7 +766,8 @@ void SemanticAnalyzer::analyzeCall(const ast::Expr& expression) {
             }
             return;
         }
-        if (symbol && symbol->kind != Symbol::Kind::Function) {
+        if (symbol && symbol->kind != Symbol::Kind::Function &&
+            model_.functionValues.find(symbol->id) == model_.functionValues.end()) {
             report("'" + callee.value + "' is not callable", callee.location);
             return;
         }
@@ -770,7 +775,12 @@ void SemanticAnalyzer::analyzeCall(const ast::Expr& expression) {
         analyzeExpression(callee);
     }
 
-    const auto* callable = model_.resolve(callee);
+    const SymbolInfo* callable = model_.resolve(callee);
+    if (callable && callable->kind == SymbolKind::Variable) {
+        const auto target = model_.functionValues.find(callable->id);
+        if (target != model_.functionValues.end())
+            callable = model_.find(target->second);
+    }
     if (callable && callable->kind == SymbolKind::Variant) {
         if (callable->arity != expression.arguments.size()) {
             report("Enum variant '" + callable->name + "' expects " +
@@ -923,6 +933,12 @@ void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
                 if (symbol.declaredType.empty()) {
                     symbol.declaredType = inferred;
                     model_.symbols[symbol.id].declaredType = inferred;
+                }
+                if (statement.expression->kind == ast::Expr::Kind::Identifier) {
+                    const auto* initializer = model_.resolve(*statement.expression);
+                    if (initializer && initializer->kind == SymbolKind::Function) {
+                        model_.functionValues[symbol.id] = initializer->id;
+                    }
                 }
                 if (statement.bindingKind == ast::Stmt::BindingKind::Const) {
                     const auto isConstant = [&](const auto& self, const ast::Expr& value) -> bool {

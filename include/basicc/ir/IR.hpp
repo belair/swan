@@ -105,6 +105,7 @@ struct Function {
     Type returnType{};
     bool external{false};
     std::vector<Parameter> parameters;
+    std::vector<Parameter> captures;
     std::vector<BasicBlock> blocks;
 };
 

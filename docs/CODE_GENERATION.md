@@ -40,7 +40,7 @@ iterator state. These operations do not call a heap allocator. Array literals
 currently have fixed length after construction; capacity growth and append/remove
 operations are not part of this slice contract.
 
-Async lowering and closure captures remain explicit backend gaps. Enum payload variants are
+Nested functions use closure conversion with typed environment records. Captures are passed by reference through stack-resident environment descriptors, so captured mutation is shared and no heap allocation is emitted. Closure values are currently statically typed and non-escaping: they must not outlive the activation that owns their captures. Async lowering remains an explicit backend gap. Enum payload variants are
 not supported; enums currently lower as compiler-assigned integer discriminants. Aggregate values
 currently use C's target ABI and require layout-compatible field types; recursive
 by-value aggregate layouts and cross-module aggregate ABI are not yet validated.

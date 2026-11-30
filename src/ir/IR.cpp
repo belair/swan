@@ -1,6 +1,7 @@
 #include "basicc/ir/IR.hpp"
 
 #include <algorithm>
+#include <functional>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -39,6 +40,9 @@ Type typeFromName(
     if (name.size() > 7 && name.compare(0, 6, "Array<") == 0 &&
         name.back() == '>') {
         return makeType(TypeKind::Array, name.substr(6, name.size() - 7));
+    }
+    if (name == "function") {
+        return makeType(TypeKind::Pointer, "function");
     }
     if (name == "Null" || name == "null") {
         return makeType(TypeKind::Null, "null");
@@ -451,7 +455,11 @@ struct IRGenerator::FunctionBuilder {
             }
         }
 
-        if (expression.left->kind == ast::Expr::Kind::Identifier) {
+        if (expression.left->kind == ast::Expr::Kind::Identifier &&
+            calleeInfo != nullptr &&
+            (calleeInfo->kind == semantic::SymbolKind::Function ||
+             calleeInfo->kind == semantic::SymbolKind::Builtin ||
+             calleeInfo->kind == semantic::SymbolKind::Type)) {
             const SymbolId symbol = referenceId(*expression.left);
 
             if (symbol == InvalidSymbol) {
@@ -1353,6 +1361,111 @@ void collectFunctions(
     }
 }
 
+using FunctionParentMap =
+    std::unordered_map<const ast::Stmt*, const ast::Stmt*>;
+using SymbolOwnerMap =
+    std::unordered_map<SymbolId, const ast::Stmt*>;
+
+void collectSymbolOwners(
+    const std::vector<std::unique_ptr<ast::Stmt>>& statements,
+    const ast::Stmt* currentFunction,
+    const semantic::SemanticModel& model,
+    FunctionParentMap& parents,
+    SymbolOwnerMap& owners
+) {
+    for (const auto& statement : statements) {
+        if (!statement) continue;
+        if (statement->kind == ast::Stmt::Kind::Function) {
+            parents[statement.get()] = currentFunction;
+            const auto* parameters = model.parametersOf(*statement);
+            if (parameters) {
+                for (SymbolId symbol : *parameters)
+                    owners[symbol] = statement.get();
+            }
+            collectSymbolOwners(statement->body, statement.get(), model, parents, owners);
+            continue;
+        }
+        if (statement->kind == ast::Stmt::Kind::Variable ||
+            statement->kind == ast::Stmt::Kind::For) {
+            const auto found = model.declarations.find(statement.get());
+            if (found != model.declarations.end())
+                owners[found->second] = currentFunction;
+        }
+        collectSymbolOwners(statement->body, currentFunction, model, parents, owners);
+        collectSymbolOwners(statement->alternative, currentFunction, model, parents, owners);
+    }
+}
+
+void collectExpressionReferences(
+    const ast::Expr& expression,
+    const semantic::SemanticModel& model,
+    std::unordered_set<SymbolId>& references
+) {
+    const auto resolved = model.resolvedReferences.find(&expression);
+    if (resolved != model.resolvedReferences.end()) references.insert(resolved->second);
+    if (expression.left) collectExpressionReferences(*expression.left, model, references);
+    if (expression.right) collectExpressionReferences(*expression.right, model, references);
+    for (const auto& argument : expression.arguments) {
+        if (argument) collectExpressionReferences(*argument, model, references);
+    }
+}
+
+void collectStatementReferences(
+    const std::vector<std::unique_ptr<ast::Stmt>>& statements,
+    const semantic::SemanticModel& model,
+    std::unordered_set<SymbolId>& references
+) {
+    for (const auto& statement : statements) {
+        if (!statement) continue;
+        if (statement->kind == ast::Stmt::Kind::Function) {
+            collectStatementReferences(statement->body, model, references);
+            continue;
+        }
+        if (statement->expression) collectExpressionReferences(*statement->expression, model, references);
+        if (statement->condition) collectExpressionReferences(*statement->condition, model, references);
+        if (statement->pattern) collectExpressionReferences(*statement->pattern, model, references);
+        collectStatementReferences(statement->body, model, references);
+        collectStatementReferences(statement->alternative, model, references);
+    }
+}
+
+bool isAncestorFunction(
+    const ast::Stmt* possibleAncestor,
+    const ast::Stmt* function,
+    const FunctionParentMap& parents
+) {
+    auto current = parents.find(function);
+    while (current != parents.end() && current->second != nullptr) {
+        if (current->second == possibleAncestor) return true;
+        current = parents.find(current->second);
+    }
+    return false;
+}
+
+std::vector<SymbolId> capturesForFunction(
+    const ast::Stmt& function,
+    const semantic::SemanticModel& model,
+    const FunctionParentMap& parents,
+    const SymbolOwnerMap& owners
+) {
+    std::unordered_set<SymbolId> references;
+    collectStatementReferences(function.body, model, references);
+    std::vector<SymbolId> captures;
+    captures.reserve(references.size());
+    for (SymbolId symbol : references) {
+        const auto owner = owners.find(symbol);
+        if (owner == owners.end() || owner->second == nullptr ||
+            owner->second == &function ||
+            !isAncestorFunction(owner->second, &function, parents)) continue;
+        const semantic::SymbolInfo* info = model.find(symbol);
+        if (!info) continue;
+        if (info->kind == semantic::SymbolKind::Variable ||
+            info->kind == semantic::SymbolKind::Parameter ||
+            info->kind == semantic::SymbolKind::LoopVariable) captures.push_back(symbol);
+    }
+    std::sort(captures.begin(), captures.end());
+    return captures;
+}
 void collectDeclarations(
     const std::vector<std::unique_ptr<ast::Stmt>>& statements,
     Module& module,
@@ -1456,6 +1569,16 @@ GenerationResult IRGenerator::generate(
     std::vector<const ast::Stmt*> functions;
     collectFunctions(program.statements, functions);
 
+    FunctionParentMap functionParents;
+    SymbolOwnerMap symbolOwners;
+    collectSymbolOwners(
+        program.statements,
+        nullptr,
+        semanticResult.model,
+        functionParents,
+        symbolOwners
+    );
+
     for (const ast::Stmt* declaration : functions) {
         if (declaration == nullptr) {
             continue;
@@ -1481,6 +1604,37 @@ GenerationResult IRGenerator::generate(
         );
 
         builder.function.symbol = functionSymbol->id;
+
+        const std::vector<SymbolId> capturedSymbols = capturesForFunction(
+            *declaration,
+            semanticResult.model,
+            functionParents,
+            symbolOwners
+        );
+        for (SymbolId capturedSymbol : capturedSymbols) {
+            const semantic::SymbolInfo* capturedInfo =
+                semanticResult.model.find(capturedSymbol);
+            if (!capturedInfo) continue;
+
+            Parameter capture;
+            capture.symbol = capturedSymbol;
+            capture.name = capturedInfo->name;
+            capture.type = typeFromName(
+                capturedInfo->declaredType,
+                &semanticResult.model
+            );
+            builder.function.captures.push_back(capture);
+
+            const ValueId captureStorage = builder.emitValue(
+                Opcode::Allocate,
+                makeType(TypeKind::Pointer, "ptr"),
+                {},
+                capturedInfo->name + ".capture",
+                declaration->location,
+                capturedSymbol
+            );
+            builder.localStorage[capturedSymbol] = captureStorage;
+        }
 
         const auto* parameterIds =
             semanticResult.model.parametersOf(*declaration);

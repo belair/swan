@@ -70,6 +70,7 @@ struct SemanticModel {
     std::unordered_map<const ast::Stmt*, std::vector<SymbolId>> aggregateMembers;
     std::unordered_map<SymbolId, AggregateInfo> aggregates;
     std::unordered_map<std::string, SymbolId> typeSymbols;
+    std::unordered_map<SymbolId, SymbolId> functionValues;
     std::vector<SymbolId> exports;
     std::unordered_set<const ast::Stmt*> exhaustiveMatches;
 

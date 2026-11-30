@@ -122,6 +122,44 @@ int main() {
     assert(sawIteratorHasNext);
     assert(sawIteratorNext);
 
+    auto nestedClosureProgram = buildFrontend(
+        "fn outer(value int) -> int\n"
+        "    var offset int = 5\n"
+        "    fn inner() -> int\n"
+        "        return value + offset\n"
+        "    let callback = inner\n"
+        "    return callback()\n"
+    );
+    assert(nestedClosureProgram.semantic.ok());
+    auto nestedClosureIR = generator.generate(
+        nestedClosureProgram.program,
+        nestedClosureProgram.semantic
+    );
+    assert(nestedClosureIR.ok());
+    bool sawClosureReference = false;
+    bool sawClosureIndirectCall = false;
+    bool sawCapturedLoad = false;
+    bool sawNestedCaptures = false;
+    for (const auto& function : nestedClosureIR.module.functions) {
+        if (function.name == "inner") {
+            sawNestedCaptures = function.captures.size() == 2;
+        }
+        for (const auto& block : function.blocks) {
+            for (const auto& instruction : block.instructions) {
+                sawClosureReference |= instruction.opcode ==
+                    basicc::ir::Opcode::FunctionReference;
+                sawClosureIndirectCall |= instruction.opcode ==
+                    basicc::ir::Opcode::IndirectCall;
+                sawCapturedLoad |= instruction.opcode == basicc::ir::Opcode::Load &&
+                    instruction.symbol != basicc::ir::InvalidSymbol;
+            }
+        }
+    }
+    assert(sawNestedCaptures);
+    assert(sawClosureReference);
+    assert(sawClosureIndirectCall);
+    assert(sawCapturedLoad);
+
     auto payloadEnumProgram = buildFrontend(
         "enum Result\n"
         "    Ok(value int)\n"

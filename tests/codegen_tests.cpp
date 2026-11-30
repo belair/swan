@@ -218,6 +218,42 @@ int main() {
     helper.blocks.push_back(helperEntry);
     module.functions.push_back(helper);
 
+    basicc::semantic::SymbolInfo callbackSymbol;
+    callbackSymbol.id = 2;
+    callbackSymbol.name = "callback";
+    callbackSymbol.declaredType = "function";
+    module.symbols.push_back(callbackSymbol);
+
+    basicc::ir::Function capturingFunction;
+    capturingFunction.symbol = 60;
+    capturingFunction.name = "capturing";
+    capturingFunction.returnType = {basicc::ir::TypeKind::Int, "i64"};
+    basicc::ir::Parameter capture;
+    capture.symbol = 0;
+    capture.name = "local";
+    capture.type = {basicc::ir::TypeKind::Int, "i64"};
+    capturingFunction.captures.push_back(capture);
+    basicc::ir::BasicBlock captureEntry;
+    captureEntry.id = 1;
+    captureEntry.name = "entry";
+    basicc::ir::Instruction captureAllocation;
+    captureAllocation.opcode = basicc::ir::Opcode::Allocate;
+    captureAllocation.result = 1;
+    captureAllocation.type = {basicc::ir::TypeKind::Pointer, "ptr"};
+    captureAllocation.symbol = 0;
+    captureEntry.instructions.push_back(captureAllocation);
+    basicc::ir::Instruction captureLoad;
+    captureLoad.opcode = basicc::ir::Opcode::Load;
+    captureLoad.result = 2;
+    captureLoad.type = {basicc::ir::TypeKind::Int, "i64"};
+    captureLoad.operands = {1};
+    captureLoad.symbol = 0;
+    captureEntry.instructions.push_back(captureLoad);
+    captureEntry.terminator.kind = basicc::ir::Terminator::Kind::Return;
+    captureEntry.terminator.value = 2;
+    capturingFunction.blocks.push_back(captureEntry);
+    module.functions.push_back(capturingFunction);
+
     basicc::ir::Instruction functionReference;
     functionReference.opcode = basicc::ir::Opcode::FunctionReference;
     functionReference.result = 7;
@@ -231,6 +267,49 @@ int main() {
     indirectCall.type = {basicc::ir::TypeKind::Unknown, "unknown"};
     indirectCall.operands = {7, 2};
     module.functions.front().blocks.front().instructions.push_back(indirectCall);
+
+    basicc::ir::Instruction callbackAllocation;
+    callbackAllocation.opcode = basicc::ir::Opcode::Allocate;
+    callbackAllocation.result = 38;
+    callbackAllocation.type = {basicc::ir::TypeKind::Pointer, "ptr"};
+    callbackAllocation.symbol = 2;
+    module.functions.front().blocks.front().instructions.push_back(callbackAllocation);
+
+    basicc::ir::Instruction capturingReference;
+    capturingReference.opcode = basicc::ir::Opcode::FunctionReference;
+    capturingReference.result = 37;
+    capturingReference.type = {basicc::ir::TypeKind::Pointer, "function"};
+    capturingReference.symbol = 60;
+    module.functions.front().blocks.front().instructions.push_back(capturingReference);
+
+    basicc::ir::Instruction callbackStore;
+    callbackStore.opcode = basicc::ir::Opcode::Store;
+    callbackStore.type = {basicc::ir::TypeKind::Void, "void"};
+    callbackStore.operands = {38, 37};
+    callbackStore.symbol = 2;
+    module.functions.front().blocks.front().instructions.push_back(callbackStore);
+
+    basicc::ir::Instruction callbackLoad;
+    callbackLoad.opcode = basicc::ir::Opcode::Load;
+    callbackLoad.result = 39;
+    callbackLoad.type = {basicc::ir::TypeKind::Unknown, "unknown"};
+    callbackLoad.operands = {38};
+    callbackLoad.symbol = 2;
+    module.functions.front().blocks.front().instructions.push_back(callbackLoad);
+
+    basicc::ir::Instruction capturedIndirectCall;
+    capturedIndirectCall.opcode = basicc::ir::Opcode::IndirectCall;
+    capturedIndirectCall.result = 40;
+    capturedIndirectCall.type = {basicc::ir::TypeKind::Int, "i64"};
+    capturedIndirectCall.operands = {39};
+    module.functions.front().blocks.front().instructions.push_back(capturedIndirectCall);
+
+    basicc::ir::Instruction capturedDirectCall;
+    capturedDirectCall.opcode = basicc::ir::Opcode::Call;
+    capturedDirectCall.result = 41;
+    capturedDirectCall.type = {basicc::ir::TypeKind::Int, "i64"};
+    capturedDirectCall.symbol = 60;
+    module.functions.front().blocks.front().instructions.push_back(capturedDirectCall);
 
     basicc::ir::Instruction arrayFirst;
     arrayFirst.opcode = basicc::ir::Opcode::Constant;
@@ -347,8 +426,8 @@ int main() {
     assert(generated.source.find("v11 = \"\\001A\";") != std::string::npos);
     assert(generated.source.find("v6 = v5.score") != std::string::npos);
     assert(generated.source.find("slot_1.score = v2") != std::string::npos);
-    assert(generated.source.find("(*v7)(int64_t)") != std::string::npos);
-    assert(generated.source.find("v8 = v7(v2)") != std::string::npos);
+    assert(generated.source.find("struct swan_closure v7 = {0};") != std::string::npos);
+    assert(generated.source.find("v8 = ((int64_t (*)(void *, int64_t))v7.function)(v7.environment, v2)") != std::string::npos);
     assert(generated.source.find("struct swan_array") != std::string::npos);
     assert(generated.source.find("struct swan_iterator") != std::string::npos);
     assert(generated.source.find("v27 = (struct swan_array)") != std::string::npos);
@@ -360,6 +439,11 @@ int main() {
     assert(generated.source.find("struct swan_type_Outcome") != std::string::npos);
     assert(generated.source.find(".payload.Some = {.value = v25}") != std::string::npos);
     assert(generated.source.find("v36 = (v34.tag == v35.tag)") != std::string::npos);
+    assert(generated.source.find("struct swan_closure") != std::string::npos);
+    assert(generated.source.find("struct swan_env_60") != std::string::npos);
+    assert(generated.source.find("->capture_0") != std::string::npos);
+    assert(generated.source.find(".environment = &(struct swan_env_60)") != std::string::npos);
+    assert(generated.source.find("v39.function") != std::string::npos);
 
 
     const std::string generatedPath = "basicc_codegen_generated_test.c";
