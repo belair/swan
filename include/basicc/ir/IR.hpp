@@ -107,6 +107,7 @@ struct Function {
     std::string name;
     Type returnType{};
     bool external{false};
+    bool isAsync{false};
     std::vector<Parameter> parameters;
     std::vector<Parameter> captures;
     std::vector<BasicBlock> blocks;
