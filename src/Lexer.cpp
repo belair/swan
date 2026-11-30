@@ -98,11 +98,12 @@ void Lexer::scanString(){
     std::string value;bool closed=false;
     while(!atEnd()){
         if(peek()=='\n'||peek()=='\r')break;
+        const auto characterLocation = location();
         const char c=advance();
         if(c==quote){closed=true;break;}
         if(c!='\\'){value.push_back(c);continue;}
         if(atEnd()||peek()=='\n'||peek()=='\r')break;
-        const auto escapeLocation = location();
+        const auto escapeLocation = characterLocation;
         const char escaped=advance();
         switch(escaped){
             case 'n':value.push_back('\n');break;case 'r':value.push_back('\r');break;
