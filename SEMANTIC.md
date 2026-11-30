@@ -113,8 +113,14 @@ than repeating name lookup.
 
 ## Explicit limitations
 
-The semantic analyzer is complete for the constructs represented by the
-current AST, not for every reserved keyword in the language vocabulary. The
+The semantic analyzer validates the constructs represented by the current AST.
+Swan uses CMM (Compiler Memory Management): the language exposes no explicit
+heap allocation, deallocation, ownership, borrowing, retain/release, or
+destructor-control operations. Allocator calls such as `alloc`, `new`,
+`malloc`, `calloc`, `realloc`, `free`, and `delete` are rejected by
+semantic analysis, including calls to user-declared functions with those names.
+The lexer treats `alloc`, `new`, and `deinit` as ordinary identifiers, not
+language keywords. The
 current parser/AST does not yet represent array literals, generic type
 arguments, optional payload types, closures, destructuring patterns, or
 ownership/borrow declarations. The parser can recognize additional prefix
