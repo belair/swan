@@ -95,8 +95,8 @@ pattern is `_`.
 
 A successful result includes a `SemanticModel`:
 
-- `symbols`: stable IDs and declaration metadata, including callable
-  signatures.
+- `symbols`: stable IDs, declaration metadata, callable signatures, async/thread
+  modifiers, and binding mutability/constant facts.
 - `declarations`: AST declaration to symbol ID mappings.
 - `resolvedReferences`: identifier, member, enum variant, and direct call
   callee resolution.
