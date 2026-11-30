@@ -1,0 +1,61 @@
+#pragma once
+
+#include "basicc/parser/AST.hpp"
+#include <string>
+#include <vector>
+
+namespace basicc::semantic {
+
+enum class Severity { Warning, Error };
+
+struct Diagnostic {
+    Severity severity{Severity::Error};
+    std::string message;
+    SourceLocation location{};
+};
+
+struct AnalysisOptions {
+    // Names provided by the Basic-C runtime and therefore available without
+    // an import or user declaration.
+    std::vector<std::string> builtins{"log", "print"};
+};
+
+struct AnalysisResult {
+    std::vector<Diagnostic> diagnostics;
+    std::size_t symbolsDeclared{0};
+    std::size_t scopesCreated{0};
+    bool ok() const noexcept;
+};
+
+class SemanticAnalyzer {
+public:
+    explicit SemanticAnalyzer(AnalysisOptions options = {});
+    AnalysisResult analyze(const ast::Program& program);
+
+private:
+    struct Symbol;
+    struct Scope;
+    AnalysisOptions options_;
+    std::vector<Diagnostic> diagnostics_;
+    std::vector<Scope> scopes_;
+    std::size_t currentScope_{0};
+    std::size_t loopDepth_{0};
+    std::size_t functionDepth_{0};
+    std::size_t symbolsDeclared_{0};
+
+    void declareProgram(const ast::Program&);
+    void predeclare(const ast::Stmt&);
+    void analyzeStatements(const std::vector<std::unique_ptr<ast::Stmt>>&);
+    void analyzeStatement(const ast::Stmt&);
+    void analyzeExpression(const ast::Expr&);
+    void enterScope();
+    void leaveScope();
+    bool declare(const std::string&, const std::string&, SourceLocation);
+    const Symbol* lookup(const std::string&) const;
+    void report(const std::string&, SourceLocation);
+    void analyzeFunction(const ast::Stmt&);
+    void analyzeBlock(const std::vector<std::unique_ptr<ast::Stmt>>&);
+    void analyzeCall(const ast::Expr&);
+};
+
+} // namespace basicc::semantic

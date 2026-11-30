@@ -38,12 +38,20 @@ target_include_directories(basicc_parser PUBLIC
 target_link_libraries(basicc_parser PUBLIC basicc_lexer)
 target_compile_options(basicc_parser PRIVATE -Wall -Wextra -Wpedantic)
 
+add_library(basicc_semantic src/semantic/SemanticAnalyzer.cpp)
+target_include_directories(basicc_semantic PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+    $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+)
+target_link_libraries(basicc_semantic PUBLIC basicc_parser)
+target_compile_options(basicc_semantic PRIVATE -Wall -Wextra -Wpedantic)
+
 add_executable(bac-lex tools/bac-lex.cpp)
 target_link_libraries(bac-lex PRIVATE basicc_lexer)
 target_compile_definitions(bac-lex PRIVATE BASIC_C_VERSION="${PROJECT_VERSION}")
 
 add_executable(bac-check tools/bac-check.cpp)
-target_link_libraries(bac-check PRIVATE basicc_parser)
+target_link_libraries(bac-check PRIVATE basicc_semantic)
 target_compile_definitions(bac-check PRIVATE BASIC_C_VERSION="${PROJECT_VERSION}")
 
 enable_testing()
@@ -52,6 +60,11 @@ add_executable(basicc_lexer_tests tests/lexer_tests.cpp)
 target_link_libraries(basicc_lexer_tests PRIVATE basicc_lexer)
 target_compile_options(basicc_lexer_tests PRIVATE -UNDEBUG)
 add_test(NAME basicc_lexer_tests COMMAND basicc_lexer_tests)
+
+add_executable(basicc_semantic_tests tests/semantic_tests.cpp)
+target_link_libraries(basicc_semantic_tests PRIVATE basicc_semantic)
+target_compile_options(basicc_semantic_tests PRIVATE -UNDEBUG)
+add_test(NAME basicc_semantic_tests COMMAND basicc_semantic_tests)
 
 add_executable(basicc_parser_smoke tests/parser_smoke.cpp)
 target_link_libraries(basicc_parser_smoke PRIVATE basicc_parser)
@@ -97,7 +110,7 @@ add_test(NAME bac_lex_unknown_option
         -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli_test.cmake
 )
 
-install(TARGETS basicc_lexer basicc_parser bac-lex bac-check
+install(TARGETS basicc_lexer basicc_parser basicc_semantic bac-lex bac-check
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}

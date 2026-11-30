@@ -5,10 +5,10 @@ simple, colon-oriented syntax. Source files use the `.bac` extension.
 
 ## Project status
 
-The C++ lexer and recursive-descent parser are implemented and covered by
-automated tests. The repository provides a lexer inspection tool and a syntax
-checker. Semantic analysis, type checking, executable code generation, and the
-standard library are still planned work; this is not yet a complete compiler.
+The C++ lexer, recursive-descent parser, and semantic analyzer are implemented
+and covered by automated tests. The repository provides token inspection and
+source validation tools. Static type inference, executable code generation,
+and the standard library remain planned; this is not yet a complete compiler.
 
 ## Compiler architecture
 
@@ -16,7 +16,7 @@ standard library are still planned work; this is not yet a complete compiler.
 .bac source
     -> Basic-C lexer (C++)
     -> Basic-C parser (C++)
-    -> semantic analysis                 [planned]
+    -> semantic analysis                 (scopes, symbols, calls, control flow)
     -> C source generation                [planned]
     -> Clang
     -> native executable

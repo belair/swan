@@ -1,5 +1,6 @@
 #include "basicc/Lexer.hpp"
 #include "basicc/parser/Parser.hpp"
+#include "basicc/semantic/SemanticAnalyzer.hpp"
 
 #include <fstream>
 #include <iostream>
@@ -15,7 +16,7 @@ namespace {
 
 void printUsage(std::ostream& output) {
     output << "Usage: bac-check [--help] [--version] <source.bac>...\n"
-              "Parse one or more Basic-C source files and report syntax errors.\n";
+              "Parse and semantically analyze one or more Basic-C source files.\n";
 }
 
 void printLexicalDiagnostics(const basicc::LexResult& result,
@@ -56,9 +57,19 @@ int checkFile(const std::string& filename) {
 
     if (!parsed.ok()) return 1;
 
-    std::cout << filename << ": syntax OK ("
+    basicc::semantic::SemanticAnalyzer analyzer;
+    auto analyzed = analyzer.analyze(parsed.program);
+    for (const auto& diagnostic : analyzed.diagnostics) {
+        std::cerr << filename << ':' << diagnostic.location.line << ':'
+                  << diagnostic.location.column << ": error: "
+                  << diagnostic.message << '\n';
+    }
+    if (!analyzed.ok()) return 1;
+
+    std::cout << filename << ": semantic OK ("
               << parsed.program.statements.size()
-              << " top-level statements)\n";
+              << " top-level statements, " << analyzed.symbolsDeclared
+              << " symbols, " << analyzed.scopesCreated << " scopes)\n";
     return 0;
 }
 

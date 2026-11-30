@@ -1,0 +1,309 @@
+#include "basicc/semantic/SemanticAnalyzer.hpp"
+
+#include <algorithm>
+#include <sstream>
+#include <unordered_map>
+#include <utility>
+
+namespace basicc::semantic {
+
+struct SemanticAnalyzer::Symbol {
+    enum class Kind { Variable, Function, Type, Module, Parameter, LoopVariable };
+    Kind kind{Kind::Variable};
+    std::string name;
+    std::size_t arity{0};
+    SourceLocation location{};
+};
+
+struct SemanticAnalyzer::Scope {
+    std::unordered_map<std::string, Symbol> symbols;
+    std::size_t parent{static_cast<std::size_t>(-1)};
+};
+
+bool AnalysisResult::ok() const noexcept {
+    return std::none_of(diagnostics.begin(), diagnostics.end(),
+                        [](const Diagnostic& d) { return d.severity == Severity::Error; });
+}
+
+SemanticAnalyzer::SemanticAnalyzer(AnalysisOptions options)
+    : options_(std::move(options)) {}
+
+void SemanticAnalyzer::report(const std::string& message, SourceLocation location) {
+    diagnostics_.push_back({Severity::Error, message, location});
+}
+
+void SemanticAnalyzer::enterScope() {
+    Scope scope;
+    scope.parent = currentScope_;
+    scopes_.push_back(std::move(scope));
+    currentScope_ = scopes_.size() - 1;
+}
+
+void SemanticAnalyzer::leaveScope() {
+    if (currentScope_ < scopes_.size() && scopes_[currentScope_].parent != static_cast<std::size_t>(-1))
+        currentScope_ = scopes_[currentScope_].parent;
+}
+
+bool SemanticAnalyzer::declare(const std::string& name, const std::string& kind,
+                               SourceLocation location) {
+    if (name.empty()) return false;
+    auto& symbols = scopes_[currentScope_].symbols;
+    auto found = symbols.find(name);
+    if (found != symbols.end()) {
+        std::ostringstream message;
+        message << "Duplicate declaration of '" << name << "' (previously declared here)";
+        report(message.str(), location);
+        return false;
+    }
+    Symbol symbol;
+    symbol.name = name;
+    symbol.location = location;
+    if (kind == "function") symbol.kind = Symbol::Kind::Function;
+    else if (kind == "type") symbol.kind = Symbol::Kind::Type;
+    else if (kind == "module") symbol.kind = Symbol::Kind::Module;
+    else if (kind == "parameter") symbol.kind = Symbol::Kind::Parameter;
+    else if (kind == "loop variable") symbol.kind = Symbol::Kind::LoopVariable;
+    symbols.emplace(name, std::move(symbol));
+    ++symbolsDeclared_;
+    return true;
+}
+
+const SemanticAnalyzer::Symbol* SemanticAnalyzer::lookup(const std::string& name) const {
+    auto scope = currentScope_;
+    while (scope != static_cast<std::size_t>(-1)) {
+        const auto found = scopes_[scope].symbols.find(name);
+        if (found != scopes_[scope].symbols.end()) return &found->second;
+        scope = scopes_[scope].parent;
+    }
+    return nullptr;
+}
+
+void SemanticAnalyzer::predeclare(const ast::Stmt& statement) {
+    using K = ast::Stmt::Kind;
+    switch (statement.kind) {
+    case K::Function:
+        if (declare(statement.name, "function", statement.location)) {
+            auto& symbol = scopes_[currentScope_].symbols.at(statement.name);
+            symbol.arity = statement.parameters.size();
+        }
+        break;
+    case K::Struct:
+    case K::Enum:
+    case K::Type:
+        declare(statement.name, "type", statement.location);
+        break;
+    case K::Import:
+        declare(statement.name, "module", statement.location);
+        break;
+    default:
+        break;
+    }
+}
+
+void SemanticAnalyzer::declareProgram(const ast::Program& program) {
+    for (const auto& statement : program.statements)
+        if (statement) predeclare(*statement);
+}
+
+void SemanticAnalyzer::analyzeExpression(const ast::Expr& expression) {
+    using K = ast::Expr::Kind;
+    switch (expression.kind) {
+    case K::Identifier:
+        if (expression.value != "self" && !lookup(expression.value) &&
+            std::find(options_.builtins.begin(), options_.builtins.end(), expression.value) == options_.builtins.end()) {
+            report("Use of undeclared identifier '" + expression.value + "'", expression.location);
+        }
+        break;
+    case K::Call:
+        analyzeCall(expression);
+        for (const auto& argument : expression.arguments)
+            if (argument) analyzeExpression(*argument);
+        break;
+    case K::Assignment:
+        if (!expression.left ||
+            (expression.left->kind != K::Identifier &&
+             expression.left->kind != K::Member &&
+             expression.left->kind != K::Index)) {
+            report("Invalid assignment target", expression.location);
+        } else {
+            analyzeExpression(*expression.left);
+        }
+        if (expression.right) analyzeExpression(*expression.right);
+        break;
+    case K::Unary:
+        if (expression.right) analyzeExpression(*expression.right);
+        break;
+    case K::Binary:
+    case K::Member:
+    case K::Index:
+        if (expression.left) analyzeExpression(*expression.left);
+        if (expression.right) analyzeExpression(*expression.right);
+        break;
+    case K::Group:
+        if (expression.left) analyzeExpression(*expression.left);
+        break;
+    case K::Integer:
+    case K::Float:
+    case K::String:
+    case K::Boolean:
+    case K::Null:
+        break;
+    }
+}
+
+void SemanticAnalyzer::analyzeCall(const ast::Expr& expression) {
+    if (!expression.left) return;
+    if (expression.left->kind == ast::Expr::Kind::Identifier) {
+        const auto& name = expression.left->value;
+        const auto* symbol = lookup(name);
+        const bool builtin = std::find(options_.builtins.begin(), options_.builtins.end(), name)
+                             != options_.builtins.end();
+        if (!symbol && !builtin) {
+            report("Call to undeclared function '" + name + "'", expression.left->location);
+        } else if (symbol && symbol->kind != Symbol::Kind::Function) {
+            report("'" + name + "' is not callable", expression.left->location);
+        } else if (symbol && symbol->kind == Symbol::Kind::Function &&
+                   symbol->arity != static_cast<std::size_t>(-1) &&
+                   symbol->arity != expression.arguments.size()) {
+            std::ostringstream message;
+            message << "Function '" << name << "' expects " << symbol->arity
+                    << " argument(s), but " << expression.arguments.size() << " provided";
+            report(message.str(), expression.location);
+        }
+    } else {
+        analyzeExpression(*expression.left);
+    }
+}
+
+void SemanticAnalyzer::analyzeBlock(const std::vector<std::unique_ptr<ast::Stmt>>& body) {
+    enterScope();
+    analyzeStatements(body);
+    leaveScope();
+}
+
+void SemanticAnalyzer::analyzeFunction(const ast::Stmt& statement) {
+    ++functionDepth_;
+    enterScope();
+    for (const auto& parameter : statement.parameters) {
+        const auto separator = parameter.find(':');
+        const auto name = parameter.substr(0, separator);
+        declare(name, "parameter", statement.location);
+    }
+    analyzeStatements(statement.body);
+    leaveScope();
+    --functionDepth_;
+}
+
+void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
+    using K = ast::Stmt::Kind;
+    switch (statement.kind) {
+    case K::Variable:
+        if (lookup(statement.name) && scopes_[currentScope_].symbols.count(statement.name))
+            report("Duplicate declaration of '" + statement.name + "'", statement.location);
+        else
+            declare(statement.name, "variable", statement.location);
+        if (statement.expression) analyzeExpression(*statement.expression);
+        break;
+    case K::Function:
+        analyzeFunction(statement);
+        break;
+    case K::If:
+    case K::Guard:
+        if (statement.condition) analyzeExpression(*statement.condition);
+        analyzeBlock(statement.body);
+        if (!statement.alternative.empty()) analyzeBlock(statement.alternative);
+        break;
+    case K::While:
+        if (statement.condition) analyzeExpression(*statement.condition);
+        ++loopDepth_;
+        analyzeBlock(statement.body);
+        --loopDepth_;
+        break;
+    case K::Loop:
+        ++loopDepth_;
+        analyzeBlock(statement.body);
+        --loopDepth_;
+        break;
+    case K::For:
+        if (statement.expression) analyzeExpression(*statement.expression);
+        if (statement.condition) analyzeExpression(*statement.condition);
+        ++loopDepth_;
+        enterScope();
+        declare(statement.name, "loop variable", statement.location);
+        analyzeStatements(statement.body);
+        leaveScope();
+        --loopDepth_;
+        break;
+    case K::Block:
+        analyzeBlock(statement.body);
+        break;
+    case K::Return:
+        if (functionDepth_ == 0)
+            report("'return' is only valid inside a function", statement.location);
+        if (statement.expression) analyzeExpression(*statement.expression);
+        break;
+    case K::Match:
+        if (statement.expression) analyzeExpression(*statement.expression);
+        for (const auto& arm : statement.body) {
+            if (!arm) continue;
+            enterScope();
+            if (arm->pattern) analyzeExpression(*arm->pattern);
+            analyzeStatements(arm->body);
+            leaveScope();
+        }
+        break;
+    case K::MatchArm:
+        analyzeStatements(statement.body);
+        break;
+    case K::Expression:
+        if (statement.expression) {
+            if (statement.expression->kind == ast::Expr::Kind::Identifier &&
+                (statement.expression->value == "break" || statement.expression->value == "continue")) {
+                if (loopDepth_ == 0)
+                    report("'" + statement.expression->value + "' is only valid inside a loop", statement.location);
+            } else {
+                analyzeExpression(*statement.expression);
+            }
+        }
+        break;
+    case K::Struct:
+    case K::Enum:
+        analyzeBlock(statement.body);
+        break;
+    case K::Field:
+    case K::Variant:
+    case K::Import:
+    case K::Export:
+    case K::Type:
+        if (statement.expression) analyzeExpression(*statement.expression);
+        break;
+    }
+}
+
+void SemanticAnalyzer::analyzeStatements(
+    const std::vector<std::unique_ptr<ast::Stmt>>& statements) {
+    for (const auto& statement : statements)
+        if (statement) analyzeStatement(*statement);
+}
+
+AnalysisResult SemanticAnalyzer::analyze(const ast::Program& program) {
+    diagnostics_.clear();
+    scopes_.clear();
+    currentScope_ = 0;
+    loopDepth_ = 0;
+    functionDepth_ = 0;
+    symbolsDeclared_ = 0;
+    scopes_.push_back(Scope{});
+    for (const auto& builtin : options_.builtins) {
+        Symbol symbol;
+        symbol.kind = Symbol::Kind::Function;
+        symbol.name = builtin;
+        symbol.arity = static_cast<std::size_t>(-1); // Runtime intrinsic: variadic.
+        scopes_[0].symbols.emplace(builtin, std::move(symbol));
+    }
+    declareProgram(program);
+    analyzeStatements(program.statements);
+    return {diagnostics_, symbolsDeclared_, scopes_.size()};
+}
+
+} // namespace basicc::semantic
