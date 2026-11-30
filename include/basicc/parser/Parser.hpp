@@ -19,6 +19,7 @@ public:
 private:
     std::vector<Token> tokens_;
     std::size_t current_{0};
+    int aggregateMode_{0}; // 0 = normal, 1 = struct fields, 2 = enum variants
     std::vector<Diagnostic> diagnostics_;
 
     const Token& peek(std::size_t n=0) const;
