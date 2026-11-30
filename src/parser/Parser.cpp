@@ -635,8 +635,6 @@ std::unique_ptr<S> Parser::statement() {
                 keyword == "not" ||
                 keyword == "await" ||
                 keyword == "try" ||
-                keyword == "new" ||
-                keyword == "alloc" ||
                 keyword == "cast" ||
                 keyword == "throw";
 
