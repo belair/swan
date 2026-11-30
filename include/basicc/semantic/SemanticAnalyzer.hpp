@@ -5,6 +5,7 @@
 #include "basicc/semantic/SemanticModel.hpp"
 #include <cstddef>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace basicc::semantic {
@@ -51,6 +52,7 @@ private:
     AnalysisOptions options_;
     std::vector<Diagnostic> diagnostics_;
     std::vector<Scope> scopes_;
+    std::unordered_map<const ast::Stmt*, std::size_t> aggregateScopeIndices_;
     std::size_t currentScope_{0};
     std::size_t loopDepth_{0};
     std::size_t functionDepth_{0};
