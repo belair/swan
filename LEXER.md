@@ -92,8 +92,9 @@ enum or translate token kinds between the lexer and parser.
 
 ### Literals and identifiers
 
-- Identifiers begin with an ASCII letter or underscore and continue with ASCII
-  letters, digits, or underscores.
+- Identifiers begin with an ASCII letter or underscore, or a supported Unicode
+  identifier-start scalar. Continuation characters include letters, digits,
+  underscores, and selected combining marks. See the Unicode limitations above.
 - Integer literals support decimal, hexadecimal (`0x`), binary (`0b`), and
   octal (`0o`) bases. Underscores may separate digits but cannot lead, trail,
   or repeat.
