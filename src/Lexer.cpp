@@ -1,4 +1,5 @@
 #include "basicc/Lexer.hpp"
+#include <cstdint>
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
@@ -6,6 +7,16 @@
 
 namespace basicc {
 namespace {
+std::uint64_t fingerprintSource(const std::string& source) noexcept {
+    // FNV-1a: checkpoints are tied to source contents, not merely source length.
+    std::uint64_t hash = 14695981039346656037ULL;
+    for (const unsigned char byte : source) {
+        hash ^= byte;
+        hash *= 1099511628211ULL;
+    }
+    return hash;
+}
+
 const std::unordered_map<std::string, TokenKind> keywords = {
     {"fn",TokenKind::KwFn},{"fn-thread",TokenKind::KwFnThread},{"import",TokenKind::KwImport},
     {"struct",TokenKind::KwStruct},{"enum",TokenKind::KwEnum},{"type",TokenKind::KwType},
@@ -21,7 +32,7 @@ const std::unordered_map<std::string, TokenKind> keywords = {
 }
 
 Lexer::Lexer(std::string source,std::string filename)
-    :source_(std::move(source)),filename_(std::move(filename)){reset();}
+    :source_(std::move(source)),filename_(std::move(filename)),sourceFingerprint_(fingerprintSource(source_)){reset();}
 void Lexer::reset(){
     offset_=0;line_=1;column_=1;atLineStart_=true;finished_=false;
     lastTokenKind_=TokenKind::EndOfFile;indentation_.assign(1,0);
@@ -91,12 +102,13 @@ void Lexer::scanString(){
         if(c!='\\'){value.push_back(c);continue;}
         if(atEnd()||peek()=='\n'||peek()=='\r')break;
         const char escaped=advance();
+        const auto escapeLocation = SourceLocation{offset_ - 1, line_, column_ - 1};
         switch(escaped){
             case 'n':value.push_back('\n');break;case 'r':value.push_back('\r');break;
             case 't':value.push_back('\t');break;case '0':value.push_back('\0');break;
             case '\\':value.push_back('\\');break;case '"':value.push_back('"');break;
             case '\'':value.push_back('\'');break;
-            default:error("unknown string escape sequence",location());value.push_back(escaped);break;
+            default:error("unknown string escape sequence",escapeLocation);value.push_back(escaped);break;
         }
     }
     if(!closed){enqueueError("unterminated string literal",start,source_.substr(begin,offset_-begin));return;}
@@ -159,11 +171,39 @@ Token Lexer::nextToken(){
 }
 const Token& Lexer::peekNextToken(){if(!lookahead_)lookahead_=nextToken();return*lookahead_;}
 LexerState Lexer::saveState()const{
-    return{offset_,line_,column_,atLineStart_,finished_,lastTokenKind_,indentation_,pending_,lookahead_,errors_};
+    return{offset_,line_,column_,atLineStart_,finished_,lastTokenKind_,indentation_,pending_,lookahead_,errors_,sourceFingerprint_};
 }
 void Lexer::restoreState(const LexerState&s){
-    if(s.offset>source_.size()||s.line==0||s.column==0||s.indentation.empty()||s.indentation.front()!=0)
-        throw std::invalid_argument("invalid lexer checkpoint");
+    if (s.sourceFingerprint != sourceFingerprint_ ||
+        s.offset > source_.size() ||
+        s.line == 0 ||
+        s.column == 0 ||
+        s.indentation.empty() ||
+        s.indentation.front() != 0) {
+        throw std::invalid_argument("invalid lexer checkpoint for this source");
+    }
+
+    for (std::size_t i = 1; i < s.indentation.size(); ++i) {
+        if (s.indentation[i] <= s.indentation[i - 1]) {
+            throw std::invalid_argument("invalid indentation stack in lexer checkpoint");
+        }
+    }
+
+    const auto validTokenLocation = [this](const Token& token) {
+        return token.location.offset <= source_.size() &&
+               token.location.line > 0 &&
+               token.location.column > 0;
+    };
+
+    for (const auto& token : s.pending) {
+        if (!validTokenLocation(token)) {
+            throw std::invalid_argument("invalid pending token in lexer checkpoint");
+        }
+    }
+
+    if (s.lookahead && !validTokenLocation(*s.lookahead)) {
+        throw std::invalid_argument("invalid lookahead token in lexer checkpoint");
+    }
     offset_=s.offset;line_=s.line;column_=s.column;atLineStart_=s.atLineStart;
     finished_=s.finished;lastTokenKind_=s.lastTokenKind;indentation_=s.indentation;
     pending_=s.pending;lookahead_=s.lookahead;errors_=s.errors;
