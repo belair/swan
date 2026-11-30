@@ -20,6 +20,8 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 include(GNUInstallDirs)
 
+enable_testing()
+
 add_library(basicc_lexer
     src/Lexer.cpp
 )
@@ -84,10 +86,8 @@ target_link_libraries(bac-lex PRIVATE basicc_lexer)
 target_compile_definitions(bac-lex PRIVATE BASIC_C_VERSION="${PROJECT_VERSION}")
 
 add_executable(bac-check tools/bac-check.cpp)
-target_link_libraries(bac-check PRIVATE basicc_semantic)
+target_link_libraries(bac-check PRIVATE basicc_compiler)
 target_compile_definitions(bac-check PRIVATE BASIC_C_VERSION="${PROJECT_VERSION}")
-
-enable_testing()
 
 add_executable(basicc_compiler_tests tests/compiler_tests.cpp)
 target_link_libraries(basicc_compiler_tests PRIVATE basicc_compiler)
