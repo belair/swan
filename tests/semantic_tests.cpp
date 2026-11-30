@@ -66,6 +66,13 @@ int main() {
     }
     assert(foundField && foundVariant);
 
+    auto nestedFunctionControl = analyze(
+        "loop:\n"
+        "    fn: helper()\n"
+        "        break\n");
+    assert(!nestedFunctionControl.ok());
+    assert(nestedFunctionControl.diagnostics.front().message.find("only valid inside a loop") != std::string::npos);
+
     auto unknownType = analyze("let: value: MissingType = 1\n");
     assert(!unknownType.ok());
     assert(unknownType.diagnostics.front().message.find("Unknown type") != std::string::npos);
