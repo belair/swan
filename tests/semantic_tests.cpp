@@ -37,6 +37,26 @@ int main() {
         "    id int\n"
         "enum State\n"
         "    Ready\n");
+    auto validExports = analyze(
+        "fn greet() -> void\n"
+        "    pass\n"
+        "let version int = 1\n"
+        "export greet\n"
+        "export version\n");
+    assert(validExports.ok());
+    assert(validExports.model.exports.size() == 2);
+    auto missingExport = analyze("export missing\n");
+    assert(!missingExport.ok());
+    auto duplicateExport = analyze(
+        "let version int = 1\n"
+        "export version\n"
+        "export version\n");
+    assert(!duplicateExport.ok());
+    auto nestedExport = analyze(
+        "fn invalid() -> void\n"
+        "    let value int = 1\n"
+        "    export value\n");
+    assert(!nestedExport.ok());
     assert(modelResult.ok());
     assert(!modelResult.model.declarations.empty());
     assert(!modelResult.model.resolvedReferences.empty());
