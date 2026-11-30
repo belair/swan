@@ -48,7 +48,8 @@ already have a valid AST.
 A successful `AnalysisResult` contains a `SemanticModel`:
 
 - `symbols`: stable `SymbolId` values and symbol metadata (kind, source name,
-  declaration location, function arity, and extern status).
+  declared type, function return type and arity, declaration location, and extern status).
+  Struct fields and enum variants are represented as symbols too.
 - `declarations`: maps AST statement nodes that declare symbols to their
   `SymbolId`.
 - `resolvedReferences`: maps identifier-expression nodes and direct call
@@ -78,7 +79,10 @@ agent can implement its own builder without creating a circular dependency.
 
 ## Current semantic checks
 
-- Top-level function, type, and import predeclaration.
+- Per-scope function, type, import, field, and variant predeclaration, including
+  forward references and nested function declarations.
+- Built-in type-name recognition and validation of explicit variable, parameter,
+  return, and field type annotations.
 - Lexical scopes and symbol resolution.
 - Duplicate declarations.
 - Undeclared identifiers and function calls.
