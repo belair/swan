@@ -52,7 +52,9 @@ enum or translate token kinds between the lexer and parser.
 ## Token stream contract
 
 - Every stream ends with exactly one `EndOfFile` token.
-- LF, CRLF, and standalone CR line endings each produce one `Newline` token.
+- LF, CRLF, and standalone CR line endings each produce one `Newline` token
+  outside parentheses, brackets, and braces. Newlines and indentation inside
+  grouped expressions/array literals are treated as continuation whitespace.
   A final non-empty source line without a line ending receives a synthetic
   `Newline`.
 - Indented blocks are represented by `Indent` and `Dedent`.
