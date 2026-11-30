@@ -1,5 +1,17 @@
 cmake_minimum_required(VERSION 3.16)
 project(BasicC LANGUAGES C CXX)
+
+# Basic-C's frontend is C++; Clang is the required native compiler backend.
+# Configure with -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++.
+if(NOT CMAKE_C_COMPILER_ID MATCHES "Clang")
+    message(FATAL_ERROR "Basic-C requires Clang for C output. Configure with -DCMAKE_C_COMPILER=clang.")
+endif()
+if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    message(FATAL_ERROR "Basic-C requires clang++ for its C++ frontend. Configure with -DCMAKE_CXX_COMPILER=clang++.")
+endif()
+message(STATUS "Basic-C C compiler: ${CMAKE_C_COMPILER}")
+message(STATUS "Basic-C C++ compiler: ${CMAKE_CXX_COMPILER}")
+
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
