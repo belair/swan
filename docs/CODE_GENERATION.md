@@ -28,7 +28,8 @@ ABI lowering, object emission, and linking.
 - Struct declarations, positional struct construction, and local struct field reads/writes.
 - Payload-free enum declarations, variant constants, enum-typed local storage and scalar comparisons.
 - The one-argument `print`, `println`, and `log` runtime intrinsics.
-- String concatenation using compiler-managed stack storage (no heap allocator).
+- String concatenation and single-character string indexing using compiler-managed
+  stack storage (no heap allocator), with runtime bounds checks.
 - Branches, conditional branches, returns and unreachable terminators.
 - A generated C `main` wrapper for Swan `main()`.
 

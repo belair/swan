@@ -390,6 +390,9 @@ private:
                             << left << ");\n"
                             << "    size_t " << result << "_right_length = strlen("
                             << right << ");\n"
+                            << "    if (" << result << "_right_length == SIZE_MAX || "
+                            << result << "_left_length > SIZE_MAX - " << result
+                            << "_right_length - 1) __builtin_trap();\n"
                             << "    char *" << result
                             << "_storage = (char *)__builtin_alloca("
                             << result << "_left_length + " << result
@@ -400,6 +403,12 @@ private:
                             << "_left_length, " << right << ", " << result
                             << "_right_length + 1);\n"
                             << "    " << result << " = " << result << "_storage;\n";
+                        return;
+                    }
+                    if (op == "<=>") {
+                        out << "    " << result << " = ((strcmp("
+                            << left << ", " << right << ") > 0) - (strcmp("
+                            << left << ", " << right << ") < 0));\n";
                         return;
                     }
                     if (op == "==" || op == "!=" || op == "<" ||
@@ -560,6 +569,27 @@ private:
             return;
         }
         case Opcode::GetIndex:
+            if (in.operands.size() != 2) break;
+            {
+                const Type baseType = valueTypes_.count(in.operands[0])
+                    ? valueTypes_.at(in.operands[0]) : Type{};
+                if (baseType.kind != TypeKind::String) {
+                    error("Indexing requires a string or an array with a defined IR layout",
+                          in.location);
+                    return;
+                }
+                out << "    if ((int64_t)" << operand(in, 1)
+                    << " < 0 || (uint64_t)" << operand(in, 1)
+                    << " >= (uint64_t)strlen(" << operand(in, 0)
+                    << ")) __builtin_trap();\n"
+                    << "    char *" << result
+                    << "_storage = (char *)__builtin_alloca(2);\n"
+                    << "    " << result << "_storage[0] = "
+                    << operand(in, 0) << "[" << operand(in, 1) << "];\n"
+                    << "    " << result << "_storage[1] = '\\0';\n"
+                    << "    " << result << " = " << result << "_storage;\n";
+                return;
+            }
         case Opcode::SetIndex:
         case Opcode::IteratorBegin:
         case Opcode::IteratorHasNext:

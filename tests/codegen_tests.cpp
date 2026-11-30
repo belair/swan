@@ -88,6 +88,20 @@ int main() {
     compareStrings.text = "==";
     entry.instructions.push_back(compareStrings);
 
+    basicc::ir::Instruction stringIndex;
+    stringIndex.opcode = basicc::ir::Opcode::Constant;
+    stringIndex.result = 16;
+    stringIndex.type = {basicc::ir::TypeKind::Int, "i64"};
+    stringIndex.text = "1";
+    entry.instructions.push_back(stringIndex);
+
+    basicc::ir::Instruction indexedCharacter;
+    indexedCharacter.opcode = basicc::ir::Opcode::GetIndex;
+    indexedCharacter.result = 17;
+    indexedCharacter.type = {basicc::ir::TypeKind::String, "string"};
+    indexedCharacter.operands = {4, 16};
+    entry.instructions.push_back(indexedCharacter);
+
     basicc::ir::TypeDeclaration direction;
     direction.symbol = 40;
     direction.name = "Direction";
@@ -217,6 +231,8 @@ int main() {
     assert(generated.source.find("__builtin_alloca") != std::string::npos);
     assert(generated.source.find("memcpy(v14_storage") != std::string::npos);
     assert(generated.source.find("strcmp(v4, v13) == 0") != std::string::npos);
+    assert(generated.source.find("v17_storage[0] = v4[v16]") != std::string::npos);
+    assert(generated.source.find("v17_storage[1] = '\\0'") != std::string::npos);
     assert(generated.source.find(".score = v2") != std::string::npos);
     assert(generated.source.find(".swan_switch_a5a87ac5b0b379b1 = v4") != std::string::npos);
     assert(generated.source.find("v11 = \"\\001A\";") != std::string::npos);
