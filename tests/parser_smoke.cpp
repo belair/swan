@@ -80,6 +80,44 @@ int main() {
     }
 
     {
+        const auto parsed = parse(
+            "guard: ready\n"
+            "    log: ready\n"
+            "else:\n"
+            "    log: wait\n"
+            "match: status\n"
+            "    true:\n"
+            "        log: enabled\n"
+            "    false:\n"
+            "        log: disabled\n"
+            "for: index from 0 upto 10\n"
+            "    log: item\n"
+            "if: true\n"
+            "    log: first\n"
+            "else if: false\n"
+            "    log: second\n"
+            "else:\n"
+            "    log: third\n");
+
+        assert(parsed.ok());
+        assert(parsed.program.statements.size() == 4);
+        const auto& guard = parsed.program.statements[0];
+        assert(guard->kind == basicc::ast::Stmt::Kind::Guard);
+        assert(guard->body.size() == 1 && guard->alternative.size() == 1);
+        const auto& match = parsed.program.statements[1];
+        assert(match->kind == basicc::ast::Stmt::Kind::Match);
+        assert(match->body.size() == 2);
+        assert(match->body[0]->kind == basicc::ast::Stmt::Kind::MatchArm);
+        const auto& range = parsed.program.statements[2];
+        assert(range->kind == basicc::ast::Stmt::Kind::For);
+        assert(range->annotation == "range");
+        assert(range->expression && range->condition);
+        const auto& conditional = parsed.program.statements[3];
+        assert(conditional->alternative.size() == 1);
+        assert(conditional->alternative[0]->alternative.size() == 1);
+    }
+
+    {
         const auto parsed = parse("let: broken =\n");
         assert(!parsed.ok());
         assert(!parsed.diagnostics.empty());
