@@ -158,5 +158,30 @@ int main() {
     const auto unterminatedDiagnostics = verifier.verify(unterminatedModule);
     assert(!unterminatedDiagnostics.empty());
 
+    basicc::ir::Module duplicateSymbolModule;
+    basicc::ir::Function firstFunction;
+    firstFunction.name = "first";
+    firstFunction.symbol = 42;
+    basicc::ir::BasicBlock firstEntry;
+    firstEntry.id = 1;
+    firstEntry.name = "entry";
+    firstEntry.terminator.kind = basicc::ir::Terminator::Kind::Return;
+    firstFunction.blocks.push_back(firstEntry);
+
+    basicc::ir::Function secondFunction;
+    secondFunction.name = "second";
+    secondFunction.symbol = 42;
+    basicc::ir::BasicBlock secondEntry;
+    secondEntry.id = 1;
+    secondEntry.name = "entry";
+    secondEntry.terminator.kind = basicc::ir::Terminator::Kind::Return;
+    secondFunction.blocks.push_back(secondEntry);
+
+    duplicateSymbolModule.functions.push_back(firstFunction);
+    duplicateSymbolModule.functions.push_back(secondFunction);
+
+    const auto duplicateSymbolDiagnostics = verifier.verify(duplicateSymbolModule);
+    assert(!duplicateSymbolDiagnostics.empty());
+
     return 0;
 }
