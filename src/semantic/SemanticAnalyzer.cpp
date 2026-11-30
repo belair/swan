@@ -252,9 +252,10 @@ void SemanticAnalyzer::analyzeExpression(const ast::Expr& expression) {
         break;
     }
     case K::Call:
-        analyzeCall(expression);
-        for (const auto& argument : expression.arguments)
+        for (const auto& argument : expression.arguments) {
             if (argument) analyzeExpression(*argument);
+        }
+        analyzeCall(expression);
         break;
     case K::Assignment:
         if (!expression.left ||
