@@ -1,7 +1,9 @@
 # Basic-C lexer
 
-The lexer is a C++17 frontend component. It turns `.bac` source text into the shared
-`basicc::Token` stream consumed directly by `basicc::parser::Parser`.
+The lexer is a stateful C++17 frontend component. It turns `.bac` source text
+into the shared `basicc::Token` stream consumed by
+`basicc::parser::Parser`. Its design adopts Swift's incremental, stateful
+lexer model while preserving Basic-C's indentation tokens and parser contract.
 
 ## Public API
 
@@ -9,17 +11,40 @@ The lexer is a C++17 frontend component. It turns `.bac` source text into the sh
 #include "basicc/Lexer.hpp"
 
 basicc::Lexer lexer(sourceText, "main.bac");
+
+// Incremental scanning and cached one-token lookahead.
+const basicc::Token& next = lexer.peekNextToken();
+basicc::LexerState checkpoint = lexer.saveState();
+basicc::Token consumed = lexer.nextToken();
+
+// Restore a speculative scan on this lexer instance.
+lexer.restoreState(checkpoint);
+
+// Batch adapter for the parser; always starts from the beginning.
 basicc::LexResult result = lexer.tokenize();
-
-for (const auto& error : result.errors) {
-    // error.filename, error.location, and error.message
-}
-
 if (result.ok()) {
     basicc::parser::Parser parser(std::move(result.tokens));
     auto parsed = parser.parse();
 }
 ```
+
+## Architecture
+
+- **Stateful scanning:** the lexer owns its source position, indentation stack,
+  pending tokens, diagnostics, and EOF state.
+- **Incremental token production:** `nextToken()` scans only as far as needed
+  to produce one token.
+- **Cached lookahead:** `peekNextToken()` scans at most one token ahead and
+  returns the same token until consumed.
+- **Checkpointing:** `saveState()` captures the complete scanner state;
+  `restoreState()` restores it for speculative parsing and editor tooling.
+  Checkpoints are intended for the lexer instance and source that created them.
+- **Trivia handling:** spaces, tabs, blank lines, and comments are consumed
+  without becoming ordinary tokens. Physical line endings remain Newline
+  tokens because Basic-C's parser uses them.
+- **Batch compatibility:** `tokenize()` resets the scanner and drains the
+  incremental interface through EndOfFile. Existing parser integration is
+  unchanged.
 
 The parser must receive the lexer's token vector. Do not create a second token
 enum or translate token kinds between the lexer and parser.
@@ -32,17 +57,18 @@ enum or translate token kinds between the lexer and parser.
   `Newline`.
 - Indented blocks are represented by `Indent` and `Dedent`.
 - Blank and comment-only lines do not change indentation levels.
-- Indentation uses spaces or tabs. A tab advances indentation to the next four-column boundary.
-  Mixing spaces and tabs on a non-blank code line is diagnosed.
+- Indentation uses spaces or tabs. A tab advances indentation to the next
+  four-column boundary. Mixing spaces and tabs on a non-blank code line is
+  diagnosed.
 - Indentation must return to a previously seen level. Invalid dedents produce
   diagnostics.
-- Token locations use one-based line and column values and a zero-based byte offset.
-  Columns count source bytes, not Unicode code points; identifiers are ASCII-only.
+- Token locations use one-based line and column values and a zero-based byte
+  offset. Columns count source bytes, not Unicode code points; identifiers are
+  ASCII-only.
 - `String` token lexemes contain decoded string contents. Other token lexemes
   contain their source spelling.
-- Lexical errors are available in `LexResult::errors`; malformed characters and
-  unterminated strings also produce `Error` tokens so downstream tools can
-  recover without silently losing the invalid source.
+- Lexical errors are available in `LexResult::errors`; malformed characters
+  and unterminated strings also produce `Error` tokens.
 
 ## Recognized lexical forms
 
@@ -61,7 +87,7 @@ enum or translate token kinds between the lexer and parser.
 - Floating-point literals contain digits, a decimal point, and at least one
   digit after the point.
 - Single-quoted and double-quoted strings are supported.
-- String escapes: `\n`, `\r`, `\t`, `\0`, `\\`, `\"`, and `\'`.
+- String escapes: `\\n`, `\\r`, `\\t`, `\\0`, `\\\\`, `\\"`, and `\\'`.
 - `#` and `//` begin comments that continue to the end of the line.
 
 ### Operators and punctuation
@@ -70,7 +96,7 @@ enum or translate token kinds between the lexer and parser.
 `=`, `==`, `!`, `!=`, `<`, `<=`, `>`, `>=`, `&&`, `||`, and `->`.
 
 Function and command call syntax remains colon-based, for example
-`log: Hello, World!`. The lexer emits the colon and the following source tokens;
+`log: Hello, World!`. The lexer emits the colon and following source tokens;
 the parser decides how the remainder of a command-call line is interpreted.
 
 ## Build and test
@@ -84,7 +110,3 @@ cmake -S . -B build \
 cmake --build build --parallel 2
 ctest --test-dir build --output-on-failure
 ```
-
-The `basicc_lexer_tests` target covers reserved words, operators, indentation,
-locations, comments, strings, malformed input, and EOF behavior. GitHub Actions
-runs the same Clang build and test commands on pushes and pull requests.
