@@ -236,6 +236,7 @@ private:
 
     void scanString() {
         const SourceLocation start = location();
+        const std::size_t begin = offset_;
         const char quote = advance();
         std::string value;
         bool closed = false;
@@ -270,7 +271,8 @@ private:
         }
 
         if (!closed) {
-            emitError("unterminated string literal", start, std::move(value));
+            emitError("unterminated string literal", start,
+                      source_.substr(begin, offset_ - begin));
             return;
         }
         emit(TokenKind::String, std::move(value), start);
