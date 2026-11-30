@@ -108,8 +108,8 @@ enum or translate token kinds between the lexer and parser.
 - Raw strings use `r"..."` or Swift-style hash delimiters such as
   `r#"..."#` and `r##"..."##`. Raw strings preserve backslashes and newlines. C++-style `R"tag(...)tag"`
   delimiters are also supported.
-- Unicode escapes support Swift-style `\\u{1F600}` and fixed-width C++-style
-  `\\u03A9` / `\\U0001F600`; valid Unicode scalar values are encoded as UTF-8.
+- Unicode escapes support Swift-style `\u{1F600}` and fixed-width C++-style
+  `\u03A9` / `\U0001F600`; valid Unicode scalar values are encoded as UTF-8.
 - String escapes: `\\n`, `\\r`, `\\t`, `\\0`, `\\\\`, `\\"`, and `\\'`.
 - `#` and `//` begin line comments.
 - `/* ... */` block comments may span lines and nest recursively.
@@ -150,9 +150,9 @@ ctest --test-dir build --output-on-failure
 For Clang libFuzzer builds, enable the optional target:
 
 ```sh
-cmake -S . -B build-fuzz \\
-  -DCMAKE_C_COMPILER=clang \\
-  -DCMAKE_CXX_COMPILER=clang++ \\
+cmake -S . -B build-fuzz \
+  -DCMAKE_C_COMPILER=clang \
+  -DCMAKE_CXX_COMPILER=clang++ \
   -DBASIC_C_ENABLE_FUZZING=ON
 cmake --build build-fuzz --target basicc_lexer_fuzz
 ./build-fuzz/basicc_lexer_fuzz corpus/ -max_len=4096
