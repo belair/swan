@@ -214,12 +214,12 @@ private:
         std::string value;
         bool closed = false;
         while (!atEnd()) {
-            const char c = advance();
-            if (c == quote) { closed = true; break; }
-            if (c == '\n' || c == '\r') {
+            if (peek() == '\n' || peek() == '\r') {
                 error("unterminated string literal", start);
                 break;
             }
+            const char c = advance();
+            if (c == quote) { closed = true; break; }
             if (c == '\\') {
                 if (atEnd()) break;
                 const char escaped = advance();
