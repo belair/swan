@@ -94,14 +94,14 @@ int main() {
     assert(aggregateIR.module.types.front().members.size() == 1);
 
     auto enumAndStringProgram = buildFrontend(
-        "enum Direction\\n"
-        "    North\\n"
-        "    South\\n"
-        "fn direction() -> Direction\\n"
-        "    return Direction.South\\n"
-        "fn greeting() -> string\\n"
-        "    return \\"Swan\\" + \\"Lang\\"\\n"
-        "let initialDirection = Direction.North\\n"
+        "enum Direction\n"
+        "    North\n"
+        "    South\n"
+        "fn direction() -> Direction\n"
+        "    return Direction.South\n"
+        "fn greeting() -> string\n"
+        "    return \"Swan\" + \"Lang\"\n"
+        "let initialDirection = Direction.North\n"
     );
 
     assert(enumAndStringProgram.semantic.ok());
