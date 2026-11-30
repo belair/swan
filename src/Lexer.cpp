@@ -169,7 +169,7 @@ private:
         } else {
             advance();
         }
-        emit(TokenKind::Newline, "\\n", start);
+        emit(TokenKind::Newline, "", start);
         ++line_;
         column_ = 1;
         atLineStart_ = true;
@@ -183,7 +183,7 @@ private:
         const SourceLocation start = location();
         const std::size_t begin = offset_;
         while (!atEnd() && isIdentifierPart(peek())) advance();
-        // fn-thread is a single reserved word; ordinary identifiers may contain hyphens.
+        // fn-thread is the only reserved word containing a hyphen.
         if (source_.compare(begin, 9, "fn-thread") == 0 &&
             (begin + 9 == source_.size() || !isIdentifierPart(source_[begin + 9]))) {
             while (offset_ < begin + 9) advance();
