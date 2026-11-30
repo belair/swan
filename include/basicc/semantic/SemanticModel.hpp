@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace basicc::ast {
@@ -41,6 +42,13 @@ struct SymbolInfo {
     std::size_t arity{0};
     SourceLocation declaration{};
     bool isExtern{false};
+    std::vector<std::string> parameterTypes;
+};
+
+struct AggregateInfo {
+    SymbolId symbol{0};
+    bool isEnum{false};
+    std::unordered_map<std::string, SymbolId> members;
 };
 
 // Immutable-by-convention semantic facts consumed by later compiler phases.
@@ -53,6 +61,9 @@ struct SemanticModel {
     std::unordered_map<const ast::Stmt*, SymbolId> declarations;
     std::unordered_map<const ast::Stmt*, std::vector<SymbolId>> functionParameters;
     std::unordered_map<const ast::Stmt*, std::vector<SymbolId>> aggregateMembers;
+    std::unordered_map<SymbolId, AggregateInfo> aggregates;
+    std::unordered_map<std::string, SymbolId> typeSymbols;
+    std::unordered_set<const ast::Stmt*> exhaustiveMatches;
 
     const std::string* typeOf(const ast::Expr& expression) const noexcept {
         const auto found = expressionTypes.find(&expression);
