@@ -1383,31 +1383,12 @@ std::vector<Diagnostic> Verifier::verify(const Module& module) const {
 
         const std::string functionPrefix = "Function '" + function.name + "' ";
 
-        if (function.external) {
-            if (!function.blocks.empty()) {
-                report(
-                    functionPrefix + "is external but contains executable blocks"
-                );
-            }
-
-            for (const Parameter& parameter : function.parameters) {
-                if (parameter.value == InvalidValue) {
-                    report(
-                        functionPrefix + "has a parameter with an invalid value ID"
-                    );
-                }
-            }
-
-            continue;
+        if (function.name.empty()) {
+            report("Module contains a function with an empty name");
         }
 
-        if (function.blocks.empty()) {
-            report(functionPrefix + "has no entry block");
-            continue;
-        }
-
-        std::unordered_set<BlockId> blockIds;
         std::unordered_set<ValueId> valueIds;
+        std::unordered_set<SymbolId> parameterSymbols;
 
         for (const Parameter& parameter : function.parameters) {
             if (parameter.value == InvalidValue) {
@@ -1422,7 +1403,31 @@ std::vector<Diagnostic> Verifier::verify(const Module& module) const {
                     functionPrefix + "has duplicate parameter or instruction value IDs"
                 );
             }
+
+            if (parameter.symbol != InvalidSymbol &&
+                !parameterSymbols.insert(parameter.symbol).second) {
+                report(
+                    functionPrefix + "has duplicate semantic parameter symbol IDs"
+                );
+            }
         }
+
+        if (function.external) {
+            if (!function.blocks.empty()) {
+                report(
+                    functionPrefix + "is external but contains executable blocks"
+                );
+            }
+
+            continue;
+        }
+
+        if (function.blocks.empty()) {
+            report(functionPrefix + "has no entry block");
+            continue;
+        }
+
+        std::unordered_set<BlockId> blockIds;
 
         for (std::size_t blockIndex = 0;
              blockIndex < function.blocks.size();
@@ -1440,29 +1445,45 @@ std::vector<Diagnostic> Verifier::verify(const Module& module) const {
             }
 
             for (const Instruction& instruction : block.instructions) {
-                if (instruction.result == InvalidValue) {
-                    if (instruction.opcode == Opcode::Constant ||
-                        instruction.opcode == Opcode::FunctionReference ||
-                        instruction.opcode == Opcode::Allocate ||
-                        instruction.opcode == Opcode::Load ||
-                        instruction.opcode == Opcode::Unary ||
-                        instruction.opcode == Opcode::Binary ||
-                        instruction.opcode == Opcode::Call ||
-                        instruction.opcode == Opcode::IndirectCall ||
-                        instruction.opcode == Opcode::GetMember ||
-                        instruction.opcode == Opcode::GetIndex ||
-                        instruction.opcode == Opcode::IteratorBegin ||
-                        instruction.opcode == Opcode::IteratorHasNext ||
-                        instruction.opcode == Opcode::IteratorNext) {
-                        report(
-                            "Value-producing instruction in block '" +
-                                block.name + "' has no result ID",
-                            instruction.location
-                        );
-                    }
-                } else if (!valueIds.insert(instruction.result).second) {
+                const bool producesValue =
+                    instruction.opcode == Opcode::Constant ||
+                    instruction.opcode == Opcode::FunctionReference ||
+                    instruction.opcode == Opcode::Allocate ||
+                    instruction.opcode == Opcode::Load ||
+                    instruction.opcode == Opcode::Unary ||
+                    instruction.opcode == Opcode::Binary ||
+                    instruction.opcode == Opcode::Call ||
+                    instruction.opcode == Opcode::IndirectCall ||
+                    instruction.opcode == Opcode::GetMember ||
+                    instruction.opcode == Opcode::GetIndex ||
+                    instruction.opcode == Opcode::IteratorBegin ||
+                    instruction.opcode == Opcode::IteratorHasNext ||
+                    instruction.opcode == Opcode::IteratorNext;
+
+                if (producesValue && instruction.result == InvalidValue) {
+                    report(
+                        "Value-producing instruction in block '" +
+                            block.name + "' has no result ID",
+                        instruction.location
+                    );
+                } else if (!producesValue && instruction.result != InvalidValue) {
+                    report(
+                        "Side-effect instruction in block '" + block.name +
+                            "' must not define a result ID",
+                        instruction.location
+                    );
+                } else if (instruction.result != InvalidValue &&
+                           !valueIds.insert(instruction.result).second) {
                     report(
                         functionPrefix + "has duplicate parameter or instruction value IDs",
+                        instruction.location
+                    );
+                }
+
+                if (producesValue && instruction.type.kind == TypeKind::Void) {
+                    report(
+                        "Value-producing instruction in block '" + block.name +
+                            "' has void type",
                         instruction.location
                     );
                 }
@@ -1520,6 +1541,17 @@ std::vector<Diagnostic> Verifier::verify(const Module& module) const {
                 report(
                     "Basic block '" + block.name + "' in " +
                         functionPrefix + "has no terminator"
+                );
+            } else if (
+                block.terminator.kind != Terminator::Kind::Branch &&
+                block.terminator.kind != Terminator::Kind::ConditionalBranch &&
+                block.terminator.kind != Terminator::Kind::Return &&
+                block.terminator.kind != Terminator::Kind::Unreachable
+            ) {
+                report(
+                    "Basic block '" + block.name +
+                        "' has an invalid terminator kind",
+                    block.terminator.location
                 );
             }
         }
