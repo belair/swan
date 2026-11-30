@@ -140,14 +140,19 @@ std::unique_ptr<S> Parser::declaration() {
             synchronize();
             return nullptr;
         }
-        return functionDeclaration(false);
+        auto function = functionDeclaration(false);
+        if (function) function->isAsync = true;
+        return function;
     }
 
     if (match(K::KwLet)) return variableDeclaration(S::BindingKind::Let);
     if (match(K::KwVar)) return variableDeclaration(S::BindingKind::Var);
     if (match(K::KwConst)) return variableDeclaration(S::BindingKind::Const);
     if (match(K::KwFn) || match(K::KwFnThread)) {
-        return functionDeclaration();
+        const bool isThread = previous().kind == K::KwFnThread;
+        auto function = functionDeclaration();
+        if (function) function->isThread = isThread;
+        return function;
     }
     if (match(K::KwImport)) {
         return simpleDeclaration(S::Kind::Import);
