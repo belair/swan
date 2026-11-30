@@ -771,16 +771,15 @@ void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
             if (!type.empty() && canonicalType(type) != "bool")
                 report("Condition must be bool, got " + type, statement.condition->location);
         }
-        if (statement.kind == K::Guard) {
-            if (statement.alternative.empty()) {
-                report("'guard' requires an 'else' block", statement.location);
-            } else if (!blockAlwaysReturns(statement.alternative, model_.exhaustiveMatches)) {
-                report("The 'else' block of a guard must exit the current control flow",
-                       statement.location);
-            }
-        }
+        if (statement.kind == K::Guard && statement.alternative.empty())
+            report("'guard' requires an 'else' block", statement.location);
         analyzeBlock(statement.body);
         if (!statement.alternative.empty()) analyzeBlock(statement.alternative);
+        if (statement.kind == K::Guard && !statement.alternative.empty() &&
+            !blockAlwaysReturns(statement.alternative, model_.exhaustiveMatches)) {
+            report("The 'else' block of a guard must exit the current control flow",
+                   statement.location);
+        }
         break;
     case K::While:
         if (statement.condition) {
@@ -983,8 +982,9 @@ void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
         break;
     case K::Type:
         if (statement.expression) {
-            analyzeExpression(*statement.expression);
-            if (statement.expression->kind == ast::Expr::Kind::Identifier) {
+            if (statement.expression->kind != ast::Expr::Kind::Identifier) {
+                report("A type alias must refer to a named type", statement.expression->location);
+            } else {
                 const auto& target = statement.expression->value;
                 validateTypeName(target, statement.expression->location);
                 std::unordered_set<std::string> visited{statement.name};
