@@ -3,36 +3,86 @@
 
 #include <cassert>
 #include <string>
+#include <utility>
 
-int main() {
-    const std::string source =
-        "let: age = 13\n"
-        "if: age < 13\n"
-        "    log: You are not allowed in this app!\n"
-        "else:\n"
-        "    log: Welcome!\n";
-
-    basicc::Lexer lexer(source, "parser-smoke.bac");
+static basicc::parser::ParseResult parse(const std::string& source) {
+    basicc::Lexer lexer(source, "parser-test.bac");
     auto lexed = lexer.tokenize();
     assert(lexed.ok());
-
     basicc::parser::Parser parser(std::move(lexed.tokens));
-    auto parsed = parser.parse();
-    assert(parsed.ok());
-    assert(parsed.program.statements.size() == 2);
+    return parser.parse();
+}
 
-    const auto& variable = parsed.program.statements[0];
-    assert(variable->kind == basicc::ast::Stmt::Kind::Variable);
-    assert(variable->name == "age");
-    assert(variable->expression);
-    assert(variable->expression->kind == basicc::ast::Expr::Kind::Integer);
+int main() {
+    {
+        const auto parsed = parse(
+            "let: age = 13\n"
+            "if: age < 13\n"
+            "    log: You are not allowed in this app!\n"
+            "else:\n"
+            "    log: Welcome!\n");
 
-    const auto& conditional = parsed.program.statements[1];
-    assert(conditional->kind == basicc::ast::Stmt::Kind::If);
-    assert(conditional->condition);
-    assert(conditional->body.size() == 1);
-    assert(conditional->alternative.size() == 1);
-    assert(conditional->body[0]->expression->kind == basicc::ast::Expr::Kind::Call);
-    assert(conditional->alternative[0]->expression->kind == basicc::ast::Expr::Kind::Call);
+        assert(parsed.ok());
+        assert(parsed.program.statements.size() == 2);
+        const auto& variable = parsed.program.statements[0];
+        assert(variable->kind == basicc::ast::Stmt::Kind::Variable);
+        assert(variable->name == "age");
+        assert(variable->expression);
+        assert(variable->expression->kind == basicc::ast::Expr::Kind::Integer);
+
+        const auto& conditional = parsed.program.statements[1];
+        assert(conditional->kind == basicc::ast::Stmt::Kind::If);
+        assert(conditional->condition);
+        assert(conditional->body.size() == 1);
+        assert(conditional->alternative.size() == 1);
+        assert(conditional->body[0]->expression->kind == basicc::ast::Expr::Kind::Call);
+        assert(conditional->alternative[0]->expression->kind == basicc::ast::Expr::Kind::Call);
+    }
+
+    {
+        const auto parsed = parse(
+            "let: total = 1\n"
+            "total = total + 2 * 3\n"
+            "fn: add(a: int, b: int) -> int\n"
+            "    return a + b\n"
+            "loop:\n"
+            "    break\n"
+            "block:\n"
+            "    total = add(total, 1)\n");
+
+        assert(parsed.ok());
+        assert(parsed.program.statements.size() == 5);
+        assert(parsed.program.statements[1]->kind == basicc::ast::Stmt::Kind::Expression);
+        assert(parsed.program.statements[1]->expression->kind == basicc::ast::Expr::Kind::Assignment);
+        assert(parsed.program.statements[2]->kind == basicc::ast::Stmt::Kind::Function);
+        assert(parsed.program.statements[2]->parameters.size() == 2);
+        assert(parsed.program.statements[2]->annotation == "int");
+        assert(parsed.program.statements[3]->kind == basicc::ast::Stmt::Kind::Loop);
+        assert(parsed.program.statements[4]->kind == basicc::ast::Stmt::Kind::Block);
+    }
+
+    {
+        const auto parsed = parse(
+            "extern fn: puts(value: string) -> int\n"
+            "if: true\n"
+            "    log: yes\n"
+            "else if: false\n"
+            "    log: no\n"
+            "else:\n"
+            "    log: fallback\n");
+
+        assert(parsed.ok());
+        assert(parsed.program.statements.size() == 2);
+        assert(parsed.program.statements[0]->isExtern);
+        assert(parsed.program.statements[0]->body.empty());
+        assert(parsed.program.statements[1]->alternative.size() == 1);
+        assert(parsed.program.statements[1]->alternative[0]->kind == basicc::ast::Stmt::Kind::If);
+    }
+
+    {
+        const auto parsed = parse("let: broken =\n");
+        assert(!parsed.ok());
+        assert(!parsed.diagnostics.empty());
+    }
     return 0;
 }
