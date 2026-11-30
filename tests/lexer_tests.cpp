@@ -35,7 +35,8 @@ static void testSwanKeywords() {
         if (token.kind != TokenKind::Newline && token.kind != TokenKind::EndOfFile)
             words.push_back(token.lexeme);
     }
-    if (words.size() != 59) std::cerr << "keyword token count: " << words.size() << "\\n";\n    CHECK(words.size() == 59);
+    if (words.size() != 59) std::cerr << "keyword token count: " << words.size() << "\\n";
+    CHECK(words.size() == 59);
     CHECK(words.front() == "fn");
     CHECK(words[words.size() - 1] == "post");
 }
