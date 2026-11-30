@@ -277,6 +277,15 @@ int main() {
         "async fn run() -> int\n"
         "    return await fetch()\n");
     assert(asyncAwait.ok());
+    auto threadFunction = analyze(
+        "thread_fn worker() -> int\n"
+        "    return 1\n");
+    assert(threadFunction.ok());
+    bool foundThreadFunction = false;
+    for (const auto& symbol : threadFunction.model.symbols) {
+        if (symbol.name == "worker") foundThreadFunction = symbol.isThread;
+    }
+    assert(foundThreadFunction);
     auto awaitOutsideAsync = analyze(
         "async fn fetch() -> int\n"
         "    return 42\n"
