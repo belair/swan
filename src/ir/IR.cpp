@@ -1381,7 +1381,6 @@ std::vector<Diagnostic> Verifier::verify(const Module& module) const {
             );
         }
 
-    for (const Function& function : module.functions) {
         const std::string functionPrefix = "Function '" + function.name + "' ";
 
         if (function.external) {
