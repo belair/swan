@@ -59,10 +59,35 @@ Utf8Scalar decodeUtf8(const std::string& source, std::size_t offset) noexcept {
 }
 
 bool isUnicodeIdentifierStart(std::uint32_t value) noexcept {
-    return (value >= 0x00C0 && value <= 0x02FF && value != 0x00D7 && value != 0x00F7) ||
-           (value >= 0x0370 && value <= 0x052F) ||
-           (value >= 0x0531 && value <= 0x1FFF) ||
-           (value >= 0x2C00 && value <= 0x2DFF) ||
+    return (value >= 0x00C0 && value <= 0x02AF && value != 0x00D7 && value != 0x00F7) ||
+           (value >= 0x1E00 && value <= 0x1EFF) ||
+           (value >= 0x0370 && value <= 0x03FF) ||
+           (value >= 0x0400 && value <= 0x052F) ||
+           (value >= 0x0531 && value <= 0x0588) ||
+           (value >= 0x05D0 && value <= 0x05EA) ||
+           (value >= 0x0620 && value <= 0x064A) ||
+           (value >= 0x066E && value <= 0x06D3) ||
+           (value >= 0x06FA && value <= 0x06FC) ||
+           (value >= 0x0710 && value <= 0x072F) ||
+           (value >= 0x0780 && value <= 0x07A5) ||
+           (value >= 0x0904 && value <= 0x0939) ||
+           (value >= 0x0958 && value <= 0x0961) ||
+           (value >= 0x0985 && value <= 0x09B9) ||
+           (value >= 0x0A05 && value <= 0x0A39) ||
+           (value >= 0x0A85 && value <= 0x0AB9) ||
+           (value >= 0x0B05 && value <= 0x0B39) ||
+           (value >= 0x0B85 && value <= 0x0BB9) ||
+           (value >= 0x0C05 && value <= 0x0C39) ||
+           (value >= 0x0C85 && value <= 0x0CB9) ||
+           (value >= 0x0D05 && value <= 0x0D3A) ||
+           (value >= 0x0E01 && value <= 0x0E30) ||
+           (value >= 0x0E81 && value <= 0x0EB0) ||
+           (value >= 0x10A0 && value <= 0x10FF) ||
+           (value >= 0x1200 && value <= 0x137F) ||
+           (value >= 0x13A0 && value <= 0x13F5) ||
+           (value >= 0x1401 && value <= 0x167F) ||
+           (value >= 0x16A0 && value <= 0x16EA) ||
+           (value >= 0x1780 && value <= 0x17B3) ||
            (value >= 0x3041 && value <= 0x30FF) ||
            (value >= 0x3105 && value <= 0x312F) ||
            (value >= 0x3131 && value <= 0x318E) ||
@@ -73,13 +98,20 @@ bool isUnicodeIdentifierStart(std::uint32_t value) noexcept {
            (value >= 0xF900 && value <= 0xFAFF) ||
            (value >= 0xFF21 && value <= 0xFF3A) ||
            (value >= 0xFF41 && value <= 0xFF5A) ||
-           (value >= 0x10000 && value <= 0x1EFFF && !(value >= 0x1F000 && value <= 0x1FAFF)) ||
+           (value >= 0x10400 && value <= 0x1044F) ||
            (value >= 0x20000 && value <= 0x3134F);
 }
 
 bool isUnicodeIdentifierContinue(std::uint32_t value) noexcept {
     return isUnicodeIdentifierStart(value) ||
            (value >= 0x0300 && value <= 0x036F) ||
+           (value >= 0x0483 && value <= 0x0489) ||
+           (value >= 0x0591 && value <= 0x05BD) ||
+           (value >= 0x0610 && value <= 0x061A) ||
+           (value >= 0x064B && value <= 0x0669) ||
+           (value >= 0x06D6 && value <= 0x06ED) ||
+           (value >= 0x0900 && value <= 0x0903) ||
+           (value >= 0x093A && value <= 0x094F) ||
            (value >= 0x1AB0 && value <= 0x1AFF) ||
            (value >= 0x1DC0 && value <= 0x1DFF) ||
            (value >= 0x20D0 && value <= 0x20FF) ||
