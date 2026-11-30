@@ -39,9 +39,9 @@ int main() {
         "    return total\n"
         "let answer = add(20, 22)\n"
         "if true\n"
-        "    print("ready")\n"
+        "    print(\\"ready\\")\n"
         "else\n"
-        "    print("unavailable")\n"
+        "    print(\\"unavailable\\")\n"
     );
 
     assert(program.semantic.ok());
