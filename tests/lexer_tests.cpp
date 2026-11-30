@@ -329,7 +329,12 @@ static void testAdvancedNumericLiterals() {
 }
 
 static void testMalformedNumericLiterals() {
-    basicc::Lexer lexer("let: a = 0x\nlet: b = 1__2\nlet: c = 3e+\n");
+    basicc::Lexer lexer(
+        "let: a = 0x\n"
+        "let: b = 1__2\n"
+        "let: c = 3e+\n"
+        "let: d = 123abc\n"
+        "let: e = 0x_1.2p3\n");
     const auto result = lexer.tokenize();
     require(!result.ok());
     require(result.errors.size() == 5);
