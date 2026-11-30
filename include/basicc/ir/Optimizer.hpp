@@ -34,7 +34,8 @@ class Optimizer {
 public:
     OptimizationResult optimize(
         Module& module,
-        OptimizationLevel level = OptimizationLevel::Basic
+        OptimizationLevel level = OptimizationLevel::Basic,
+        bool verifyInput = true
     ) const;
 
 private:
