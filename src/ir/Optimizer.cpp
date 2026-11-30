@@ -109,25 +109,165 @@ bool Optimizer::eliminateDeadPureInstructions(
     Function& function,
     OptimizationStatistics& statistics
 ) {
-    // Build use counts and definitions once, then propagate deadness backwards.
-    // This avoids repeatedly rescanning the entire function as the IR grows.
-    std::unordered_map<ValueId, std::size_t> uses;
-    std::unordered_map<ValueId, const Instruction*> definitions;
-    std::deque<ValueId> worklist;
-    std::unordered_set<ValueId> deadValues;
+    // IRGenerator assigns dense, monotonically increasing ValueIds. Use one
+    // contiguous table for the common compiler-generated case. This avoids
+    // per-entry hash nodes, pointer chasing, and allocator traffic.
+    struct ValueState {
+        const Instruction* definition{nullptr};
+        std::size_t uses{0};
+        bool dead{false};
+    };
 
     std::size_t instructionCount = 0;
     std::size_t operandCount = 0;
+    ValueId maximumValue = 0;
 
     for (const BasicBlock& block : function.blocks) {
         instructionCount += block.instructions.size();
 
         for (const Instruction& instruction : block.instructions) {
             operandCount += instruction.operands.size();
+            maximumValue = std::max(maximumValue, instruction.result);
+
+            for (const ValueId operand : instruction.operands) {
+                maximumValue = std::max(maximumValue, operand);
+            }
         }
+
+        maximumValue = std::max(maximumValue, block.terminator.condition);
+        maximumValue = std::max(maximumValue, block.terminator.value);
     }
 
-    uses.reserve(operandCount);
+    if (instructionCount == 0) {
+        return false;
+    }
+
+    // Do not size a dense table from adversarial/sparse externally-authored
+    // IDs. The generated IR path is dense; sparse IR uses the conservative
+    // associative fallback below.
+    const std::size_t denseLimit =
+        instructionCount > (static_cast<std::size_t>(-1) - 1024) / 8
+            ? static_cast<std::size_t>(-1)
+            : instructionCount * 8 + 1024;
+
+    const bool useDenseTable =
+        maximumValue != InvalidValue &&
+        static_cast<std::size_t>(maximumValue) <= denseLimit &&
+        static_cast<std::size_t>(maximumValue) <= 16U * 1024U * 1024U;
+
+    std::vector<ValueId> worklist;
+    worklist.reserve(instructionCount);
+
+    if (useDenseTable) {
+        std::vector<ValueState> values(
+            static_cast<std::size_t>(maximumValue) + 1
+        );
+
+        for (const BasicBlock& block : function.blocks) {
+            for (const Instruction& instruction : block.instructions) {
+                if (instruction.result != InvalidValue) {
+                    values[instruction.result].definition = &instruction;
+                }
+
+                for (const ValueId operand : instruction.operands) {
+                    if (operand != InvalidValue) {
+                        ++values[operand].uses;
+                    }
+                }
+            }
+
+            if (block.terminator.condition != InvalidValue) {
+                ++values[block.terminator.condition].uses;
+            }
+
+            if (block.terminator.value != InvalidValue) {
+                ++values[block.terminator.value].uses;
+            }
+        }
+
+        for (const BasicBlock& block : function.blocks) {
+            for (const Instruction& instruction : block.instructions) {
+                if (!isPureRemovable(instruction)) {
+                    continue;
+                }
+
+                if (values[instruction.result].uses == 0) {
+                    worklist.push_back(instruction.result);
+                }
+            }
+        }
+
+        std::size_t cursor = 0;
+
+        while (cursor < worklist.size()) {
+            const ValueId value = worklist[cursor++];
+            ValueState& state = values[value];
+
+            if (state.dead) {
+                continue;
+            }
+
+            state.dead = true;
+
+            if (state.definition == nullptr) {
+                continue;
+            }
+
+            for (const ValueId operand : state.definition->operands) {
+                if (operand == InvalidValue) {
+                    continue;
+                }
+
+                ValueState& producer = values[operand];
+
+                if (producer.uses == 0) {
+                    continue;
+                }
+
+                --producer.uses;
+
+                if (producer.uses == 0 &&
+                    producer.definition != nullptr &&
+                    isPureRemovable(*producer.definition)) {
+                    worklist.push_back(operand);
+                }
+            }
+        }
+
+        bool changed = false;
+
+        for (BasicBlock& block : function.blocks) {
+            const std::size_t originalSize = block.instructions.size();
+
+            block.instructions.erase(
+                std::remove_if(
+                    block.instructions.begin(),
+                    block.instructions.end(),
+                    [&values](const Instruction& instruction) {
+                        return instruction.result != InvalidValue &&
+                               values[instruction.result].dead;
+                    }
+                ),
+                block.instructions.end()
+            );
+
+            const std::size_t removed =
+                originalSize - block.instructions.size();
+
+            statistics.instructionsRemoved += removed;
+            changed = changed || removed != 0;
+        }
+
+        return changed;
+    }
+
+    // Sparse-ID fallback for externally constructed IR. This is deliberately
+    // isolated from the normal dense-ID compiler hotpath.
+    std::unordered_map<ValueId, std::size_t> uses;
+    std::unordered_map<ValueId, const Instruction*> definitions;
+    std::unordered_set<ValueId> deadValues;
+
+    uses.reserve(operandCount + function.blocks.size() * 2);
     definitions.reserve(instructionCount);
     deadValues.reserve(instructionCount);
 
@@ -153,21 +293,24 @@ bool Optimizer::eliminateDeadPureInstructions(
             }
 
             const auto use = uses.find(instruction.result);
+
             if (use == uses.end() || use->second == 0) {
                 worklist.push_back(instruction.result);
             }
         }
     }
 
-    while (!worklist.empty()) {
-        const ValueId value = worklist.front();
-        worklist.pop_front();
+    std::size_t cursor = 0;
+
+    while (cursor < worklist.size()) {
+        const ValueId value = worklist[cursor++];
 
         if (!deadValues.insert(value).second) {
             continue;
         }
 
         const auto definition = definitions.find(value);
+
         if (definition == definitions.end()) {
             continue;
         }
@@ -178,6 +321,7 @@ bool Optimizer::eliminateDeadPureInstructions(
             }
 
             auto use = uses.find(operand);
+
             if (use == uses.end() || use->second == 0) {
                 continue;
             }
@@ -195,9 +339,7 @@ bool Optimizer::eliminateDeadPureInstructions(
         }
     }
 
-    if (deadValues.empty()) {
-        return false;
-    }
+    bool changed = false;
 
     for (BasicBlock& block : function.blocks) {
         const std::size_t originalSize = block.instructions.size();
@@ -214,11 +356,14 @@ bool Optimizer::eliminateDeadPureInstructions(
             block.instructions.end()
         );
 
-        statistics.instructionsRemoved +=
+        const std::size_t removed =
             originalSize - block.instructions.size();
+
+        statistics.instructionsRemoved += removed;
+        changed = changed || removed != 0;
     }
 
-    return true;
+    return changed;
 }
 
 OptimizationResult Optimizer::optimize(
