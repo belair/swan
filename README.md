@@ -75,16 +75,21 @@ fn create_player() -> Player
     return player
 ```
 
-### Low-level operations
+### Compiler Memory Management (CMM)
+
+Swan uses compiler-managed storage and object lifetimes. Developers do not
+allocate or free memory manually. Explicit heap-allocation and deallocation
+operations are not part of the language; the compiler chooses valid storage
+for values and inserts required initialization and cleanup.
 
 ```swan
-fn allocate_buffer() 
-    let buffer = alloc 1024
-    return buffer
-
-fn convert_value(value int) -> float
-    return cast value
+fn create_player() -> Player
+    let player = Player()
+    return player
 ```
+
+Swan rejects explicit allocator operations such as `alloc`, `new`, `malloc`,
+`calloc`, `realloc`, `free`, and `delete`.
 
 The examples describe the intended Swan surface syntax. Individual language features may still be under implementation; see the parser and semantic-analysis documentation for the current implementation boundary.
 
