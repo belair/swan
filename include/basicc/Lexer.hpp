@@ -12,11 +12,16 @@ struct LexResult {
     std::vector<LexError> errors;
     bool ok() const noexcept { return errors.empty(); }
 };
+struct LexDelimiter {
+    TokenKind opening = TokenKind::LeftParen;
+    SourceLocation location{};
+};
 struct LexerState {
     std::size_t offset=0, line=1, column=1;
     bool atLineStart=true, finished=false;
     TokenKind lastTokenKind=TokenKind::EndOfFile;
     std::vector<std::size_t> indentation;
+    std::vector<LexDelimiter> delimiters;
     std::deque<Token> pending;
     std::optional<Token> lookahead;
     std::vector<LexError> errors;
@@ -41,6 +46,7 @@ private:
     bool atLineStart_=true, finished_=false;
     TokenKind lastTokenKind_=TokenKind::EndOfFile;
     std::vector<std::size_t> indentation_;
+    std::vector<LexDelimiter> delimiters_;
     std::deque<Token> pending_;
     std::optional<Token> lookahead_;
     std::vector<LexError> errors_;
