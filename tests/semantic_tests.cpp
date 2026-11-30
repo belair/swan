@@ -56,6 +56,8 @@ int main() {
         "type UserId = int\n"
         "let id UserId = 42\n");
     assert(aliasCompatible.ok());
+    auto optionalNull = analyze("let value ?? = null\n");
+    assert(optionalNull.ok());
     auto aliasMismatch = analyze(
         "type UserId = int\n"
         "let id UserId = \"invalid\"\n");
@@ -146,6 +148,14 @@ int main() {
         "    case false\n"
         "        pass\n");
     assert(booleanMatch.ok());
+    auto duplicateFalseAliases = analyze(
+        "let enabled bool = false\n"
+        "match enabled\n"
+        "    case false\n"
+        "        pass\n"
+        "    case none\n"
+        "        pass\n");
+    assert(!duplicateFalseAliases.ok());
     auto matchReturn = analyze(
         "fn choose(flag bool) -> int\n"
         "    match flag\n"
