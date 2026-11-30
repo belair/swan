@@ -93,6 +93,17 @@ int main() {
         "fn count() -> int\n"
         "    return \"one\"\n");
     assert(!returnMismatch.ok());
+    auto missingReturn = analyze(
+        "fn count() -> int\n"
+        "    let value int = 1\n");
+    assert(!missingReturn.ok());
+    auto completeReturn = analyze(
+        "fn choose(flag bool) -> int\n"
+        "    if flag\n"
+        "        return 1\n"
+        "    else\n"
+        "        return 2\n");
+    assert(completeReturn.ok());
     auto conditionMismatch = analyze("if 42\n    pass\n");
     assert(!conditionMismatch.ok());
     auto inferredBinding = analyze("let count = 1\ncount = 2\n");
