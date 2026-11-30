@@ -56,6 +56,26 @@ struct SemanticModel {
     const SymbolInfo* find(SymbolId id) const noexcept {
         return id < symbols.size() && symbols[id].id == id ? &symbols[id] : nullptr;
     }
+
+    const SymbolInfo* resolve(const ast::Expr& expression) const noexcept {
+        const auto found = resolvedReferences.find(&expression);
+        return found == resolvedReferences.end() ? nullptr : find(found->second);
+    }
+
+    const SymbolInfo* declaredBy(const ast::Stmt& statement) const noexcept {
+        const auto found = declarations.find(&statement);
+        return found == declarations.end() ? nullptr : find(found->second);
+    }
+
+    const std::vector<SymbolId>* parametersOf(const ast::Stmt& function) const noexcept {
+        const auto found = functionParameters.find(&function);
+        return found == functionParameters.end() ? nullptr : &found->second;
+    }
+
+    const std::vector<SymbolId>* membersOf(const ast::Stmt& aggregate) const noexcept {
+        const auto found = aggregateMembers.find(&aggregate);
+        return found == aggregateMembers.end() ? nullptr : &found->second;
+    }
 };
 
 } // namespace basicc::semantic
