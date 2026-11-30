@@ -53,7 +53,7 @@ int main(int argc, char** argv) {
         return 2;
     }
     if (argv[1][0] == '-') {
-        std::cerr << "bac-lex: unknown option '" << argv[1] << "'\\n";
+        std::cerr << "bac-lex: unknown option '" << argv[1] << "'\n";
         printUsage(std::cerr);
         return 2;
     }
