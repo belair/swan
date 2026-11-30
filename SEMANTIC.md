@@ -123,10 +123,9 @@ The lexer treats `alloc`, `new`, and `deinit` as ordinary identifiers, not
 language keywords. The
 current parser/AST does not yet represent array literals, generic type
 arguments, optional payload types, closures, destructuring patterns, or
-ownership/borrow declarations. The parser can recognize additional prefix
-forms such as `try`, `throw`, `new`, `alloc`, and `cast`, but their error,
-allocation, and conversion models are not defined yet. The analyzer diagnoses
-those forms rather than assigning guessed types. Null-coalescing assignment is
+ownership/borrow declarations. The parser can recognize additional prefix forms such as `try`, `throw`, and
+`cast`; their error and conversion models are not fully defined yet. The
+analyzer diagnoses unsupported forms rather than assigning guessed types. Null-coalescing assignment is
 also rejected until optional payload types are represented. Consequently,
 semantic analysis cannot provide
 element-type inference for general collections, generic constraint checking,
