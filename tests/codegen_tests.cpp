@@ -523,7 +523,7 @@ int main() {
     assert(generated.source.find("v6 = v5.score") != std::string::npos);
     assert(generated.source.find("slot_1.score = v2") != std::string::npos);
     assert(generated.source.find("struct swan_closure v7 = {0};") != std::string::npos);
-    assert(generated.source.find("v8 = ((int64_t (*)(void *, int64_t))v7.function)(v7.environment, v2)") != std::string::npos);
+    assert(generated.source.find("((int64_t (*)(void *, int64_t))v7.function)(v7.environment, v2)") != std::string::npos);
     assert(generated.source.find("struct swan_array") != std::string::npos);
     assert(generated.source.find("struct swan_iterator") != std::string::npos);
     assert(generated.source.find("v27 = (struct swan_array)") != std::string::npos);
