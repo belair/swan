@@ -36,7 +36,7 @@ int checkFile(const std::string& filename) {
 
     for (const basicc::CompilerDiagnostic& diagnostic : result.diagnostics) {
         std::cerr << filename << ':' << diagnostic.location.line << ':'
-                  << diagnostic.location.column << ": error ["
+                  << diagnostic.location.column << ": error: ["
                   << basicc::compilationStageName(diagnostic.stage) << "]: "
                   << diagnostic.message << '\n';
     }
