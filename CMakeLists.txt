@@ -137,7 +137,7 @@ if(BASIC_C_ENABLE_FUZZING)
         message(FATAL_ERROR "BASIC_C_ENABLE_FUZZING requires Clang with libFuzzer support.")
     endif()
 
-    target_compile_options(basicc_lexer PRIVATE -fsanitize=address,undefined -fno-omit-frame-pointer)
+    target_compile_options(basicc_lexer PRIVATE -fsanitize=fuzzer-no-link,address,undefined -fno-omit-frame-pointer)
 
     add_executable(basicc_lexer_fuzz tests/lexer_fuzz.cpp)
     target_link_libraries(basicc_lexer_fuzz PRIVATE basicc_lexer)
