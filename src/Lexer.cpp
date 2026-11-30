@@ -225,6 +225,9 @@ void Lexer::scanIndentation(){
         if(peek()==' '){spaces=true;++width;}else{tabs=true;width+=4-(width%4);}advance();
     }
     if(atEnd()||peek()=='\n'||peek()=='\r'||startsComment())return;
+    if (std::any_of(delimiters_.begin(), delimiters_.end(), [](const LexDelimiter& d) {
+            return d.opening == TokenKind::LeftParen || d.opening == TokenKind::LeftBracket;
+        })) return;
     if(spaces&&tabs)error("do not mix tabs and spaces in indentation",start);
     if(width>indentation_.back()){indentation_.push_back(width);enqueue(TokenKind::Indent,"",start);}
     else if(width<indentation_.back()){
@@ -797,6 +800,7 @@ void Lexer::scanUntilToken() {
         if (atLineStart_) {
             const auto before = offset_;
             scanIndentation();
+            atLineStart_ = false;
             if (!pending_.empty()) break;
             if (atEnd()) continue;
             if (peek() == '\n' || peek() == '\r') {
@@ -807,11 +811,7 @@ void Lexer::scanUntilToken() {
                 skipComment();
                 continue;
             }
-            if (offset_ == before) {
-                atLineStart_ = false;
-            } else {
-                atLineStart_ = false;
-            }
+            (void)before;
         }
 
         const char c = peek();
