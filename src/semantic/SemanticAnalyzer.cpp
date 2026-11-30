@@ -107,10 +107,12 @@ void SemanticAnalyzer::predeclare(const ast::Stmt& statement) {
     case K::Struct:
     case K::Enum:
     case K::Type:
-        declare(statement.name, "type", statement.location);
+        if (declare(statement.name, "type", statement.location))
+            model_.declarations[&statement] = scopes_[currentScope_].symbols.at(statement.name).id;
         break;
     case K::Import:
-        declare(statement.name, "module", statement.location);
+        if (declare(statement.name, "module", statement.location))
+            model_.declarations[&statement] = scopes_[currentScope_].symbols.at(statement.name).id;
         break;
     default:
         break;
@@ -125,12 +127,16 @@ void SemanticAnalyzer::declareProgram(const ast::Program& program) {
 void SemanticAnalyzer::analyzeExpression(const ast::Expr& expression) {
     using K = ast::Expr::Kind;
     switch (expression.kind) {
-    case K::Identifier:
-        if (expression.value != "self" && !lookup(expression.value) &&
-            std::find(options_.builtins.begin(), options_.builtins.end(), expression.value) == options_.builtins.end()) {
+    case K::Identifier: {
+        const auto* symbol = lookup(expression.value);
+        if (symbol) {
+            model_.resolvedReferences[&expression] = symbol->id;
+        } else if (expression.value != "self" &&
+                   std::find(options_.builtins.begin(), options_.builtins.end(), expression.value) == options_.builtins.end()) {
             report("Use of undeclared identifier '" + expression.value + "'", expression.location);
         }
         break;
+    }
     case K::Call:
         analyzeCall(expression);
         for (const auto& argument : expression.arguments)
@@ -173,6 +179,7 @@ void SemanticAnalyzer::analyzeCall(const ast::Expr& expression) {
     if (expression.left->kind == ast::Expr::Kind::Identifier) {
         const auto& name = expression.left->value;
         const auto* symbol = lookup(name);
+        if (symbol) model_.resolvedReferences[expression.left.get()] = symbol->id;
         const bool builtin = std::find(options_.builtins.begin(), options_.builtins.end(), name)
                              != options_.builtins.end();
         if (!symbol && !builtin) {
@@ -217,8 +224,8 @@ void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
     case K::Variable:
         if (lookup(statement.name) && scopes_[currentScope_].symbols.count(statement.name))
             report("Duplicate declaration of '" + statement.name + "'", statement.location);
-        else
-            declare(statement.name, "variable", statement.location);
+        else if (declare(statement.name, "variable", statement.location))
+            model_.declarations[&statement] = scopes_[currentScope_].symbols.at(statement.name).id;
         if (statement.expression) analyzeExpression(*statement.expression);
         break;
     case K::Function:
@@ -318,6 +325,7 @@ AnalysisResult SemanticAnalyzer::analyze(const parser::ParseResult& parsed) {
 
 AnalysisResult SemanticAnalyzer::analyze(const ast::Program& program) {
     diagnostics_.clear();
+    model_ = SemanticModel{};
     scopes_.clear();
     currentScope_ = 0;
     loopDepth_ = 0;
@@ -329,6 +337,8 @@ AnalysisResult SemanticAnalyzer::analyze(const ast::Program& program) {
         symbol.kind = Symbol::Kind::Function;
         symbol.name = builtin;
         symbol.arity = static_cast<std::size_t>(-1); // Runtime intrinsic: variadic.
+        symbol.id = static_cast<SymbolId>(model_.symbols.size());
+        model_.symbols.push_back({symbol.id, SymbolKind::Builtin, builtin, symbol.arity, {}, false});
         scopes_[0].symbols.emplace(builtin, std::move(symbol));
     }
     declareProgram(program);
