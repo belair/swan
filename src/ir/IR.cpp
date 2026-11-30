@@ -1581,6 +1581,202 @@ std::vector<Diagnostic> Verifier::verify(const Module& module) const {
                 );
             }
         }
+
+        struct DefinitionSite {
+            BlockId block{InvalidBlock};
+            std::size_t instructionIndex{0};
+            bool parameter{false};
+        };
+
+        std::unordered_map<ValueId, DefinitionSite> definitions;
+        std::unordered_map<BlockId, std::size_t> blockIndices;
+
+        for (std::size_t index = 0; index < function.blocks.size(); ++index) {
+            blockIndices.emplace(function.blocks[index].id, index);
+        }
+
+        for (const Parameter& parameter : function.parameters) {
+            if (parameter.value != InvalidValue) {
+                definitions.emplace(parameter.value, DefinitionSite{InvalidBlock, 0, true});
+            }
+        }
+
+        for (const BasicBlock& block : function.blocks) {
+            for (std::size_t index = 0; index < block.instructions.size(); ++index) {
+                const Instruction& instruction = block.instructions[index];
+                if (instruction.result != InvalidValue) {
+                    definitions.emplace(
+                        instruction.result,
+                        DefinitionSite{block.id, index, false}
+                    );
+                }
+            }
+        }
+
+        std::unordered_map<BlockId, std::unordered_set<BlockId>> predecessors;
+        for (const BasicBlock& block : function.blocks) {
+            const Terminator& terminator = block.terminator;
+            if (terminator.kind == Terminator::Kind::Branch ||
+                terminator.kind == Terminator::Kind::ConditionalBranch) {
+                if (blockIndices.find(terminator.first) != blockIndices.end()) {
+                    predecessors[terminator.first].insert(block.id);
+                }
+            }
+            if (terminator.kind == Terminator::Kind::ConditionalBranch &&
+                blockIndices.find(terminator.second) != blockIndices.end()) {
+                predecessors[terminator.second].insert(block.id);
+            }
+        }
+
+        const BlockId entryBlock = function.blocks.front().id;
+        std::unordered_set<BlockId> reachableBlocks;
+        std::vector<BlockId> pendingBlocks{entryBlock};
+
+        while (!pendingBlocks.empty()) {
+            const BlockId current = pendingBlocks.back();
+            pendingBlocks.pop_back();
+            if (!reachableBlocks.insert(current).second) {
+                continue;
+            }
+
+            const auto blockIndex = blockIndices.find(current);
+            if (blockIndex == blockIndices.end()) {
+                continue;
+            }
+
+            const Terminator& terminator =
+                function.blocks[blockIndex->second].terminator;
+            if (terminator.kind == Terminator::Kind::Branch ||
+                terminator.kind == Terminator::Kind::ConditionalBranch) {
+                if (blockIndices.find(terminator.first) != blockIndices.end()) {
+                    pendingBlocks.push_back(terminator.first);
+                }
+            }
+            if (terminator.kind == Terminator::Kind::ConditionalBranch &&
+                blockIndices.find(terminator.second) != blockIndices.end()) {
+                pendingBlocks.push_back(terminator.second);
+            }
+        }
+
+        std::unordered_map<BlockId, std::unordered_set<BlockId>> dominators;
+        for (const BlockId blockId : reachableBlocks) {
+            if (blockId == entryBlock) {
+                dominators[blockId].insert(entryBlock);
+            } else {
+                dominators[blockId] = reachableBlocks;
+            }
+        }
+
+        bool dominatorsChanged = true;
+        while (dominatorsChanged) {
+            dominatorsChanged = false;
+            for (const BlockId blockId : reachableBlocks) {
+                if (blockId == entryBlock) {
+                    continue;
+                }
+
+                std::unordered_set<BlockId> nextDominators;
+                bool hasReachablePredecessor = false;
+                const auto predecessorSet = predecessors.find(blockId);
+                if (predecessorSet != predecessors.end()) {
+                    for (const BlockId predecessor : predecessorSet->second) {
+                        if (reachableBlocks.find(predecessor) == reachableBlocks.end()) {
+                            continue;
+                        }
+                        if (!hasReachablePredecessor) {
+                            nextDominators = dominators[predecessor];
+                            hasReachablePredecessor = true;
+                        } else {
+                            for (auto iterator = nextDominators.begin();
+                                 iterator != nextDominators.end();) {
+                                if (dominators[predecessor].find(*iterator) ==
+                                    dominators[predecessor].end()) {
+                                    iterator = nextDominators.erase(iterator);
+                                } else {
+                                    ++iterator;
+                                }
+                            }
+                        }
+                    }
+                }
+                if (!hasReachablePredecessor) {
+                    nextDominators.clear();
+                }
+                nextDominators.insert(blockId);
+                if (nextDominators != dominators[blockId]) {
+                    dominators[blockId] = std::move(nextDominators);
+                    dominatorsChanged = true;
+                }
+            }
+        }
+
+        auto verifyUse = [&](
+            ValueId value,
+            BlockId useBlock,
+            std::size_t useIndex,
+            SourceLocation location,
+            const std::string& description
+        ) {
+            const auto definition = definitions.find(value);
+            if (value == InvalidValue || definition == definitions.end() ||
+                definition->second.parameter) {
+                return;
+            }
+            if (definition->second.block == useBlock) {
+                if (definition->second.instructionIndex >= useIndex) {
+                    report(description + " uses a value before its definition", location);
+                }
+                return;
+            }
+            if (reachableBlocks.find(useBlock) == reachableBlocks.end()) {
+                return;
+            }
+            const auto useDominators = dominators.find(useBlock);
+            if (useDominators == dominators.end() ||
+                useDominators->second.find(definition->second.block) ==
+                    useDominators->second.end()) {
+                report(
+                    description + " uses a value that does not dominate this block",
+                    location
+                );
+            }
+        };
+
+        for (const BasicBlock& block : function.blocks) {
+            for (std::size_t index = 0; index < block.instructions.size(); ++index) {
+                const Instruction& instruction = block.instructions[index];
+                for (const ValueId operand : instruction.operands) {
+                    verifyUse(
+                        operand,
+                        block.id,
+                        index,
+                        instruction.location,
+                        "Instruction in block '" + block.name + "'"
+                    );
+                }
+            }
+
+            const Terminator& terminator = block.terminator;
+            if (terminator.kind == Terminator::Kind::ConditionalBranch) {
+                verifyUse(
+                    terminator.condition,
+                    block.id,
+                    block.instructions.size(),
+                    terminator.location,
+                    "Conditional branch in block '" + block.name + "'"
+                );
+            }
+            if (terminator.kind == Terminator::Kind::Return &&
+                terminator.value != InvalidValue) {
+                verifyUse(
+                    terminator.value,
+                    block.id,
+                    block.instructions.size(),
+                    terminator.location,
+                    "Return in block '" + block.name + "'"
+                );
+            }
+        }
     }
 
     return diagnostics;
