@@ -22,7 +22,8 @@ The parser accepts the lexer's Newline, Indent, Dedent, and EndOfFile layout tok
 
 - Variable declarations: `let: name = expression`, `var: name: Type = expression`, and `const: ...`.
 - Functions: `fn: name(parameters) -> ReturnType`, optional parameter type annotations, and `extern fn: ...` declarations without bodies.
-- Indented `if`, `else`, `else if`, `while`, `loop`, `for name in expression`, and explicit `block` statements.
+- Indented `if` / chained `else if` / `else`, `guard` / optional `else`, `while`, `loop`, `for name in expression`, `for name from start upto end`, and explicit `block` statements.
+- `match: expression` with indented `pattern:` arms; each arm owns an indented statement block. `_` is currently parsed as an identifier pattern for a future wildcard semantic pass.
 - `return`, `break`, and `continue`.
 - Named `import`, `export`, `type`, `struct`, and `enum` declarations.
 - Assignment, logical, equality, comparison, arithmetic, unary, call, member-access, and index expressions.
@@ -32,4 +33,4 @@ The parser accepts the lexer's Newline, Indent, Dedent, and EndOfFile layout tok
 
 The public AST is in `include/basicc/parser/AST.hpp`. Expression and statement nodes own their children with `std::unique_ptr`; each node stores its source location. ParseResult::ok() is true only when no parser diagnostics were generated. Diagnostics include a message and source location, and the parser attempts line-boundary synchronization after errors.
 
-The lexer reserves additional keywords including `guard`, `match`, `from`, and `upto`. Their full grammar has not yet been specified, so they are not silently interpreted as ordinary identifiers; define their syntax before adding AST semantics.
+`guard`, `match`, `from`, and `upto` are parsed. Range loops store the lower bound in `Stmt::expression`, the upper bound in `Stmt::condition`, and set `Stmt::annotation` to `range`. Iterable loops set the annotation to `in`. Match statements store their subject in `Stmt::expression` and each arm as a `MatchArm` child in `Stmt::body`; the arm pattern is in `Stmt::pattern`.
