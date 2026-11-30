@@ -691,6 +691,9 @@ void Lexer::scanOperator(char first, SourceLocation start) {
             continue;
         }
         while (offset_ < start.offset + candidate.spelling.size()) advance();
+        if (candidate.kind == TokenKind::QuestionLeftBracket) {
+            delimiters_.push_back({TokenKind::LeftBracket, start});
+        }
         enqueue(candidate.kind, std::string(candidate.spelling), start);
         return;
     }
