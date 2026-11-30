@@ -28,6 +28,8 @@ bool AnalysisResult::ok() const noexcept {
 SemanticAnalyzer::SemanticAnalyzer(AnalysisOptions options)
     : options_(std::move(options)) {}
 
+SemanticAnalyzer::~SemanticAnalyzer() = default;
+
 void SemanticAnalyzer::report(const std::string& message, SourceLocation location) {
     diagnostics_.push_back({Severity::Error, message, location});
 }

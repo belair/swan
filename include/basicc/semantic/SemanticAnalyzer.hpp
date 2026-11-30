@@ -1,6 +1,7 @@
 #pragma once
 
 #include "basicc/parser/AST.hpp"
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -30,6 +31,7 @@ struct AnalysisResult {
 class SemanticAnalyzer {
 public:
     explicit SemanticAnalyzer(AnalysisOptions options = {});
+    ~SemanticAnalyzer();
     AnalysisResult analyze(const ast::Program& program);
 
 private:
