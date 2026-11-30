@@ -9,20 +9,36 @@
 namespace basicc::semantic {
 
 namespace {
-bool blockAlwaysReturns(const std::vector<std::unique_ptr<ast::Stmt>>& statements);
-bool statementAlwaysReturns(const ast::Stmt& statement) {
+bool blockAlwaysReturns(
+    const std::vector<std::unique_ptr<ast::Stmt>>& statements,
+    const std::unordered_set<const ast::Stmt*>& exhaustiveMatches);
+bool statementAlwaysReturns(
+    const ast::Stmt& statement,
+    const std::unordered_set<const ast::Stmt*>& exhaustiveMatches) {
     using K = ast::Stmt::Kind;
     if (statement.kind == K::Return) return true;
-    if (statement.kind == K::Block) return blockAlwaysReturns(statement.body);
-    if (statement.kind == K::If || statement.kind == K::Guard)
+    if (statement.kind == K::Block)
+        return blockAlwaysReturns(statement.body, exhaustiveMatches);
+    if (statement.kind == K::If)
         return !statement.alternative.empty() &&
-               blockAlwaysReturns(statement.body) &&
-               blockAlwaysReturns(statement.alternative);
+               blockAlwaysReturns(statement.body, exhaustiveMatches) &&
+               blockAlwaysReturns(statement.alternative, exhaustiveMatches);
+    if (statement.kind == K::Match &&
+        exhaustiveMatches.find(&statement) != exhaustiveMatches.end()) {
+        if (statement.body.empty()) return false;
+        for (const auto& arm : statement.body) {
+            if (!arm || !blockAlwaysReturns(arm->body, exhaustiveMatches)) return false;
+        }
+        return true;
+    }
     return false;
 }
-bool blockAlwaysReturns(const std::vector<std::unique_ptr<ast::Stmt>>& statements) {
-    for (const auto& statement : statements)
-        if (statement && statementAlwaysReturns(*statement)) return true;
+bool blockAlwaysReturns(
+    const std::vector<std::unique_ptr<ast::Stmt>>& statements,
+    const std::unordered_set<const ast::Stmt*>& exhaustiveMatches) {
+    for (const auto& statement : statements) {
+        if (statement && statementAlwaysReturns(*statement, exhaustiveMatches)) return true;
+    }
     return false;
 }
 } // namespace
@@ -608,7 +624,7 @@ void SemanticAnalyzer::analyzeFunction(const ast::Stmt& statement) {
     analyzeStatements(statement.body);
     if (!statement.isExtern && !statement.annotation.empty() &&
         canonicalType(statement.annotation) != "void" &&
-        !blockAlwaysReturns(statement.body)) {
+        !blockAlwaysReturns(statement.body, model_.exhaustiveMatches)) {
         report("Not all control-flow paths return a value of type " +
                statement.annotation, statement.location);
     }
