@@ -10,6 +10,7 @@ struct Expr {
     Kind kind{Kind::Null};
     SourceLocation location{};
     std::string value;
+    bool isOptionalAccess{false};
     std::unique_ptr<Expr> left;
     std::unique_ptr<Expr> right;
     std::vector<std::unique_ptr<Expr>> arguments;
