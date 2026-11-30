@@ -70,9 +70,14 @@ as independent functions.
 ## Structural verification
 
 The IR verifier checks that defined functions have entry blocks, external
-functions have no executable blocks, block IDs are unique, instruction result
-IDs are unique, every block has a terminator, and every branch target belongs
-to the same function.
+functions have no executable blocks, block IDs are unique, parameter and
+instruction result IDs are unique, every block has a terminator, and every
+branch target belongs to the same function. It also validates value references
+used by instructions and terminators, rejects invalid value IDs, and checks
+the operand arity of each opcode. The verifier is intentionally structural:
+full SSA dominance, type consistency, call signatures, and ABI validation
+belong to later verification passes once the semantic type model and backend
+contracts are finalized.
 
 ## Type-system boundary
 
