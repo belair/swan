@@ -74,6 +74,7 @@ private:
     void scanString();
     void scanRawString();
     void scanPunctuation();
+    void scanOperator(char, SourceLocation);
     void finish();
     void scanUntilToken();
 };
