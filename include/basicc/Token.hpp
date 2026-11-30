@@ -111,6 +111,7 @@ struct Token {
     TokenKind kind = TokenKind::Error;
     std::string lexeme;
     SourceLocation location;
+    SourceLocation endLocation;
 };
 
 std::string_view tokenKindName(TokenKind kind) noexcept;
