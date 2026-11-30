@@ -548,6 +548,25 @@ static void testTokenAndDiagnosticSourceRanges() {
             invalidResult.errors.front().location.offset);
 }
 
+
+static void testSwiftRawStrings() {
+    basicc::Lexer lexer(
+        "let: one = #\"raw \\n text\"#\n"
+        "let: two = ##\"a \"# quote and \\ slash\"##\n"
+        "let: three = #\"\"\"multi\nline\"\"\"#\n");
+    const auto result = lexer.tokenize();
+    require(result.ok());
+
+    std::vector<std::string> strings;
+    for (const auto& token : result.tokens) {
+        if (token.kind == TokenKind::String) strings.push_back(token.lexeme);
+    }
+    require(strings.size() == 3);
+    require(strings[0] == "raw \\\\n text");
+    require(strings[1] == "a \\"# quote and \\\\ slash");
+    require(strings[2] == "multi\nline");
+}
+
 int main() {
     testBasicCExampleAndIndentation(); testEveryReservedKeyword(); testOperatorsAndPunctuation();
     testStringsCommentsAndNewlines(); testNumericTokens(); testLocations();
@@ -567,6 +586,7 @@ int main() {
     testRawAndMultilineStrings();
     testUnterminatedRawAndMultilineStrings();
     testCppRawStringsAndUnicodeEscapes();
+    testSwiftRawStrings();
     testInvalidUnicodeEscape();
     testUnicodeIdentifiers();
     testInvalidUtf8IsDiagnosed();
