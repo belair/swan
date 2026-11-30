@@ -159,8 +159,10 @@ public:
     FunctionEmitter(const Module& module, const Function& function,
                     std::vector<Diagnostic>& diagnostics)
         : module_(module), function_(function), diagnostics_(diagnostics) {
-        for (const Parameter& parameter : function.parameters)
+        for (const Parameter& parameter : function.parameters) {
             valueTypes_[parameter.value] = parameter.type;
+            parameterValues_.insert(parameter.value);
+        }
         for (const BasicBlock& block : function.blocks) {
             for (const Instruction& instruction : block.instructions) {
                 if (instruction.result != InvalidValue) {
@@ -217,8 +219,8 @@ public:
         if (function_.parameters.empty()) out << "void";
         for (std::size_t i = 0; i < function_.parameters.size(); ++i) {
             if (i) out << ", ";
-            out << cType(function_.parameters[i].type) << " p"
-                << function_.parameters[i].value;
+            out << cType(function_.parameters[i].type) << " "
+                << valueName(function_.parameters[i].value);
         }
         out << ")";
         if (function_.external) return out.str() + ";\n";
@@ -229,6 +231,8 @@ public:
                 << slotName(slot) << " = {0};\n";
         }
         for (const auto& item : valueTypes_) {
+            if (parameterValues_.count(item.first))
+                continue;
             const auto functionSymbol = valueFunctionSymbols_.find(item.first);
             if (functionSymbol == valueFunctionSymbols_.end() &&
                 (item.second.kind == TypeKind::Pointer ||
@@ -494,6 +498,7 @@ private:
     std::vector<Diagnostic>& diagnostics_;
     std::unordered_map<ValueId, Type> valueTypes_;
     std::unordered_map<ValueId, SymbolId> valueFunctionSymbols_;
+    std::unordered_set<ValueId> parameterValues_;
     std::unordered_set<SymbolId> slots_;
 };
 
