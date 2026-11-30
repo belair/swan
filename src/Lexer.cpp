@@ -17,6 +17,79 @@ std::uint64_t fingerprintSource(const std::string& source) noexcept {
     return hash;
 }
 
+struct Utf8Scalar {
+    std::uint32_t value = 0;
+    std::size_t width = 0;
+    bool valid = false;
+};
+
+Utf8Scalar decodeUtf8(const std::string& source, std::size_t offset) noexcept {
+    if (offset >= source.size()) return {};
+    const auto byte = [&source](std::size_t index) {
+        return static_cast<unsigned char>(source[index]);
+    };
+    const unsigned char first = byte(offset);
+    if (first <= 0x7F) return {first, 1, true};
+
+    std::size_t width = 0;
+    std::uint32_t value = 0;
+    if (first >= 0xC2 && first <= 0xDF) {
+        width = 2;
+        value = first & 0x1F;
+    } else if (first >= 0xE0 && first <= 0xEF) {
+        width = 3;
+        value = first & 0x0F;
+    } else if (first >= 0xF0 && first <= 0xF4) {
+        width = 4;
+        value = first & 0x07;
+    } else {
+        return {0, 1, false};
+    }
+    if (offset + width > source.size()) return {0, 1, false};
+    for (std::size_t i = 1; i < width; ++i) {
+        const unsigned char continuation = byte(offset + i);
+        if ((continuation & 0xC0) != 0x80) return {0, 1, false};
+        value = (value << 6) | (continuation & 0x3F);
+    }
+    if ((width == 3 && value < 0x800) ||
+        (width == 4 && value < 0x10000) ||
+        value > 0x10FFFF ||
+        (value >= 0xD800 && value <= 0xDFFF)) return {0, 1, false};
+    return {value, width, true};
+}
+
+bool isUnicodeIdentifierStart(std::uint32_t value) noexcept {
+    return (value >= 0x00C0 && value <= 0x02FF && value != 0x00D7 && value != 0x00F7) ||
+           (value >= 0x0370 && value <= 0x052F) ||
+           (value >= 0x0531 && value <= 0x1FFF) ||
+           (value >= 0x2C00 && value <= 0x2DFF) ||
+           (value >= 0x3041 && value <= 0x30FF) ||
+           (value >= 0x3105 && value <= 0x312F) ||
+           (value >= 0x3131 && value <= 0x318E) ||
+           (value >= 0x3400 && value <= 0x4DBF) ||
+           (value >= 0x4E00 && value <= 0x9FFF) ||
+           (value >= 0xA000 && value <= 0xA48C) ||
+           (value >= 0xAC00 && value <= 0xD7A3) ||
+           (value >= 0xF900 && value <= 0xFAFF) ||
+           (value >= 0xFF21 && value <= 0xFF3A) ||
+           (value >= 0xFF41 && value <= 0xFF5A) ||
+           (value >= 0x10000 && value <= 0x1EFFF && !(value >= 0x1F000 && value <= 0x1FAFF)) ||
+           (value >= 0x20000 && value <= 0x3134F);
+}
+
+bool isUnicodeIdentifierContinue(std::uint32_t value) noexcept {
+    return isUnicodeIdentifierStart(value) ||
+           (value >= 0x0300 && value <= 0x036F) ||
+           (value >= 0x1AB0 && value <= 0x1AFF) ||
+           (value >= 0x1DC0 && value <= 0x1DFF) ||
+           (value >= 0x20D0 && value <= 0x20FF) ||
+           (value >= 0xFE20 && value <= 0xFE2F) ||
+           (value >= 0x0660 && value <= 0x0669) ||
+           (value >= 0x06F0 && value <= 0x06F9) ||
+           (value >= 0x0966 && value <= 0x096F) ||
+           (value >= 0xFF10 && value <= 0xFF19);
+}
+
 const std::unordered_map<std::string, TokenKind> keywords = {
     {"fn",TokenKind::KwFn},{"fn-thread",TokenKind::KwFnThread},{"import",TokenKind::KwImport},
     {"struct",TokenKind::KwStruct},{"enum",TokenKind::KwEnum},{"type",TokenKind::KwType},
@@ -119,15 +192,36 @@ void Lexer::skipBlockComment() {
     if (depth != 0) error("unterminated block comment", start);
 }
 void Lexer::scanIdentifier(){
-    const auto start=location();const auto begin=offset_;
-    while(!atEnd()&&isIdentifierPart(peek()))advance();
-    constexpr std::size_t n=9;
-    if(source_.compare(begin,n,"fn-thread")==0&&
-       (begin+n==source_.size()||!isIdentifierPart(source_[begin+n])))
-        while(offset_<begin+n)advance();
-    std::string text=source_.substr(begin,offset_-begin);
-    auto found=keywords.find(text);
-    enqueue(found==keywords.end()?TokenKind::Identifier:found->second,std::move(text),start);
+    const auto start = location();
+    const auto begin = offset_;
+    while (!atEnd()) {
+        const auto scalar = decodeUtf8(source_, offset_);
+        if (!scalar.valid) break;
+        if (scalar.value < 0x80) {
+            if (!isIdentifierPart(static_cast<char>(scalar.value))) break;
+        } else if (!isUnicodeIdentifierContinue(scalar.value)) {
+            break;
+        }
+        for (std::size_t i = 0; i < scalar.width; ++i) advance();
+    }
+
+    constexpr std::size_t threadKeywordLength = 9;
+    if (source_.compare(begin, threadKeywordLength, "fn-thread") == 0) {
+        const std::size_t boundary = begin + threadKeywordLength;
+        const auto next = decodeUtf8(source_, boundary);
+        const bool continuesIdentifier = next.valid &&
+            (next.value < 0x80
+                ? isIdentifierPart(static_cast<char>(next.value))
+                : isUnicodeIdentifierContinue(next.value));
+        if (!continuesIdentifier) {
+            while (offset_ < boundary) advance();
+        }
+    }
+
+    std::string text = source_.substr(begin, offset_ - begin);
+    const auto found = keywords.find(text);
+    enqueue(found == keywords.end() ? TokenKind::Identifier : found->second,
+            std::move(text), start);
 }
 void Lexer::scanNumber(){
     const auto start = location();
@@ -490,6 +584,20 @@ void Lexer::scanUntilToken(){
         else if(startsComment())skipComment();
         else if((c=='r'&&(peekNext()=='"'||peekNext()=='#'))||(c=='R'&&peekNext()=='"'))scanRawString();
         else if(isIdentifierStart(c))scanIdentifier();
+        else if(static_cast<unsigned char>(c)>=0x80){
+            const auto scalar = decodeUtf8(source_, offset_);
+            if (!scalar.valid) {
+                enqueueError("invalid UTF-8 sequence", location(), std::string(1, c));
+                advance();
+            } else if (isUnicodeIdentifierStart(scalar.value)) {
+                scanIdentifier();
+            } else {
+                const auto start = location();
+                std::string spelling;
+                for (std::size_t i = 0; i < scalar.width; ++i) spelling.push_back(advance());
+                enqueueError("Unicode character is not valid at the start of an identifier", start, std::move(spelling));
+            }
+        }
         else if(isAsciiDigit(c)||(c=='.'&&isAsciiDigit(peekNext())))scanNumber();
         else if(c=='"'||c=='\'')scanString();
         else scanPunctuation();
