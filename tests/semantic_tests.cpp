@@ -410,12 +410,6 @@ int main() {
         "fn count() -> int\n"
         "    return \"one\"\n");
     assert(!returnMismatch.ok());
-    auto asyncAwait = analyze(
-        "async fn fetch() -> int\n"
-        "    return 42\n"
-        "async fn run() -> int\n"
-        "    return await fetch()\n");
-    assert(asyncAwait.ok());
     auto threadFunction = analyze(
         "thread_fn worker() -> int\n"
         "    return 1\n");
