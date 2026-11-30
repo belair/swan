@@ -233,6 +233,10 @@ void SemanticAnalyzer::predeclare(const ast::Stmt& statement) {
         if (declare(statement.name, "variant", statement.location))
             model_.declarations[&statement] = scopes_[currentScope_].symbols.at(statement.name).id;
         break;
+    case K::Export:
+        // Exports are resolved after all declarations in the current scope
+        // have been predeclared, so forward exports are deterministic.
+        break;
     default:
         break;
     }
@@ -1103,10 +1107,36 @@ void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
         }
         break;
     case K::Variant:
-    case K::Import:
-    case K::Export:
         if (statement.expression) analyzeExpression(*statement.expression);
         break;
+    case K::Import:
+        // Module discovery and cross-module resolution belong to the module
+        // loader; the local module symbol is still recorded here.
+        break;
+    case K::Export: {
+        if (currentScope_ != 0) {
+            report("Export declarations are only valid at module scope", statement.location);
+            break;
+        }
+        const auto* exported = lookup(statement.name);
+        if (!exported) {
+            report("Cannot export undeclared symbol '" + statement.name + "'", statement.location);
+            break;
+        }
+        if (exported->kind == Symbol::Kind::Function &&
+            std::find(options_.builtins.begin(), options_.builtins.end(), statement.name) !=
+                options_.builtins.end()) {
+            report("Runtime builtin '" + statement.name + "' cannot be exported", statement.location);
+            break;
+        }
+        if (std::find(model_.exports.begin(), model_.exports.end(), exported->id) !=
+            model_.exports.end()) {
+            report("Duplicate export of '" + statement.name + "'", statement.location);
+            break;
+        }
+        model_.exports.push_back(exported->id);
+        break;
+    }
     }
 }
 
