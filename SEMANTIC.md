@@ -1,108 +1,98 @@
-# Basic-C semantic analysis
+# Swan semantic analysis
 
-The semantic phase consumes the parser's AST. It does not tokenize source or
-construct a second syntax tree.
+The semantic phase consumes the parser AST and produces diagnostics plus a
+semantic model for IR lowering. It does not tokenize source or construct a
+second syntax tree.
 
 ## Frontend integration
 
-The supported pipeline is:
-
 ```text
-source.bac
+source
   -> Lexer::tokenize()
-  -> parser::Parser::parse()
+  -> Parser::parse()
   -> SemanticAnalyzer::analyze(ParseResult)
   -> AnalysisResult + SemanticModel
-  -> Basic IR lowering
+  -> IR lowering
 ```
 
-Example:
+The preferred entry point is `analyze(const parser::ParseResult&)`. It
+propagates parser diagnostics and refuses to analyze an invalid parse result.
+The AST overload is for callers that already own a valid program.
 
-```cpp
-basicc::Lexer lexer(source, filename);
-auto lexed = lexer.tokenize();
-if (!lexed.ok()) {
-    // Report lexer diagnostics; do not continue.
-    return;
-}
+## Symbol and scope analysis
 
-basicc::parser::Parser parser(std::move(lexed.tokens));
-auto parsed = parser.parse();
+The analyzer builds lexical scopes and predeclares functions, types, imports,
+aggregate fields, and enum variants before analyzing each scope. It supports
+forward references to declarations in the same scope, nested scopes, duplicate
+declaration diagnostics, identifier resolution, callability checks, and
+function arity validation.
 
-basicc::semantic::SemanticAnalyzer analyzer;
-auto analyzed = analyzer.analyze(parsed);
-if (!analyzed.ok()) {
-    // Report parser diagnostics forwarded by sema, or semantic diagnostics.
-    return;
-}
-```
+Bindings retain their source declaration kind:
 
-`analyze(const parser::ParseResult&)` is the preferred entry point. It
-propagates parser diagnostics and does not perform semantic analysis when the
-parse result is invalid. The lower-level
-`analyze(const ast::Program&)` overload remains available for callers that
-already have a valid AST.
+- `let`: immutable.
+- `var`: mutable.
+- `const`: immutable.
 
-## Semantic model contract for Basic IR
+The analyzer rejects assignment to immutable local bindings. It resolves
+function parameter and return annotations, validates named types, and follows
+type aliases while checking compatibility. Built-in runtime functions and
+primitive types are configurable through `AnalysisOptions`.
 
-A successful `AnalysisResult` contains a `SemanticModel`:
+## Type analysis
 
-- `symbols`: stable `SymbolId` values and symbol metadata (kind, source name,
-  declared type, function return type and arity, declaration location, and extern status).
-  Struct fields and enum variants are represented as symbols too.
-- `declarations`: maps AST statement nodes that declare symbols to their
-  `SymbolId`.
-- `resolvedReferences`: maps identifier-expression nodes and direct call
-  callee nodes to their resolved `SymbolId`.
-- `functionParameters`: maps each function declaration to its ordered parameter
-  `SymbolId` list.
-- `aggregateMembers`: maps each struct or enum declaration to its ordered
-  field or variant `SymbolId` list.
+The analyzer infers types for integer, floating-point, string, Boolean, and null
+literals; identifiers; grouping; unary expressions; supported binary
+expressions; assignments; and direct function calls. The resulting expression
+types are exposed through `SemanticModel::typeOf(const ast::Expr&)`.
 
-The Basic IR builder should accept both the parsed AST and semantic model,
-conceptually:
+It checks:
 
-```cpp
-BasicIR BasicIRBuilder::lower(
-    const basicc::ast::Program& program,
-    const basicc::semantic::SemanticModel& semantics);
-```
+- Explicit variable and field initializer compatibility.
+- Inferred variable binding types.
+- Function argument types and arity for direct calls.
+- Function return expression compatibility.
+- Missing return paths for non-void functions where the current control-flow
+  analysis can prove a path is not covered.
+- Boolean types for `if`, `guard`, and `while` conditions.
+- Basic numeric, logical, and string-concatenation operator constraints.
+- Assignment target validity and immutable binding writes.
+- Function-only `return` and loop-only `break` / `continue`.
 
-For each AST declaration/reference, the builder should consult the model
-instead of repeating name lookup. Symbol IDs are dense indices into
-`SemanticModel::symbols` for this analysis result. Built-in runtime functions
-are represented as `SymbolKind::Builtin` entries.
+Numeric widening from integer to floating point is accepted. Type aliases are
+resolved when comparing types. A function is considered definitely returning
+when a return is reached in sequence, or when both branches of an if/guard
+return. Loops and match exhaustiveness are not yet proven.
 
-The model contains non-owning AST-node keys. Keep the corresponding
-`ast::Program` alive for as long as the model is used; do not cache the model
-after destroying or replacing that AST.
+## Semantic model contract for IR
 
-This is the handoff boundary for the Basic IR implementation. The semantic
-phase deliberately does not include or depend on a Basic IR header, avoiding a
-circular dependency. The Basic IR implementation is not yet present on `main`;
-when its builder lands, it should include `SemanticModel.hpp` and consume the
-AST plus this model directly.
+A successful result includes a `SemanticModel`:
 
-## Current semantic checks
+- `symbols`: stable IDs and metadata for declarations and builtins.
+- `declarations`: AST declaration to symbol ID mappings.
+- `resolvedReferences`: identifier and direct call-callee resolution.
+- `functionParameters`: ordered parameter symbol IDs.
+- `aggregateMembers`: ordered field and variant symbol IDs.
+- `expressionTypes`: inferred source-level type for analyzed expressions.
 
-- Per-scope function, type, import, field, and variant predeclaration, including
-  forward references and nested function declarations.
-- Built-in type-name recognition and validation of explicit variable, parameter,
-  return, and field type annotations.
-- Lexical scopes and symbol resolution.
-- Duplicate declarations.
-- Undeclared identifiers and function calls.
-- Calling non-functions and function argument-count mismatches.
-- Function-only `return` and loop-only `break` / `continue` checks.
-- Assignment-target shape validation.
+AST pointer keys are non-owning. Keep the associated `ast::Program` alive while
+consuming the model. IR lowering should use resolved symbol IDs rather than
+repeating name lookup.
 
-Static type inference, type compatibility, member/type resolution, generic
-constraints, and full control-flow analysis remain future work. A successful
-semantic result means the implemented checks passed; it is not yet a guarantee
-that every expression is fully type-checked.
+## Known limitations
+
+Semantic analysis is materially stronger but is not a complete static type
+system yet. Remaining work includes full member and index type resolution,
+aggregate construction and field access checking, array/collection element
+types, optional/nullability rules, overload resolution, generic constraints,
+ownership and lifetime analysis, exhaustive match checking, complete definite
+assignment analysis, and complete return-path analysis for loops and complex
+branching.
+
+Some reserved language constructs do not yet have complete AST or IR support;
+semantic analysis cannot validate semantics that the frontend does not
+represent.
 
 ## Build integration
 
-CMake links `basicc_semantic` publicly against `basicc_parser`, so consumers
-of the semantic library receive the parser and AST interfaces transitively.
-The `bac-check` executable exercises lexer -> parser -> semantic analysis.
+CMake links `basicc_semantic` publicly against `basicc_parser`. The
+`bac-check` executable exercises the frontend and IR pipeline.
