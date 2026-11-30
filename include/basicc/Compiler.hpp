@@ -1,0 +1,66 @@
+#pragma once
+
+#include "basicc/ir/IR.hpp"
+#include "basicc/ir/Optimizer.hpp"
+
+#include <cstddef>
+#include <string>
+#include <vector>
+
+namespace basicc {
+
+enum class CompilationStage {
+    Lexing,
+    Parsing,
+    SemanticAnalysis,
+    IRGeneration,
+    IRVerification,
+    Optimization
+};
+
+struct CompilerDiagnostic {
+    CompilationStage stage{CompilationStage::Lexing};
+    std::string filename;
+    std::string message;
+    SourceLocation location{};
+};
+
+struct CompilerOptions {
+    ir::OptimizationLevel optimizationLevel{ir::OptimizationLevel::Basic};
+    bool verifyIR{true};
+};
+
+struct CompilationStatistics {
+    std::size_t tokenCount{0};
+    std::size_t topLevelStatementCount{0};
+    std::size_t symbolCount{0};
+    std::size_t functionCount{0};
+    ir::OptimizationStatistics optimization;
+};
+
+struct CompilationResult {
+    ir::Module module;
+    std::vector<CompilerDiagnostic> diagnostics;
+    CompilationStatistics statistics;
+
+    bool ok() const noexcept {
+        return diagnostics.empty();
+    }
+};
+
+class Compiler {
+public:
+    explicit Compiler(CompilerOptions options = {});
+
+    CompilationResult compile(
+        const std::string& source,
+        const std::string& filename = "<memory>"
+    ) const;
+
+private:
+    CompilerOptions options_;
+};
+
+const char* compilationStageName(CompilationStage stage) noexcept;
+
+} // namespace basicc
