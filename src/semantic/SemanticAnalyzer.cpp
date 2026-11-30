@@ -230,8 +230,16 @@ void SemanticAnalyzer::analyzeExpression(const ast::Expr& expression) {
         } else {
             if (expression.left->kind == K::Identifier) {
                 const auto* target = lookup(expression.left->value);
-                if (target && target->kind == Symbol::Kind::Variable && !target->mutableBinding) {
-                    report("Cannot assign to immutable binding '" + target->name + "'", expression.location);
+                if (target) {
+                    const bool binding = target->kind == Symbol::Kind::Variable ||
+                                         target->kind == Symbol::Kind::Parameter ||
+                                         target->kind == Symbol::Kind::LoopVariable;
+                    if (binding && !target->mutableBinding)
+                        report("Cannot assign to immutable binding '" + target->name + "'",
+                               expression.location);
+                    else if (!binding)
+                        report("Expression '" + target->name + "' is not an assignable binding",
+                               expression.location);
                 }
             }
             analyzeExpression(*expression.left);
@@ -637,11 +645,13 @@ void SemanticAnalyzer::analyzeFunction(const ast::Stmt& statement) {
 void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
     using K = ast::Stmt::Kind;
     switch (statement.kind) {
-    case K::Variable:
-        if (declare(statement.name, "variable", statement.location)) {
+    case K::Variable: {
+        const bool declared = declare(statement.name, "variable", statement.location);
+        if (declared) {
             auto& symbol = scopes_[currentScope_].symbols.at(statement.name);
             symbol.declaredType = statement.annotation;
             symbol.mutableBinding = statement.bindingKind == ast::Stmt::BindingKind::Var;
+            symbol.compileTimeConstant = statement.bindingKind == ast::Stmt::BindingKind::Const;
             model_.symbols[symbol.id].declaredType = statement.annotation;
             model_.declarations[&statement] = symbol.id;
         }
@@ -653,14 +663,47 @@ void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
                 !typesCompatible(statement.annotation, inferred))
                 report("Initializer for '" + statement.name + "' has type " + inferred +
                        ", expected " + statement.annotation, statement.expression->location);
-            const auto found = scopes_[currentScope_].symbols.find(statement.name);
-            if (found != scopes_[currentScope_].symbols.end() &&
-                found->second.declaredType.empty()) {
-                found->second.declaredType = inferred;
-                model_.symbols[found->second.id].declaredType = inferred;
+
+            if (declared) {
+                auto& symbol = scopes_[currentScope_].symbols.at(statement.name);
+                if (symbol.declaredType.empty()) {
+                    symbol.declaredType = inferred;
+                    model_.symbols[symbol.id].declaredType = inferred;
+                }
+                if (statement.bindingKind == ast::Stmt::BindingKind::Const) {
+                    const auto isConstant = [&](const auto& self, const ast::Expr& value) -> bool {
+                        using E = ast::Expr::Kind;
+                        switch (value.kind) {
+                        case E::Integer:
+                        case E::Float:
+                        case E::String:
+                        case E::Boolean:
+                        case E::Null:
+                            return true;
+                        case E::Group:
+                            return value.left && self(self, *value.left);
+                        case E::Unary:
+                            return value.right && self(self, *value.right);
+                        case E::Binary:
+                            return value.left && value.right &&
+                                   self(self, *value.left) && self(self, *value.right);
+                        case E::Identifier: {
+                            const auto* referenced = lookup(value.value);
+                            return referenced && referenced->compileTimeConstant;
+                        }
+                        default:
+                            return false;
+                        }
+                    };
+                    if (!isConstant(isConstant, *statement.expression))
+                        report("Initializer for const '" + statement.name +
+                               "' must be a compile-time constant expression",
+                               statement.expression->location);
+                }
             }
         }
         break;
+    }
     case K::Function:
         analyzeFunction(statement);
         break;
