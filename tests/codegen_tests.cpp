@@ -87,14 +87,14 @@ int main() {
     aggregateAllocation.opcode = basicc::ir::Opcode::Allocate;
     aggregateAllocation.result = 9;
     aggregateAllocation.type = {basicc::ir::TypeKind::Pointer, "ptr"};
-    aggregateAllocation.symbol = 40;
+    aggregateAllocation.symbol = 1;
     entry.instructions.push_back(aggregateAllocation);
 
     basicc::ir::Instruction aggregateStore;
     aggregateStore.opcode = basicc::ir::Opcode::Store;
     aggregateStore.type = {basicc::ir::TypeKind::Void, "void"};
     aggregateStore.operands = {9, 5};
-    aggregateStore.symbol = 40;
+    aggregateStore.symbol = 1;
     entry.instructions.push_back(aggregateStore);
 
     basicc::ir::Instruction aggregateLoad;
@@ -102,7 +102,7 @@ int main() {
     aggregateLoad.result = 10;
     aggregateLoad.type = {basicc::ir::TypeKind::Unknown, "unknown"};
     aggregateLoad.operands = {9};
-    aggregateLoad.symbol = 40;
+    aggregateLoad.symbol = 1;
     entry.instructions.push_back(aggregateLoad);
 
     basicc::ir::Instruction setScore;
@@ -120,7 +120,7 @@ int main() {
     local.declaredType = "Int";
     module.symbols.push_back(local);
     basicc::semantic::SymbolInfo playerLocal;
-    playerLocal.id = 40;
+    playerLocal.id = 1;
     playerLocal.name = "player";
     playerLocal.declaredType = "Player";
     module.symbols.push_back(playerLocal);
@@ -167,7 +167,7 @@ int main() {
     assert(generated.source.find("struct swan_type_Player") != std::string::npos);
     assert(generated.source.find(".score = v2") != std::string::npos);
     assert(generated.source.find("v6 = v5.score") != std::string::npos);
-    assert(generated.source.find("slot_40.score = v2") != std::string::npos);
+    assert(generated.source.find("slot_1.score = v2") != std::string::npos);
     assert(generated.source.find("(*v7)(int64_t)") != std::string::npos);
     assert(generated.source.find("v8 = v7(v2)") != std::string::npos);
 
