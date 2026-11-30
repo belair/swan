@@ -102,7 +102,10 @@ enum class TokenKind {
     Spaceship,
     DotStar,
     ArrowStar,
-    CustomOperator
+    CustomOperator,
+    RangeExclusive,
+    QuestionLeftBracket,
+    NullCoalescingEqual
 };
 
 struct SourceLocation {
