@@ -46,7 +46,7 @@ int main() {
 
     // The parser-to-sema entry point preserves parser diagnostics and refuses
     // to analyze a malformed AST.
-    basicc::Lexer malformedLexer("let: = 2\\n", "malformed.bac");
+    basicc::Lexer malformedLexer("let: = 2\n", "malformed.bac");
     auto malformedTokens = malformedLexer.tokenize();
     assert(malformedTokens.ok());
     basicc::parser::Parser malformedParser(std::move(malformedTokens.tokens));
