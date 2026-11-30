@@ -171,11 +171,36 @@ void SemanticAnalyzer::predeclare(const ast::Stmt& statement) {
         break;
     case K::Struct:
     case K::Enum:
+        if (declare(statement.name, "type", statement.location)) {
+            const auto id = scopes_[currentScope_].symbols.at(statement.name).id;
+            model_.declarations[&statement] = id;
+            model_.typeSymbols[statement.name] = id;
+
+            const auto parentScope = currentScope_;
+            enterScope();
+            for (const auto& member : statement.body) {
+                if (member) predeclare(*member);
+            }
+
+            AggregateInfo info;
+            info.symbol = id;
+            info.isEnum = statement.kind == K::Enum;
+            for (const auto& member : statement.body) {
+                if (!member) continue;
+                const auto declaration = model_.declarations.find(member.get());
+                if (declaration != model_.declarations.end())
+                    info.members.emplace(member->name, declaration->second);
+            }
+            model_.aggregates[id] = std::move(info);
+            aggregateScopeIndices_[&statement] = currentScope_;
+            currentScope_ = parentScope;
+        }
+        break;
     case K::Type:
         if (declare(statement.name, "type", statement.location)) {
             auto& typeSymbol = scopes_[currentScope_].symbols.at(statement.name);
             const auto id = typeSymbol.id;
-            if (statement.kind == K::Type && statement.expression &&
+            if (statement.expression &&
                 statement.expression->kind == ast::Expr::Kind::Identifier) {
                 typeSymbol.declaredType = statement.expression->value;
                 model_.symbols[id].declaredType = typeSymbol.declaredType;
@@ -583,31 +608,25 @@ void SemanticAnalyzer::analyzeBlock(const std::vector<std::unique_ptr<ast::Stmt>
 
 void SemanticAnalyzer::analyzeAggregate(const ast::Stmt& statement) {
     const auto declaration = model_.declarations.find(&statement);
-    if (declaration == model_.declarations.end()) return;
+    const auto scope = aggregateScopeIndices_.find(&statement);
+    if (declaration == model_.declarations.end() ||
+        scope == aggregateScopeIndices_.end()) return;
 
-    enterScope();
-    for (const auto& member : statement.body) {
-        if (member) predeclare(*member);
-    }
-
-    AggregateInfo info;
-    info.symbol = declaration->second;
-    info.isEnum = statement.kind == ast::Stmt::Kind::Enum;
+    const auto parentScope = scopes_[scope->second].parent;
+    currentScope_ = scope->second;
 
     auto& memberIds = model_.aggregateMembers[&statement];
     for (const auto& member : statement.body) {
         if (!member) continue;
         const auto found = model_.declarations.find(member.get());
-        if (found == model_.declarations.end()) continue;
-        memberIds.push_back(found->second);
-        info.members.emplace(member->name, found->second);
+        if (found != model_.declarations.end())
+            memberIds.push_back(found->second);
     }
-    model_.aggregates[info.symbol] = std::move(info);
 
     for (const auto& member : statement.body) {
         if (member) analyzeStatement(*member);
     }
-    leaveScope();
+    currentScope_ = parentScope;
 }
 
 void SemanticAnalyzer::analyzeFunction(const ast::Stmt& statement) {
@@ -983,6 +1002,7 @@ AnalysisResult SemanticAnalyzer::analyze(const ast::Program& program) {
     diagnostics_.clear();
     model_ = SemanticModel{};
     scopes_.clear();
+    aggregateScopeIndices_.clear();
     currentScope_ = 0;
     loopDepth_ = 0;
     functionDepth_ = 0;
