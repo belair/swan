@@ -178,6 +178,13 @@ int main() {
         "        return self.name\n");
     assert(selfMember.ok());
 
+    auto asyncAwait = analyze(
+        "async fn compute(value int) -> int\n"
+        "    return value + 1\n"
+        "async fn caller() -> int\n"
+        "    return await compute(41)\n");
+    assert(asyncAwait.ok());
+
     auto nestedClosure = analyze(
         "fn outer(value int) -> int\n"
         "    var offset int = 5\n"

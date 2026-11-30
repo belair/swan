@@ -254,6 +254,37 @@ int main() {
     capturingFunction.blocks.push_back(captureEntry);
     module.functions.push_back(capturingFunction);
 
+    basicc::semantic::SymbolInfo asyncFunctionSymbol;
+    asyncFunctionSymbol.id = 70;
+    asyncFunctionSymbol.name = "asyncCompute";
+    asyncFunctionSymbol.kind = basicc::semantic::SymbolKind::Function;
+    module.symbols.push_back(asyncFunctionSymbol);
+
+    basicc::ir::Function asyncCompute;
+    asyncCompute.symbol = 70;
+    asyncCompute.name = "asyncCompute";
+    asyncCompute.isAsync = true;
+    asyncCompute.returnType = {basicc::ir::TypeKind::Task, "int"};
+    basicc::ir::BasicBlock asyncEntry;
+    asyncEntry.id = 1;
+    asyncEntry.name = "entry";
+    basicc::ir::Instruction asyncValue;
+    asyncValue.opcode = basicc::ir::Opcode::Constant;
+    asyncValue.result = 1;
+    asyncValue.type = {basicc::ir::TypeKind::Int, "i64"};
+    asyncValue.text = "42";
+    asyncEntry.instructions.push_back(asyncValue);
+    basicc::ir::Instruction taskCreate;
+    taskCreate.opcode = basicc::ir::Opcode::TaskConstruct;
+    taskCreate.result = 2;
+    taskCreate.type = {basicc::ir::TypeKind::Task, "int"};
+    taskCreate.operands = {1};
+    asyncEntry.instructions.push_back(taskCreate);
+    asyncEntry.terminator.kind = basicc::ir::Terminator::Kind::Return;
+    asyncEntry.terminator.value = 2;
+    asyncCompute.blocks.push_back(asyncEntry);
+    module.functions.push_back(asyncCompute);
+
     basicc::ir::Instruction functionReference;
     functionReference.opcode = basicc::ir::Opcode::FunctionReference;
     functionReference.result = 7;
@@ -310,6 +341,20 @@ int main() {
     capturedDirectCall.type = {basicc::ir::TypeKind::Int, "i64"};
     capturedDirectCall.symbol = 60;
     module.functions.front().blocks.front().instructions.push_back(capturedDirectCall);
+
+    basicc::ir::Instruction asyncCall;
+    asyncCall.opcode = basicc::ir::Opcode::Call;
+    asyncCall.result = 42;
+    asyncCall.type = {basicc::ir::TypeKind::Task, "int"};
+    asyncCall.symbol = 70;
+    module.functions.front().blocks.front().instructions.push_back(asyncCall);
+
+    basicc::ir::Instruction asyncGet;
+    asyncGet.opcode = basicc::ir::Opcode::TaskGet;
+    asyncGet.result = 43;
+    asyncGet.type = {basicc::ir::TypeKind::Int, "i64"};
+    asyncGet.operands = {42};
+    module.functions.front().blocks.front().instructions.push_back(asyncGet);
 
     basicc::ir::Instruction arrayFirst;
     arrayFirst.opcode = basicc::ir::Opcode::Constant;
@@ -444,6 +489,9 @@ int main() {
     assert(generated.source.find("->capture_0") != std::string::npos);
     assert(generated.source.find(".environment = &(struct swan_env_60)") != std::string::npos);
     assert(generated.source.find("v39.function") != std::string::npos);
+    assert(generated.source.find("struct swan_task_int") != std::string::npos);
+    assert(generated.source.find(".result = v1") != std::string::npos);
+    assert(generated.source.find("if (!v42.completed) __builtin_trap()") != std::string::npos);
 
 
     const std::string generatedPath = "basicc_codegen_generated_test.c";

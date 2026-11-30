@@ -122,6 +122,37 @@ int main() {
     assert(sawIteratorHasNext);
     assert(sawIteratorNext);
 
+    auto asyncAwaitProgram = buildFrontend(
+        "async fn compute(value int) -> int\n"
+        "    return value + 1\n"
+        "async fn caller() -> int\n"
+        "    return await compute(41)\n"
+    );
+    assert(asyncAwaitProgram.semantic.ok());
+    auto asyncAwaitIR = generator.generate(
+        asyncAwaitProgram.program,
+        asyncAwaitProgram.semantic
+    );
+    assert(asyncAwaitIR.ok());
+    bool sawTaskConstruction = false;
+    bool sawTaskExtraction = false;
+    bool sawAsyncFunctionType = false;
+    for (const auto& function : asyncAwaitIR.module.functions) {
+        sawAsyncFunctionType |= function.name == "compute" &&
+            function.returnType.kind == basicc::ir::TypeKind::Task;
+        for (const auto& block : function.blocks) {
+            for (const auto& instruction : block.instructions) {
+                sawTaskConstruction |= instruction.opcode ==
+                    basicc::ir::Opcode::TaskConstruct;
+                sawTaskExtraction |= instruction.opcode ==
+                    basicc::ir::Opcode::TaskGet;
+            }
+        }
+    }
+    assert(sawAsyncFunctionType);
+    assert(sawTaskConstruction);
+    assert(sawTaskExtraction);
+
     auto nestedClosureProgram = buildFrontend(
         "fn outer(value int) -> int\n"
         "    var offset int = 5\n"

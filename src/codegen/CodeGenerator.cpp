@@ -57,6 +57,8 @@ std::string cIdentifier(const std::string& value) {
 }
 
 Type symbolTypeFromName(const std::string& name) {
+    if (name == "void" || name == "Void")
+        return {TypeKind::Void, "void"};
     if (name == "bool" || name == "Bool" || name == "Boolean")
         return {TypeKind::Bool, "bool"};
     if (name == "float" || name == "Float" || name == "Double" ||
@@ -67,6 +69,9 @@ Type symbolTypeFromName(const std::string& name) {
     if (name.size() > 7 && name.compare(0, 6, "Array<") == 0 &&
         name.back() == '>')
         return {TypeKind::Array, name.substr(6, name.size() - 7)};
+    if (name.size() > 6 && name.compare(0, 5, "Task<") == 0 &&
+        name.back() == '>')
+        return {TypeKind::Task, name.substr(5, name.size() - 6)};
     if (name == "int" || name == "Int" || name == "Integer" ||
         name == "i64" || name.empty())
         return {TypeKind::Int, "i64"};
@@ -82,6 +87,7 @@ std::string cType(const Type& type) {
     case TypeKind::String: return "const char *";
     case TypeKind::Array: return "struct swan_array";
     case TypeKind::Iterator: return "struct swan_iterator *";
+    case TypeKind::Task: return "struct swan_task_" + cIdentifier(type.name);
     case TypeKind::Null: return "void *";
     case TypeKind::Pointer:
         return type.name == "function" ? "struct swan_closure" : "void *";
@@ -153,6 +159,9 @@ Type symbolType(const Module& module, SymbolId id) {
         if (name.size() > 7 && name.compare(0, 6, "Array<") == 0 &&
             name.back() == '>')
             return {TypeKind::Array, name.substr(6, name.size() - 7)};
+        if (name.size() > 6 && name.compare(0, 5, "Task<") == 0 &&
+            name.back() == '>')
+            return {TypeKind::Task, name.substr(5, name.size() - 6)};
         if (name == "Int" || name == "Integer" || name == "int" ||
             name.empty())
             return {TypeKind::Int, "i64"};
@@ -451,6 +460,30 @@ private:
                 << ", .element_size = sizeof(" << cType(elementType) << ") };\n";
             return;
         }
+        case Opcode::TaskConstruct: {
+            if (in.type.kind != TypeKind::Task || in.operands.size() > 1) {
+                error("Task construction has an invalid result type or operand count",
+                      in.location);
+                return;
+            }
+            out << "    " << result << " = (struct swan_task_"
+                << cIdentifier(in.type.name) << "){ .completed = true";
+            if (symbolTypeFromName(in.type.name).kind != TypeKind::Void) {
+                out << ", .result = ";
+                if (in.operands.empty()) out << "0";
+                else out << operand(in, 0);
+            }
+            out << " };\n";
+            return;
+        }
+        case Opcode::TaskGet:
+            if (in.operands.size() != 1) break;
+            out << "    if (!" << operand(in, 0)
+                << ".completed) __builtin_trap();\n";
+            if (in.type.kind != TypeKind::Void) {
+                out << "    " << result << " = " << operand(in, 0) << ".result;\n";
+            }
+            return;
         case Opcode::EnumConstruct: {
             const TypeDeclaration* owner = nullptr;
             const TypeMember* variant = variantForSymbol(module_, in.symbol, owner);
@@ -1063,6 +1096,43 @@ Result CBackend::generate(const ir::Module& module) const {
                     << " = " << i << ";\n";
             }
         }
+    }
+    std::vector<std::string> taskValueTypes;
+    std::unordered_set<std::string> seenTaskValueTypes;
+    const auto addTaskType = [&](const Type& type) {
+        if (type.kind == TypeKind::Task &&
+            seenTaskValueTypes.insert(type.name).second) {
+            taskValueTypes.push_back(type.name);
+        }
+    };
+    for (const ir::SymbolInfo& symbol : module.symbols)
+        addTaskType(symbolType(module, symbol.id));
+    for (const ir::Function& function : module.functions) {
+        addTaskType(function.returnType);
+        for (const ir::Parameter& parameter : function.parameters)
+            addTaskType(parameter.type);
+        for (const ir::Parameter& capture : function.captures)
+            addTaskType(capture.type);
+        for (const ir::BasicBlock& block : function.blocks) {
+            for (const ir::Instruction& instruction : block.instructions)
+                addTaskType(instruction.type);
+        }
+    }
+    std::sort(taskValueTypes.begin(), taskValueTypes.end());
+    for (const std::string& taskValueName : taskValueTypes) {
+        Type taskValueType = symbolTypeFromName(taskValueName);
+        if (const TypeDeclaration* declaration = typeForName(module, taskValueName)) {
+            if (declaration->kind == "enum") {
+                taskValueType = enumHasPayload(*declaration)
+                    ? Type{TypeKind::Aggregate, taskValueName}
+                    : Type{TypeKind::Enum, taskValueName};
+            }
+        }
+        out << "struct swan_task_" << cIdentifier(taskValueName) << " { bool completed;";
+        if (taskValueType.kind != TypeKind::Void) {
+            out << " " << cType(taskValueType) << " result;";
+        }
+        out << " };\n";
     }
     out << "\n";
 

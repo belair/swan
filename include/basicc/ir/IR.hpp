@@ -27,6 +27,7 @@ enum class TypeKind {
     Null,
     Pointer,
     Iterator,
+    Task,
     Aggregate,
     Enum,
     Unknown
@@ -41,6 +42,8 @@ enum class Opcode {
     Constant,
     ArrayConstruct,
     EnumConstruct,
+    TaskConstruct,
+    TaskGet,
     FunctionReference,
     Allocate,
     Load,

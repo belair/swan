@@ -41,6 +41,10 @@ Type typeFromName(
         name.back() == '>') {
         return makeType(TypeKind::Array, name.substr(6, name.size() - 7));
     }
+    if (name.size() > 6 && name.compare(0, 5, "Task<") == 0 &&
+        name.back() == '>') {
+        return makeType(TypeKind::Task, name.substr(5, name.size() - 6));
+    }
     if (name == "function") {
         return makeType(TypeKind::Pointer, "function");
     }
@@ -117,6 +121,7 @@ struct IRGenerator::FunctionBuilder {
         const std::string& name,
         Type returnType,
         bool external,
+        bool isAsync,
         std::vector<Diagnostic>& output,
         const semantic::SemanticModel& model
     )
@@ -125,6 +130,7 @@ struct IRGenerator::FunctionBuilder {
         function.name = name;
         function.returnType = std::move(returnType);
         function.external = external;
+        function.isAsync = isAsync;
 
         if (!external) {
             currentBlock = createBlock("entry");
@@ -659,6 +665,38 @@ struct IRGenerator::FunctionBuilder {
             }
 
             const ValueId operand = lowerExpression(*expression.right);
+            if (expression.value == "await") {
+                const Type awaitedType = expressionType(
+                    *expression.right,
+                    makeType(TypeKind::Unknown, "unknown")
+                );
+                if (awaitedType.kind != TypeKind::Task) {
+                    diagnostics.push_back({
+                        "Await operand did not lower to a task value",
+                        expression.location
+                    });
+                    return InvalidValue;
+                }
+                Type resultType = typeFromName(awaitedType.name, &semanticModel);
+                if (resultType.kind == TypeKind::Void) {
+                    emit(
+                        Opcode::TaskGet,
+                        InvalidValue,
+                        resultType,
+                        {operand},
+                        {},
+                        expression.location
+                    );
+                    return InvalidValue;
+                }
+                return emitValue(
+                    Opcode::TaskGet,
+                    std::move(resultType),
+                    {operand},
+                    {},
+                    expression.location
+                );
+            }
 
             return emitValue(
                 Opcode::Unary,
@@ -1316,7 +1354,25 @@ struct IRGenerator::FunctionBuilder {
             terminator.location = statement.location;
 
             if (statement.expression) {
-                terminator.value = lowerExpression(*statement.expression);
+                ValueId returnedValue = lowerExpression(*statement.expression);
+                if (function.isAsync) {
+                    returnedValue = emitValue(
+                        Opcode::TaskConstruct,
+                        function.returnType,
+                        {returnedValue},
+                        {},
+                        statement.location
+                    );
+                }
+                terminator.value = returnedValue;
+            } else if (function.isAsync) {
+                terminator.value = emitValue(
+                    Opcode::TaskConstruct,
+                    function.returnType,
+                    {},
+                    {},
+                    statement.location
+                );
             }
 
             terminate(terminator);
@@ -1597,8 +1653,14 @@ GenerationResult IRGenerator::generate(
 
         FunctionBuilder builder(
             declaration->name,
-            typeFromName(declaration->annotation, &semanticResult.model),
+            declaration->isAsync
+                ? makeType(
+                    TypeKind::Task,
+                    declaration->annotation.empty() ? "void" : declaration->annotation
+                )
+                : typeFromName(declaration->annotation, &semanticResult.model),
             declaration->isExtern,
+            declaration->isAsync,
             result.diagnostics,
             semanticResult.model
         );
@@ -1697,6 +1759,15 @@ GenerationResult IRGenerator::generate(
                 Terminator implicitReturn;
                 implicitReturn.kind = Terminator::Kind::Return;
                 implicitReturn.location = declaration->location;
+                if (declaration->isAsync) {
+                    implicitReturn.value = builder.emitValue(
+                        Opcode::TaskConstruct,
+                        builder.function.returnType,
+                        {},
+                        {},
+                        declaration->location
+                    );
+                }
                 builder.terminate(implicitReturn);
             }
         }
@@ -1707,6 +1778,7 @@ GenerationResult IRGenerator::generate(
     FunctionBuilder initializer(
         "__basic_module_init",
         makeType(TypeKind::Void, "void"),
+        false,
         false,
         result.diagnostics,
         semanticResult.model
@@ -1841,6 +1913,7 @@ std::vector<Diagnostic> Verifier::verify(const Module& module) const {
                     instruction.opcode == Opcode::Constant ||
                     instruction.opcode == Opcode::ArrayConstruct ||
                     instruction.opcode == Opcode::EnumConstruct ||
+                    instruction.opcode == Opcode::TaskConstruct ||
                     instruction.opcode == Opcode::FunctionReference ||
                     instruction.opcode == Opcode::Allocate ||
                     instruction.opcode == Opcode::Load ||
@@ -1853,7 +1926,9 @@ std::vector<Diagnostic> Verifier::verify(const Module& module) const {
                     instruction.opcode == Opcode::GetIndex ||
                     instruction.opcode == Opcode::IteratorBegin ||
                     instruction.opcode == Opcode::IteratorHasNext ||
-                    instruction.opcode == Opcode::IteratorNext;
+                    instruction.opcode == Opcode::IteratorNext ||
+                    (instruction.opcode == Opcode::TaskGet &&
+                     instruction.type.kind != TypeKind::Void);
 
                 if (producesValue && instruction.result == InvalidValue) {
                     report(
@@ -1896,6 +1971,14 @@ std::vector<Diagnostic> Verifier::verify(const Module& module) const {
                 case Opcode::ArrayConstruct:
                 case Opcode::EnumConstruct:
                     validArity = true;
+                    break;
+
+                case Opcode::TaskConstruct:
+                    validArity = operandCount <= 1;
+                    break;
+
+                case Opcode::TaskGet:
+                    validArity = operandCount == 1;
                     break;
 
                 case Opcode::Load:
@@ -2265,6 +2348,10 @@ const char* opcodeName(Opcode opcode) noexcept {
         return "array_construct";
     case Opcode::EnumConstruct:
         return "enum_construct";
+    case Opcode::TaskConstruct:
+        return "task_construct";
+    case Opcode::TaskGet:
+        return "task_get";
     case Opcode::FunctionReference:
         return "function_ref";
     case Opcode::Allocate:
@@ -2320,6 +2407,8 @@ const char* typeKindName(TypeKind kind) noexcept {
         return "pointer";
     case TypeKind::Iterator:
         return "iterator";
+    case TypeKind::Task:
+        return "task";
     case TypeKind::Aggregate:
         return "aggregate";
     case TypeKind::Enum:
