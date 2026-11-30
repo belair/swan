@@ -66,6 +66,7 @@ private:
     bool declare(const std::string&, const std::string&, SourceLocation);
     const Symbol* lookup(const std::string&) const;
     void report(const std::string&, SourceLocation);
+    void validateTypeName(const std::string&, SourceLocation);
     void analyzeFunction(const ast::Stmt&);
     void analyzeBlock(const std::vector<std::unique_ptr<ast::Stmt>>&);
     void analyzeCall(const ast::Expr&);
