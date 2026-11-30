@@ -103,8 +103,8 @@ int main() {
     auto fieldAssignment = analyze(
         "struct User\n"
         "    name String\n"
-        "fn rename() -> void\n"
-        "    self.name = \"Swan\"\n");
+        "    fn rename() -> void\n"
+        "        self.name = \"Swan\"\n");
     assert(fieldAssignment.ok());
     auto invalidMemberAssignment = analyze(
         "struct User\n"
