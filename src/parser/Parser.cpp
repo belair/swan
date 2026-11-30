@@ -48,12 +48,12 @@ namespace basicc::parser  {
         );
     }
     void Parser::skipSeparators() {
-        while(match(K::Newline)) {
+        while(match(K::Newline)||match(K::Semicolon)) {
         }
     }
     void Parser::synchronize() {
         while(!atEnd()) {
-            if(current_&&previous().kind==K::Newline)return;
+            if(current_&&(previous().kind==K::Newline||previous().kind==K::Semicolon))return;
             switch(peek().kind) {
                 case K::KwLet:case K::KwVar:case K::KwConst:case K::KwFn:case K::KwIf:case K::KwWhile:case K::KwFor:case K::KwReturn:return;
                 default:advance();
@@ -71,7 +71,7 @@ namespace basicc::parser  {
                 report("Parser made no progress");
                 advance();
             }
-            if(!diagnostics_.empty()&&!check(K::Newline)&&!check(K::Dedent)&&!atEnd())synchronize();
+            if(!diagnostics_.empty()&&!check(K::Newline)&&!check(K::Semicolon)&&!check(K::RightBrace)&&!atEnd())synchronize();
             skipSeparators();
         }
         return {
@@ -101,7 +101,6 @@ namespace basicc::parser  {
         auto n=std::make_unique<S>();
         n->kind=S::Kind::Variable;
         n->location=previous().location;
-        consume(K::Colon,"Expected ':' after let/var/const");
         if(check(K::Identifier))n->name=advance().lexeme;
         else consume(K::Identifier,"Expected variable name");
         if(match(K::Colon)) {
@@ -116,7 +115,6 @@ namespace basicc::parser  {
         auto n=std::make_unique<S>();
         n->kind=S::Kind::If;
         n->location=previous().location;
-        consume(K::Colon,"Expected ':' after if");
         n->condition=expression();
         n->body=block();
         skipSeparators();
@@ -136,7 +134,6 @@ namespace basicc::parser  {
         auto n=std::make_unique<S>();
         n->kind=S::Kind::Guard;
         n->location=previous().location;
-        consume(K::Colon,"Expected ':' after guard");
         n->condition=expression();
         n->body=block();
         skipSeparators();
@@ -150,32 +147,32 @@ namespace basicc::parser  {
         auto n=std::make_unique<S>();
         n->kind=S::Kind::Match;
         n->location=previous().location;
-        consume(K::Colon,"Expected ':' after match");
         n->expression=expression();
-        if(match(K::Newline))skipSeparators();
-        if(!match(K::Indent)) {
-            report("Expected indented match arms");
-            return n;
-        }
+        consume(K::LeftBrace,"Expected '{' after match expression");
         skipSeparators();
-        while(!atEnd()&&!check(K::Dedent)) {
+        while(!atEnd()&&!check(K::RightBrace)) {
             auto arm=std::make_unique<S>();
             arm->kind=S::Kind::MatchArm;
             arm->location=peek().location;
             arm->pattern=expression();
-            consume(K::Colon,"Expected ':' after match pattern");
-            arm->body=block();
+            consume(K::FatArrow,"Expected '=>' after match pattern");
+            if(check(K::LeftBrace)) {
+                arm->body=block();
+            } else {
+                auto bodyStatement=statement();
+                if(bodyStatement) arm->body.push_back(std::move(bodyStatement));
+            }
             n->body.push_back(std::move(arm));
             skipSeparators();
+            if(match(K::Comma)) skipSeparators();
         }
-        consume(K::Dedent,"Expected end of match arms");
+        consume(K::RightBrace,"Expected '}' after match arms");
         return n;
     }
     std::unique_ptr<S> Parser::whileStatement() {
         auto n=std::make_unique<S>();
         n->kind=S::Kind::While;
         n->location=previous().location;
-        consume(K::Colon,"Expected ':' after while");
         n->condition=expression();
         n->body=block();
         return n;
@@ -184,7 +181,6 @@ namespace basicc::parser  {
         auto n=std::make_unique<S>();
         n->kind=S::Kind::Loop;
         n->location=previous().location;
-        consume(K::Colon,"Expected ':' after loop");
         n->body=block();
         return n;
     }
@@ -192,7 +188,6 @@ namespace basicc::parser  {
         auto n=std::make_unique<S>();
         n->kind=S::Kind::Block;
         n->location=previous().location;
-        consume(K::Colon,"Expected ':' after block");
         n->body=block();
         return n;
     }
@@ -200,7 +195,6 @@ namespace basicc::parser  {
         auto n=std::make_unique<S>();
         n->kind=S::Kind::For;
         n->location=previous().location;
-        consume(K::Colon,"Expected ':' after for");
         if(check(K::Identifier))n->name=advance().lexeme;
         else consume(K::Identifier,"Expected loop variable");
         if(match(K::KwIn)) {
@@ -224,7 +218,6 @@ namespace basicc::parser  {
         n->kind=S::Kind::Function;
         n->location=previous().location;
         n->isExtern=ext;
-        consume(K::Colon,"Expected ':' after fn");
         if(check(K::Identifier))n->name=advance().lexeme;
         else consume(K::Identifier,"Expected function name");
         consume(K::LeftParen,"Expected '('");
@@ -257,14 +250,13 @@ namespace basicc::parser  {
         auto n=std::make_unique<S>();
         n->kind=S::Kind::Return;
         n->location=previous().location;
-        if(!check(K::Newline)&&!check(K::Dedent)&&!atEnd())n->expression=expression();
+        if(!check(K::Newline)&&!check(K::Semicolon)&&!check(K::RightBrace)&&!atEnd())n->expression=expression();
         return n;
     }
     std::unique_ptr<S> Parser::simpleDeclaration(S::Kind k) {
         auto n=std::make_unique<S>();
         n->kind=k;
         n->location=previous().location;
-        consume(K::Colon,"Expected ':' after declaration keyword");
         if(check(K::Identifier)||check(K::String))n->name=advance().lexeme;
         else report("Expected declaration name");
         if(k==S::Kind::Import&&match(K::KwFrom)) {
@@ -276,7 +268,7 @@ namespace basicc::parser  {
             else report("Expected '=' and aliased type");
         }
         else if(k==S::Kind::Struct||k==S::Kind::Enum) {
-            if(check(K::Newline)) {
+            if(check(K::LeftBrace)) {
                 const int previousMode=aggregateMode_;
                 aggregateMode_=(k==S::Kind::Struct)?1:2;
                 n->body=block();
@@ -287,23 +279,19 @@ namespace basicc::parser  {
     }
     std::vector<std::unique_ptr<S>> Parser::block() {
         std::vector<std::unique_ptr<S>> out;
-        if(match(K::Newline))skipSeparators();
-        if(!match(K::Indent)) {
-            report("Expected indented block; lexer must emit Indent");
-            return out;
-        }
+        consume(K::LeftBrace,"Expected '{' to begin block");
         skipSeparators();
-        while(!atEnd()&&!check(K::Dedent)) {
-            auto before=current_;
-            auto s=declaration();
-            if(s)out.push_back(std::move(s));
+        while(!atEnd()&&!check(K::RightBrace)) {
+            const auto before=current_;
+            auto item=declaration();
+            if(item) out.push_back(std::move(item));
             if(before==current_) {
                 report("Could not parse block statement");
                 advance();
             }
             skipSeparators();
         }
-        consume(K::Dedent,"Expected end of block");
+        consume(K::RightBrace,"Expected '}' to close block");
         return out;
     }
     std::unique_ptr<S> Parser::statement() {
@@ -347,34 +335,6 @@ namespace basicc::parser  {
         auto n=std::make_unique<S>();
         n->kind=S::Kind::Expression;
         n->location=peek().location;
-        if(check(K::Identifier)&&peek(1).kind==K::Colon) {
-            auto callee=advance();
-            advance();
-            auto c=std::make_unique<E>();
-            c->kind=E::Kind::Call;
-            c->location=callee.location;
-            c->left=std::make_unique<E>();
-            c->left->kind=E::Kind::Identifier;
-            c->left->location=callee.location;
-            c->left->value=callee.lexeme;
-            std::ostringstream text;
-            bool first=true;
-            while(!atEnd()&&!check(K::Newline)&&!check(K::Dedent)) {
-                auto t=advance();
-                if(!first&&t.kind!=K::Comma&&t.kind!=K::Bang&&t.kind!=K::Dot)text<<' ';
-                text<<t.lexeme;
-                first=false;
-            }
-            if(!first) {
-                auto a=std::make_unique<E>();
-                a->kind=E::Kind::String;
-                a->location=callee.location;
-                a->value=text.str();
-                c->arguments.push_back(std::move(a));
-            }
-            n->expression=std::move(c);
-            return n;
-        }
         n->expression=expression();
         return n;
     }
@@ -392,7 +352,7 @@ namespace basicc::parser  {
     }
     std::unique_ptr<E> Parser::assignment() {
         auto a=logicalOr();
-        if(match(K::Equal)) {
+        if(match(K::Equal)||match(K::PlusEqual)||match(K::MinusEqual)||match(K::StarEqual)||match(K::SlashEqual)||match(K::PercentEqual)||match(K::PowerEqual)||match(K::IntegerDivideEqual)||match(K::AmpersandEqual)||match(K::PipeEqual)||match(K::CaretEqual)||match(K::ShiftLeftEqual)||match(K::ShiftRightEqual)||match(K::ShiftRightUnsignedEqual)||match(K::NullCoalescingEqual)) {
             auto o=previous();
             auto b=assignment();
             auto n=std::make_unique<E>();
@@ -406,16 +366,48 @@ namespace basicc::parser  {
         return a;
     }
     std::unique_ptr<E> Parser::logicalOr() {
+        auto e=logicalXor();
+        while(match(K::OrOr)||(check(K::KwReserved)&&peek().lexeme=="or"&&(advance(),true))) {
+            auto o=previous();
+            e=binary(std::move(e),o,logicalXor());
+        }
+        return e;
+    }
+    std::unique_ptr<E> Parser::logicalXor() {
         auto e=logicalAnd();
-        while(match(K::OrOr)) {
+        while(match(K::LogicalXor)) {
             auto o=previous();
             e=binary(std::move(e),o,logicalAnd());
         }
         return e;
     }
     std::unique_ptr<E> Parser::logicalAnd() {
+        auto e=bitwiseOr();
+        while(match(K::AndAnd)||(check(K::KwReserved)&&peek().lexeme=="and"&&(advance(),true))) {
+            auto o=previous();
+            e=binary(std::move(e),o,bitwiseOr());
+        }
+        return e;
+    }
+    std::unique_ptr<E> Parser::bitwiseOr() {
+        auto e=bitwiseXor();
+        while(match(K::Pipe)) {
+            auto o=previous();
+            e=binary(std::move(e),o,bitwiseXor());
+        }
+        return e;
+    }
+    std::unique_ptr<E> Parser::bitwiseXor() {
+        auto e=bitwiseAnd();
+        while(match(K::Caret)) {
+            auto o=previous();
+            e=binary(std::move(e),o,bitwiseAnd());
+        }
+        return e;
+    }
+    std::unique_ptr<E> Parser::bitwiseAnd() {
         auto e=equality();
-        while(match(K::AndAnd)) {
+        while(match(K::Ampersand)) {
             auto o=previous();
             e=binary(std::move(e),o,equality());
         }
@@ -430,8 +422,16 @@ namespace basicc::parser  {
         return e;
     }
     std::unique_ptr<E> Parser::comparison() {
+        auto e=shift();
+        while(match(K::Less)||match(K::LessEqual)||match(K::Greater)||match(K::GreaterEqual)||match(K::Spaceship)) {
+            auto o=previous();
+            e=binary(std::move(e),o,term());
+        }
+        return e;
+    }
+    std::unique_ptr<E> Parser::shift() {
         auto e=term();
-        while(match(K::Less)||match(K::LessEqual)||match(K::Greater)||match(K::GreaterEqual)) {
+        while(match(K::ShiftLeft)||match(K::ShiftRight)||match(K::ShiftRightUnsigned)) {
             auto o=previous();
             e=binary(std::move(e),o,term());
         }
@@ -447,7 +447,7 @@ namespace basicc::parser  {
     }
     std::unique_ptr<E> Parser::factor() {
         auto e=unary();
-        while(match(K::Star)||match(K::Slash)||match(K::Percent)) {
+        while(match(K::Star)||match(K::Slash)||match(K::Percent)||match(K::IntegerDivide)) {
             auto o=previous();
             e=binary(std::move(e),o,unary());
         }
@@ -463,7 +463,13 @@ namespace basicc::parser  {
             n->right=unary();
             return n;
         }
-        return postfix();
+        if(check(K::KwReserved)&&peek().lexeme=="not") { auto o=advance(); auto n=std::make_unique<E>(); n->kind=E::Kind::Unary; n->location=o.location; n->value=o.lexeme; n->right=unary(); return n; }
+        return power();
+    }
+    std::unique_ptr<E> Parser::power() {
+        auto e=postfix();
+        if(match(K::Power)) { auto o=previous(); e=binary(std::move(e),o,unary()); }
+        return e;
     }
     std::unique_ptr<E> Parser::postfix() {
         auto e=primary();
