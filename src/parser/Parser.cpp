@@ -453,6 +453,8 @@ std::unique_ptr<S> Parser::statement() {
     }
 
     if (match(K::KwIf)) return ifStatement();
+    if (match(K::KwLoop)) return loopStatement();
+    if (match(K::KwBlock)) return blockStatement();
     if (match(K::KwGuard)) return guardStatement();
     if (match(K::KwMatch)) return matchStatement();
     if (match(K::KwWhile)) return whileStatement();
