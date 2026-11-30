@@ -1106,6 +1106,46 @@ AnalysisResult SemanticAnalyzer::analyze(const ast::Program& program) {
         scopes_[0].symbols.emplace(builtin, std::move(symbol));
     }
     analyzeStatements(program.statements);
+
+    // CMM is the sole language memory model. Allocation and lifetime-control
+    // APIs are forbidden even when a program declares a function with that name.
+    static const std::unordered_set<std::string> forbiddenMemoryOperations = {
+        "alloc", "allocate", "new", "malloc", "calloc", "realloc",
+        "free", "dealloc", "deallocate", "delete", "operator_new",
+        "operator_delete", "retain", "release", "autorelease"
+    };
+    const auto inspectExpression = [&](const auto& self, const ast::Expr& expression) -> void {
+        using E = ast::Expr::Kind;
+        if (expression.kind == E::Call && expression.left &&
+            expression.left->kind == E::Identifier &&
+            forbiddenMemoryOperations.find(expression.left->value) != forbiddenMemoryOperations.end()) {
+            report("CMM forbids explicit memory operation '" + expression.left->value +
+                   "'; storage and object lifetimes are compiler-managed",
+                   expression.left->location);
+        }
+        if (expression.kind == E::Unary &&
+            (expression.value == "new" || expression.value == "alloc")) {
+            report("CMM forbids explicit heap allocation; use ordinary values and let the compiler manage storage",
+                   expression.location);
+        }
+        if (expression.left) self(self, *expression.left);
+        if (expression.right) self(self, *expression.right);
+        for (const auto& argument : expression.arguments)
+            if (argument) self(self, *argument);
+    };
+    const auto inspectStatements = [&](const auto& self,
+        const std::vector<std::unique_ptr<ast::Stmt>>& statements) -> void {
+        for (const auto& statement : statements) {
+            if (!statement) continue;
+            if (statement->expression) inspectExpression(inspectExpression, *statement->expression);
+            if (statement->condition) inspectExpression(inspectExpression, *statement->condition);
+            if (statement->pattern) inspectExpression(inspectExpression, *statement->pattern);
+            self(self, statement->body);
+            self(self, statement->alternative);
+        }
+    };
+    inspectStatements(inspectStatements, program.statements);
+
     return {diagnostics_, symbolsDeclared_, scopes_.size(), std::move(model_)};
 }
 
