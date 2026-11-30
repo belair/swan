@@ -1,220 +1,119 @@
 #include "basicc/Lexer.hpp"
-
 #include <cstdlib>
 #include <string>
 #include <vector>
-
 using basicc::TokenKind;
-
-static void require(bool condition) {
-    if (!condition) std::abort();
-}
-
+static void require(bool condition) { if (!condition) std::abort(); }
 static std::vector<TokenKind> kinds(const basicc::LexResult& result) {
     std::vector<TokenKind> output;
     for (const auto& token : result.tokens) output.push_back(token.kind);
     return output;
 }
-
 static void testBasicCExampleAndIndentation() {
-    const std::string source =
-        "let: age = 13\n"
-        "if: age < 13\n"
-        "    log: You are not allowed in this app!\n"
-        "else:\n"
-        "    log: Welcome!\n";
+    const std::string source = "let: age = 13\nif: age < 13\n    log: You are not allowed in this app!\nelse:\n    log: Welcome!\n";
     basicc::Lexer lexer(source, "indentation.bac");
     const auto result = lexer.tokenize();
     require(result.ok());
     const auto tokens = kinds(result);
-    require(tokens.front() == TokenKind::KwLet);
-    require(tokens.back() == TokenKind::EndOfFile);
-    require(tokens[0] == TokenKind::KwLet);
-    require(tokens[1] == TokenKind::Colon);
-    require(tokens[3] == TokenKind::Equal);
-    require(tokens[4] == TokenKind::Integer);
-
-    bool sawIndent = false;
-    bool sawDedent = false;
-    for (const auto kind : tokens) {
-        sawIndent |= kind == TokenKind::Indent;
-        sawDedent |= kind == TokenKind::Dedent;
-    }
-    require(sawIndent && sawDedent);
+    require(tokens.front() == TokenKind::KwLet && tokens.back() == TokenKind::EndOfFile);
+    require(tokens[0] == TokenKind::KwLet && tokens[1] == TokenKind::Colon);
+    require(tokens[3] == TokenKind::Equal && tokens[4] == TokenKind::Integer);
+    bool indent = false, dedent = false;
+    for (const auto kind : tokens) { indent |= kind == TokenKind::Indent; dedent |= kind == TokenKind::Dedent; }
+    require(indent && dedent);
 }
-
 static void testEveryReservedKeyword() {
-    const std::string source =
-        "fn fn-thread import struct enum type export let var const extern "
-        "if else while for in loop block guard match return break continue "
-        "null self true false from upto";
-    basicc::Lexer lexer(source);
+    basicc::Lexer lexer("fn fn-thread import struct enum type export let var const extern if else while for in loop block guard match return break continue null self true false from upto");
     const auto result = lexer.tokenize();
-    require(result.ok());
-
     const std::vector<TokenKind> expected = {
-        TokenKind::KwFn, TokenKind::KwFnThread, TokenKind::KwImport,
-        TokenKind::KwStruct, TokenKind::KwEnum, TokenKind::KwType,
-        TokenKind::KwExport, TokenKind::KwLet, TokenKind::KwVar,
-        TokenKind::KwConst, TokenKind::KwExtern, TokenKind::KwIf,
-        TokenKind::KwElse, TokenKind::KwWhile, TokenKind::KwFor,
-        TokenKind::KwIn, TokenKind::KwLoop, TokenKind::KwBlock,
-        TokenKind::KwGuard, TokenKind::KwMatch, TokenKind::KwReturn,
-        TokenKind::KwBreak, TokenKind::KwContinue, TokenKind::KwNull,
-        TokenKind::KwSelf, TokenKind::KwTrue, TokenKind::KwFalse,
-        TokenKind::KwFrom, TokenKind::KwUpto, TokenKind::Newline,
-        TokenKind::EndOfFile
+        TokenKind::KwFn,TokenKind::KwFnThread,TokenKind::KwImport,TokenKind::KwStruct,TokenKind::KwEnum,TokenKind::KwType,TokenKind::KwExport,TokenKind::KwLet,TokenKind::KwVar,TokenKind::KwConst,TokenKind::KwExtern,TokenKind::KwIf,TokenKind::KwElse,TokenKind::KwWhile,TokenKind::KwFor,TokenKind::KwIn,TokenKind::KwLoop,TokenKind::KwBlock,TokenKind::KwGuard,TokenKind::KwMatch,TokenKind::KwReturn,TokenKind::KwBreak,TokenKind::KwContinue,TokenKind::KwNull,TokenKind::KwSelf,TokenKind::KwTrue,TokenKind::KwFalse,TokenKind::KwFrom,TokenKind::KwUpto,TokenKind::Newline,TokenKind::EndOfFile
     };
-    require(kinds(result) == expected);
+    require(result.ok() && kinds(result) == expected);
 }
-
 static void testOperatorsAndPunctuation() {
     basicc::Lexer lexer(": , . ( ) [ ] { } + - * / % = == ! != < <= > >= && || ->");
     const auto result = lexer.tokenize();
-    require(result.ok());
-
     const std::vector<TokenKind> expected = {
-        TokenKind::Colon, TokenKind::Comma, TokenKind::Dot,
-        TokenKind::LeftParen, TokenKind::RightParen,
-        TokenKind::LeftBracket, TokenKind::RightBracket,
-        TokenKind::LeftBrace, TokenKind::RightBrace,
-        TokenKind::Plus, TokenKind::Minus, TokenKind::Star,
-        TokenKind::Slash, TokenKind::Percent, TokenKind::Equal,
-        TokenKind::EqualEqual, TokenKind::Bang, TokenKind::BangEqual,
-        TokenKind::Less, TokenKind::LessEqual, TokenKind::Greater,
-        TokenKind::GreaterEqual, TokenKind::AndAnd, TokenKind::OrOr,
-        TokenKind::Arrow, TokenKind::Newline, TokenKind::EndOfFile
+        TokenKind::Colon,TokenKind::Comma,TokenKind::Dot,TokenKind::LeftParen,TokenKind::RightParen,TokenKind::LeftBracket,TokenKind::RightBracket,TokenKind::LeftBrace,TokenKind::RightBrace,TokenKind::Plus,TokenKind::Minus,TokenKind::Star,TokenKind::Slash,TokenKind::Percent,TokenKind::Equal,TokenKind::EqualEqual,TokenKind::Bang,TokenKind::BangEqual,TokenKind::Less,TokenKind::LessEqual,TokenKind::Greater,TokenKind::GreaterEqual,TokenKind::AndAnd,TokenKind::OrOr,TokenKind::Arrow,TokenKind::Newline,TokenKind::EndOfFile
     };
-    require(kinds(result) == expected);
+    require(result.ok() && kinds(result) == expected);
 }
-
 static void testStringsCommentsAndNewlines() {
-    basicc::Lexer lexer(
-        "fn: main()\r\n"
-        "    log: \"Hello\\nworld\" // line comment\r\n"
-        "    # full-line comment\r\n"
-        "    return true\r\n");
+    basicc::Lexer lexer("fn: main()\r\n    log: \"Hello\\nworld\" // line comment\r\n    # full-line comment\r\n    return true\r\n");
     const auto result = lexer.tokenize();
-    require(result.ok());
-
-    bool sawFunction = false;
-    bool sawString = false;
-    bool sawReturn = false;
+    bool fn=false, str=false, ret=false;
     for (const auto& token : result.tokens) {
-        sawFunction |= token.kind == TokenKind::KwFn;
-        sawReturn |= token.kind == TokenKind::KwReturn;
-        if (token.kind == TokenKind::String) {
-            sawString = true;
-            require(token.lexeme == "Hello\nworld");
-        }
+        fn |= token.kind == TokenKind::KwFn; ret |= token.kind == TokenKind::KwReturn;
+        if (token.kind == TokenKind::String) { str=true; require(token.lexeme == "Hello\nworld"); }
     }
-    require(sawFunction && sawString && sawReturn);
+    require(result.ok() && fn && str && ret);
 }
-
 static void testNumericTokens() {
     basicc::Lexer lexer("let: whole = 42\nlet: decimal = 12.5\n");
-    const auto result = lexer.tokenize();
-    require(result.ok());
-
-    bool sawInteger = false;
-    bool sawFloat = false;
-    for (const auto& token : result.tokens) {
-        sawInteger |= token.kind == TokenKind::Integer && token.lexeme == "42";
-        sawFloat |= token.kind == TokenKind::Float && token.lexeme == "12.5";
-    }
-    require(sawInteger && sawFloat);
+    const auto result=lexer.tokenize(); bool integer=false, floating=false;
+    for(const auto& t:result.tokens){integer|=t.kind==TokenKind::Integer&&t.lexeme=="42";floating|=t.kind==TokenKind::Float&&t.lexeme=="12.5";}
+    require(result.ok()&&integer&&floating);
 }
-
 static void testLocations() {
-    basicc::Lexer lexer("let: value = 1\n    log: done\n");
-    const auto result = lexer.tokenize();
-    require(result.ok());
-
-    bool foundLog = false;
-    for (const auto& token : result.tokens) {
-        if (token.lexeme == "log") {
-            foundLog = true;
-            require(token.location.line == 2);
-            require(token.location.column == 5);
-            require(token.location.offset == 19);
-        }
-    }
-    require(foundLog);
+    basicc::Lexer lexer("let: value = 1\n    log: done\n"); const auto result=lexer.tokenize(); bool found=false;
+    for(const auto& t:result.tokens)if(t.lexeme=="log"){found=true;require(t.location.line==2&&t.location.column==5&&t.location.offset==19);}
+    require(result.ok()&&found);
 }
-
 static void testBlankAndCommentIndentationIsIgnored() {
-    basicc::Lexer lexer(
-        "if: true\n"
-        " \t# mixed whitespace on a comment-only line\n"
-        "    let: value = 1\n");
-    const auto result = lexer.tokenize();
-    require(result.ok());
+    basicc::Lexer lexer("if: true\n \t# mixed whitespace on a comment-only line\n    let: value = 1\n");
+    require(lexer.tokenize().ok());
 }
-
 static void testInvalidIndentation() {
-    basicc::Lexer lexer("if: true\n    let: x = 1\n  let: y = 2\n");
-    const auto result = lexer.tokenize();
-    require(!result.ok());
-    require(!result.errors.empty());
+    basicc::Lexer lexer("if: true\n    let: x = 1\n  let: y = 2\n"); const auto result=lexer.tokenize();
+    require(!result.ok()&&!result.errors.empty());
 }
-
 static void testUnterminatedString() {
-    basicc::Lexer lexer("let: text = \"not closed\n", "broken.bac");
-    const auto result = lexer.tokenize();
-    require(!result.ok());
-    require(result.errors.size() == 1);
-    require(result.errors.front().filename == "broken.bac");
-    bool preservedInvalidText = false;
-    for (const auto& token : result.tokens) {
-        if (token.kind == TokenKind::Error) {
-            preservedInvalidText = token.lexeme == "\"not closed";
-        }
-    }
-    require(preservedInvalidText);
-
-    bool sawErrorToken = false;
-    for (const auto& token : result.tokens)
-        sawErrorToken |= token.kind == TokenKind::Error;
-    require(sawErrorToken);
+    basicc::Lexer lexer("let: text = \"not closed\n","broken.bac"); const auto result=lexer.tokenize();
+    require(!result.ok()&&result.errors.size()==1&&result.errors.front().filename=="broken.bac");
+    bool preserved=false; for(const auto& t:result.tokens)if(t.kind==TokenKind::Error)preserved=t.lexeme=="\"not closed";
+    require(preserved);
 }
-
 static void testInvalidOperator() {
-    basicc::Lexer lexer("let: x = 1 & 2");
-    const auto result = lexer.tokenize();
-    require(!result.ok());
-
-    bool sawErrorToken = false;
-    for (const auto& token : result.tokens)
-        sawErrorToken |= token.kind == TokenKind::Error;
-    require(sawErrorToken);
+    basicc::Lexer lexer("let: x = 1 & 2"); const auto result=lexer.tokenize(); bool error=false;
+    for(const auto& t:result.tokens)error|=t.kind==TokenKind::Error;
+    require(!result.ok()&&error);
 }
-
+static void testAsciiIdentifiersAndFnThreadBoundary() {
+    basicc::Lexer lexer("fn-thread fn-threaded fn_thread _name name2"); const auto result=lexer.tokenize();
+    require(result.ok());
+    require(result.tokens[0].kind==TokenKind::KwFnThread);
+    for(std::size_t i=1;i<=4;++i)require(result.tokens[i].kind==TokenKind::Identifier);
+    const std::string nonAscii=std::string("caf")+char(0xC3)+char(0xA9);
+    basicc::Lexer invalid(nonAscii); const auto bad=invalid.tokenize();
+    require(!bad.ok()&&bad.tokens[1].kind==TokenKind::Error);
+}
+static void testUnknownEscapeIsDiagnosed() {
+    basicc::Lexer lexer("let: text = \"bad\\q\""); const auto result=lexer.tokenize();
+    require(!result.ok()&&result.errors.size()==1);
+    require(result.tokens[3].kind==TokenKind::String&&result.tokens[3].lexeme=="badq");
+}
+static void testRepeatedTokenizationIsStable() {
+    basicc::Lexer lexer("let: x = 1\n"); const auto a=lexer.tokenize(), b=lexer.tokenize();
+    require(kinds(a)==kinds(b)&&a.tokens.size()==b.tokens.size());
+    for(std::size_t i=0;i<a.tokens.size();++i) {
+        require(a.tokens[i].lexeme==b.tokens[i].lexeme);
+        require(a.tokens[i].location.offset==b.tokens[i].location.offset);
+        require(a.tokens[i].location.line==b.tokens[i].location.line);
+        require(a.tokens[i].location.column==b.tokens[i].location.column);
+    }
+}
 static void testEmptyAndNoFinalNewline() {
-    basicc::Lexer emptyLexer("");
-    const auto empty = emptyLexer.tokenize();
-    require(empty.ok());
-    require(empty.tokens.size() == 1);
-    require(empty.tokens.front().kind == TokenKind::EndOfFile);
-
-    basicc::Lexer noNewlineLexer("let: x = 1");
-    const auto noNewline = noNewlineLexer.tokenize();
-    require(noNewline.ok());
-    require(noNewline.tokens.back().kind == TokenKind::EndOfFile);
-    require(noNewline.tokens[noNewline.tokens.size() - 2].kind ==
-           TokenKind::Newline);
+    basicc::Lexer empty(""); const auto a=empty.tokenize();
+    require(a.ok()&&a.tokens.size()==1&&a.tokens.front().kind==TokenKind::EndOfFile);
+    basicc::Lexer noNewline("let: x = 1"); const auto b=noNewline.tokenize();
+    require(b.ok()&&b.tokens.back().kind==TokenKind::EndOfFile);
+    require(b.tokens[b.tokens.size()-2].kind==TokenKind::Newline);
 }
-
 int main() {
-    testBasicCExampleAndIndentation();
-    testEveryReservedKeyword();
-    testOperatorsAndPunctuation();
-    testStringsCommentsAndNewlines();
-    testNumericTokens();
-    testLocations();
-    testBlankAndCommentIndentationIsIgnored();
-    testInvalidIndentation();
-    testUnterminatedString();
-    testInvalidOperator();
-    testEmptyAndNoFinalNewline();
+    testBasicCExampleAndIndentation(); testEveryReservedKeyword(); testOperatorsAndPunctuation();
+    testStringsCommentsAndNewlines(); testNumericTokens(); testLocations();
+    testBlankAndCommentIndentationIsIgnored(); testInvalidIndentation(); testUnterminatedString();
+    testInvalidOperator(); testAsciiIdentifiersAndFnThreadBoundary(); testUnknownEscapeIsDiagnosed();
+    testRepeatedTokenizationIsStable(); testEmptyAndNoFinalNewline();
     return 0;
 }
