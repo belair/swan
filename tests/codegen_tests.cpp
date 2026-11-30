@@ -65,6 +65,21 @@ int main() {
     controlString.text = std::string("\"") + static_cast<char>(1) + "A\"";
     entry.instructions.push_back(controlString);
 
+    basicc::ir::TypeDeclaration direction;
+    direction.symbol = 40;
+    direction.name = "Direction";
+    direction.kind = "enum";
+    direction.members.push_back({41, "North", {basicc::ir::TypeKind::Unknown, "unknown"}});
+    direction.members.push_back({42, "South", {basicc::ir::TypeKind::Unknown, "unknown"}});
+    module.types.push_back(direction);
+
+    basicc::ir::Instruction enumValue;
+    enumValue.opcode = basicc::ir::Opcode::Constant;
+    enumValue.result = 12;
+    enumValue.type = {basicc::ir::TypeKind::Enum, "Direction"};
+    enumValue.text = "1";
+    entry.instructions.push_back(enumValue);
+
     basicc::ir::TypeDeclaration player;
     player.symbol = 20;
     player.name = "Player";
@@ -172,6 +187,10 @@ int main() {
     assert(generated.source.find("slot_0") != std::string::npos);
     assert(generated.source.find("malloc") == std::string::npos);
     assert(generated.source.find("struct swan_type_Player") != std::string::npos);
+    assert(generated.source.find("static const int64_t swan_enum_Direction_North = 0;") != std::string::npos);
+    assert(generated.source.find("static const int64_t swan_enum_Direction_South = 1;") != std::string::npos);
+    assert(generated.source.find("int64_t v12 = {0};") != std::string::npos);
+    assert(generated.source.find("v12 = 1;") != std::string::npos);
     assert(generated.source.find(".score = v2") != std::string::npos);
     assert(generated.source.find(".swan_switch_a5a87ac5b0b379b1 = v4") != std::string::npos);
     assert(generated.source.find("v11 = \"\\001A\";") != std::string::npos);

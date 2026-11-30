@@ -27,6 +27,7 @@ enum class TypeKind {
     Pointer,
     Iterator,
     Aggregate,
+    Enum,
     Unknown
 };
 

@@ -24,13 +24,14 @@ ABI lowering, object emission, and linking.
 - Direct calls to emitted Swan functions and statically resolved function references.
 - Indirect calls when the function-reference target and signature are statically known.
 - Struct declarations, positional struct construction, and local struct field reads/writes.
-- C enum storage declarations (enum value construction and pattern lowering are not yet complete).
+- Payload-free enum declarations, variant constants, enum-typed local storage and scalar comparisons.
 - The one-argument `print`, `println`, and `log` runtime intrinsics.
 - Branches, conditional branches, returns and unreachable terminators.
 - A generated C `main` wrapper for Swan `main()`.
 
-Dynamic arrays, indexing, collection/iterator operations, enum-value lowering,
-async lowering, and closure captures remain explicit backend gaps. Aggregate values
+Dynamic arrays, indexing, collection/iterator operations, async lowering,
+and closure captures remain explicit backend gaps. Enum payload variants are
+not supported; enums currently lower as compiler-assigned integer discriminants. Aggregate values
 currently use C's target ABI and require layout-compatible field types; recursive
 by-value aggregate layouts and cross-module aggregate ABI are not yet validated.
 This backend is a code-generation milestone, not a claim that the complete Swan

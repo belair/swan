@@ -66,6 +66,7 @@ std::string cType(const Type& type) {
     case TypeKind::Pointer:
     case TypeKind::Iterator: return "void *";
     case TypeKind::Aggregate: return "struct swan_type_" + cIdentifier(type.name);
+    case TypeKind::Enum: return "int64_t";
     case TypeKind::Unknown: return "int64_t";
     }
     return "int64_t";
@@ -104,8 +105,13 @@ Type symbolType(const Module& module, SymbolId id) {
         if (name == "Int" || name == "Integer" || name == "int" ||
             name.empty())
             return {TypeKind::Int, "i64"};
-        if (!name.empty())
+        if (!name.empty()) {
+            if (const TypeDeclaration* declaration = typeForName(module, name)) {
+                if (declaration->kind == "enum")
+                    return {TypeKind::Enum, name};
+            }
             return {TypeKind::Aggregate, name};
+        }
     }
     return {TypeKind::Int, "i64"};
 }
@@ -572,11 +578,11 @@ Result CBackend::generate(const ir::Module& module) const {
                     << cIdentifier(member.name) << ";\n";
             out << "};\n";
         } else if (type.kind == "enum") {
-            out << "struct swan_type_" << cIdentifier(type.name)
-                << " { int64_t value; };\n";
-            for (std::size_t i = 0; i < type.members.size(); ++i)
+            for (std::size_t i = 0; i < type.members.size(); ++i) {
                 out << "static const int64_t swan_enum_" << cIdentifier(type.name)
-                    << "_" << cIdentifier(type.members[i].name) << " = " << i << ";\n";
+                    << "_" << cIdentifier(type.members[i].name)
+                    << " = " << i << ";\n";
+            }
         }
     }
     out << "\n";

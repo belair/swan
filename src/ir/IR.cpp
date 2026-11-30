@@ -16,7 +16,10 @@ Type makeType(TypeKind kind, const std::string& name) {
     return type;
 }
 
-Type typeFromName(const std::string& name) {
+Type typeFromName(
+    const std::string& name,
+    const semantic::SemanticModel* model = nullptr
+) {
     if (name == "Void" || name == "void") {
         return makeType(TypeKind::Void, "void");
     }
@@ -39,6 +42,17 @@ Type typeFromName(const std::string& name) {
     if (name.empty()) {
         return makeType(TypeKind::Unknown, "unknown");
     }
+
+    if (model != nullptr) {
+        const auto type = model->typeSymbols.find(name);
+        if (type != model->typeSymbols.end()) {
+            const auto aggregate = model->aggregates.find(type->second);
+            if (aggregate != model->aggregates.end() && aggregate->second.isEnum) {
+                return makeType(TypeKind::Enum, name);
+            }
+        }
+    }
+
     return makeType(TypeKind::Aggregate, name);
 }
 
@@ -278,6 +292,39 @@ struct IRGenerator::FunctionBuilder {
         return found->second;
     }
 
+    bool enumVariantValue(
+        SymbolId variantSymbol,
+        Type& enumType,
+        std::size_t& ordinal
+    ) const {
+        for (const auto& entry : semanticModel.aggregates) {
+            const semantic::AggregateInfo& aggregate = entry.second;
+            if (!aggregate.isEnum) {
+                continue;
+            }
+
+            for (std::size_t index = 0;
+                 index < aggregate.membersInDeclarationOrder.size();
+                 ++index) {
+                if (aggregate.membersInDeclarationOrder[index] != variantSymbol) {
+                    continue;
+                }
+
+                const semantic::SymbolInfo* typeInfo =
+                    semanticModel.find(aggregate.symbol);
+                if (typeInfo == nullptr) {
+                    return false;
+                }
+
+                enumType = makeType(TypeKind::Enum, typeInfo->name);
+                ordinal = index;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     ValueId lowerIdentifier(const ast::Expr& expression) {
         const SymbolId symbol = referenceId(expression);
 
@@ -303,6 +350,21 @@ struct IRGenerator::FunctionBuilder {
         }
 
         const semantic::SymbolInfo* info = semanticModel.find(symbol);
+
+        if (info != nullptr && info->kind == semantic::SymbolKind::Variant) {
+            Type enumType;
+            std::size_t ordinal = 0;
+            if (enumVariantValue(symbol, enumType, ordinal)) {
+                return emitValue(
+                    Opcode::Constant,
+                    std::move(enumType),
+                    {},
+                    std::to_string(ordinal),
+                    expression.location,
+                    symbol
+                );
+            }
+        }
 
         if (info != nullptr &&
             (info->kind == semantic::SymbolKind::Function ||
@@ -526,6 +588,21 @@ struct IRGenerator::FunctionBuilder {
             return lowerCall(expression);
 
         case Kind::Member: {
+            const SymbolId memberSymbol = referenceId(expression);
+            Type enumType;
+            std::size_t ordinal = 0;
+            if (memberSymbol != InvalidSymbol &&
+                enumVariantValue(memberSymbol, enumType, ordinal)) {
+                return emitValue(
+                    Opcode::Constant,
+                    std::move(enumType),
+                    {},
+                    std::to_string(ordinal),
+                    expression.location,
+                    memberSymbol
+                );
+            }
+
             if (!expression.left) {
                 return InvalidValue;
             }
@@ -590,7 +667,7 @@ struct IRGenerator::FunctionBuilder {
             emit(
                 Opcode::Store,
                 InvalidValue,
-                typeFromName(statement.annotation),
+                typeFromName(statement.annotation, &semanticModel),
                 {slot, initial},
                 statement.name,
                 statement.location,
@@ -1195,7 +1272,7 @@ void collectDeclarations(
                     TypeMember loweredMember;
                     loweredMember.symbol = memberId;
                     loweredMember.name = member->name;
-                    loweredMember.type = typeFromName(member->declaredType);
+                    loweredMember.type = typeFromName(member->declaredType, &model);
                     declaration.members.push_back(std::move(loweredMember));
                 }
             }
@@ -1262,7 +1339,7 @@ GenerationResult IRGenerator::generate(
 
         FunctionBuilder builder(
             declaration->name,
-            typeFromName(declaration->annotation),
+            typeFromName(declaration->annotation, &semanticResult.model),
             declaration->isExtern,
             result.diagnostics,
             semanticResult.model
@@ -1296,7 +1373,7 @@ GenerationResult IRGenerator::generate(
                 parameter.value = builder.newValue();
                 parameter.symbol = parameterSymbol;
                 parameter.name = parameterName;
-                parameter.type = typeFromName(parameterType);
+                parameter.type = typeFromName(parameterType, &semanticResult.model);
                 builder.function.parameters.push_back(parameter);
 
                 if (!declaration->isExtern && parameterSymbol != InvalidSymbol) {
@@ -1314,7 +1391,7 @@ GenerationResult IRGenerator::generate(
                     builder.emit(
                         Opcode::Store,
                         InvalidValue,
-                        typeFromName(parameterType),
+                        typeFromName(parameterType, &semanticResult.model),
                         {slot, parameter.value},
                         parameterName,
                         declaration->location,
@@ -1942,6 +2019,8 @@ const char* typeKindName(TypeKind kind) noexcept {
         return "iterator";
     case TypeKind::Aggregate:
         return "aggregate";
+    case TypeKind::Enum:
+        return "enum";
     case TypeKind::Unknown:
         return "unknown";
     }
