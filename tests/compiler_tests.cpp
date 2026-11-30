@@ -30,8 +30,7 @@ int main() {
            basicc::CompilationStage::Lexing);
 
     const std::string semanticError =
-        "fn: main()\n"
-        "    log: missing_name\n";
+        "let: value = missing_name\n";
 
     const basicc::CompilationResult invalidSemantic =
         compiler.compile(semanticError, "invalid-semantic.bac");
