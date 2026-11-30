@@ -109,57 +109,116 @@ bool Optimizer::eliminateDeadPureInstructions(
     Function& function,
     OptimizationStatistics& statistics
 ) {
-    bool changed = false;
-    bool iterationChanged = true;
+    // Build use counts and definitions once, then propagate deadness backwards.
+    // This avoids repeatedly rescanning the entire function as the IR grows.
+    std::unordered_map<ValueId, std::size_t> uses;
+    std::unordered_map<ValueId, const Instruction*> definitions;
+    std::deque<ValueId> worklist;
+    std::unordered_set<ValueId> deadValues;
 
-    while (iterationChanged) {
-        iterationChanged = false;
-        std::unordered_map<ValueId, std::size_t> uses;
+    std::size_t instructionCount = 0;
+    std::size_t operandCount = 0;
 
-        for (const BasicBlock& block : function.blocks) {
-            for (const Instruction& instruction : block.instructions) {
-                for (const ValueId operand : instruction.operands) {
-                    addUse(uses, operand);
-                }
-            }
+    for (const BasicBlock& block : function.blocks) {
+        instructionCount += block.instructions.size();
 
-            addUse(uses, block.terminator.condition);
-            addUse(uses, block.terminator.value);
+        for (const Instruction& instruction : block.instructions) {
+            operandCount += instruction.operands.size();
         }
-
-        for (BasicBlock& block : function.blocks) {
-            const std::size_t originalSize = block.instructions.size();
-
-            block.instructions.erase(
-                std::remove_if(
-                    block.instructions.begin(),
-                    block.instructions.end(),
-                    [&uses, &iterationChanged](const Instruction& instruction) {
-                        if (!isPureRemovable(instruction)) {
-                            return false;
-                        }
-
-                        const auto found = uses.find(instruction.result);
-                        const bool unused = found == uses.end() || found->second == 0;
-
-                        if (unused) {
-                            iterationChanged = true;
-                        }
-
-                        return unused;
-                    }
-                ),
-                block.instructions.end()
-            );
-
-            const std::size_t removed = originalSize - block.instructions.size();
-            statistics.instructionsRemoved += removed;
-        }
-
-        changed = changed || iterationChanged;
     }
 
-    return changed;
+    uses.reserve(operandCount);
+    definitions.reserve(instructionCount);
+    deadValues.reserve(instructionCount);
+
+    for (const BasicBlock& block : function.blocks) {
+        for (const Instruction& instruction : block.instructions) {
+            if (instruction.result != InvalidValue) {
+                definitions.emplace(instruction.result, &instruction);
+            }
+
+            for (const ValueId operand : instruction.operands) {
+                addUse(uses, operand);
+            }
+        }
+
+        addUse(uses, block.terminator.condition);
+        addUse(uses, block.terminator.value);
+    }
+
+    for (const BasicBlock& block : function.blocks) {
+        for (const Instruction& instruction : block.instructions) {
+            if (!isPureRemovable(instruction)) {
+                continue;
+            }
+
+            const auto use = uses.find(instruction.result);
+            if (use == uses.end() || use->second == 0) {
+                worklist.push_back(instruction.result);
+            }
+        }
+    }
+
+    while (!worklist.empty()) {
+        const ValueId value = worklist.front();
+        worklist.pop_front();
+
+        if (!deadValues.insert(value).second) {
+            continue;
+        }
+
+        const auto definition = definitions.find(value);
+        if (definition == definitions.end()) {
+            continue;
+        }
+
+        for (const ValueId operand : definition->second->operands) {
+            if (operand == InvalidValue) {
+                continue;
+            }
+
+            auto use = uses.find(operand);
+            if (use == uses.end() || use->second == 0) {
+                continue;
+            }
+
+            --use->second;
+
+            if (use->second == 0) {
+                const auto producer = definitions.find(operand);
+
+                if (producer != definitions.end() &&
+                    isPureRemovable(*producer->second)) {
+                    worklist.push_back(operand);
+                }
+            }
+        }
+    }
+
+    if (deadValues.empty()) {
+        return false;
+    }
+
+    for (BasicBlock& block : function.blocks) {
+        const std::size_t originalSize = block.instructions.size();
+
+        block.instructions.erase(
+            std::remove_if(
+                block.instructions.begin(),
+                block.instructions.end(),
+                [&deadValues](const Instruction& instruction) {
+                    return instruction.result != InvalidValue &&
+                           deadValues.find(instruction.result) != deadValues.end();
+                }
+            ),
+            block.instructions.end()
+        );
+
+        statistics.instructionsRemoved +=
+            originalSize - block.instructions.size();
+    }
+
+    return true;
 }
 
 OptimizationResult Optimizer::optimize(
