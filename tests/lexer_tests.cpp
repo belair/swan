@@ -167,7 +167,7 @@ static void testUnterminatedString() {
     bool preservedInvalidText = false;
     for (const auto& token : result.tokens) {
         if (token.kind == TokenKind::Error) {
-            preservedInvalidText = token.lexeme == "\\"not closed";
+            preservedInvalidText = token.lexeme == "\"not closed";
         }
     }
     require(preservedInvalidText);
