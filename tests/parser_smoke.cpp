@@ -276,5 +276,11 @@ int main() {
         assert(parsed.program.statements[2]->body[0]->pattern->value == "..");
     }
 
+    {
+        const auto parsed = parse(
+            "let first int = 1 let second int = 2\n");
+        assert(!parsed.ok());
+    }
+
     return 0;
 }
