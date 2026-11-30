@@ -146,7 +146,7 @@ std::string escapeCString(const std::string& input) {
         default:
             if (ch < 0x20 || ch >= 0x7f) {
                 // Fixed-width octal escapes cannot consume following hex digits.
-                out << "\\\\" << std::oct << std::setw(3)
+                out << "\\" << std::oct << std::setw(3)
                     << std::setfill('0') << static_cast<unsigned int>(ch)
                     << std::dec;
             } else out << static_cast<char>(ch);
