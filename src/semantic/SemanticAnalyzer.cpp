@@ -217,6 +217,7 @@ void SemanticAnalyzer::analyzeExpression(const ast::Expr& expression) {
     case K::Null:
         break;
     }
+    inferExpressionType(expression);
 }
 
 std::string SemanticAnalyzer::canonicalType(const std::string& type) const {
