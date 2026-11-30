@@ -124,8 +124,14 @@ void SemanticAnalyzer::predeclare(const ast::Stmt& statement) {
     case K::Struct:
     case K::Enum:
     case K::Type:
-        if (declare(statement.name, "type", statement.location))
-            model_.declarations[&statement] = scopes_[currentScope_].symbols.at(statement.name).id;
+        if (declare(statement.name, "type", statement.location)) {
+            const auto id = scopes_[currentScope_].symbols.at(statement.name).id;
+            if (statement.kind == K::Type && statement.expression &&
+                statement.expression->kind == ast::Expr::Kind::Identifier) {
+                model_.symbols[id].declaredType = statement.expression->value;
+            }
+            model_.declarations[&statement] = id;
+        }
         break;
     case K::Import:
         if (declare(statement.name, "module", statement.location))
