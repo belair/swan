@@ -892,8 +892,11 @@ void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
                                 pattern.value == "none") coversFalse = true;
                         }
                     }
-                    const auto key = std::to_string(static_cast<int>(pattern.kind)) +
-                                     ":" + pattern.value;
+                    const auto key = pattern.kind == ast::Expr::Kind::Boolean
+                        ? std::string("bool:") +
+                            ((pattern.value == "true") ? "true" : "false")
+                        : std::to_string(static_cast<int>(pattern.kind)) +
+                            ":" + pattern.value;
                     if (!covered.insert(key).second)
                         report("Duplicate match case '" + pattern.value + "'",
                                pattern.location);
