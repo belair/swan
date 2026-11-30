@@ -166,6 +166,8 @@ void SemanticAnalyzer::predeclare(const ast::Stmt& statement) {
             symbol.returnType = statement.annotation;
             model_.symbols[symbol.id].arity = symbol.arity;
             model_.symbols[symbol.id].isExtern = statement.isExtern;
+            model_.symbols[symbol.id].isAsync = statement.isAsync;
+            model_.symbols[symbol.id].isThread = statement.isThread;
             model_.symbols[symbol.id].returnType = statement.annotation;
             model_.declarations[&statement] = symbol.id;
         }
@@ -378,6 +380,8 @@ std::string SemanticAnalyzer::inferExpressionType(const ast::Expr& expression) {
     case K::Unary: {
         const auto operand = expression.right
             ? inferExpressionType(*expression.right) : std::string{};
+        if (expression.value == "await" && asyncDepth_ == 0)
+            report("'await' is only valid inside an async function", expression.location);
         if (expression.value == "!" || expression.value == "not") {
             if (!operand.empty() && canonicalType(operand) != "bool")
                 report("Logical negation requires bool, got " + operand, expression.location);
@@ -644,7 +648,9 @@ void SemanticAnalyzer::analyzeAggregate(const ast::Stmt& statement) {
 void SemanticAnalyzer::analyzeFunction(const ast::Stmt& statement) {
     const auto enclosingLoopDepth = loopDepth_;
     const auto enclosingReturnType = currentReturnType_;
+    const auto enclosingAsyncDepth = asyncDepth_;
     loopDepth_ = 0;
+    asyncDepth_ = statement.isAsync ? enclosingAsyncDepth + 1 : 0;
     currentReturnType_ = statement.annotation;
     ++functionDepth_;
     validateTypeName(statement.annotation, statement.location);
@@ -674,6 +680,7 @@ void SemanticAnalyzer::analyzeFunction(const ast::Stmt& statement) {
     --functionDepth_;
     loopDepth_ = enclosingLoopDepth;
     currentReturnType_ = enclosingReturnType;
+    asyncDepth_ = enclosingAsyncDepth;
 }
 
 void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
@@ -1021,6 +1028,7 @@ AnalysisResult SemanticAnalyzer::analyze(const ast::Program& program) {
     currentScope_ = 0;
     loopDepth_ = 0;
     functionDepth_ = 0;
+    asyncDepth_ = 0;
     currentReturnType_.clear();
     currentAggregateType_.clear();
     symbolsDeclared_ = 0;
