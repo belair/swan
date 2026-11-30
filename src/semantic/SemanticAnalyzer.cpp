@@ -221,12 +221,20 @@ void SemanticAnalyzer::analyzeExpression(const ast::Expr& expression) {
 }
 
 std::string SemanticAnalyzer::canonicalType(const std::string& type) const {
-    if (type == "Int" || type == "Integer") return "int";
-    if (type == "Float" || type == "Double") return "float";
-    if (type == "String") return "string";
-    if (type == "Bool" || type == "Boolean") return "bool";
-    if (type == "Void") return "void";
-    return type;
+    std::string current = type;
+    std::unordered_set<std::string> visited;
+    while (!current.empty() && visited.insert(current).second) {
+        if (current == "Int" || current == "Integer") return "int";
+        if (current == "Float" || current == "Double") return "float";
+        if (current == "String") return "string";
+        if (current == "Bool" || current == "Boolean") return "bool";
+        if (current == "Void") return "void";
+        const auto* symbol = lookup(current);
+        if (!symbol || symbol->kind != Symbol::Kind::Type ||
+            symbol->declaredType.empty()) return current;
+        current = symbol->declaredType;
+    }
+    return current;
 }
 
 bool SemanticAnalyzer::typesCompatible(const std::string& expected, const std::string& actual) const {
