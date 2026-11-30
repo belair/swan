@@ -27,8 +27,9 @@ enum or translate token kinds between the lexer and parser.
 ## Token stream contract
 
 - Every stream ends with exactly one `EndOfFile` token.
-- Physical line endings produce `Newline` tokens; a final non-empty source line
-  without a line-ending character receives a synthetic `Newline`.
+- LF, CRLF, and standalone CR line endings each produce one `Newline` token.
+  A final non-empty source line without a line ending receives a synthetic
+  `Newline`.
 - Indented blocks are represented by `Indent` and `Dedent`.
 - Blank and comment-only lines do not change indentation levels.
 - Indentation uses spaces or tabs. A tab advances indentation to the next four-column boundary.
@@ -36,6 +37,7 @@ enum or translate token kinds between the lexer and parser.
 - Indentation must return to a previously seen level. Invalid dedents produce
   diagnostics.
 - Token locations use one-based line and column values and a zero-based byte offset.
+  Columns count source bytes, not Unicode code points; identifiers are ASCII-only.
 - `String` token lexemes contain decoded string contents. Other token lexemes
   contain their source spelling.
 - Lexical errors are available in `LexResult::errors`; malformed characters and
