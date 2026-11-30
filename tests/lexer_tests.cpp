@@ -574,6 +574,32 @@ static void testSwiftRawStrings() {
     require(strings[2] == "multi\nline");
 }
 
+
+static void testSwiftAndCppOperatorForms() {
+    basicc::Lexer lexer(
+        "left <=> right\n"
+        "object.*member pointer->*member\n"
+        "first ..< last\n"
+        "value?.field matrix?[0]\n"
+        "left ??= right\n"
+        "value +- other\n");
+    const auto result = lexer.tokenize();
+    require(result.ok());
+    const std::vector<TokenKind> expected = {
+        TokenKind::Identifier, TokenKind::Spaceship, TokenKind::Identifier, TokenKind::Newline,
+        TokenKind::Identifier, TokenKind::DotStar, TokenKind::Identifier,
+        TokenKind::Identifier, TokenKind::ArrowStar, TokenKind::Identifier, TokenKind::Newline,
+        TokenKind::Identifier, TokenKind::RangeExclusive, TokenKind::Identifier, TokenKind::Newline,
+        TokenKind::Identifier, TokenKind::QuestionDot, TokenKind::Identifier,
+        TokenKind::Identifier, TokenKind::QuestionLeftBracket, TokenKind::Integer,
+        TokenKind::RightBracket, TokenKind::Newline,
+        TokenKind::Identifier, TokenKind::NullCoalescingEqual, TokenKind::Identifier, TokenKind::Newline,
+        TokenKind::Identifier, TokenKind::CustomOperator, TokenKind::Identifier, TokenKind::Newline,
+        TokenKind::EndOfFile
+    };
+    require(kinds(result) == expected);
+}
+
 int main() {
     testBasicCExampleAndIndentation(); testEveryReservedKeyword(); testOperatorsAndPunctuation();
     testStringsCommentsAndNewlines(); testNumericTokens(); testLocations();
@@ -599,6 +625,7 @@ int main() {
     testInvalidUtf8IsDiagnosed();
     testBlockCommentPreservesStatementNewlines();
     testModernOperatorTokenization();
+    testSwiftAndCppOperatorForms();
     testTokenAndDiagnosticSourceRanges();
     return 0;
 }
