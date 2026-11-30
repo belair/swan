@@ -87,6 +87,31 @@ int main() {
     assert(!arity.ok());
     assert(arity.diagnostics.back().message.find("expects 2") != std::string::npos);
 
+
+    auto initializerMismatch = analyze("let count int = \\"many\\"\\n");
+    assert(!initializerMismatch.ok());
+
+    auto argumentMismatch = analyze(
+        "fn greet(name String) -> String\\n"
+        "    return name\\n"
+        "greet(42)\\n");
+    assert(!argumentMismatch.ok());
+
+    auto returnMismatch = analyze(
+        "fn count() -> int\\n"
+        "    return \\"one\\"\\n");
+    assert(!returnMismatch.ok());
+
+    auto conditionMismatch = analyze(
+        "if 42\\n"
+        "    pass\\n");
+    assert(!conditionMismatch.ok());
+
+    auto inferredBinding = analyze(
+        "let count = 1\\n"
+        "count = 2\\n");
+    assert(!inferredBinding.ok());
+
     auto control = analyze("break\nreturn 1\n");
     assert(!control.ok());
     assert(control.diagnostics.size() == 2);
