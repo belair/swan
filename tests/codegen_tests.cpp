@@ -107,14 +107,14 @@ int main() {
     functionReference.result = 7;
     functionReference.type = {basicc::ir::TypeKind::Pointer, "function"};
     functionReference.symbol = 30;
-    entry.instructions.push_back(functionReference);
+    module.functions.front().blocks.front().instructions.push_back(functionReference);
 
     basicc::ir::Instruction indirectCall;
     indirectCall.opcode = basicc::ir::Opcode::IndirectCall;
     indirectCall.result = 8;
     indirectCall.type = {basicc::ir::TypeKind::Unknown, "unknown"};
     indirectCall.operands = {7, 2};
-    entry.instructions.insert(entry.instructions.end() - 0, indirectCall);
+    module.functions.front().blocks.front().instructions.push_back(indirectCall);
 
     const auto generated = basicc::codegen::CBackend{}.generate(module);
     assert(generated.ok());
