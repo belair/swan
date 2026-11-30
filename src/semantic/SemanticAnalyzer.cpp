@@ -33,6 +33,7 @@ struct SemanticAnalyzer::Symbol {
     std::size_t arity{0};
     std::string declaredType;
     bool mutableBinding{false};
+    bool compileTimeConstant{false};
     std::vector<std::string> parameterTypes;
     std::string returnType;
     SymbolId id{0};
@@ -140,6 +141,7 @@ void SemanticAnalyzer::predeclare(const ast::Stmt& statement) {
             for (const auto& parameter : statement.parameters) {
                 const auto separator = parameter.find(':');
                 symbol.parameterTypes.push_back(separator == std::string::npos ? std::string{} : parameter.substr(separator + 1));
+                model_.symbols[symbol.id].parameterTypes = symbol.parameterTypes;
             }
             symbol.returnType = statement.annotation;
             model_.symbols[symbol.id].arity = symbol.arity;
@@ -160,6 +162,7 @@ void SemanticAnalyzer::predeclare(const ast::Stmt& statement) {
                 model_.symbols[id].declaredType = typeSymbol.declaredType;
             }
             model_.declarations[&statement] = id;
+            model_.typeSymbols[statement.name] = id;
         }
         break;
     case K::Import:
@@ -365,20 +368,31 @@ void SemanticAnalyzer::analyzeBlock(const std::vector<std::unique_ptr<ast::Stmt>
 }
 
 void SemanticAnalyzer::analyzeAggregate(const ast::Stmt& statement) {
+    const auto declaration = model_.declarations.find(&statement);
+    if (declaration == model_.declarations.end()) return;
+
     enterScope();
-    for (const auto& member : statement.body)
+    for (const auto& member : statement.body) {
         if (member) predeclare(*member);
+    }
+
+    AggregateInfo info;
+    info.symbol = declaration->second;
+    info.isEnum = statement.kind == ast::Stmt::Kind::Enum;
 
     auto& memberIds = model_.aggregateMembers[&statement];
     for (const auto& member : statement.body) {
         if (!member) continue;
         const auto found = model_.declarations.find(member.get());
-        if (found != model_.declarations.end())
-            memberIds.push_back(found->second);
+        if (found == model_.declarations.end()) continue;
+        memberIds.push_back(found->second);
+        info.members.emplace(member->name, found->second);
     }
+    model_.aggregates[info.symbol] = std::move(info);
 
-    for (const auto& member : statement.body)
+    for (const auto& member : statement.body) {
         if (member) analyzeStatement(*member);
+    }
     leaveScope();
 }
 
