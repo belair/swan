@@ -274,13 +274,13 @@ void Lexer::scanNumber(){
         return -1;
     };
 
-    const auto consumeDigits = [&](unsigned base) {
+    const auto consumeDigits = [&](unsigned base, bool requireDigits = true) {
         bool sawDigit = false;
         bool previousSeparator = false;
         while (!atEnd()) {
             const char ch = peek();
             if (ch == '_') {
-                if (!sawDigit || previousSeparator) valid = false;
+                if ((!sawDigit && requireDigits) || previousSeparator) valid = false;
                 previousSeparator = true;
                 advance();
                 continue;
@@ -302,7 +302,7 @@ void Lexer::scanNumber(){
         const char prefix = advance();
         const unsigned base = (prefix == 'x' || prefix == 'X') ? 16U :
                               (prefix == 'b' || prefix == 'B') ? 2U : 8U;
-        const bool hasWholeDigits = consumeDigits(base);
+        const bool hasWholeDigits = consumeDigits(base, base != 16U);
 
         if (base == 16U) {
             bool hasFractionDigits = false;
