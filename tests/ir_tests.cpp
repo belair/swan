@@ -273,5 +273,53 @@ int main() {
         verifier.verify(nonDominatingDefinitionModule);
     assert(!nonDominatingDiagnostics.empty());
 
+    basicc::ir::Module invalidExternalModule;
+    basicc::ir::Function invalidExternalFunction;
+    invalidExternalFunction.name = "external_duplicate_parameters";
+    invalidExternalFunction.external = true;
+
+    basicc::ir::Parameter firstExternalParameter;
+    firstExternalParameter.value = 1;
+    firstExternalParameter.symbol = 100;
+    firstExternalParameter.name = "first";
+
+    basicc::ir::Parameter secondExternalParameter;
+    secondExternalParameter.value = 1;
+    secondExternalParameter.symbol = 101;
+    secondExternalParameter.name = "second";
+
+    invalidExternalFunction.parameters.push_back(firstExternalParameter);
+    invalidExternalFunction.parameters.push_back(secondExternalParameter);
+    invalidExternalModule.functions.push_back(invalidExternalFunction);
+
+    const auto invalidExternalDiagnostics =
+        verifier.verify(invalidExternalModule);
+    assert(!invalidExternalDiagnostics.empty());
+
+    basicc::ir::Module invalidInstructionModule;
+    basicc::ir::Function invalidInstructionFunction;
+    invalidInstructionFunction.name = "invalid_instruction_result";
+
+    basicc::ir::BasicBlock invalidInstructionEntry;
+    invalidInstructionEntry.id = 1;
+    invalidInstructionEntry.name = "entry";
+
+    basicc::ir::Instruction invalidStore;
+    invalidStore.opcode = basicc::ir::Opcode::Store;
+    invalidStore.result = 1;
+    invalidStore.operands = {2, 3};
+    invalidStore.type = {basicc::ir::TypeKind::Void, "void"};
+    invalidInstructionEntry.instructions.push_back(invalidStore);
+
+    basicc::ir::Terminator invalidInstructionReturn;
+    invalidInstructionReturn.kind = basicc::ir::Terminator::Kind::Return;
+    invalidInstructionEntry.terminator = invalidInstructionReturn;
+    invalidInstructionFunction.blocks.push_back(invalidInstructionEntry);
+    invalidInstructionModule.functions.push_back(invalidInstructionFunction);
+
+    const auto invalidInstructionDiagnostics =
+        verifier.verify(invalidInstructionModule);
+    assert(!invalidInstructionDiagnostics.empty());
+
     return 0;
 }
