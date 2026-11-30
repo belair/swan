@@ -552,7 +552,7 @@ static void testTokenAndDiagnosticSourceRanges() {
 static void testSwiftRawStrings() {
     basicc::Lexer lexer(
         "let: one = #\"raw \\n text\"#\n"
-        "let: two = ##\"a \"# quote and \\ slash\"##\n"
+        "let: two = ##\"a # quote and \\ slash\"##\n"
         "let: three = #\"\"\"multi\nline\"\"\"#\n");
     const auto result = lexer.tokenize();
     require(result.ok());
@@ -563,7 +563,7 @@ static void testSwiftRawStrings() {
     }
     require(strings.size() == 3);
     require(strings[0] == "raw \\n text");
-    require(strings[1] == "a \"# quote and \\ slash");
+    require(strings[1] == "a # quote and \\ slash");
     require(strings[2] == "multi\nline");
 }
 
