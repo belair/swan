@@ -13,6 +13,15 @@ namespace {
 
 using namespace ir;
 
+std::string cIdentifier(const std::string& value) {
+    std::string result;
+    for (unsigned char ch : value)
+        result.push_back(std::isalnum(ch) || ch == '_' ? static_cast<char>(ch) : '_');
+    if (result.empty() || std::isdigit(static_cast<unsigned char>(result.front())))
+        result.insert(0, "swan_");
+    return result;
+}
+
 std::string cType(const Type& type) {
     switch (type.kind) {
     case TypeKind::Void: return "void";
@@ -20,13 +29,31 @@ std::string cType(const Type& type) {
     case TypeKind::Int: return "int64_t";
     case TypeKind::Float: return "double";
     case TypeKind::String: return "const char *";
-    case TypeKind::Null: return "void *";
-    case TypeKind::Pointer: return "void *";
+    case TypeKind::Null:
+    case TypeKind::Pointer:
     case TypeKind::Iterator: return "void *";
-    case TypeKind::Aggregate:
+    case TypeKind::Aggregate: return "struct swan_type_" + cIdentifier(type.name);
     case TypeKind::Unknown: return "int64_t";
     }
     return "int64_t";
+}
+
+const TypeDeclaration* typeForSymbol(const Module& module, SymbolId symbol) {
+    for (const TypeDeclaration& type : module.types)
+        if (type.symbol == symbol) return &type;
+    return nullptr;
+}
+
+const TypeDeclaration* typeForName(const Module& module, const std::string& name) {
+    for (const TypeDeclaration& type : module.types)
+        if (type.name == name) return &type;
+    return nullptr;
+}
+
+const TypeMember* memberForName(const TypeDeclaration& type, const std::string& name) {
+    for (const TypeMember& member : type.members)
+        if (member.name == name) return &member;
+    return nullptr;
 }
 
 Type symbolType(const Module& module, SymbolId id) {
@@ -44,6 +71,8 @@ Type symbolType(const Module& module, SymbolId id) {
         if (name == "Int" || name == "Integer" || name == "int" ||
             name.empty())
             return {TypeKind::Int, "i64"};
+        if (!name.empty())
+            return {TypeKind::Aggregate, name};
     }
     return {TypeKind::Int, "i64"};
 }
@@ -143,7 +172,34 @@ public:
                         instruction.opcode == Opcode::Call) {
                         if (const Function* callee =
                                 functionForSymbol(module_, instruction.symbol))
-                            type = callee->returnType;
+                            type = effectiveReturnType(*callee);
+                        else if (const TypeDeclaration* aggregate =
+                                     typeForSymbol(module_, instruction.symbol))
+                            type = {TypeKind::Aggregate, aggregate->name};
+                    }
+                    if (type.kind == TypeKind::Unknown &&
+                        instruction.opcode == Opcode::GetMember &&
+                        !instruction.operands.empty()) {
+                        const auto base = valueTypes_.find(instruction.operands[0]);
+                        if (base != valueTypes_.end() &&
+                            base->second.kind == TypeKind::Aggregate) {
+                            if (const TypeDeclaration* aggregate =
+                                    typeForName(module_, base->second.name)) {
+                                if (const TypeMember* member =
+                                        memberForName(*aggregate, instruction.text))
+                                    type = member->type;
+                            }
+                        }
+                    }
+                    if (instruction.opcode == Opcode::FunctionReference)
+                        valueFunctionSymbols_[instruction.result] = instruction.symbol;
+                    if (instruction.opcode == Opcode::IndirectCall &&
+                        !instruction.operands.empty()) {
+                        const auto target = valueFunctionSymbols_.find(instruction.operands[0]);
+                        if (target != valueFunctionSymbols_.end()) {
+                            if (const Function* callee = functionForSymbol(module_, target->second))
+                                type = effectiveReturnType(*callee);
+                        }
                     }
                     if (instruction.opcode != Opcode::Allocate)
                         valueTypes_[instruction.result] = type;
@@ -173,15 +229,32 @@ public:
                 << slotName(slot) << " = {0};\n";
         }
         for (const auto& item : valueTypes_) {
-            if (item.second.kind == TypeKind::Pointer ||
-                item.second.kind == TypeKind::Iterator ||
-                item.second.kind == TypeKind::Aggregate) {
+            const auto functionSymbol = valueFunctionSymbols_.find(item.first);
+            if (functionSymbol == valueFunctionSymbols_.end() &&
+                (item.second.kind == TypeKind::Pointer ||
+                 item.second.kind == TypeKind::Iterator)) {
                 error("IR value type '" + item.second.name +
-                      "' is not supported by the scalar C backend", {});
+                      "' requires pointer or iterator lowering", {});
                 continue;
             }
-            out << "    " << cType(item.second) << " " << valueName(item.first)
-                << " = {0};\n";
+            if (functionSymbol != valueFunctionSymbols_.end()) {
+                const Function* target = functionForSymbol(module_, functionSymbol->second);
+                if (!target) {
+                    error("Function reference points to an unknown function symbol", {});
+                    continue;
+                }
+                out << "    " << cType(effectiveReturnType(*target)) << " (*"
+                    << valueName(item.first) << ")(";
+                if (target->parameters.empty()) out << "void";
+                for (std::size_t i = 0; i < target->parameters.size(); ++i) {
+                    if (i) out << ", ";
+                    out << cType(target->parameters[i].type);
+                }
+                out << ") = NULL;\n";
+            } else {
+                out << "    " << cType(item.second) << " " << valueName(item.first)
+                    << " = {0};\n";
+            }
         }
 
         for (const BasicBlock& block : function_.blocks) {
@@ -260,6 +333,26 @@ private:
             }
         case Opcode::Call: {
             const Function* callee = functionForSymbol(module_, in.symbol);
+            if (const TypeDeclaration* aggregate = typeForSymbol(module_, in.symbol)) {
+                if (aggregate->kind != "struct") {
+                    error("Enum construction requires explicit enum-value lowering", in.location);
+                    return;
+                }
+                if (in.operands.size() != aggregate->members.size()) {
+                    error("Struct construction argument count does not match field count for '" +
+                          aggregate->name + "'", in.location);
+                    return;
+                }
+                out << "    " << result << " = (struct swan_type_"
+                    << cIdentifier(aggregate->name) << "){";
+                for (std::size_t i = 0; i < in.operands.size(); ++i) {
+                    if (i) out << ", ";
+                    out << "." << cIdentifier(aggregate->members[i].name)
+                        << " = " << operand(in, i);
+                }
+                out << "};\n";
+                return;
+            }
             if (callee) {
                 out << "    ";
                 if (effectiveReturnType(*callee).kind != TypeKind::Void)
@@ -301,20 +394,70 @@ private:
                   "' has no emitted function or supported runtime binding", in.location);
             return;
         }
-        case Opcode::FunctionReference:
-        case Opcode::IndirectCall:
-            error("Function values and indirect calls are not yet supported by "
-                  "the C backend", in.location);
-            return;
         case Opcode::GetMember:
+            if (in.operands.size() != 1) break;
+            out << "    " << result << " = " << operand(in, 0)
+                << "." << cIdentifier(in.text) << ";\n";
+            return;
         case Opcode::SetMember:
+            if (in.operands.size() != 2) break;
+            {
+                const ValueId base = in.operands[0];
+                const Instruction* sourceLoad = nullptr;
+                for (const BasicBlock& block : function_.blocks)
+                    for (const Instruction& candidate : block.instructions)
+                        if (candidate.result == base && candidate.opcode == Opcode::Load)
+                            sourceLoad = &candidate;
+                if (!sourceLoad || sourceLoad->symbol == InvalidSymbol) {
+                    error("Member assignment requires a directly addressable local struct value",
+                          in.location);
+                    return;
+                }
+                out << "    " << slotName(sourceLoad->symbol) << "."
+                    << cIdentifier(in.text) << " = " << operand(in, 1) << ";\n";
+            }
+            return;
+        case Opcode::FunctionReference: {
+            const Function* target = functionForSymbol(module_, in.symbol);
+            if (!target) {
+                error("Function reference points to an unknown function symbol", in.location);
+                return;
+            }
+            out << "    " << result << " = &" << fnName(target->symbol) << ";\n";
+            return;
+        }
+        case Opcode::IndirectCall: {
+            if (in.operands.empty()) break;
+            const auto targetSymbol = valueFunctionSymbols_.find(in.operands[0]);
+            if (targetSymbol == valueFunctionSymbols_.end()) {
+                error("Indirect call target has no statically known function signature",
+                      in.location);
+                return;
+            }
+            const Function* target = functionForSymbol(module_, targetSymbol->second);
+            if (!target || in.operands.size() - 1 != target->parameters.size()) {
+                error("Indirect call argument count does not match the target signature",
+                      in.location);
+                return;
+            }
+            out << "    ";
+            if (effectiveReturnType(*target).kind != TypeKind::Void)
+                out << result << " = ";
+            out << operand(in, 0) << "(";
+            for (std::size_t i = 1; i < in.operands.size(); ++i) {
+                if (i > 1) out << ", ";
+                out << operand(in, i);
+            }
+            out << ");\n";
+            return;
+        }
         case Opcode::GetIndex:
         case Opcode::SetIndex:
         case Opcode::IteratorBegin:
         case Opcode::IteratorHasNext:
         case Opcode::IteratorNext:
             error("Opcode '" + std::string(opcodeName(in.opcode)) +
-                  "' requires aggregate/collection lowering before C code generation",
+                  "' requires collection or iterator lowering before C code generation",
                   in.location);
             return;
         }
@@ -350,6 +493,7 @@ private:
     const Function& function_;
     std::vector<Diagnostic>& diagnostics_;
     std::unordered_map<ValueId, Type> valueTypes_;
+    std::unordered_map<ValueId, SymbolId> valueFunctionSymbols_;
     std::unordered_set<SymbolId> slots_;
 };
 
@@ -368,6 +512,27 @@ Result CBackend::generate(const ir::Module& module) const {
     out << "/* Generated by Swan C backend. Do not edit. */\n"
         << "#include <stdbool.h>\n#include <stdint.h>\n"
         << "#include <stddef.h>\n#include <stdio.h>\n\n";
+
+    for (const ir::TypeDeclaration& type : module.types)
+        out << "struct swan_type_" << cIdentifier(type.name) << ";\n";
+    out << "\n";
+
+    for (const ir::TypeDeclaration& type : module.types) {
+        if (type.kind == "struct") {
+            out << "struct swan_type_" << cIdentifier(type.name) << " {\n";
+            for (const ir::TypeMember& member : type.members)
+                out << "    " << cType(member.type) << " "
+                    << cIdentifier(member.name) << ";\n";
+            out << "};\n";
+        } else if (type.kind == "enum") {
+            out << "struct swan_type_" << cIdentifier(type.name)
+                << " { int64_t value; };\n";
+            for (std::size_t i = 0; i < type.members.size(); ++i)
+                out << "static const int64_t swan_enum_" << cIdentifier(type.name)
+                    << "_" << cIdentifier(type.members[i].name) << " = " << i << ";\n";
+        }
+    }
+    out << "\n";
 
     for (const ir::Function& function : module.functions) {
         out << cType(effectiveReturnType(function)) << " " << fnName(function.symbol) << "(";

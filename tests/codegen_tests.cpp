@@ -44,6 +44,38 @@ int main() {
     load.symbol = 0;
     entry.instructions.push_back(load);
 
+    basicc::ir::Instruction secondField;
+    secondField.opcode = basicc::ir::Opcode::Constant;
+    secondField.result = 4;
+    secondField.type = {basicc::ir::TypeKind::String, "string"};
+    secondField.text = "\\"Swan\\"";
+    entry.instructions.push_back(secondField);
+
+    basicc::ir::TypeDeclaration player;
+    player.symbol = 20;
+    player.name = "Player";
+    player.kind = "struct";
+    player.members.push_back({21, "score", {basicc::ir::TypeKind::Int, "i64"}});
+    player.members.push_back({22, "name", {basicc::ir::TypeKind::String, "string"}});
+    module.types.push_back(player);
+
+    basicc::ir::Instruction construct;
+    construct.opcode = basicc::ir::Opcode::Call;
+    construct.result = 5;
+    construct.type = {basicc::ir::TypeKind::Unknown, "unknown"};
+    construct.operands = {2, 4};
+    construct.text = "Player";
+    construct.symbol = 20;
+    entry.instructions.push_back(construct);
+
+    basicc::ir::Instruction getScore;
+    getScore.opcode = basicc::ir::Opcode::GetMember;
+    getScore.result = 6;
+    getScore.type = {basicc::ir::TypeKind::Unknown, "unknown"};
+    getScore.operands = {5};
+    getScore.text = "score";
+    entry.instructions.push_back(getScore);
+
     entry.terminator.kind = basicc::ir::Terminator::Kind::Return;
     function.blocks.push_back(entry);
     basicc::semantic::SymbolInfo local;
@@ -60,6 +92,9 @@ int main() {
     assert(generated.source.find("swan_fn_1") != std::string::npos);
     assert(generated.source.find("slot_0") != std::string::npos);
     assert(generated.source.find("malloc") == std::string::npos);
+    assert(generated.source.find("struct swan_type_Player") != std::string::npos);
+    assert(generated.source.find(".score = v2") != std::string::npos);
+    assert(generated.source.find("v6 = v5.score") != std::string::npos);
 
     // An empty module cannot become an executable because it has no entry point.
     const basicc::ir::Module empty;
