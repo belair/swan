@@ -9,6 +9,8 @@
 namespace basicc::ir {
 namespace {
 
+// Only operations with no possible runtime effects or traps are removable.
+// Arithmetic and memory reads stay intact until their semantics are proven non-trapping.
 bool isPureRemovable(const Instruction& instruction) {
     switch (instruction.opcode) {
     case Opcode::Constant:
