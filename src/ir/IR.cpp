@@ -85,7 +85,8 @@ bool isBooleanResult(const std::string& operation) {
            operation == "&&" ||
            operation == "||" ||
            operation == "and" ||
-           operation == "or";
+           operation == "or" ||
+           operation == "^^";
 }
 
 } // namespace
