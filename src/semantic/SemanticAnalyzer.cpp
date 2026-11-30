@@ -484,6 +484,8 @@ std::string SemanticAnalyzer::inferExpressionType(const ast::Expr& expression) {
         } else if (op == "is") {
             if (expression.right && expression.right->kind == K::Identifier)
                 validateTypeName(expression.right->value, expression.right->location);
+            else
+                report("The right side of 'is' must be a type name", expression.location);
             result = "bool";
         } else if (op == "as") {
             if (expression.right && expression.right->kind == K::Identifier) {
