@@ -38,8 +38,8 @@ public:
                 atLineStart_ = false;
             }
             const char c = peek();
-            if (c == ' ' || c == '\t' || c == '\r') advance();
-            else if (c == '\n') consumeNewline();
+            if (c == ' ' || c == '\t') advance();
+            else if (c == '\n' || c == '\r') consumeNewline();
             else if (startsComment()) skipComment();
             else if (isIdentifierStart(c)) scanIdentifier();
             else if (isAsciiDigit(c)) scanNumber();
