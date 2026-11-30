@@ -223,8 +223,11 @@ int main() {
         const auto& main = parsed.program.statements[0];
         assert(main->body.size() == 3);
         assert(main->body[0]->expression->kind ==
+               basicc::ast::Expr::Kind::Member);
+        assert(main->body[0]->expression->isOptionalAccess);
+        assert(main->body[0]->expression->left->kind ==
                basicc::ast::Expr::Kind::Index);
-        assert(main->body[0]->expression->value == "optional");
+        assert(main->body[0]->expression->left->isOptionalAccess);
         assert(main->body[1]->expression->kind ==
                basicc::ast::Expr::Kind::Unary);
         assert(main->body[2]->kind == basicc::ast::Stmt::Kind::If);
