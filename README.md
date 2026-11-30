@@ -9,7 +9,7 @@ The compiler is written in C++. The Basic-C frontend translates `.bac` source in
 ```text
 .bac source
     -> Basic-C lexer (C++)
-    -> Basic-C parser
+    -> Basic-C parser (C++)
     -> semantic analysis
     -> C/C++ code generation
     -> Clang
