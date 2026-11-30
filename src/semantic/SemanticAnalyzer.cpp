@@ -191,8 +191,10 @@ void SemanticAnalyzer::predeclare(const ast::Stmt& statement) {
             for (const auto& member : statement.body) {
                 if (!member) continue;
                 const auto declaration = model_.declarations.find(member.get());
-                if (declaration != model_.declarations.end())
+                if (declaration != model_.declarations.end()) {
                     info.members.emplace(member->name, declaration->second);
+                    info.membersInDeclarationOrder.push_back(declaration->second);
+                }
             }
             model_.aggregates[id] = std::move(info);
             aggregateScopeIndices_[&statement] = currentScope_;
@@ -324,7 +326,7 @@ std::string SemanticAnalyzer::canonicalType(const std::string& type) const {
     while (!current.empty() && visited.insert(current).second) {
         if (current == "Int" || current == "Integer") return "int";
         if (current == "Float" || current == "Double") return "float";
-        if (current == "String") return "string";
+        if (current == "String" || current == "Str" || current == "str") return "string";
         if (current == "Bool" || current == "Boolean") return "bool";
         if (current == "Void") return "void";
         const auto* symbol = lookup(current);
@@ -336,7 +338,11 @@ std::string SemanticAnalyzer::canonicalType(const std::string& type) const {
 }
 
 bool SemanticAnalyzer::typesCompatible(const std::string& expected, const std::string& actual) const {
-    if (expected.empty() || actual.empty() || expected == "optional") return true;
+    if (expected.empty() || actual.empty()) return true;
+    // The current AST has no optional payload type. Until it does, optional
+    // values can only be initialized or assigned with null, never arbitrary T.
+    if (expected == "optional") return actual == "null" || actual == "optional";
+    if (actual == "optional") return expected == "optional";
     const auto lhs = canonicalType(expected);
     const auto rhs = canonicalType(actual);
     return lhs == rhs || (lhs == "float" && rhs == "int");
@@ -600,10 +606,16 @@ std::string SemanticAnalyzer::inferExpressionType(const ast::Expr& expression) {
                     ? "Task<" + (callee->returnType.empty() ? std::string("void") :
                                   callee->returnType) + ">"
                     : callee->returnType;
-            } else if (expression.left->kind == K::Identifier &&
-                       std::find(options_.builtins.begin(), options_.builtins.end(),
-                                 expression.left->value) != options_.builtins.end()) {
-                result = "void";
+            } else if (expression.left->kind == K::Identifier) {
+                const auto* named = lookup(expression.left->value);
+                if (named && named->kind == Symbol::Kind::Type) {
+                    const auto aggregate = model_.aggregates.find(named->id);
+                    if (aggregate != model_.aggregates.end() && !aggregate->second.isEnum)
+                        result = named->name;
+                } else if (std::find(options_.builtins.begin(), options_.builtins.end(),
+                                     expression.left->value) != options_.builtins.end()) {
+                    result = "void";
+                }
             }
         }
         break;
@@ -627,11 +639,39 @@ void SemanticAnalyzer::analyzeCall(const ast::Expr& expression) {
             report("Call to undeclared function '" + callee.value + "'", callee.location);
             return;
         }
+        if (builtin) return;
+        if (symbol && symbol->kind == Symbol::Kind::Type) {
+            const auto aggregate = model_.aggregates.find(symbol->id);
+            if (aggregate == model_.aggregates.end() || aggregate->second.isEnum) {
+                report("Enum types are not callable; construct a declared variant instead",
+                       callee.location);
+                return;
+            }
+            const auto& fields = aggregate->second.membersInDeclarationOrder;
+            if (fields.size() != expression.arguments.size()) {
+                report("Initializer for '" + callee.value + "' expects " +
+                       std::to_string(fields.size()) + " field argument(s), but " +
+                       std::to_string(expression.arguments.size()) + " provided",
+                       expression.location);
+            }
+            const auto count = std::min(fields.size(), expression.arguments.size());
+            for (std::size_t index = 0; index < count; ++index) {
+                const auto* field = model_.find(fields[index]);
+                if (!field || field->kind != SymbolKind::Field || !expression.arguments[index])
+                    continue;
+                const auto actual = inferExpressionType(*expression.arguments[index]);
+                if (!actual.empty() && !typesCompatible(field->declaredType, actual)) {
+                    report("Field '" + field->name + "' of '" + callee.value +
+                           "' expects " + field->declaredType + ", got " + actual,
+                           expression.arguments[index]->location);
+                }
+            }
+            return;
+        }
         if (symbol && symbol->kind != Symbol::Kind::Function) {
             report("'" + callee.value + "' is not callable", callee.location);
             return;
         }
-        if (builtin) return;
     } else {
         analyzeExpression(callee);
     }
@@ -777,9 +817,12 @@ void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
                         case E::Group:
                             return value.left && self(self, *value.left);
                         case E::Unary:
-                            return value.right && self(self, *value.right);
+                            return (value.value == "-" || value.value == "!" ||
+                                    value.value == "not" || value.value == "~") &&
+                                   value.right && self(self, *value.right);
                         case E::Binary:
-                            return value.left && value.right &&
+                            return value.value != "as" && value.value != "is" &&
+                                   value.left && value.right &&
                                    self(self, *value.left) && self(self, *value.right);
                         case E::Identifier: {
                             const auto* referenced = lookup(value.value);
