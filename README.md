@@ -76,7 +76,7 @@ Release-mode test targets explicitly keep assertions enabled.
 ./build/bac-check --version
 ```
 
-The checker runs the lexer, parser, and semantic analyzer. It can validate multiple files in one
+The checker runs the complete implemented pipeline: lexer, parser, semantic analyzer, IR generation, IR verification, and IR optimization. It can validate multiple files in one
 invocation and reports source-positioned diagnostics. Exit codes are:
 
 - `0` when every file passes lexing, parsing, and implemented semantic checks.
@@ -106,8 +106,8 @@ Ensure `~/.local/bin` is on your `PATH`.
 ## Repository layout
 
 ```text
-include/basicc/       Public lexer, parser, semantic, and IR headers
-src/                  Lexer, parser, semantic, and IR implementation
+include/basicc/       Public compiler, lexer, parser, semantic, IR, and optimizer headers
+src/                  Compiler orchestration, lexer, parser, semantic, IR, and optimizer implementation
 tools/                bac-lex and bac-check command-line tools
 tests/                Lexer, parser, semantic, IR, and CLI integration tests
 examples/             Basic-C example programs
@@ -115,7 +115,7 @@ examples/             Basic-C example programs
 
 ## Compiler IR documentation
 
-- [Basic-C Intermediate Representation](docs/IR.md)
+- [Basic-C Intermediate Representation](docs/IR.md)\n- [End-to-end compiler pipeline and optimization](docs/COMPILER_PIPELINE.md)
 
 ## Frontend documentation
 
