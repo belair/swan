@@ -14,6 +14,8 @@ struct SemanticAnalyzer::Symbol {
     std::size_t arity{0};
     std::string declaredType;
     bool mutableBinding{false};
+    std::vector<std::string> parameterTypes;
+    std::string returnType;
     SymbolId id{0};
     SourceLocation location{};
 };
@@ -116,6 +118,11 @@ void SemanticAnalyzer::predeclare(const ast::Stmt& statement) {
         if (declare(statement.name, "function", statement.location)) {
             auto& symbol = scopes_[currentScope_].symbols.at(statement.name);
             symbol.arity = statement.parameters.size();
+            for (const auto& parameter : statement.parameters) {
+                const auto separator = parameter.find(':');
+                symbol.parameterTypes.push_back(separator == std::string::npos ? std::string{} : parameter.substr(separator + 1));
+            }
+            symbol.returnType = statement.annotation;
             model_.symbols[symbol.id].arity = symbol.arity;
             model_.symbols[symbol.id].isExtern = statement.isExtern;
             model_.symbols[symbol.id].returnType = statement.annotation;
@@ -212,6 +219,80 @@ void SemanticAnalyzer::analyzeExpression(const ast::Expr& expression) {
     }
 }
 
+std::string SemanticAnalyzer::canonicalType(const std::string& type) const {
+    if (type == "Int" || type == "Integer") return "int";
+    if (type == "Float" || type == "Double") return "float";
+    if (type == "String") return "string";
+    if (type == "Bool" || type == "Boolean") return "bool";
+    if (type == "Void") return "void";
+    return type;
+}
+
+bool SemanticAnalyzer::typesCompatible(const std::string& expected, const std::string& actual) const {
+    if (expected.empty() || actual.empty() || expected == "optional") return true;
+    const auto lhs = canonicalType(expected);
+    const auto rhs = canonicalType(actual);
+    return lhs == rhs || (lhs == "float" && rhs == "int");
+}
+
+std::string SemanticAnalyzer::inferExpressionType(const ast::Expr& expression) {
+    using K = ast::Expr::Kind;
+    std::string result;
+    switch (expression.kind) {
+    case K::Integer: result = "int"; break;
+    case K::Float: result = "float"; break;
+    case K::String: result = "string"; break;
+    case K::Boolean: result = "bool"; break;
+    case K::Null: result = "null"; break;
+    case K::Identifier: {
+        const auto* symbol = lookup(expression.value);
+        if (symbol) result = symbol->kind == Symbol::Kind::Function ? "function" : symbol->declaredType;
+        break;
+    }
+    case K::Group:
+        if (expression.left) result = inferExpressionType(*expression.left);
+        break;
+    case K::Unary:
+        if (expression.right) {
+            const auto operand = inferExpressionType(*expression.right);
+            if (expression.value == "!" || expression.value == "not") result = "bool";
+            else result = operand;
+        }
+        break;
+    case K::Assignment:
+        if (expression.left && expression.right) {
+            const auto lhs = inferExpressionType(*expression.left);
+            const auto rhs = inferExpressionType(*expression.right);
+            if (!lhs.empty() && !rhs.empty() && !typesCompatible(lhs, rhs))
+                report("Cannot assign " + rhs + " to " + lhs, expression.location);
+            result = lhs;
+        }
+        break;
+    case K::Binary: {
+        const auto lhs = expression.left ? inferExpressionType(*expression.left) : std::string{};
+        const auto rhs = expression.right ? inferExpressionType(*expression.right) : std::string{};
+        const auto op = expression.value;
+        if (op == "==" || op == "!=" || op == "<" || op == "<=" || op == ">" || op == ">=" || op == "&&" || op == "||" || op == "and" || op == "or") result = "bool";
+        else if (op == "+" && canonicalType(lhs) == "string" && canonicalType(rhs) == "string") result = "string";
+        else if ((!lhs.empty() && canonicalType(lhs) != "int" && canonicalType(lhs) != "float") || (!rhs.empty() && canonicalType(rhs) != "int" && canonicalType(rhs) != "float")) report("Arithmetic operators require numeric operands", expression.location);
+        else if (!lhs.empty() && !rhs.empty() && canonicalType(lhs) != canonicalType(rhs)) result = "float";
+        else result = lhs.empty() ? rhs : lhs;
+        break;
+    }
+    case K::Call:
+        if (expression.left && expression.left->kind == K::Identifier) {
+            const auto* symbol = lookup(expression.left->value);
+            if (symbol && symbol->kind == Symbol::Kind::Function) result = symbol->returnType;
+            else if (std::find(options_.builtins.begin(), options_.builtins.end(), expression.left->value) != options_.builtins.end()) result = "void";
+        }
+        break;
+    case K::Member:
+    case K::Index:
+        break;
+    }
+    model_.expressionTypes[&expression] = result;
+    return result;
+}
 void SemanticAnalyzer::analyzeCall(const ast::Expr& expression) {
     if (!expression.left) return;
     if (expression.left->kind == ast::Expr::Kind::Identifier) {
@@ -410,6 +491,7 @@ AnalysisResult SemanticAnalyzer::analyze(const ast::Program& program) {
     currentScope_ = 0;
     loopDepth_ = 0;
     functionDepth_ = 0;
+    currentReturnType_.clear();
     symbolsDeclared_ = 0;
     scopes_.push_back(Scope{});
     for (const auto& builtin : options_.builtins) {
