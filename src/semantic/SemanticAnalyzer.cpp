@@ -86,6 +86,8 @@ struct SemanticAnalyzer::Symbol {
     std::string declaredType;
     bool mutableBinding{false};
     bool compileTimeConstant{false};
+    bool isAsync{false};
+    bool isThread{false};
     std::vector<std::string> parameterTypes;
     std::string returnType;
     SymbolId id{0};
