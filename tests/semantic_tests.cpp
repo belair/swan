@@ -111,6 +111,12 @@ int main() {
         "        return a + b\n"
         "let result int = Math.add(\"one\", 2)\n");
     assert(!methodArgumentMismatch.ok());
+    auto selfMember = analyze(
+        "struct User\n"
+        "    name String\n"
+        "    fn getName() -> String\n"
+        "        return self.name\n");
+    assert(selfMember.ok());
 
     auto enumMatch = analyze(
         "enum State\n"
