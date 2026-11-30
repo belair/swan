@@ -27,11 +27,18 @@ int main() {
     assert(valid.ok());
     assert(valid.model.symbols.size() >= 4);
     assert(!valid.model.functionParameters.empty());
-    assert(valid.model.parametersOf(*valid.model.functionParameters.begin()->first) != nullptr);
 
     // The semantic model exposes stable declaration IDs and resolved
     // identifier bindings for the Basic IR builder.
-    basicc::Lexer modelLexer("let: item = 1\nprint(item)\n", "model.bac");
+    basicc::Lexer modelLexer(
+        "fn: greet(name: String) -> String\n"
+        "    return name\n"
+        "let: item = 1\n"
+        "print(item)\n"
+        "struct: User\n"
+        "    id: Int\n"
+        "enum: State\n"
+        "    Ready\n", "model.bac");
     auto modelTokens = modelLexer.tokenize();
     assert(modelTokens.ok());
     basicc::parser::Parser modelParser(std::move(modelTokens.tokens));
@@ -46,6 +53,10 @@ int main() {
     assert(modelResult.model.find(resolvedId) != nullptr);
     assert(modelResult.model.resolve(*modelResult.model.resolvedReferences.begin()->first) != nullptr);
     assert(modelResult.model.declaredBy(*modelParsed.program.statements.front()) != nullptr);
+    assert(modelResult.model.parametersOf(*modelParsed.program.statements.front()) != nullptr);
+    assert(modelResult.model.aggregateMembers.size() == 2);
+    for (const auto& aggregate : modelResult.model.aggregateMembers)
+        assert(modelResult.model.membersOf(*aggregate.first) != nullptr);
 
     auto forwardLocalFunction = analyze(
         "fn: main()\n"
@@ -69,10 +80,8 @@ int main() {
     }
     assert(foundField && foundVariant);
     assert(typedDeclarations.model.aggregateMembers.size() == 2);
-    for (const auto& aggregate : typedDeclarations.model.aggregateMembers) {
+    for (const auto& aggregate : typedDeclarations.model.aggregateMembers)
         assert(!aggregate.second.empty());
-        assert(typedDeclarations.model.membersOf(*aggregate.first) != nullptr);
-    }
 
     auto nestedFunctionControl = analyze(
         "loop:\n"
