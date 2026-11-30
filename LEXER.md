@@ -62,6 +62,9 @@ enum or translate token kinds between the lexer and parser.
   diagnosed.
 - Indentation must return to a previously seen level. Invalid dedents produce
   diagnostics.
+- Parentheses, square brackets, and braces are tracked as nested delimiters.
+  Unmatched closing delimiters and unclosed opening delimiters produce
+  source-positioned diagnostics. This includes nested array and index forms.
 - Token locations use one-based line and column values and a zero-based byte
   offset. Columns count source bytes, not Unicode code points; identifiers are
   ASCII-only.
@@ -91,6 +94,13 @@ enum or translate token kinds between the lexer and parser.
 - `#` and `//` begin comments that continue to the end of the line.
 
 ### Operators and punctuation
+
+Square brackets are emitted as `LeftBracket` and `RightBracket`; commas remain
+`Comma` tokens. Arrays are therefore represented naturally as nested token
+sequences, for example `[1, 2, [3, 4]]`. The lexer validates balanced delimiters
+but leaves array-literal grammar and type checking to the parser and semantic
+analyzer.
+
 
 `:`, `,`, `.`, `()`, `[]`, `{}`, `+`, `-`, `*`, `/`, `%`,
 `=`, `==`, `!`, `!=`, `<`, `<=`, `>`, `>=`, `&&`, `||`, and `->`.
