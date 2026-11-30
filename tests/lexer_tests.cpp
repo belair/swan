@@ -407,6 +407,54 @@ static void testInvalidUnicodeEscape() {
     require(result.errors.front().message == "invalid Unicode escape sequence");
 }
 
+
+static void testUnicodeIdentifiers() {
+    basicc::Lexer lexer(
+        "let: café = 1\n"
+        "let: 東京 = 2\n"
+        "let: привет = café\n"
+        "let: á = 3\n");
+    const auto result = lexer.tokenize();
+    require(result.ok());
+
+    std::size_t identifiers = 0;
+    bool foundCafe = false;
+    bool foundTokyo = false;
+    bool foundCyrillic = false;
+    for (const auto& token : result.tokens) {
+        if (token.kind != TokenKind::Identifier) continue;
+        ++identifiers;
+        foundCafe |= token.lexeme == "café";
+        foundTokyo |= token.lexeme == "東京";
+        foundCyrillic |= token.lexeme == "привет";
+    }
+    require(identifiers >= 7);
+    require(foundCafe && foundTokyo && foundCyrillic);
+}
+
+static void testInvalidUtf8IsDiagnosed() {
+    std::string source = "let: value = ";
+    source.push_back(static_cast<char>(0xC3));
+    source.push_back(' ');
+    basicc::Lexer lexer(source);
+    const auto result = lexer.tokenize();
+    require(!result.ok());
+    require(result.errors.front().message == "invalid UTF-8 sequence");
+}
+
+static void testBlockCommentPreservesStatementNewlines() {
+    basicc::Lexer lexer(
+        "let: first = 1 /* comment starts\n"
+        "and ends */ let: second = 2\n");
+    const auto result = lexer.tokenize();
+    require(result.ok());
+    std::size_t newlines = 0;
+    for (const auto& token : result.tokens) {
+        newlines += token.kind == TokenKind::Newline;
+    }
+    require(newlines == 2);
+}
+
 int main() {
     testBasicCExampleAndIndentation(); testEveryReservedKeyword(); testOperatorsAndPunctuation();
     testStringsCommentsAndNewlines(); testNumericTokens(); testLocations();
@@ -427,5 +475,8 @@ int main() {
     testUnterminatedRawAndMultilineStrings();
     testCppRawStringsAndUnicodeEscapes();
     testInvalidUnicodeEscape();
+    testUnicodeIdentifiers();
+    testInvalidUtf8IsDiagnosed();
+    testBlockCommentPreservesStatementNewlines();
     return 0;
 }
