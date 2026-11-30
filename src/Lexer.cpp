@@ -675,6 +675,7 @@ void Lexer::scanOperator(char first, SourceLocation start) {
         {"&=", TokenKind::AmpersandEqual}, {"|=", TokenKind::PipeEqual}, {"^=", TokenKind::CaretEqual},
         {"<<", TokenKind::ShiftLeft}, {">>", TokenKind::ShiftRight},
         {"??", TokenKind::QuestionQuestion}, {"?.", TokenKind::QuestionDot},
+        {"?[", TokenKind::QuestionLeftBracket},
         {"=>", TokenKind::FatArrow}, {"==", TokenKind::EqualEqual}, {"!=", TokenKind::BangEqual},
         {"<=", TokenKind::LessEqual}, {">=", TokenKind::GreaterEqual},
         {"+", TokenKind::Plus}, {"-", TokenKind::Minus}, {"*", TokenKind::Star},
