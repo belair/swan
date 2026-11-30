@@ -223,7 +223,8 @@ bool Optimizer::eliminateDeadPureInstructions(
 
 OptimizationResult Optimizer::optimize(
     Module& module,
-    OptimizationLevel level
+    OptimizationLevel level,
+    bool verifyInput
 ) const {
     OptimizationResult result;
 
@@ -232,10 +233,13 @@ OptimizationResult Optimizer::optimize(
     }
 
     Verifier verifier;
-    result.diagnostics = verifier.verify(module);
 
-    if (!result.diagnostics.empty()) {
-        return result;
+    if (verifyInput) {
+        result.diagnostics = verifier.verify(module);
+
+        if (!result.diagnostics.empty()) {
+            return result;
+        }
     }
 
     for (Function& function : module.functions) {
