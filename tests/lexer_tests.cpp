@@ -506,6 +506,34 @@ static void testModernOperatorTokenization() {
     require(kinds(result) == expected);
 }
 
+
+static void testTokenAndDiagnosticSourceRanges() {
+    basicc::Lexer lexer("let: value += 12\n");
+    const auto result = lexer.tokenize();
+    require(result.ok());
+
+    bool compound = false;
+    bool integer = false;
+    for (const auto& token : result.tokens) {
+        if (token.kind == TokenKind::PlusEqual) {
+            compound = true;
+            require(token.location.offset == 11);
+            require(token.endLocation.offset == 13);
+        }
+        if (token.kind == TokenKind::Integer) {
+            integer = true;
+            require(token.endLocation.offset == 16);
+        }
+    }
+    require(compound && integer);
+
+    basicc::Lexer invalid(R"BAC(let: value = "\q")BAC");
+    const auto invalidResult = invalid.tokenize();
+    require(!invalidResult.ok());
+    require(invalidResult.errors.front().endLocation.offset >
+            invalidResult.errors.front().location.offset);
+}
+
 int main() {
     testBasicCExampleAndIndentation(); testEveryReservedKeyword(); testOperatorsAndPunctuation();
     testStringsCommentsAndNewlines(); testNumericTokens(); testLocations();
@@ -530,5 +558,6 @@ int main() {
     testInvalidUtf8IsDiagnosed();
     testBlockCommentPreservesStatementNewlines();
     testModernOperatorTokenization();
+    testTokenAndDiagnosticSourceRanges();
     return 0;
 }
