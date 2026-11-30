@@ -220,8 +220,9 @@ void SemanticAnalyzer::predeclare(const ast::Stmt& statement) {
         if (declare(statement.name, "field", statement.location)) {
             auto& symbol = scopes_[currentScope_].symbols.at(statement.name);
             symbol.declaredType = statement.annotation;
+            symbol.mutableBinding = true;
             model_.symbols[symbol.id].declaredType = statement.annotation;
-            model_.symbols[symbol.id].isMutable = symbol.mutableBinding;
+            model_.symbols[symbol.id].isMutable = true;
             model_.symbols[symbol.id].isConstant = symbol.compileTimeConstant;
             model_.declarations[&statement] = symbol.id;
         }
