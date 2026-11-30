@@ -12,96 +12,197 @@ static std::vector<TokenKind> kinds(const basicc::LexResult& result) {
     return output;
 }
 
+static void testBasicCExampleAndIndentation() {
+    const std::string source =
+        "let: age = 13\n"
+        "if: age < 13\n"
+        "    log: You are not allowed in this app!\n"
+        "else:\n"
+        "    log: Welcome!\n";
+    basicc::Lexer lexer(source, "indentation.bac");
+    const auto result = lexer.tokenize();
+    assert(result.ok());
+    const auto tokens = kinds(result);
+    assert(tokens.front() == TokenKind::KwLet);
+    assert(tokens.back() == TokenKind::EndOfFile);
+    assert(tokens[0] == TokenKind::KwLet);
+    assert(tokens[1] == TokenKind::Colon);
+    assert(tokens[3] == TokenKind::Equal);
+    assert(tokens[4] == TokenKind::Integer);
+
+    bool sawIndent = false;
+    bool sawDedent = false;
+    for (const auto kind : tokens) {
+        sawIndent |= kind == TokenKind::Indent;
+        sawDedent |= kind == TokenKind::Dedent;
+    }
+    assert(sawIndent && sawDedent);
+}
+
+static void testEveryReservedKeyword() {
+    const std::string source =
+        "fn fn-thread import struct enum type export let var const extern "
+        "if else while for in loop block guard match return break continue "
+        "null self true false from upto";
+    basicc::Lexer lexer(source);
+    const auto result = lexer.tokenize();
+    assert(result.ok());
+
+    const std::vector<TokenKind> expected = {
+        TokenKind::KwFn, TokenKind::KwFnThread, TokenKind::KwImport,
+        TokenKind::KwStruct, TokenKind::KwEnum, TokenKind::KwType,
+        TokenKind::KwExport, TokenKind::KwLet, TokenKind::KwVar,
+        TokenKind::KwConst, TokenKind::KwExtern, TokenKind::KwIf,
+        TokenKind::KwElse, TokenKind::KwWhile, TokenKind::KwFor,
+        TokenKind::KwIn, TokenKind::KwLoop, TokenKind::KwBlock,
+        TokenKind::KwGuard, TokenKind::KwMatch, TokenKind::KwReturn,
+        TokenKind::KwBreak, TokenKind::KwContinue, TokenKind::KwNull,
+        TokenKind::KwSelf, TokenKind::KwTrue, TokenKind::KwFalse,
+        TokenKind::KwFrom, TokenKind::KwUpto, TokenKind::Newline,
+        TokenKind::EndOfFile
+    };
+    assert(kinds(result) == expected);
+}
+
+static void testOperatorsAndPunctuation() {
+    basicc::Lexer lexer(": , . ( ) [ ] { } + - * / % = == ! != < <= > >= && || ->");
+    const auto result = lexer.tokenize();
+    assert(result.ok());
+
+    const std::vector<TokenKind> expected = {
+        TokenKind::Colon, TokenKind::Comma, TokenKind::Dot,
+        TokenKind::LeftParen, TokenKind::RightParen,
+        TokenKind::LeftBracket, TokenKind::RightBracket,
+        TokenKind::LeftBrace, TokenKind::RightBrace,
+        TokenKind::Plus, TokenKind::Minus, TokenKind::Star,
+        TokenKind::Slash, TokenKind::Percent, TokenKind::Equal,
+        TokenKind::EqualEqual, TokenKind::Bang, TokenKind::BangEqual,
+        TokenKind::Less, TokenKind::LessEqual, TokenKind::Greater,
+        TokenKind::GreaterEqual, TokenKind::AndAnd, TokenKind::OrOr,
+        TokenKind::Arrow, TokenKind::Newline, TokenKind::EndOfFile
+    };
+    assert(kinds(result) == expected);
+}
+
+static void testStringsCommentsAndNewlines() {
+    basicc::Lexer lexer(
+        "fn: main()\r\n"
+        "    log: \"Hello\\nworld\" // line comment\r\n"
+        "    # full-line comment\r\n"
+        "    return true\r\n");
+    const auto result = lexer.tokenize();
+    assert(result.ok());
+
+    bool sawFunction = false;
+    bool sawString = false;
+    bool sawReturn = false;
+    for (const auto& token : result.tokens) {
+        sawFunction |= token.kind == TokenKind::KwFn;
+        sawReturn |= token.kind == TokenKind::KwReturn;
+        if (token.kind == TokenKind::String) {
+            sawString = true;
+            assert(token.lexeme == "Hello\nworld");
+        }
+    }
+    assert(sawFunction && sawString && sawReturn);
+}
+
+static void testNumericTokens() {
+    basicc::Lexer lexer("let: whole = 42\nlet: decimal = 12.5\n");
+    const auto result = lexer.tokenize();
+    assert(result.ok());
+
+    bool sawInteger = false;
+    bool sawFloat = false;
+    for (const auto& token : result.tokens) {
+        sawInteger |= token.kind == TokenKind::Integer && token.lexeme == "42";
+        sawFloat |= token.kind == TokenKind::Float && token.lexeme == "12.5";
+    }
+    assert(sawInteger && sawFloat);
+}
+
+static void testLocations() {
+    basicc::Lexer lexer("let: value = 1\n    log: done\n");
+    const auto result = lexer.tokenize();
+    assert(result.ok());
+
+    bool foundLog = false;
+    for (const auto& token : result.tokens) {
+        if (token.lexeme == "log") {
+            foundLog = true;
+            assert(token.location.line == 2);
+            assert(token.location.column == 5);
+            assert(token.location.offset == 17);
+        }
+    }
+    assert(foundLog);
+}
+
+static void testBlankAndCommentIndentationIsIgnored() {
+    basicc::Lexer lexer(
+        "if: true\n"
+        " \t# mixed whitespace on a comment-only line\n"
+        "    let: value = 1\n");
+    const auto result = lexer.tokenize();
+    assert(result.ok());
+}
+
+static void testInvalidIndentation() {
+    basicc::Lexer lexer("if: true\n    let: x = 1\n  let: y = 2\n");
+    const auto result = lexer.tokenize();
+    assert(!result.ok());
+    assert(!result.errors.empty());
+}
+
+static void testUnterminatedString() {
+    basicc::Lexer lexer("let: text = \"not closed\n");
+    const auto result = lexer.tokenize();
+    assert(!result.ok());
+    assert(result.errors.size() == 1);
+
+    bool sawErrorToken = false;
+    for (const auto& token : result.tokens)
+        sawErrorToken |= token.kind == TokenKind::Error;
+    assert(sawErrorToken);
+}
+
+static void testInvalidOperator() {
+    basicc::Lexer lexer("let: x = 1 & 2");
+    const auto result = lexer.tokenize();
+    assert(!result.ok());
+
+    bool sawErrorToken = false;
+    for (const auto& token : result.tokens)
+        sawErrorToken |= token.kind == TokenKind::Error;
+    assert(sawErrorToken);
+}
+
+static void testEmptyAndNoFinalNewline() {
+    basicc::Lexer emptyLexer("");
+    const auto empty = emptyLexer.tokenize();
+    assert(empty.ok());
+    assert(empty.tokens.size() == 1);
+    assert(empty.tokens.front().kind == TokenKind::EndOfFile);
+
+    basicc::Lexer noNewlineLexer("let: x = 1");
+    const auto noNewline = noNewlineLexer.tokenize();
+    assert(noNewline.ok());
+    assert(noNewline.tokens.back().kind == TokenKind::EndOfFile);
+    assert(noNewline.tokens[noNewline.tokens.size() - 2].kind ==
+           TokenKind::Newline);
+}
+
 int main() {
-    {
-        const std::string source =
-            "let: age = 13\n"
-            "if: age < 13\n"
-            "    log: You are not allowed in this app!\n"
-            "else:\n"
-            "    log: Welcome!\n";
-        basicc::Lexer lexer(source, "indentation.bac");
-        const auto result = lexer.tokenize();
-        assert(result.ok());
-        const auto tokens = kinds(result);
-        assert(tokens.front() == TokenKind::KwLet);
-        assert(tokens.back() == TokenKind::EndOfFile);
-        assert(tokens[0] == TokenKind::KwLet);
-        assert(tokens[1] == TokenKind::Colon);
-        assert(tokens[3] == TokenKind::Equal);
-        assert(tokens[4] == TokenKind::Integer);
-        bool sawIndent = false, sawDedent = false;
-        for (const auto kind : tokens) {
-            sawIndent |= kind == TokenKind::Indent;
-            sawDedent |= kind == TokenKind::Dedent;
-        }
-        assert(sawIndent && sawDedent);
-    }
-
-    {
-        basicc::Lexer lexer(
-            "fn: main()\r\n"
-            "    log: \"Hello\\nworld\" // comment\r\n"
-            "    return true\r\n");
-        const auto result = lexer.tokenize();
-        assert(result.ok());
-        bool sawFunction = false, sawString = false, sawReturn = false;
-        for (const auto& token : result.tokens) {
-            sawFunction |= token.kind == TokenKind::KwFn;
-            sawReturn |= token.kind == TokenKind::KwReturn;
-            if (token.kind == TokenKind::String) {
-                sawString = true;
-                assert(token.lexeme == "Hello\nworld");
-            }
-        }
-        assert(sawFunction && sawString && sawReturn);
-    }
-
-    {
-        basicc::Lexer lexer(
-            "fn-thread: worker()\n"
-            "let: value = 12.5\n"
-            "if: value >= 10 && value != 20 || false\n");
-        const auto result = lexer.tokenize();
-        assert(result.ok());
-        const auto tokens = kinds(result);
-        assert(tokens[0] == TokenKind::KwFnThread);
-        bool sawFloat = false, sawAnd = false, sawOr = false;
-        for (const auto kind : tokens) {
-            sawFloat |= kind == TokenKind::Float;
-            sawAnd |= kind == TokenKind::AndAnd;
-            sawOr |= kind == TokenKind::OrOr;
-        }
-        assert(sawFloat && sawAnd && sawOr);
-    }
-
-    {
-        basicc::Lexer lexer("if: true\n    let: x = 1\n  let: y = 2\n");
-        const auto result = lexer.tokenize();
-        assert(!result.ok());
-        assert(!result.errors.empty());
-    }
-
-    {
-        basicc::Lexer lexer("let: text = \"not closed\n");
-        const auto result = lexer.tokenize();
-        assert(!result.ok());
-        assert(result.errors.size() == 1);
-        bool sawErrorToken = false;
-        for (const auto& token : result.tokens)
-            sawErrorToken |= token.kind == TokenKind::Error;
-        assert(sawErrorToken);
-    }
-
-    {
-        basicc::Lexer lexer("let: x = 1 & 2");
-        const auto result = lexer.tokenize();
-        assert(!result.ok());
-        bool sawErrorToken = false;
-        for (const auto& token : result.tokens)
-            sawErrorToken |= token.kind == TokenKind::Error;
-        assert(sawErrorToken);
-    }
-
+    testBasicCExampleAndIndentation();
+    testEveryReservedKeyword();
+    testOperatorsAndPunctuation();
+    testStringsCommentsAndNewlines();
+    testNumericTokens();
+    testLocations();
+    testBlankAndCommentIndentationIsIgnored();
+    testInvalidIndentation();
+    testUnterminatedString();
+    testInvalidOperator();
+    testEmptyAndNoFinalNewline();
     return 0;
 }
