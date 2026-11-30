@@ -21,7 +21,6 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 include(GNUInstallDirs)
 
 add_library(basicc_lexer
-    src/Token.cpp
     src/Lexer.cpp
 )
 target_include_directories(basicc_lexer PUBLIC
