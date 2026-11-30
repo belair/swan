@@ -23,6 +23,7 @@ enum class TypeKind {
     Int,
     Float,
     String,
+    Array,
     Null,
     Pointer,
     Iterator,
@@ -38,6 +39,7 @@ struct Type {
 
 enum class Opcode {
     Constant,
+    ArrayConstruct,
     FunctionReference,
     Allocate,
     Load,

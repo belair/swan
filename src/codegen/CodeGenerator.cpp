@@ -56,6 +56,23 @@ std::string cIdentifier(const std::string& value) {
     return result;
 }
 
+Type symbolTypeFromName(const std::string& name) {
+    if (name == "bool" || name == "Bool" || name == "Boolean")
+        return {TypeKind::Bool, "bool"};
+    if (name == "float" || name == "Float" || name == "Double" ||
+        name == "f64")
+        return {TypeKind::Float, "f64"};
+    if (name == "string" || name == "String" || name == "Str" || name == "str")
+        return {TypeKind::String, "string"};
+    if (name.size() > 7 && name.compare(0, 6, "Array<") == 0 &&
+        name.back() == '>')
+        return {TypeKind::Array, name.substr(6, name.size() - 7)};
+    if (name == "int" || name == "Int" || name == "Integer" ||
+        name == "i64" || name.empty())
+        return {TypeKind::Int, "i64"};
+    return {TypeKind::Aggregate, name};
+}
+
 std::string cType(const Type& type) {
     switch (type.kind) {
     case TypeKind::Void: return "void";
@@ -63,9 +80,10 @@ std::string cType(const Type& type) {
     case TypeKind::Int: return "int64_t";
     case TypeKind::Float: return "double";
     case TypeKind::String: return "const char *";
+    case TypeKind::Array: return "struct swan_array";
+    case TypeKind::Iterator: return "struct swan_iterator *";
     case TypeKind::Null:
-    case TypeKind::Pointer:
-    case TypeKind::Iterator: return "void *";
+    case TypeKind::Pointer: return "void *";
     case TypeKind::Aggregate: return "struct swan_type_" + cIdentifier(type.name);
     case TypeKind::Enum: return "int64_t";
     case TypeKind::Unknown: return "int64_t";
@@ -103,6 +121,9 @@ Type symbolType(const Module& module, SymbolId id) {
             return {TypeKind::String, "string"};
         if (name == "Void" || name == "void")
             return {TypeKind::Void, "void"};
+        if (name.size() > 7 && name.compare(0, 6, "Array<") == 0 &&
+            name.back() == '>')
+            return {TypeKind::Array, name.substr(6, name.size() - 7)};
         if (name == "Int" || name == "Integer" || name == "int" ||
             name.empty())
             return {TypeKind::Int, "i64"};
@@ -276,10 +297,9 @@ public:
                 continue;
             const auto functionSymbol = valueFunctionSymbols_.find(item.first);
             if (functionSymbol == valueFunctionSymbols_.end() &&
-                (item.second.kind == TypeKind::Pointer ||
-                 item.second.kind == TypeKind::Iterator)) {
+                item.second.kind == TypeKind::Pointer) {
                 error("IR value type '" + item.second.name +
-                      "' requires pointer or iterator lowering", {});
+                      "' requires pointer lowering", {});
                 continue;
             }
             if (functionSymbol != valueFunctionSymbols_.end()) {
@@ -321,12 +341,40 @@ private:
         return valueName(instruction.operands[index]);
     }
 
+    Type arrayElementType(const std::string& name) const {
+        const TypeDeclaration* declaration = typeForName(module_, name);
+        if (declaration != nullptr && declaration->kind == "enum")
+            return {TypeKind::Enum, name};
+        return symbolTypeFromName(name);
+    }
+
     void emitInstruction(std::ostringstream& out, const Instruction& in) {
         const std::string result = valueName(in.result);
         switch (in.opcode) {
         case Opcode::Constant:
             out << "    " << result << " = " << literal(in) << ";\n";
             return;
+        case Opcode::ArrayConstruct: {
+            if (in.type.kind != TypeKind::Array) {
+                error("Array construction has no element type", in.location);
+                return;
+            }
+            const Type elementType = arrayElementType(in.type.name);
+            out << "    " << result << " = (struct swan_array){ .data = ";
+            if (in.operands.empty()) {
+                out << "NULL";
+            } else {
+                out << "(void *)(" << cType(elementType) << "[]){";
+                for (std::size_t i = 0; i < in.operands.size(); ++i) {
+                    if (i) out << ", ";
+                    out << operand(in, i);
+                }
+                out << "}";
+            }
+            out << ", .length = " << in.operands.size()
+                << ", .element_size = sizeof(" << cType(elementType) << ") };\n";
+            return;
+        }
         case Opcode::Allocate:
             // Allocate is a compiler IR stack slot, never a heap operation.
             if (in.symbol == InvalidSymbol)
@@ -514,9 +562,18 @@ private:
         }
         case Opcode::GetMember:
             if (in.operands.size() != 1) break;
-            out << "    " << result << " = " << operand(in, 0)
-                << "." << cIdentifier(in.text) << ";\n";
-            return;
+            {
+                const Type baseType = valueTypes_.count(in.operands[0])
+                    ? valueTypes_.at(in.operands[0]) : Type{};
+                if (baseType.kind == TypeKind::Array && in.text == "length") {
+                    out << "    " << result << " = " << operand(in, 0)
+                        << ".length;\n";
+                } else {
+                    out << "    " << result << " = " << operand(in, 0)
+                        << "." << cIdentifier(in.text) << ";\n";
+                }
+                return;
+            }
         case Opcode::SetMember:
             if (in.operands.size() != 2) break;
             {
@@ -574,9 +631,17 @@ private:
             {
                 const Type baseType = valueTypes_.count(in.operands[0])
                     ? valueTypes_.at(in.operands[0]) : Type{};
+                if (baseType.kind == TypeKind::Array) {
+                    out << "    if ((int64_t)" << operand(in, 1)
+                        << " < 0 || (uint64_t)" << operand(in, 1)
+                        << " >= " << operand(in, 0) << ".length) __builtin_trap();\n"
+                        << "    " << result << " = *(("
+                        << cType(arrayElementType(baseType.name)) << " *)"
+                        << operand(in, 0) << ".data + " << operand(in, 1) << ");\n";
+                    return;
+                }
                 if (baseType.kind != TypeKind::String) {
-                    error("Indexing requires a string or an array with a defined IR layout",
-                          in.location);
+                    error("Indexing requires a string or array value", in.location);
                     return;
                 }
                 out << "    if ((int64_t)" << operand(in, 1)
@@ -592,13 +657,75 @@ private:
                 return;
             }
         case Opcode::SetIndex:
+            if (in.operands.size() != 3) break;
+            {
+                const Type baseType = valueTypes_.count(in.operands[0])
+                    ? valueTypes_.at(in.operands[0]) : Type{};
+                if (baseType.kind != TypeKind::Array) {
+                    error("Indexed assignment requires a mutable array value", in.location);
+                    return;
+                }
+                out << "    if ((int64_t)" << operand(in, 1)
+                    << " < 0 || (uint64_t)" << operand(in, 1)
+                    << " >= " << operand(in, 0) << ".length) __builtin_trap();\n"
+                    << "    *((" << cType(symbolTypeFromName(baseType.name)) << " *)"
+                    << operand(in, 0) << ".data + " << operand(in, 1) << ") = "
+                    << operand(in, 2) << ";\n";
+                return;
+            }
         case Opcode::IteratorBegin:
+            if (in.operands.size() != 1) break;
+            {
+                const Type iterableType = valueTypes_.count(in.operands[0])
+                    ? valueTypes_.at(in.operands[0]) : Type{};
+                out << "    " << result << " = &(struct swan_iterator){ .index = 0, ";
+                if (iterableType.kind == TypeKind::String) {
+                    out << ".is_string = true, .string_data = " << operand(in, 0);
+                } else if (iterableType.kind == TypeKind::Array) {
+                    out << ".is_string = false, .array = " << operand(in, 0);
+                } else {
+                    error("Iteration requires a string or array value", in.location);
+                    return;
+                }
+                out << " };\n";
+                return;
+            }
         case Opcode::IteratorHasNext:
+            if (in.operands.size() != 1) break;
+            {
+                if (!valueTypes_.count(in.operands[0]) ||
+                    valueTypes_.at(in.operands[0]).kind != TypeKind::Iterator) {
+                    error("Iterator test received a non-iterator value", in.location);
+                    return;
+                }
+                out << "    " << result << " = " << operand(in, 0)
+                    << "->index < (" << operand(in, 0) << "->is_string ? strlen("
+                    << operand(in, 0) << "->string_data) : "
+                    << operand(in, 0) << "->array.length);\n";
+                return;
+            }
         case Opcode::IteratorNext:
-            error("Opcode '" + std::string(opcodeName(in.opcode)) +
-                  "' requires collection or iterator lowering before C code generation",
-                  in.location);
-            return;
+            if (in.operands.size() != 1) break;
+            {
+                if (!valueTypes_.count(in.operands[0]) ||
+                    valueTypes_.at(in.operands[0]).kind != TypeKind::Iterator) {
+                    error("Iterator next received a non-iterator value", in.location);
+                    return;
+                }
+                if (in.type.kind == TypeKind::String) {
+                    out << "    " << operand(in, 0) << "->character[0] = "
+                        << operand(in, 0) << "->string_data[" << operand(in, 0)
+                        << "->index++];\n"
+                        << "    " << operand(in, 0) << "->character[1] = '\\0';\n"
+                        << "    " << result << " = " << operand(in, 0)
+                        << "->character;\n";
+                } else {
+                    out << "    " << result << " = *(("
+                        << cType(in.type) << " *)" << operand(in, 0)
+                        << "->array.data + " << operand(in, 0) << "->index++);\n";
+                }
+                return;
+            }
         }
         error("Malformed or unsupported IR instruction '" +
               std::string(opcodeName(in.opcode)) + "'", in.location);
@@ -732,7 +859,10 @@ Result CBackend::generate(const ir::Module& module) const {
     std::ostringstream out;
     out << "/* Generated by Swan C backend. Do not edit. */\n"
         << "#include <stdbool.h>\n#include <stdint.h>\n"
-        << "#include <stddef.h>\n#include <stdio.h>\n#include <string.h>\n\n";
+        << "#include <stddef.h>\n#include <stdio.h>\n#include <string.h>\n\n"
+        << "struct swan_array { void *data; size_t length; size_t element_size; };\n"
+        << "struct swan_iterator { const char *string_data; struct swan_array array; "
+        << "size_t index; bool is_string; char character[2]; };\n\n";
 
     for (const ir::TypeDeclaration& type : module.types)
         out << "struct swan_type_" << cIdentifier(type.name) << ";\n";

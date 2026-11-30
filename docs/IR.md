@@ -51,7 +51,8 @@ outlive the AST and semantic result.
   terminators.
 - Local variables and parameters use allocation, load, and store operations.
   Symbol IDs preserve correct binding when names are shadowed.
-- Iterable loops use abstract iterator operations for backend lowering.
+- Array literals use an explicit array-construction instruction and typed element metadata. Array indexing and mutation use bounds-checked index operations.
+- Iterable loops use explicit iterator operations whose state is compiler-owned and whose lifetime is bounded by the containing function invocation.
 
 ## Lowering coverage
 

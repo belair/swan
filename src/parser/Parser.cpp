@@ -720,6 +720,19 @@ std::unique_ptr<S> Parser::statement() {
                 consume(K::RightParen,"Expected ')'");
                 return n;
             }
+            case K::LeftBracket: {
+                advance();
+                auto n=std::make_unique<E>();
+                n->kind=E::Kind::Array;
+                n->location=t.location;
+                if (!check(K::RightBracket)) {
+                    do {
+                        n->arguments.push_back(expression());
+                    } while (match(K::Comma));
+                }
+                consume(K::RightBracket,"Expected ']' after array literal");
+                return n;
+            }
             case K::Error:report("Invalid lexer token '"+t.lexeme+"'");
             if(!atEnd())advance();
             break;

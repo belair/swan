@@ -266,6 +266,11 @@ void SemanticAnalyzer::analyzeExpression(const ast::Expr& expression) {
         }
         analyzeCall(expression);
         break;
+    case K::Array:
+        for (const auto& element : expression.arguments) {
+            if (element) analyzeExpression(*element);
+        }
+        break;
     case K::Assignment:
         if (!expression.left ||
             (expression.left->kind != K::Identifier &&
@@ -333,6 +338,10 @@ std::string SemanticAnalyzer::canonicalType(const std::string& type) const {
         if (current == "String" || current == "Str" || current == "str") return "string";
         if (current == "Bool" || current == "Boolean") return "bool";
         if (current == "Void") return "void";
+        if (current.size() > 7 && current.compare(0, 6, "Array<") == 0 &&
+            current.back() == '>') {
+            return "Array<" + canonicalType(current.substr(6, current.size() - 7)) + ">";
+        }
         const auto* symbol = lookup(current);
         if (!symbol || symbol->kind != Symbol::Kind::Type ||
             symbol->declaredType.empty()) return current;
@@ -343,6 +352,17 @@ std::string SemanticAnalyzer::canonicalType(const std::string& type) const {
 
 bool SemanticAnalyzer::typesCompatible(const std::string& expected, const std::string& actual) const {
     if (expected.empty() || actual.empty()) return true;
+    const auto isArray = [](const std::string& value) {
+        return value.size() > 7 && value.compare(0, 6, "Array<") == 0 &&
+               value.back() == '>';
+    };
+    if (isArray(expected) || isArray(actual)) {
+        if (!isArray(expected) || !isArray(actual)) return false;
+        return typesCompatible(
+            expected.substr(6, expected.size() - 7),
+            actual.substr(6, actual.size() - 7)
+        );
+    }
     // The current AST has no optional payload type. Until it does, optional
     // values can only be initialized or assigned with null, never arbitrary T.
     if (expected == "optional") return actual == "null" || actual == "optional";
@@ -386,6 +406,29 @@ std::string SemanticAnalyzer::inferExpressionType(const ast::Expr& expression) {
     case K::Null:
         result = "null";
         break;
+    case K::Array: {
+        std::string elementType;
+        for (const auto& element : expression.arguments) {
+            if (!element) continue;
+            const std::string current = inferExpressionType(*element);
+            if (current.empty()) continue;
+            if (elementType.empty()) {
+                elementType = current;
+            } else if (!typesCompatible(elementType, current)) {
+                report("Array literal elements must have a consistent element type",
+                       element->location);
+            } else if (canonicalType(current) == "float") {
+                elementType = "float";
+            }
+        }
+        if (elementType.empty()) {
+            report("An empty array literal requires an explicit array type",
+                   expression.location);
+        } else {
+            result = "Array<" + canonicalType(elementType) + ">";
+        }
+        break;
+    }
     case K::Identifier: {
         if (expression.value == "self" && !currentAggregateType_.empty()) {
             result = currentAggregateType_;
@@ -552,7 +595,15 @@ std::string SemanticAnalyzer::inferExpressionType(const ast::Expr& expression) {
     case K::Member: {
         const auto baseType = expression.left
             ? inferExpressionType(*expression.left) : std::string{};
-        std::string aggregateType = canonicalType(baseType);
+        const std::string canonicalMemberBase = canonicalType(baseType);
+        if (canonicalMemberBase.size() > 7 &&
+            canonicalMemberBase.compare(0, 6, "Array<") == 0 &&
+            canonicalMemberBase.back() == '>' &&
+            expression.value == "length") {
+            result = "int";
+            break;
+        }
+        std::string aggregateType = canonicalMemberBase;
         const auto* aggregateSymbol = lookup(aggregateType);
         const auto typeId = aggregateSymbol && aggregateSymbol->kind == Symbol::Kind::Type
             ? aggregateSymbol->id
@@ -593,8 +644,13 @@ std::string SemanticAnalyzer::inferExpressionType(const ast::Expr& expression) {
         if (!indexType.empty() && !integer(indexType))
             report("Collection index must have type int, got " + indexType,
                    expression.right ? expression.right->location : expression.location);
-        if (canonicalType(baseType) == "string") {
+        const std::string canonicalBase = canonicalType(baseType);
+        if (canonicalBase == "string") {
             result = "string";
+        } else if (canonicalBase.size() > 7 &&
+                   canonicalBase.compare(0, 6, "Array<") == 0 &&
+                   canonicalBase.back() == '>') {
+            result = canonicalBase.substr(6, canonicalBase.size() - 7);
         } else if (!baseType.empty()) {
             report("Type '" + baseType +
                    "' is not indexable by the currently supported type system",
@@ -903,6 +959,10 @@ void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
             const auto iterableType = inferExpressionType(*statement.expression);
             if (canonicalType(iterableType) == "string") {
                 elementType = "string";
+            } else if (iterableType.size() > 7 &&
+                       iterableType.compare(0, 6, "Array<") == 0 &&
+                       iterableType.back() == '>') {
+                elementType = iterableType.substr(6, iterableType.size() - 7);
             } else if (!iterableType.empty()) {
                 report("Type '" + iterableType +
                        "' is not iterable by the currently supported type system",

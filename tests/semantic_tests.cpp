@@ -234,6 +234,23 @@ int main() {
         "            return 0\n");
     assert(matchReturn.ok());
 
+    auto arrayValues = analyze(
+        "let values = [1, 2, 3]\n"
+        "let first int = values[0]\n"
+        "let count int = values.length\n");
+    assert(arrayValues.ok());
+    auto mixedArray = analyze("let values = [1, \"two\"]\n");
+    assert(!mixedArray.ok());
+    auto invalidArrayIndex = analyze(
+        "let values = [1, 2]\n"
+        "let item = values[\"x\"]\n");
+    assert(!invalidArrayIndex.ok());
+    auto arrayIteration = analyze(
+        "let values = [1, 2, 3]\n"
+        "for item in values\n"
+        "    let doubled int = item * 2\n");
+    assert(arrayIteration.ok());
+
     auto stringIndex = analyze(
         "let first String = \"abc\"[0]\n");
     assert(stringIndex.ok());

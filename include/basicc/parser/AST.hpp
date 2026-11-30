@@ -6,7 +6,7 @@
 
 namespace basicc::ast {
 struct Expr {
-    enum class Kind { Identifier, Integer, Float, String, Boolean, Null, Unary, Binary, Assignment, Call, Member, Index, Group };
+    enum class Kind { Identifier, Integer, Float, String, Boolean, Null, Array, Unary, Binary, Assignment, Call, Member, Index, Group };
     Kind kind{Kind::Null};
     SourceLocation location{};
     std::string value;

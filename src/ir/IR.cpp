@@ -36,6 +36,10 @@ Type typeFromName(
         name == "string") {
         return makeType(TypeKind::String, "string");
     }
+    if (name.size() > 7 && name.compare(0, 6, "Array<") == 0 &&
+        name.back() == '>') {
+        return makeType(TypeKind::Array, name.substr(6, name.size() - 7));
+    }
     if (name == "Null" || name == "null") {
         return makeType(TypeKind::Null, "null");
     }
@@ -578,6 +582,31 @@ struct IRGenerator::FunctionBuilder {
                 expression.location
             );
 
+        case Kind::Array: {
+            std::vector<ValueId> elements;
+            for (const auto& element : expression.arguments) {
+                if (element) elements.push_back(lowerExpression(*element));
+            }
+            Type arrayType = expressionType(
+                expression,
+                makeType(TypeKind::Array, "unknown")
+            );
+            if (arrayType.kind != TypeKind::Array) {
+                diagnostics.push_back({
+                    "Array literal has no resolved element type",
+                    expression.location
+                });
+                return InvalidValue;
+            }
+            return emitValue(
+                Opcode::ArrayConstruct,
+                std::move(arrayType),
+                std::move(elements),
+                {},
+                expression.location
+            );
+        }
+
         case Kind::Group:
             return expression.left
                 ? lowerExpression(*expression.left)
@@ -1014,28 +1043,15 @@ struct IRGenerator::FunctionBuilder {
         const auto previousStorage = localStorage;
         const ValueId iterable = lowerExpression(*statement.expression);
 
+        const semantic::SymbolInfo* loopInfo = semanticModel.find(loopSymbol);
+        const Type elementType = loopInfo
+            ? typeFromName(loopInfo->declaredType, &semanticModel)
+            : makeType(TypeKind::Unknown, "unknown");
         const ValueId iterator = emitValue(
             Opcode::IteratorBegin,
-            makeType(TypeKind::Iterator, "iterator"),
+            makeType(TypeKind::Iterator, elementType.name),
             {iterable},
             {},
-            statement.location
-        );
-
-        const ValueId iteratorStorage = emitValue(
-            Opcode::Allocate,
-            makeType(TypeKind::Pointer, "ptr"),
-            {},
-            statement.name + ".iterator",
-            statement.location
-        );
-
-        emit(
-            Opcode::Store,
-            InvalidValue,
-            makeType(TypeKind::Void, "void"),
-            {iteratorStorage, iterator},
-            statement.name + ".iterator",
             statement.location
         );
 
@@ -1060,7 +1076,7 @@ struct IRGenerator::FunctionBuilder {
         const ValueId hasNext = emitValue(
             Opcode::IteratorHasNext,
             makeType(TypeKind::Bool, "bool"),
-            {iteratorStorage},
+            {iterator},
             {},
             statement.location
         );
@@ -1080,8 +1096,8 @@ struct IRGenerator::FunctionBuilder {
 
         const ValueId nextElement = emitValue(
             Opcode::IteratorNext,
-            makeType(TypeKind::Unknown, "unknown"),
-            {iteratorStorage},
+            elementType,
+            {iterator},
             {},
             statement.location
         );
@@ -1607,6 +1623,7 @@ std::vector<Diagnostic> Verifier::verify(const Module& module) const {
             for (const Instruction& instruction : block.instructions) {
                 const bool producesValue =
                     instruction.opcode == Opcode::Constant ||
+                    instruction.opcode == Opcode::ArrayConstruct ||
                     instruction.opcode == Opcode::FunctionReference ||
                     instruction.opcode == Opcode::Allocate ||
                     instruction.opcode == Opcode::Load ||
@@ -1657,6 +1674,10 @@ std::vector<Diagnostic> Verifier::verify(const Module& module) const {
                 case Opcode::FunctionReference:
                 case Opcode::Allocate:
                     validArity = operandCount == 0;
+                    break;
+
+                case Opcode::ArrayConstruct:
+                    validArity = true;
                     break;
 
                 case Opcode::Load:
@@ -2022,6 +2043,8 @@ const char* opcodeName(Opcode opcode) noexcept {
     switch (opcode) {
     case Opcode::Constant:
         return "constant";
+    case Opcode::ArrayConstruct:
+        return "array_construct";
     case Opcode::FunctionReference:
         return "function_ref";
     case Opcode::Allocate:
@@ -2069,6 +2092,8 @@ const char* typeKindName(TypeKind kind) noexcept {
         return "floating";
     case TypeKind::String:
         return "string";
+    case TypeKind::Array:
+        return "array";
     case TypeKind::Null:
         return "null";
     case TypeKind::Pointer:

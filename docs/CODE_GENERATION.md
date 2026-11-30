@@ -33,8 +33,14 @@ ABI lowering, object emission, and linking.
 - Branches, conditional branches, returns and unreachable terminators.
 - A generated C `main` wrapper for Swan `main()`.
 
-Dynamic arrays, indexing, collection/iterator operations, async lowering,
-and closure captures remain explicit backend gaps. Enum payload variants are
+Array literals lower to runtime-length slice descriptors with compiler-owned
+backing storage in the containing function scope. Array indexing and mutation
+perform runtime bounds checks. String and array iteration lower to explicit
+iterator state. These operations do not call a heap allocator. Array literals
+currently have fixed length after construction; capacity growth and append/remove
+operations are not part of this slice contract.
+
+Async lowering and closure captures remain explicit backend gaps. Enum payload variants are
 not supported; enums currently lower as compiler-assigned integer discriminants. Aggregate values
 currently use C's target ABI and require layout-compatible field types; recursive
 by-value aggregate layouts and cross-module aggregate ABI are not yet validated.

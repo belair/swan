@@ -148,6 +148,15 @@ int main() {
     }
 
     {
+        const auto parsed = parse(
+            "let values = [1, 2, 3]\n");
+        assert(parsed.ok());
+        assert(parsed.program.statements[0]->expression->kind ==
+               basicc::ast::Expr::Kind::Array);
+        assert(parsed.program.statements[0]->expression->arguments.size() == 3);
+    }
+
+    {
         const auto parsed = parse("let broken int =\n");
         assert(!parsed.ok());
         assert(!parsed.diagnostics.empty());

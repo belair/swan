@@ -74,6 +74,54 @@ int main() {
     assert(loopIR.module.functions.size() == 1);
     assert(loopIR.module.functions.front().blocks.size() >= 8);
 
+    auto arrayAndIteratorProgram = buildFrontend(
+        "var total int = 0\n"
+        "let values = [1, 2, 3]\n"
+        "values[1] = 5\n"
+        "for item in values\n"
+        "    total = total + item\n"
+        "let first = values[0]\n"
+        "let count = values.length\n"
+    );
+
+    assert(arrayAndIteratorProgram.semantic.ok());
+    auto arrayAndIteratorIR = generator.generate(
+        arrayAndIteratorProgram.program,
+        arrayAndIteratorProgram.semantic
+    );
+    assert(arrayAndIteratorIR.ok());
+
+    bool sawArrayConstruction = false;
+    bool sawIndexedRead = false;
+    bool sawIndexedWrite = false;
+    bool sawIteratorBegin = false;
+    bool sawIteratorHasNext = false;
+    bool sawIteratorNext = false;
+    for (const auto& function : arrayAndIteratorIR.module.functions) {
+        for (const auto& block : function.blocks) {
+            for (const auto& instruction : block.instructions) {
+                sawArrayConstruction |= instruction.opcode ==
+                    basicc::ir::Opcode::ArrayConstruct;
+                sawIndexedRead |= instruction.opcode ==
+                    basicc::ir::Opcode::GetIndex;
+                sawIndexedWrite |= instruction.opcode ==
+                    basicc::ir::Opcode::SetIndex;
+                sawIteratorBegin |= instruction.opcode ==
+                    basicc::ir::Opcode::IteratorBegin;
+                sawIteratorHasNext |= instruction.opcode ==
+                    basicc::ir::Opcode::IteratorHasNext;
+                sawIteratorNext |= instruction.opcode ==
+                    basicc::ir::Opcode::IteratorNext;
+            }
+        }
+    }
+    assert(sawArrayConstruction);
+    assert(sawIndexedRead);
+    assert(sawIndexedWrite);
+    assert(sawIteratorBegin);
+    assert(sawIteratorHasNext);
+    assert(sawIteratorNext);
+
     auto aggregateProgram = buildFrontend(
         "struct User\n"
         "    id int\n"

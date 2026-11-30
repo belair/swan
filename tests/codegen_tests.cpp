@@ -216,6 +216,76 @@ int main() {
     indirectCall.operands = {7, 2};
     module.functions.front().blocks.front().instructions.push_back(indirectCall);
 
+    basicc::ir::Instruction arrayFirst;
+    arrayFirst.opcode = basicc::ir::Opcode::Constant;
+    arrayFirst.result = 25;
+    arrayFirst.type = {basicc::ir::TypeKind::Int, "i64"};
+    arrayFirst.text = "1";
+    module.functions.front().blocks.front().instructions.push_back(arrayFirst);
+
+    basicc::ir::Instruction arraySecond;
+    arraySecond.opcode = basicc::ir::Opcode::Constant;
+    arraySecond.result = 26;
+    arraySecond.type = {basicc::ir::TypeKind::Int, "i64"};
+    arraySecond.text = "2";
+    module.functions.front().blocks.front().instructions.push_back(arraySecond);
+
+    basicc::ir::Instruction arrayConstruct;
+    arrayConstruct.opcode = basicc::ir::Opcode::ArrayConstruct;
+    arrayConstruct.result = 27;
+    arrayConstruct.type = {basicc::ir::TypeKind::Array, "i64"};
+    arrayConstruct.operands = {25, 26};
+    module.functions.front().blocks.front().instructions.push_back(arrayConstruct);
+
+    basicc::ir::Instruction arrayIndex;
+    arrayIndex.opcode = basicc::ir::Opcode::Constant;
+    arrayIndex.result = 28;
+    arrayIndex.type = {basicc::ir::TypeKind::Int, "i64"};
+    arrayIndex.text = "1";
+    module.functions.front().blocks.front().instructions.push_back(arrayIndex);
+
+    basicc::ir::Instruction arrayRead;
+    arrayRead.opcode = basicc::ir::Opcode::GetIndex;
+    arrayRead.result = 29;
+    arrayRead.type = {basicc::ir::TypeKind::Int, "i64"};
+    arrayRead.operands = {27, 28};
+    module.functions.front().blocks.front().instructions.push_back(arrayRead);
+
+    basicc::ir::Instruction arrayWrite;
+    arrayWrite.opcode = basicc::ir::Opcode::SetIndex;
+    arrayWrite.type = {basicc::ir::TypeKind::Void, "void"};
+    arrayWrite.operands = {27, 28, 25};
+    module.functions.front().blocks.front().instructions.push_back(arrayWrite);
+
+    basicc::ir::Instruction arrayIterator;
+    arrayIterator.opcode = basicc::ir::Opcode::IteratorBegin;
+    arrayIterator.result = 30;
+    arrayIterator.type = {basicc::ir::TypeKind::Iterator, "i64"};
+    arrayIterator.operands = {27};
+    module.functions.front().blocks.front().instructions.push_back(arrayIterator);
+
+    basicc::ir::Instruction iteratorHasNext;
+    iteratorHasNext.opcode = basicc::ir::Opcode::IteratorHasNext;
+    iteratorHasNext.result = 31;
+    iteratorHasNext.type = {basicc::ir::TypeKind::Bool, "bool"};
+    iteratorHasNext.operands = {30};
+    module.functions.front().blocks.front().instructions.push_back(iteratorHasNext);
+
+    basicc::ir::Instruction iteratorNext;
+    iteratorNext.opcode = basicc::ir::Opcode::IteratorNext;
+    iteratorNext.result = 32;
+    iteratorNext.type = {basicc::ir::TypeKind::Int, "i64"};
+    iteratorNext.operands = {30};
+    module.functions.front().blocks.front().instructions.push_back(iteratorNext);
+
+    basicc::ir::Instruction arrayLength;
+    arrayLength.opcode = basicc::ir::Opcode::GetMember;
+    arrayLength.result = 33;
+    arrayLength.type = {basicc::ir::TypeKind::Int, "i64"};
+    arrayLength.operands = {27};
+    arrayLength.text = "length";
+    module.functions.front().blocks.front().instructions.push_back(arrayLength);
+
     const auto generated = basicc::codegen::CBackend{}.generate(module);
     assert(generated.ok());
     assert(!generated.source.empty());
@@ -240,6 +310,15 @@ int main() {
     assert(generated.source.find("slot_1.score = v2") != std::string::npos);
     assert(generated.source.find("(*v7)(int64_t)") != std::string::npos);
     assert(generated.source.find("v8 = v7(v2)") != std::string::npos);
+    assert(generated.source.find("struct swan_array") != std::string::npos);
+    assert(generated.source.find("struct swan_iterator") != std::string::npos);
+    assert(generated.source.find("v27 = (struct swan_array)") != std::string::npos);
+    assert(generated.source.find("v29 = *((int64_t *)v27.data + v28)") != std::string::npos);
+    assert(generated.source.find("v30 = &(struct swan_iterator)") != std::string::npos);
+    assert(generated.source.find("v31 = v30->index") != std::string::npos);
+    assert(generated.source.find("v32 = *((int64_t *)v30->array.data") != std::string::npos);
+    assert(generated.source.find("v33 = v27.length") != std::string::npos);
+
 
     const std::string generatedPath = "basicc_codegen_generated_test.c";
     {

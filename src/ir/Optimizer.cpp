@@ -14,6 +14,7 @@ namespace {
 bool isPureRemovable(const Instruction& instruction) {
     switch (instruction.opcode) {
     case Opcode::Constant:
+    case Opcode::ArrayConstruct:
     case Opcode::FunctionReference:
         return instruction.result != InvalidValue;
 
