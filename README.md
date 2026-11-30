@@ -76,7 +76,7 @@ Release-mode test targets explicitly keep assertions enabled.
 ./build/bac-check --version
 ```
 
-The checker runs the lexer and parser. It can validate multiple files in one
+The checker runs the lexer, parser, and semantic analyzer. It can validate multiple files in one
 invocation and reports source-positioned diagnostics. Exit codes are:
 
 - `0` when every file parses successfully.
