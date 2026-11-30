@@ -517,6 +517,12 @@ static void testModernOperatorTokenization() {
         TokenKind::Identifier, TokenKind::Semicolon, TokenKind::Newline,
         TokenKind::EndOfFile
     };
+    if (kinds(result) != expected) {
+        for (const auto& token : result.tokens) {
+            std::cerr << basicc::tokenKindName(token.kind) << ":" << token.lexeme << " | ";
+        }
+        std::cerr << '\n';
+    }
     require(kinds(result) == expected);
 }
 
