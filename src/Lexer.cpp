@@ -280,7 +280,7 @@ void Lexer::scanNumber(){
         while (!atEnd()) {
             const char ch = peek();
             if (ch == '_') {
-                if ((!sawDigit && requireDigits) || previousSeparator) valid = false;
+                if (!sawDigit || previousSeparator) valid = false;
                 previousSeparator = true;
                 advance();
                 continue;
@@ -291,7 +291,8 @@ void Lexer::scanNumber(){
             previousSeparator = false;
             advance();
         }
-        if ((!sawDigit && requireDigits) || previousSeparator) valid = false;
+        if (!sawDigit && requireDigits) valid = false;
+        if (previousSeparator) valid = false;
         return sawDigit;
     };
 
