@@ -974,15 +974,26 @@ void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
                     hasWildcard = true;
                 } else {
                     bool resolvedVariant = false;
-                    if (enumInfo && pattern.kind == ast::Expr::Kind::Identifier) {
-                        const auto variant = enumInfo->members.find(pattern.value);
-                        if (variant != enumInfo->members.end()) {
-                            const auto* variantInfo = model_.find(variant->second);
-                            if (variantInfo && variantInfo->kind == SymbolKind::Variant) {
-                                model_.resolvedReferences[&pattern] = variant->second;
-                                model_.expressionTypes[&pattern] = subjectType;
-                                enumVariants.insert(pattern.value);
-                                resolvedVariant = true;
+                    if (enumInfo) {
+                        std::string variantName;
+                        if (pattern.kind == ast::Expr::Kind::Identifier) {
+                            variantName = pattern.value;
+                        } else if (pattern.kind == ast::Expr::Kind::Member &&
+                                   pattern.left &&
+                                   pattern.left->kind == ast::Expr::Kind::Identifier &&
+                                   pattern.left->value == canonicalSubject) {
+                            variantName = pattern.value;
+                        }
+                        if (!variantName.empty()) {
+                            const auto variant = enumInfo->members.find(variantName);
+                            if (variant != enumInfo->members.end()) {
+                                const auto* variantInfo = model_.find(variant->second);
+                                if (variantInfo && variantInfo->kind == SymbolKind::Variant) {
+                                    model_.resolvedReferences[&pattern] = variant->second;
+                                    model_.expressionTypes[&pattern] = subjectType;
+                                    enumVariants.insert(variantName);
+                                    resolvedVariant = true;
+                                }
                             }
                         }
                     }
@@ -1198,8 +1209,3 @@ AnalysisResult SemanticAnalyzer::analyze(const ast::Program& program) {
         }
     };
     inspectStatements(inspectStatements, program.statements);
-
-    return {diagnostics_, symbolsDeclared_, scopes_.size(), std::move(model_)};
-}
-
-} // namespace basicc::semantic
