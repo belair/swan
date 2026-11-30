@@ -101,6 +101,7 @@ void SemanticAnalyzer::predeclare(const ast::Stmt& statement) {
             auto& symbol = scopes_[currentScope_].symbols.at(statement.name);
             symbol.arity = statement.parameters.size();
             model_.symbols[symbol.id].arity = symbol.arity;
+            model_.symbols[symbol.id].isExtern = statement.isExtern;
             model_.declarations[&statement] = symbol.id;
         }
         break;
@@ -253,7 +254,8 @@ void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
         if (statement.condition) analyzeExpression(*statement.condition);
         ++loopDepth_;
         enterScope();
-        declare(statement.name, "loop variable", statement.location);
+        if (declare(statement.name, "loop variable", statement.location))
+            model_.declarations[&statement] = scopes_[currentScope_].symbols.at(statement.name).id;
         analyzeStatements(statement.body);
         leaveScope();
         --loopDepth_;
