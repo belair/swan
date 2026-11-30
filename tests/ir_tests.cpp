@@ -93,6 +93,50 @@ int main() {
     assert(aggregateIR.module.types.size() == 2);
     assert(aggregateIR.module.types.front().members.size() == 1);
 
+    auto enumAndStringProgram = buildFrontend(
+        "enum Direction\\n"
+        "    North\\n"
+        "    South\\n"
+        "fn direction() -> Direction\\n"
+        "    return Direction.South\\n"
+        "fn greeting() -> string\\n"
+        "    return \\"Swan\\" + \\"Lang\\"\\n"
+        "let initialDirection = Direction.North\\n"
+    );
+
+    assert(enumAndStringProgram.semantic.ok());
+
+    auto enumAndStringIR = generator.generate(
+        enumAndStringProgram.program,
+        enumAndStringProgram.semantic
+    );
+
+    assert(enumAndStringIR.ok());
+
+    bool sawEnumVariant = false;
+    bool sawStringConcatenation = false;
+
+    for (const auto& function : enumAndStringIR.module.functions) {
+        for (const auto& block : function.blocks) {
+            for (const auto& instruction : block.instructions) {
+                if (instruction.opcode == basicc::ir::Opcode::Constant &&
+                    instruction.type.kind == basicc::ir::TypeKind::Enum &&
+                    instruction.text == "1") {
+                    sawEnumVariant = true;
+                }
+
+                if (instruction.opcode == basicc::ir::Opcode::Binary &&
+                    instruction.text == "+" &&
+                    instruction.type.kind == basicc::ir::TypeKind::String) {
+                    sawStringConcatenation = true;
+                }
+            }
+        }
+    }
+
+    assert(sawEnumVariant);
+    assert(sawStringConcatenation);
+
     auto invalidProgram = buildFrontend(
         "let value = missing\n"
     );
