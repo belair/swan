@@ -182,12 +182,35 @@ void SemanticAnalyzer::predeclare(const ast::Stmt& statement) {
             const auto parentScope = currentScope_;
             enterScope();
             for (const auto& member : statement.body) {
-                if (member) predeclare(*member);
+                if (!member) continue;
+                predeclare(*member);
+                if (member->kind == K::Variant) {
+                    const auto variantDeclaration = model_.declarations.find(member.get());
+                    if (variantDeclaration != model_.declarations.end()) {
+                        SymbolInfo& variant = model_.symbols[variantDeclaration->second];
+                        variant.declaredType = statement.name;
+                        variant.arity = member->parameters.size();
+                        for (const std::string& payload : member->parameters) {
+                            const std::size_t separator = payload.find(':');
+                            variant.parameterTypes.push_back(
+                                separator == std::string::npos
+                                    ? std::string{}
+                                    : payload.substr(separator + 1)
+                            );
+                        }
+                    }
+                }
             }
 
             AggregateInfo info;
             info.symbol = id;
             info.isEnum = statement.kind == K::Enum;
+            for (const auto& member : statement.body) {
+                if (member && member->kind == K::Variant &&
+                    !member->parameters.empty()) {
+                    info.hasPayload = true;
+                }
+            }
             for (const auto& member : statement.body) {
                 if (!member) continue;
                 const auto declaration = model_.declarations.find(member.get());
@@ -603,6 +626,15 @@ std::string SemanticAnalyzer::inferExpressionType(const ast::Expr& expression) {
             result = "int";
             break;
         }
+        const auto payloadEnum = model_.typeSymbols.find(canonicalMemberBase);
+        if (expression.value == "tag" && payloadEnum != model_.typeSymbols.end()) {
+            const auto aggregate = model_.aggregates.find(payloadEnum->second);
+            if (aggregate != model_.aggregates.end() &&
+                aggregate->second.isEnum && aggregate->second.hasPayload) {
+                result = "int";
+                break;
+            }
+        }
         std::string aggregateType = canonicalMemberBase;
         const auto* aggregateSymbol = lookup(aggregateType);
         const auto typeId = aggregateSymbol && aggregateSymbol->kind == Symbol::Kind::Type
@@ -666,6 +698,8 @@ std::string SemanticAnalyzer::inferExpressionType(const ast::Expr& expression) {
                     ? "Task<" + (callee->returnType.empty() ? std::string("void") :
                                   callee->returnType) + ">"
                     : callee->returnType;
+            } else if (callee && callee->kind == SymbolKind::Variant) {
+                result = callee->declaredType;
             } else if (expression.left->kind == K::Identifier) {
                 const auto* named = lookup(expression.left->value);
                 if (named && named->kind == Symbol::Kind::Type) {
@@ -737,6 +771,32 @@ void SemanticAnalyzer::analyzeCall(const ast::Expr& expression) {
     }
 
     const auto* callable = model_.resolve(callee);
+    if (callable && callable->kind == SymbolKind::Variant) {
+        if (callable->arity != expression.arguments.size()) {
+            report("Enum variant '" + callable->name + "' expects " +
+                   std::to_string(callable->arity) + " payload value(s), but " +
+                   std::to_string(expression.arguments.size()) + " provided",
+                   expression.location);
+            return;
+        }
+        const std::size_t count = std::min(
+            callable->parameterTypes.size(),
+            expression.arguments.size()
+        );
+        for (std::size_t index = 0; index < count; ++index) {
+            if (!expression.arguments[index] ||
+                callable->parameterTypes[index].empty()) continue;
+            const std::string actual = inferExpressionType(*expression.arguments[index]);
+            if (!actual.empty() &&
+                !typesCompatible(callable->parameterTypes[index], actual)) {
+                report("Payload " + std::to_string(index + 1) + " of enum variant '" +
+                       callable->name + "' expects " + callable->parameterTypes[index] +
+                       ", got " + actual,
+                       expression.arguments[index]->location);
+            }
+        }
+        return;
+    }
     if (!callable || callable->kind != SymbolKind::Function) {
         if (callee.kind != ast::Expr::Kind::Identifier)
             report("Expression is not callable", callee.location);
@@ -1167,6 +1227,14 @@ void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
         }
         break;
     case K::Variant:
+        for (const std::string& payload : statement.parameters) {
+            const std::size_t separator = payload.find(':');
+            if (separator == std::string::npos) {
+                report("Enum payload fields require an explicit type", statement.location);
+            } else {
+                validateTypeName(payload.substr(separator + 1), statement.location);
+            }
+        }
         if (statement.expression) analyzeExpression(*statement.expression);
         break;
     case K::Import:

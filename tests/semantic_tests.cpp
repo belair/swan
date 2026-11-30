@@ -178,6 +178,29 @@ int main() {
         "        return self.name\n");
     assert(selfMember.ok());
 
+    auto payloadEnum = analyze(
+        "enum Result\n"
+        "    Ok(value int)\n"
+        "    Failed\n"
+        "let success = Result.Ok(42)\n"
+        "let failed = Result.Failed\n"
+        "match success\n"
+        "    case Result.Ok\n"
+        "        pass\n"
+        "    case Result.Failed\n"
+        "        pass\n");
+    assert(payloadEnum.ok());
+    auto payloadMismatch = analyze(
+        "enum Result\n"
+        "    Ok(value int)\n"
+        "let invalid = Result.Ok(\"wrong\")\n");
+    assert(!payloadMismatch.ok());
+    auto payloadArityMismatch = analyze(
+        "enum Result\n"
+        "    Ok(value int)\n"
+        "let invalid = Result.Ok()\n");
+    assert(!payloadArityMismatch.ok());
+
     auto enumMatch = analyze(
         "enum State\n"
         "    Ready\n"

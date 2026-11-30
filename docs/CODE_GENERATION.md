@@ -26,7 +26,7 @@ ABI lowering, object emission, and linking.
 - Direct calls to emitted Swan functions and statically resolved function references.
 - Indirect calls when the function-reference target and signature are statically known.
 - Struct declarations, positional struct construction, and local struct field reads/writes.
-- Payload-free enum declarations, variant constants, enum-typed local storage and scalar comparisons.
+- Payload-free enums use integer discriminants. Payload-bearing enums use tagged C structs with typed variant unions, positional payload construction, and tag-based equality/matching.
 - The one-argument `print`, `println`, and `log` runtime intrinsics.
 - String concatenation and single-byte string indexing using compiler-managed
   stack storage (no heap allocator), with runtime bounds checks.

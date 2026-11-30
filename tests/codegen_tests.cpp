@@ -117,6 +117,22 @@ int main() {
     enumValue.text = "1";
     entry.instructions.push_back(enumValue);
 
+    basicc::ir::TypeDeclaration outcome;
+    outcome.symbol = 50;
+    outcome.name = "Outcome";
+    outcome.kind = "enum";
+    basicc::ir::TypeMember someVariant;
+    someVariant.symbol = 51;
+    someVariant.name = "Some";
+    someVariant.payloadNames = {"value"};
+    someVariant.payloadTypes = {{basicc::ir::TypeKind::Int, "i64"}};
+    outcome.members.push_back(someVariant);
+    basicc::ir::TypeMember noneVariant;
+    noneVariant.symbol = 52;
+    noneVariant.name = "None";
+    outcome.members.push_back(noneVariant);
+    module.types.push_back(outcome);
+
     basicc::ir::TypeDeclaration player;
     player.symbol = 20;
     player.name = "Player";
@@ -286,6 +302,29 @@ int main() {
     arrayLength.text = "length";
     module.functions.front().blocks.front().instructions.push_back(arrayLength);
 
+    basicc::ir::Instruction enumPayload;
+    enumPayload.opcode = basicc::ir::Opcode::EnumConstruct;
+    enumPayload.result = 34;
+    enumPayload.type = {basicc::ir::TypeKind::Aggregate, "Outcome"};
+    enumPayload.operands = {25};
+    enumPayload.symbol = 51;
+    module.functions.front().blocks.front().instructions.push_back(enumPayload);
+
+    basicc::ir::Instruction enumEmpty;
+    enumEmpty.opcode = basicc::ir::Opcode::EnumConstruct;
+    enumEmpty.result = 35;
+    enumEmpty.type = {basicc::ir::TypeKind::Aggregate, "Outcome"};
+    enumEmpty.symbol = 52;
+    module.functions.front().blocks.front().instructions.push_back(enumEmpty);
+
+    basicc::ir::Instruction enumCompare;
+    enumCompare.opcode = basicc::ir::Opcode::Binary;
+    enumCompare.result = 36;
+    enumCompare.type = {basicc::ir::TypeKind::Bool, "bool"};
+    enumCompare.operands = {34, 35};
+    enumCompare.text = "==";
+    module.functions.front().blocks.front().instructions.push_back(enumCompare);
+
     const auto generated = basicc::codegen::CBackend{}.generate(module);
     assert(generated.ok());
     assert(!generated.source.empty());
@@ -318,6 +357,9 @@ int main() {
     assert(generated.source.find("v31 = v30->index") != std::string::npos);
     assert(generated.source.find("v32 = *((int64_t *)v30->array.data") != std::string::npos);
     assert(generated.source.find("v33 = v27.length") != std::string::npos);
+    assert(generated.source.find("struct swan_type_Outcome") != std::string::npos);
+    assert(generated.source.find(".payload.Some = { .value = v25 }") != std::string::npos);
+    assert(generated.source.find("v36 = (v34.tag == v35.tag)") != std::string::npos);
 
 
     const std::string generatedPath = "basicc_codegen_generated_test.c";
@@ -341,7 +383,7 @@ int main() {
 
     // A by-value recursive aggregate has no finite C object layout.
     auto recursiveLayout = module;
-    recursiveLayout.types[1].members.push_back({
+    recursiveLayout.types[2].members.push_back({
         23, "next", {basicc::ir::TypeKind::Aggregate, "Player"}
     });
     const auto recursiveResult =
@@ -353,7 +395,7 @@ int main() {
 
     // Aggregate fields must resolve to declarations in the same module.
     auto missingAggregate = module;
-    missingAggregate.types[1].members.push_back({
+    missingAggregate.types[2].members.push_back({
         24, "unknown", {basicc::ir::TypeKind::Aggregate, "MissingType"}
     });
     const auto missingAggregateResult =

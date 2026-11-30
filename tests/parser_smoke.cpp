@@ -149,6 +149,16 @@ int main() {
 
     {
         const auto parsed = parse(
+            "enum Result\n"
+            "    Ok(value int)\n"
+            "    Failed\n");
+        assert(parsed.ok());
+        assert(parsed.program.statements[0]->body[0]->parameters.size() == 1);
+        assert(parsed.program.statements[0]->body[0]->parameters[0] == "value:int");
+    }
+
+    {
+        const auto parsed = parse(
             "let values = [1, 2, 3]\n");
         assert(parsed.ok());
         assert(parsed.program.statements[0]->expression->kind ==

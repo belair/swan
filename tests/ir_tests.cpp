@@ -122,6 +122,38 @@ int main() {
     assert(sawIteratorHasNext);
     assert(sawIteratorNext);
 
+    auto payloadEnumProgram = buildFrontend(
+        "enum Result\n"
+        "    Ok(value int)\n"
+        "    Failed\n"
+        "let success = Result.Ok(42)\n"
+        "let failed = Result.Failed\n"
+        "match success\n"
+        "    case Result.Ok\n"
+        "        pass\n"
+        "    case Result.Failed\n"
+        "        pass\n"
+    );
+    assert(payloadEnumProgram.semantic.ok());
+    auto payloadEnumIR = generator.generate(
+        payloadEnumProgram.program,
+        payloadEnumProgram.semantic
+    );
+    assert(payloadEnumIR.ok());
+    assert(payloadEnumIR.module.types.size() == 1);
+    assert(payloadEnumIR.module.types.front().kind == "enum");
+    assert(payloadEnumIR.module.types.front().members.front().payloadNames.size() == 1);
+    bool sawPayloadConstruction = false;
+    for (const auto& function : payloadEnumIR.module.functions) {
+        for (const auto& block : function.blocks) {
+            for (const auto& instruction : block.instructions) {
+                sawPayloadConstruction |= instruction.opcode ==
+                    basicc::ir::Opcode::EnumConstruct;
+            }
+        }
+    }
+    assert(sawPayloadConstruction);
+
     auto aggregateProgram = buildFrontend(
         "struct User\n"
         "    id int\n"

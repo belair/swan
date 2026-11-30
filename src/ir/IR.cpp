@@ -52,7 +52,10 @@ Type typeFromName(
         if (type != model->typeSymbols.end()) {
             const auto aggregate = model->aggregates.find(type->second);
             if (aggregate != model->aggregates.end() && aggregate->second.isEnum) {
-                return makeType(TypeKind::Enum, name);
+                return makeType(
+                    aggregate->second.hasPayload ? TypeKind::Aggregate : TypeKind::Enum,
+                    name
+                );
             }
         }
     }
@@ -330,7 +333,7 @@ struct IRGenerator::FunctionBuilder {
                     return false;
                 }
 
-                enumType = makeType(TypeKind::Enum, typeInfo->name);
+                enumType = typeFromName(typeInfo->name, &semanticModel);
                 ordinal = index;
                 return true;
             }
@@ -369,6 +372,16 @@ struct IRGenerator::FunctionBuilder {
             Type enumType;
             std::size_t ordinal = 0;
             if (enumVariantValue(symbol, enumType, ordinal)) {
+                if (enumType.kind == TypeKind::Aggregate) {
+                    return emitValue(
+                        Opcode::EnumConstruct,
+                        std::move(enumType),
+                        {},
+                        info->name,
+                        expression.location,
+                        symbol
+                    );
+                }
                 return emitValue(
                     Opcode::Constant,
                     std::move(enumType),
@@ -415,6 +428,26 @@ struct IRGenerator::FunctionBuilder {
         for (const auto& argument : expression.arguments) {
             if (argument) {
                 arguments.push_back(lowerExpression(*argument));
+            }
+        }
+
+        const SymbolId calleeSymbol = referenceId(*expression.left);
+        const semantic::SymbolInfo* calleeInfo = semanticModel.find(calleeSymbol);
+        if (calleeInfo != nullptr &&
+            calleeInfo->kind == semantic::SymbolKind::Variant) {
+            const Type enumType = typeFromName(
+                calleeInfo->declaredType,
+                &semanticModel
+            );
+            if (enumType.kind == TypeKind::Aggregate) {
+                return emitValue(
+                    Opcode::EnumConstruct,
+                    enumType,
+                    std::move(arguments),
+                    calleeInfo->name,
+                    expression.location,
+                    calleeSymbol
+                );
             }
         }
 
@@ -673,6 +706,18 @@ struct IRGenerator::FunctionBuilder {
             std::size_t ordinal = 0;
             if (memberSymbol != InvalidSymbol &&
                 enumVariantValue(memberSymbol, enumType, ordinal)) {
+                if (enumType.kind == TypeKind::Aggregate) {
+                    const semantic::SymbolInfo* variant =
+                        semanticModel.find(memberSymbol);
+                    return emitValue(
+                        Opcode::EnumConstruct,
+                        std::move(enumType),
+                        {},
+                        variant ? variant->name : expression.value,
+                        expression.location,
+                        memberSymbol
+                    );
+                }
                 return emitValue(
                     Opcode::Constant,
                     std::move(enumType),
@@ -1346,6 +1391,23 @@ void collectDeclarations(
                     loweredMember.symbol = memberId;
                     loweredMember.name = member->name;
                     loweredMember.type = typeFromName(member->declaredType, &model);
+                    if (member->kind == semantic::SymbolKind::Variant) {
+                        for (const auto& astMember : statement->body) {
+                            if (!astMember || astMember->name != member->name ||
+                                astMember->kind != ast::Stmt::Kind::Variant) continue;
+                            for (const std::string& payload : astMember->parameters) {
+                                const std::size_t separator = payload.find(':');
+                                if (separator == std::string::npos) continue;
+                                loweredMember.payloadNames.push_back(
+                                    payload.substr(0, separator)
+                                );
+                                loweredMember.payloadTypes.push_back(
+                                    typeFromName(payload.substr(separator + 1), &model)
+                                );
+                            }
+                            break;
+                        }
+                    }
                     declaration.members.push_back(std::move(loweredMember));
                 }
             }
@@ -1624,6 +1686,7 @@ std::vector<Diagnostic> Verifier::verify(const Module& module) const {
                 const bool producesValue =
                     instruction.opcode == Opcode::Constant ||
                     instruction.opcode == Opcode::ArrayConstruct ||
+                    instruction.opcode == Opcode::EnumConstruct ||
                     instruction.opcode == Opcode::FunctionReference ||
                     instruction.opcode == Opcode::Allocate ||
                     instruction.opcode == Opcode::Load ||
@@ -1677,6 +1740,7 @@ std::vector<Diagnostic> Verifier::verify(const Module& module) const {
                     break;
 
                 case Opcode::ArrayConstruct:
+                case Opcode::EnumConstruct:
                     validArity = true;
                     break;
 
@@ -2045,6 +2109,8 @@ const char* opcodeName(Opcode opcode) noexcept {
         return "constant";
     case Opcode::ArrayConstruct:
         return "array_construct";
+    case Opcode::EnumConstruct:
+        return "enum_construct";
     case Opcode::FunctionReference:
         return "function_ref";
     case Opcode::Allocate:

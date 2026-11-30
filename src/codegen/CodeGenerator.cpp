@@ -109,6 +109,32 @@ const TypeMember* memberForName(const TypeDeclaration& type, const std::string& 
     return nullptr;
 }
 
+bool enumHasPayload(const TypeDeclaration& declaration) {
+    if (declaration.kind != "enum") return false;
+    for (const TypeMember& member : declaration.members) {
+        if (!member.payloadTypes.empty()) return true;
+    }
+    return false;
+}
+
+const TypeMember* variantForSymbol(
+    const Module& module,
+    SymbolId symbol,
+    const TypeDeclaration*& owner
+) {
+    for (const TypeDeclaration& declaration : module.types) {
+        if (declaration.kind != "enum") continue;
+        for (const TypeMember& member : declaration.members) {
+            if (member.symbol == symbol) {
+                owner = &declaration;
+                return &member;
+            }
+        }
+    }
+    owner = nullptr;
+    return nullptr;
+}
+
 Type symbolType(const Module& module, SymbolId id) {
     if (id < module.symbols.size() && module.symbols[id].id == id) {
         const std::string& name = module.symbols[id].declaredType;
@@ -130,7 +156,9 @@ Type symbolType(const Module& module, SymbolId id) {
         if (!name.empty()) {
             if (const TypeDeclaration* declaration = typeForName(module, name)) {
                 if (declaration->kind == "enum")
-                    return {TypeKind::Enum, name};
+                    return enumHasPayload(*declaration)
+                        ? Type{TypeKind::Aggregate, name}
+                        : Type{TypeKind::Enum, name};
             }
             return {TypeKind::Aggregate, name};
         }
@@ -375,6 +403,36 @@ private:
                 << ", .element_size = sizeof(" << cType(elementType) << ") };\n";
             return;
         }
+        case Opcode::EnumConstruct: {
+            const TypeDeclaration* owner = nullptr;
+            const TypeMember* variant = variantForSymbol(module_, in.symbol, owner);
+            if (!owner || !variant || !enumHasPayload(*owner)) {
+                error("Enum construction references an unknown payload variant", in.location);
+                return;
+            }
+            if (!in.operands.empty() &&
+                in.operands.size() != variant->payloadTypes.size()) {
+                error("Enum payload argument count does not match variant declaration",
+                      in.location);
+                return;
+            }
+            const std::size_t tag = static_cast<std::size_t>(
+                std::distance(owner->members.data(), variant)
+            );
+            out << "    " << result << " = (struct swan_type_"
+                << cIdentifier(owner->name) << "){ .tag = " << tag;
+            if (!in.operands.empty()) {
+                out << ", .payload." << cIdentifier(variant->name) << " = {";
+                for (std::size_t i = 0; i < in.operands.size(); ++i) {
+                    if (i) out << ", ";
+                    out << "." << cIdentifier(variant->payloadNames[i])
+                        << " = " << operand(in, i);
+                }
+                out << "}";
+            }
+            out << " };\n";
+            return;
+        }
         case Opcode::Allocate:
             // Allocate is a compiler IR stack slot, never a heap operation.
             if (in.symbol == InvalidSymbol)
@@ -470,6 +528,17 @@ private:
                     return;
                 }
 
+                if (leftType.kind == TypeKind::Aggregate &&
+                    rightType.kind == TypeKind::Aggregate &&
+                    leftType.name == rightType.name &&
+                    (op == "==" || op == "!=")) {
+                    const TypeDeclaration* aggregate = typeForName(module_, leftType.name);
+                    if (aggregate && enumHasPayload(*aggregate)) {
+                        out << "    " << result << " = (" << left << ".tag "
+                            << op << " " << right << ".tag);\n";
+                        return;
+                    }
+                }
                 if (op == "<=>") {
                     out << "    " << result << " = ((" << left << " > " << right
                         << ") - (" << left << " < " << right << "));\n";
@@ -565,9 +634,16 @@ private:
             {
                 const Type baseType = valueTypes_.count(in.operands[0])
                     ? valueTypes_.at(in.operands[0]) : Type{};
+                const TypeDeclaration* aggregate =
+                    baseType.kind == TypeKind::Aggregate
+                        ? typeForName(module_, baseType.name) : nullptr;
                 if (baseType.kind == TypeKind::Array && in.text == "length") {
                     out << "    " << result << " = " << operand(in, 0)
                         << ".length;\n";
+                } else if (aggregate && enumHasPayload(*aggregate) &&
+                           in.text == "tag") {
+                    out << "    " << result << " = " << operand(in, 0)
+                        << ".tag;\n";
                 } else {
                     out << "    " << result << " = " << operand(in, 0)
                         << "." << cIdentifier(in.text) << ";\n";
@@ -876,6 +952,22 @@ Result CBackend::generate(const ir::Module& module) const {
                     << cIdentifier(member.name) << ";\n";
             out << "};\n";
         } else if (type.kind == "enum") {
+            if (enumHasPayload(type)) {
+                out << "struct swan_type_" << cIdentifier(type.name) << " {\n"
+                    << "    int64_t tag;\n"
+                    << "    union {\n";
+                for (const TypeMember& variant : type.members) {
+                    if (variant.payloadTypes.empty()) continue;
+                    out << "        struct {\n";
+                    for (std::size_t field = 0;
+                         field < variant.payloadTypes.size(); ++field) {
+                        out << "            " << cType(variant.payloadTypes[field])
+                            << " " << cIdentifier(variant.payloadNames[field]) << ";\n";
+                    }
+                    out << "        } " << cIdentifier(variant.name) << ";\n";
+                }
+                out << "    } payload;\n};\n";
+            }
             for (std::size_t i = 0; i < type.members.size(); ++i) {
                 out << "static const int64_t swan_enum_" << cIdentifier(type.name)
                     << "_" << cIdentifier(type.members[i].name)

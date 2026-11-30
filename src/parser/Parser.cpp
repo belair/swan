@@ -455,6 +455,24 @@ std::unique_ptr<S> Parser::statement() {
         node->kind = S::Kind::Variant;
         node->location = peek().location;
         node->name = advance().lexeme;
+        if (match(K::LeftParen)) {
+            if (!check(K::RightParen)) {
+                do {
+                    if (!check(K::Identifier)) {
+                        consume(K::Identifier, "Expected enum payload field name");
+                        break;
+                    }
+                    std::string payload = advance().lexeme;
+                    if (!isTypeToken(peek().kind)) {
+                        report("Expected enum payload field type");
+                        break;
+                    }
+                    payload += ":" + advance().lexeme;
+                    node->parameters.push_back(std::move(payload));
+                } while (match(K::Comma));
+            }
+            consume(K::RightParen, "Expected ')' after enum payload fields");
+        }
         return node;
     }
 

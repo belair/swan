@@ -40,6 +40,7 @@ struct Type {
 enum class Opcode {
     Constant,
     ArrayConstruct,
+    EnumConstruct,
     FunctionReference,
     Allocate,
     Load,
@@ -111,6 +112,8 @@ struct TypeMember {
     SymbolId symbol{InvalidSymbol};
     std::string name;
     Type type{};
+    std::vector<std::string> payloadNames;
+    std::vector<Type> payloadTypes;
 };
 
 struct TypeDeclaration {

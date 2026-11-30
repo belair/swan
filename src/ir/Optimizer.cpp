@@ -15,6 +15,7 @@ bool isPureRemovable(const Instruction& instruction) {
     switch (instruction.opcode) {
     case Opcode::Constant:
     case Opcode::ArrayConstruct:
+    case Opcode::EnumConstruct:
     case Opcode::FunctionReference:
         return instruction.result != InvalidValue;
 
