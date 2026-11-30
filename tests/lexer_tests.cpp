@@ -562,6 +562,7 @@ static void testSwiftRawStrings() {
         if (token.kind == TokenKind::String) strings.push_back(token.lexeme);
     }
     require(strings.size() == 3);
+    for (const auto& value : strings) std::cerr << "raw-string-value=[" << value << "]\\n";
     require(strings[0] == "raw \\n text");
     require(strings[1] == "a # quote and \\ slash");
     require(strings[2] == "multi\nline");
