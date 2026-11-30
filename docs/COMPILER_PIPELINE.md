@@ -12,8 +12,9 @@ optimization in a fixed order.
 3. Semantic errors stop compilation before IR generation.
 4. IR generation errors stop compilation before optimization.
 5. Generated IR is verified before optimization when verification is enabled.
-6. The optimizer verifies input and output IR whenever an optimization level is
-   enabled.
+6. Input IR is verified once: by the compiler before optimization when
+   `verifyIR` is enabled, or by the optimizer when that compiler check is
+   disabled. The optimizer always verifies its output when optimization runs.
 7. Diagnostics retain their compiler stage, filename, and source location.
 8. AST and semantic-model pointer lifetimes are contained inside the compile
    operation; the returned IR owns its data.
@@ -24,6 +25,16 @@ optimization in a fixed order.
 - `Basic`: remove unreachable basic blocks and unused pure instructions.
 - `Aggressive`: currently uses the same proven-safe passes as Basic. It is a
   reserved level until additional semantics-preserving passes are implemented.
+
+## Performance characteristics
+
+- IR builder block lookup is constant-time because builder-owned block IDs are
+  dense and monotonic; invalid IDs are still checked before indexing.
+- Dead pure instruction elimination builds definition/use information once and
+  uses a worklist instead of repeatedly rescanning the function.
+- The compiler reuses its pre-optimization verification result rather than
+  running the optimizer's input verifier a second time.
+- Potentially trapping arithmetic and memory operations remain non-removable.
 
 The initial optimizer is deliberately conservative. It never removes stores,
 loads, allocations, calls, iterator state operations, or aggregate writes.
