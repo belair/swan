@@ -126,6 +126,36 @@ static void testStandaloneCarriageReturnLineEndings() {
     require(secondOnLineTwo && logOnLineThree);
 }
 
+static void testIncrementalLookaheadAndCheckpoint() {
+    basicc::Lexer lexer("if: true\n    log: ready\n");
+    require(lexer.peekNextToken().kind == TokenKind::KwIf);
+    require(lexer.peekNextToken().lexeme == "if");
+    const auto checkpoint = lexer.saveState();
+    const auto first = lexer.nextToken();
+    require(first.kind == TokenKind::KwIf && first.lexeme == "if");
+    require(lexer.nextToken().kind == TokenKind::Colon);
+    lexer.restoreState(checkpoint);
+    const auto replayed = lexer.nextToken();
+    require(replayed.kind == first.kind && replayed.lexeme == first.lexeme);
+    require(replayed.location.offset == first.location.offset);
+    bool sawIndent = false, sawDedent = false;
+    for (;;) {
+        const auto token = lexer.nextToken();
+        sawIndent |= token.kind == TokenKind::Indent;
+        sawDedent |= token.kind == TokenKind::Dedent;
+        if (token.kind == TokenKind::EndOfFile) break;
+    }
+    require(sawIndent && sawDedent);
+}
+
+static void testTokenizeAfterIncrementalUseResets() {
+    basicc::Lexer lexer("let: x = 1\n");
+    require(lexer.nextToken().kind == TokenKind::KwLet);
+    const auto batch = lexer.tokenize();
+    require(batch.ok() && batch.tokens.front().kind == TokenKind::KwLet);
+    require(batch.tokens.back().kind == TokenKind::EndOfFile);
+}
+
 static void testEmptyAndNoFinalNewline() {
     basicc::Lexer empty(""); const auto a=empty.tokenize();
     require(a.ok()&&a.tokens.size()==1&&a.tokens.front().kind==TokenKind::EndOfFile);
@@ -138,6 +168,6 @@ int main() {
     testStringsCommentsAndNewlines(); testNumericTokens(); testLocations();
     testBlankAndCommentIndentationIsIgnored(); testInvalidIndentation(); testUnterminatedString();
     testInvalidOperator(); testAsciiIdentifiersAndFnThreadBoundary(); testUnknownEscapeIsDiagnosed();
-    testRepeatedTokenizationIsStable(); testStandaloneCarriageReturnLineEndings(); testEmptyAndNoFinalNewline();
+    testRepeatedTokenizationIsStable(); testStandaloneCarriageReturnLineEndings(); testIncrementalLookaheadAndCheckpoint(); testTokenizeAfterIncrementalUseResets(); testEmptyAndNoFinalNewline();
     return 0;
 }
