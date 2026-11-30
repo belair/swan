@@ -88,12 +88,17 @@ enum or translate token kinds between the lexer and parser.
 
 - Identifiers begin with an ASCII letter or underscore and continue with ASCII
   letters, digits, or underscores.
-- Integer literals contain decimal digits.
-- Floating-point literals contain digits, a decimal point, and at least one
-  digit after the point.
+- Integer literals support decimal, hexadecimal (`0x`), binary (`0b`), and
+  octal (`0o`) bases. Underscores may separate digits but cannot lead, trail,
+  or repeat.
+- Floating-point literals support decimal fractions and scientific exponents,
+  including signed exponents and leading-dot forms such as `.5e-2`.
+- Malformed radix prefixes, digit separators, and exponents produce lexical
+  diagnostics and `Error` tokens.
 - Single-quoted and double-quoted strings are supported.
 - String escapes: `\\n`, `\\r`, `\\t`, `\\0`, `\\\\`, `\\"`, and `\\'`.
-- `#` and `//` begin comments that continue to the end of the line.
+- `#` and `//` begin line comments.
+- `/* ... */` block comments may span lines and nest recursively.
 
 ### Operators and punctuation
 
