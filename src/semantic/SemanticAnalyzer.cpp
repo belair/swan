@@ -273,12 +273,23 @@ void SemanticAnalyzer::analyzeExpression(const ast::Expr& expression) {
                     if (binding && !target->mutableBinding)
                         report("Cannot assign to immutable binding '" + target->name + "'",
                                expression.location);
-                    else if (!binding)
+                    else if (!binding && target->kind != Symbol::Kind::Field)
                         report("Expression '" + target->name + "' is not an assignable binding",
                                expression.location);
                 }
             }
             analyzeExpression(*expression.left);
+            if (expression.left->kind == K::Member) {
+                const auto* member = model_.resolve(*expression.left);
+                if (!member || member->kind != SymbolKind::Field)
+                    report("Only stored fields can be assigned through member access",
+                           expression.left->location);
+            } else if (expression.left->kind == K::Index) {
+                const auto baseType = expression.left->left
+                    ? inferExpressionType(*expression.left->left) : std::string{};
+                if (canonicalType(baseType) == "string")
+                    report("String indices are read-only", expression.left->location);
+            }
         }
         if (expression.right) analyzeExpression(*expression.right);
         break;
