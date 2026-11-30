@@ -1,18 +1,45 @@
 #include "basicc/parser/Parser.hpp"
 
+#include <algorithm>
 #include <utility>
 
 namespace basicc::parser {
+
 using K = TokenKind;
 using T = Token;
 using E = ast::Expr;
 using S = ast::Stmt;
 
 namespace {
+
 bool isTypeToken(K kind) {
     return kind == K::Identifier || kind == K::KwReserved;
 }
+
+bool isAssignmentOperator(K kind) {
+    switch (kind) {
+    case K::Equal:
+    case K::PlusEqual:
+    case K::MinusEqual:
+    case K::StarEqual:
+    case K::SlashEqual:
+    case K::PercentEqual:
+    case K::PowerEqual:
+    case K::IntegerDivideEqual:
+    case K::AmpersandEqual:
+    case K::PipeEqual:
+    case K::CaretEqual:
+    case K::ShiftLeftEqual:
+    case K::ShiftRightEqual:
+    case K::ShiftRightUnsignedEqual:
+    case K::NullCoalescingEqual:
+        return true;
+    default:
+        return false;
+    }
 }
+
+} // namespace
 
 Parser::Parser(std::vector<T> tokens)
     : tokens_(std::move(tokens)) {
@@ -20,15 +47,15 @@ Parser::Parser(std::vector<T> tokens)
         T eof;
         eof.kind = K::EndOfFile;
         if (!tokens_.empty()) {
-            eof.location = tokens_.back().location;
+            eof.location = tokens_.back().endLocation;
         }
         tokens_.push_back(std::move(eof));
     }
 }
 
 const T& Parser::peek(std::size_t lookahead) const {
-    const auto index = current_ + lookahead;
-    return tokens_[index < tokens_.size() ? index : tokens_.size() - 1];
+    const std::size_t index = current_ + lookahead;
+    return tokens_[std::min(index, tokens_.size() - 1)];
 }
 
 const T& Parser::previous() const {
@@ -47,6 +74,7 @@ bool Parser::match(K kind) {
     if (!check(kind)) {
         return false;
     }
+
     advance();
     return true;
 }
@@ -55,6 +83,7 @@ const T& Parser::advance() {
     if (!atEnd()) {
         ++current_;
     }
+
     return previous();
 }
 
@@ -62,6 +91,7 @@ const T& Parser::consume(K kind, const std::string& message) {
     if (check(kind)) {
         return advance();
     }
+
     report(message);
     return peek();
 }
@@ -71,30 +101,44 @@ void Parser::report(const std::string& message) {
 }
 
 void Parser::skipSeparators() {
-    while (match(K::Newline) || match(K::Semicolon)) {
+    while (check(K::Newline) || check(K::Semicolon)) {
+        advance();
     }
 }
 
 void Parser::synchronize() {
-    while (!atEnd() && !check(K::Dedent)) {
+    while (!atEnd()) {
+        if (check(K::Dedent)) {
+            return;
+        }
+
         if (current_ > 0 && previous().kind == K::Newline) {
             return;
         }
+
         switch (peek().kind) {
-            case K::KwLet:
-            case K::KwVar:
-            case K::KwConst:
-            case K::KwFn:
-            case K::KwIf:
-            case K::KwWhile:
-            case K::KwFor:
-            case K::KwReturn:
-            case K::KwStruct:
-            case K::KwEnum:
-                return;
-            default:
-                advance();
-                break;
+        case K::KwLet:
+        case K::KwVar:
+        case K::KwConst:
+        case K::KwFn:
+        case K::KwFnThread:
+        case K::KwIf:
+        case K::KwGuard:
+        case K::KwMatch:
+        case K::KwWhile:
+        case K::KwFor:
+        case K::KwLoop:
+        case K::KwReturn:
+        case K::KwImport:
+        case K::KwExport:
+        case K::KwType:
+        case K::KwStruct:
+        case K::KwEnum:
+        case K::KwExtern:
+            return;
+        default:
+            advance();
+            break;
         }
     }
 }
@@ -104,19 +148,25 @@ ParseResult Parser::parse() {
     skipSeparators();
 
     while (!atEnd()) {
-        const auto start = current_;
+        const std::size_t start = current_;
         auto node = declaration();
+
         if (node) {
             program.statements.push_back(std::move(node));
         }
+
         if (current_ == start) {
-            report("Parser made no progress");
+            report("Parser made no progress while parsing a declaration");
             advance();
         }
-        if (!diagnostics_.empty() && !check(K::Newline) &&
-            !check(K::Dedent) && !atEnd()) {
+
+        if (!diagnostics_.empty() &&
+            !check(K::Newline) &&
+            !check(K::Dedent) &&
+            !atEnd()) {
             synchronize();
         }
+
         skipSeparators();
     }
 
@@ -130,49 +180,84 @@ std::unique_ptr<S> Parser::declaration() {
             synchronize();
             return nullptr;
         }
+
         return functionDeclaration(true);
     }
 
     if (check(K::KwReserved) && peek().lexeme == "async") {
         advance();
-        if (!match(K::KwFn)) {
-            report("'async' must be followed by 'fn'");
+
+        bool isThread = false;
+        if (match(K::KwFnThread)) {
+            isThread = true;
+        } else if (!match(K::KwFn)) {
+            report("'async' must be followed by a function declaration");
             synchronize();
             return nullptr;
         }
-        auto function = functionDeclaration(false);
-        if (function) function->isAsync = true;
+
+        auto function = functionDeclaration();
+        if (function) {
+            function->isAsync = true;
+            function->isThread = isThread;
+        }
         return function;
     }
 
-    if (match(K::KwLet)) return variableDeclaration(S::BindingKind::Let);
-    if (match(K::KwVar)) return variableDeclaration(S::BindingKind::Var);
-    if (match(K::KwConst)) return variableDeclaration(S::BindingKind::Const);
+    if (match(K::KwLet)) {
+        return variableDeclaration(S::BindingKind::Let);
+    }
+
+    if (match(K::KwVar)) {
+        return variableDeclaration(S::BindingKind::Var);
+    }
+
+    if (match(K::KwConst)) {
+        return variableDeclaration(S::BindingKind::Const);
+    }
+
     if (match(K::KwFn) || match(K::KwFnThread)) {
         const bool isThread = previous().kind == K::KwFnThread;
         auto function = functionDeclaration();
-        if (function) function->isThread = isThread;
+        if (function) {
+            function->isThread = isThread;
+        }
         return function;
     }
+
     if (match(K::KwImport)) {
         return simpleDeclaration(S::Kind::Import);
     }
+
     if (match(K::KwExport)) {
         return simpleDeclaration(S::Kind::Export);
     }
+
     if (match(K::KwType)) {
         return simpleDeclaration(S::Kind::Type);
     }
+
     if (match(K::KwStruct)) {
         return simpleDeclaration(S::Kind::Struct);
     }
-    if (check(K::KwReserved) && (peek().lexeme == "class" || peek().lexeme == "union")) {
+
+    if (check(K::KwReserved) &&
+        (peek().lexeme == "class" ||
+         peek().lexeme == "union" ||
+         peek().lexeme == "root")) {
         advance();
         return simpleDeclaration(S::Kind::Struct);
     }
+
     if (match(K::KwEnum)) {
         return simpleDeclaration(S::Kind::Enum);
     }
+
+    if (check(K::KwReserved) && peek().lexeme == "namespace") {
+        advance();
+        return simpleDeclaration(S::Kind::Block);
+    }
+
     return statement();
 }
 
@@ -181,23 +266,54 @@ std::string Parser::typeAnnotation() {
         report("Expected type name");
         return {};
     }
+
     std::string name = advance().lexeme;
-    if (!match(K::Less)) return name;
 
-    std::vector<std::string> arguments;
-    if (!check(K::Greater)) {
-        do {
-            arguments.push_back(typeAnnotation());
-        } while (match(K::Comma));
+    while (match(K::Dot)) {
+        if (!isTypeToken(peek().kind)) {
+            report("Expected a type name after '.'");
+            break;
+        }
+        name += ".";
+        name += advance().lexeme;
     }
-    consume(K::Greater, "Expected '>' after generic type arguments");
 
-    name += "<";
-    for (std::size_t index = 0; index < arguments.size(); ++index) {
-        if (index) name += ",";
-        name += arguments[index];
+    if (match(K::Less)) {
+        std::vector<std::string> arguments;
+
+        if (!check(K::Greater)) {
+            do {
+                const std::size_t before = current_;
+                arguments.push_back(typeAnnotation());
+
+                if (current_ == before) {
+                    report("Expected generic type argument");
+                    break;
+                }
+            } while (match(K::Comma));
+        }
+
+        consume(K::Greater, "Expected '>' after generic type arguments");
+
+        name += "<";
+        for (std::size_t index = 0; index < arguments.size(); ++index) {
+            if (index != 0) {
+                name += ",";
+            }
+            name += arguments[index];
+        }
+        name += ">";
     }
-    name += ">";
+
+    while (match(K::LeftBracket)) {
+        consume(K::RightBracket, "Expected ']' in array type");
+        name += "[]";
+    }
+
+    if (match(K::Question)) {
+        name += "?";
+    }
+
     return name;
 }
 
@@ -214,7 +330,11 @@ std::unique_ptr<S> Parser::variableDeclaration(S::BindingKind bindingKind) {
     }
 
     if (isTypeToken(peek().kind) &&
-        (peek(1).kind == K::Equal || peek(1).kind == K::Less)) {
+        (peek(1).kind == K::Equal ||
+         peek(1).kind == K::Less ||
+         peek(1).kind == K::Question ||
+         peek(1).kind == K::LeftBracket ||
+         peek(1).kind == K::Dot)) {
         node->annotation = typeAnnotation();
     } else if (match(K::QuestionQuestion)) {
         node->annotation = "optional";
@@ -223,8 +343,9 @@ std::unique_ptr<S> Parser::variableDeclaration(S::BindingKind bindingKind) {
     if (match(K::Equal)) {
         node->expression = expression();
     } else {
-        report("Expected '=' and initializer");
+        report("Expected '=' and an initializer");
     }
+
     return node;
 }
 
@@ -236,6 +357,7 @@ std::unique_ptr<S> Parser::ifStatement() {
     node->body = block();
 
     skipSeparators();
+
     if (match(K::KwElse)) {
         if (match(K::KwIf)) {
             auto nested = ifStatement();
@@ -246,6 +368,7 @@ std::unique_ptr<S> Parser::ifStatement() {
             node->alternative = block();
         }
     }
+
     return node;
 }
 
@@ -255,11 +378,15 @@ std::unique_ptr<S> Parser::guardStatement() {
     node->location = previous().location;
     node->condition = expression();
     node->body = block();
+
     skipSeparators();
 
     if (match(K::KwElse)) {
         node->alternative = block();
+    } else {
+        report("Expected 'else' after guard body");
     }
+
     return node;
 }
 
@@ -277,7 +404,12 @@ std::unique_ptr<S> Parser::matchStatement() {
         if (!(check(K::KwReserved) && peek().lexeme == "case")) {
             report("Expected 'case' in match body");
             synchronize();
-            skipSeparators();
+
+            if (check(K::Newline)) {
+                skipSeparators();
+            } else if (!check(K::Dedent) && !atEnd()) {
+                advance();
+            }
             continue;
         }
 
@@ -285,7 +417,16 @@ std::unique_ptr<S> Parser::matchStatement() {
         arm->kind = S::Kind::MatchArm;
         arm->location = advance().location;
         arm->pattern = expression();
-        consume(K::Newline, "Expected a new line after match case");
+
+        if (match(K::KwReserved) && previous().lexeme == "if") {
+            // The AST currently represents a case pattern but has no guard
+            // field. Preserve the guard expression as a diagnostic rather
+            // than silently discarding it.
+            report("Guarded match cases are not represented by the current AST");
+            expression();
+        }
+
+        skipSeparators();
         arm->body = block();
         node->body.push_back(std::move(arm));
         skipSeparators();
@@ -334,6 +475,7 @@ std::unique_ptr<S> Parser::forStatement() {
     if (match(K::KwIn)) {
         node->annotation = "in";
         node->expression = expression();
+
         if (match(K::KwUpto)) {
             node->annotation = "range";
             node->condition = expression();
@@ -352,30 +494,42 @@ std::unique_ptr<S> Parser::functionDeclaration(bool isExtern) {
     node->location = previous().location;
     node->isExtern = isExtern;
 
-    if (check(K::Identifier) || (check(K::KwReserved) &&
-        (peek().lexeme == "init" || peek().lexeme == "deinit" || peek().lexeme == "operator"))) {
+    if (check(K::Identifier) ||
+        (check(K::KwReserved) &&
+         (peek().lexeme == "init" ||
+          peek().lexeme == "deinit" ||
+          peek().lexeme == "operator"))) {
         node->name = advance().lexeme;
     } else {
-        report("Expected function name");
+        consume(K::Identifier, "Expected function name");
     }
 
     consume(K::LeftParen, "Expected '(' after function name");
+
     if (!check(K::RightParen)) {
         do {
             if (!check(K::Identifier)) {
-                consume(K::Identifier, "Expected parameter name");
+                report("Expected parameter name");
                 break;
             }
 
             std::string parameter = advance().lexeme;
+
             if (isTypeToken(peek().kind)) {
                 parameter += ":" + typeAnnotation();
             } else {
                 report("Expected parameter type");
             }
+
+            if (match(K::Equal)) {
+                report("Default parameter values are not represented by the current AST");
+                expression();
+            }
+
             node->parameters.push_back(std::move(parameter));
         } while (match(K::Comma));
     }
+
     consume(K::RightParen, "Expected ')' after parameters");
 
     if (match(K::Arrow)) {
@@ -389,6 +543,7 @@ std::unique_ptr<S> Parser::functionDeclaration(bool isExtern) {
     if (!isExtern) {
         node->body = block();
     }
+
     return node;
 }
 
@@ -396,10 +551,14 @@ std::unique_ptr<S> Parser::returnStatement() {
     auto node = std::make_unique<S>();
     node->kind = S::Kind::Return;
     node->location = previous().location;
-    if (!check(K::Newline) && !check(K::Dedent) &&
-        !check(K::Semicolon) && !atEnd()) {
+
+    if (!check(K::Newline) &&
+        !check(K::Dedent) &&
+        !check(K::Semicolon) &&
+        !atEnd()) {
         node->expression = expression();
     }
+
     return node;
 }
 
@@ -420,42 +579,69 @@ std::unique_ptr<S> Parser::simpleDeclaration(S::Kind kind) {
         } else {
             report("Expected '=' and aliased type");
         }
-    } else if (kind == S::Kind::Struct || kind == S::Kind::Enum) {
+    } else if (kind == S::Kind::Struct || kind == S::Kind::Enum ||
+               kind == S::Kind::Block) {
         const int oldMode = aggregateMode_;
-        aggregateMode_ = kind == S::Kind::Struct ? 1 : 2;
+        aggregateMode_ = kind == S::Kind::Struct ? 1 :
+                         kind == S::Kind::Enum ? 2 : 0;
         node->body = block();
         aggregateMode_ = oldMode;
     }
+
     return node;
 }
 
 std::vector<std::unique_ptr<S>> Parser::block() {
     std::vector<std::unique_ptr<S>> statements;
+
     if (match(K::Newline)) {
         skipSeparators();
     }
-    consume(K::Indent, "Expected an indented block");
+
+    if (!match(K::Indent)) {
+        report("Expected an indented block");
+        return statements;
+    }
+
     skipSeparators();
 
     while (!atEnd() && !check(K::Dedent)) {
-        const auto before = current_;
+        const std::size_t before = current_;
         auto item = declaration();
+
         if (item) {
             statements.push_back(std::move(item));
         }
-        if (before == current_) {
+
+        if (current_ == before) {
             report("Could not parse block statement");
-            advance();
+            if (!atEnd() && !check(K::Dedent)) {
+                advance();
+            }
         }
+
+        if (!diagnostics_.empty() &&
+            !check(K::Newline) &&
+            !check(K::Dedent) &&
+            !atEnd()) {
+            synchronize();
+        }
+
         skipSeparators();
     }
 
-    consume(K::Dedent, "Expected end of indented block");
+    if (check(K::Dedent)) {
+        advance();
+    } else {
+        report("Expected end of indented block");
+    }
+
     return statements;
 }
 
 std::unique_ptr<S> Parser::statement() {
-    if (aggregateMode_ == 1 && check(K::KwReserved) &&
+    if (aggregateMode_ == 1 &&
+        check(K::KwReserved) &&
         (peek().lexeme == "public" || peek().lexeme == "private")) {
         advance();
     }
@@ -465,14 +651,17 @@ std::unique_ptr<S> Parser::statement() {
         node->kind = S::Kind::Field;
         node->location = peek().location;
         node->name = advance().lexeme;
+
         if (isTypeToken(peek().kind)) {
             node->annotation = typeAnnotation();
         } else {
             report("Expected field type");
         }
+
         if (match(K::Equal)) {
             node->expression = expression();
         }
+
         return node;
     }
 
@@ -481,35 +670,64 @@ std::unique_ptr<S> Parser::statement() {
         node->kind = S::Kind::Variant;
         node->location = peek().location;
         node->name = advance().lexeme;
+
         if (match(K::LeftParen)) {
             if (!check(K::RightParen)) {
                 do {
                     if (!check(K::Identifier)) {
-                        consume(K::Identifier, "Expected enum payload field name");
+                        report("Expected enum payload field name");
                         break;
                     }
+
                     std::string payload = advance().lexeme;
+
                     if (!isTypeToken(peek().kind)) {
                         report("Expected enum payload field type");
                         break;
                     }
+
                     payload += ":" + typeAnnotation();
                     node->parameters.push_back(std::move(payload));
                 } while (match(K::Comma));
             }
+
             consume(K::RightParen, "Expected ')' after enum payload fields");
         }
+
         return node;
     }
 
-    if (match(K::KwIf)) return ifStatement();
-    if (match(K::KwLoop)) return loopStatement();
-    if (match(K::KwBlock)) return blockStatement();
-    if (match(K::KwGuard)) return guardStatement();
-    if (match(K::KwMatch)) return matchStatement();
-    if (match(K::KwWhile)) return whileStatement();
-    if (match(K::KwFor)) return forStatement();
-    if (match(K::KwReturn)) return returnStatement();
+    if (match(K::KwIf)) {
+        return ifStatement();
+    }
+
+    if (match(K::KwLoop)) {
+        return loopStatement();
+    }
+
+    if (match(K::KwBlock)) {
+        return blockStatement();
+    }
+
+    if (match(K::KwGuard)) {
+        return guardStatement();
+    }
+
+    if (match(K::KwMatch)) {
+        return matchStatement();
+    }
+
+    if (match(K::KwWhile)) {
+        return whileStatement();
+    }
+
+    if (match(K::KwFor)) {
+        return forStatement();
+    }
+
+    if (match(K::KwReturn)) {
+        return returnStatement();
+    }
 
     if (check(K::KwReserved) && peek().lexeme == "switch") {
         advance();
@@ -520,6 +738,7 @@ std::unique_ptr<S> Parser::statement() {
         auto node = std::make_unique<S>();
         node->kind = S::Kind::Expression;
         node->location = previous().location;
+
         auto value = std::make_unique<E>();
         value->kind = E::Kind::Identifier;
         value->location = previous().location;
@@ -532,6 +751,7 @@ std::unique_ptr<S> Parser::statement() {
         auto node = std::make_unique<S>();
         node->kind = S::Kind::Expression;
         node->location = advance().location;
+
         auto value = std::make_unique<E>();
         value->kind = E::Kind::Null;
         value->location = node->location;
@@ -546,125 +766,208 @@ std::unique_ptr<S> Parser::statement() {
     return node;
 }
 
-    std::unique_ptr<E> Parser::binary(std::unique_ptr<E>a,const T&o,std::unique_ptr<E>b) {
-        auto n=std::make_unique<E>();
-        n->kind=E::Kind::Binary;
-        n->location=o.location;
-        n->value=o.lexeme;
-        n->left=std::move(a);
-        n->right=std::move(b);
-        return n;
+std::unique_ptr<E> Parser::binary(
+    std::unique_ptr<E> left,
+    const T& operation,
+    std::unique_ptr<E> right
+) {
+    auto node = std::make_unique<E>();
+    node->kind = E::Kind::Binary;
+    node->location = operation.location;
+    node->value = operation.lexeme;
+    node->left = std::move(left);
+    node->right = std::move(right);
+    return node;
+}
+
+std::unique_ptr<E> Parser::expression() {
+    return assignment();
+}
+
+std::unique_ptr<E> Parser::assignment() {
+    auto left = logicalOr();
+
+    if (!isAssignmentOperator(peek().kind)) {
+        return left;
     }
-    std::unique_ptr<E> Parser::expression() {
-        return assignment();
+
+    const T operation = advance();
+    auto right = assignment();
+
+    auto node = std::make_unique<E>();
+    node->kind = E::Kind::Assignment;
+    node->location = operation.location;
+    node->value = operation.lexeme;
+    node->left = std::move(left);
+    node->right = std::move(right);
+    return node;
+}
+
+std::unique_ptr<E> Parser::logicalOr() {
+    auto value = logicalXor();
+
+    while (match(K::OrOr) ||
+           (check(K::KwReserved) && peek().lexeme == "or" &&
+            (advance(), true))) {
+        const T operation = previous();
+        value = binary(std::move(value), operation, logicalXor());
     }
-    std::unique_ptr<E> Parser::assignment() {
-        auto a=logicalOr();
-        if(match(K::Equal)||match(K::PlusEqual)||match(K::MinusEqual)||match(K::StarEqual)||match(K::SlashEqual)||match(K::PercentEqual)||match(K::PowerEqual)||match(K::IntegerDivideEqual)||match(K::AmpersandEqual)||match(K::PipeEqual)||match(K::CaretEqual)||match(K::ShiftLeftEqual)||match(K::ShiftRightEqual)||match(K::ShiftRightUnsignedEqual)||match(K::NullCoalescingEqual)) {
-            auto o=previous();
-            auto b=assignment();
-            auto n=std::make_unique<E>();
-            n->kind=E::Kind::Assignment;
-            n->location=o.location;
-            n->value=o.lexeme;
-            n->left=std::move(a);
-            n->right=std::move(b);
-            return n;
-        }
-        return a;
+
+    return value;
+}
+
+std::unique_ptr<E> Parser::logicalXor() {
+    auto value = logicalAnd();
+
+    while (match(K::LogicalXor)) {
+        const T operation = previous();
+        value = binary(std::move(value), operation, logicalAnd());
     }
-    std::unique_ptr<E> Parser::logicalOr() {
-        auto e=logicalXor();
-        while(match(K::OrOr)||(check(K::KwReserved)&&peek().lexeme=="or"&&(advance(),true))) {
-            auto o=previous();
-            e=binary(std::move(e),o,logicalXor());
-        }
-        return e;
+
+    return value;
+}
+
+std::unique_ptr<E> Parser::logicalAnd() {
+    auto value = bitwiseOr();
+
+    while (match(K::AndAnd) ||
+           (check(K::KwReserved) && peek().lexeme == "and" &&
+            (advance(), true))) {
+        const T operation = previous();
+        value = binary(std::move(value), operation, bitwiseOr());
     }
-    std::unique_ptr<E> Parser::logicalXor() {
-        auto e=logicalAnd();
-        while(match(K::LogicalXor)) {
-            auto o=previous();
-            e=binary(std::move(e),o,logicalAnd());
-        }
-        return e;
+
+    return value;
+}
+
+std::unique_ptr<E> Parser::bitwiseOr() {
+    auto value = bitwiseXor();
+
+    while (match(K::Pipe)) {
+        const T operation = previous();
+        value = binary(std::move(value), operation, bitwiseXor());
     }
-    std::unique_ptr<E> Parser::logicalAnd() {
-        auto e=bitwiseOr();
-        while(match(K::AndAnd)||(check(K::KwReserved)&&peek().lexeme=="and"&&(advance(),true))) {
-            auto o=previous();
-            e=binary(std::move(e),o,bitwiseOr());
-        }
-        return e;
+
+    return value;
+}
+
+std::unique_ptr<E> Parser::bitwiseXor() {
+    auto value = bitwiseAnd();
+
+    while (match(K::Caret)) {
+        const T operation = previous();
+        value = binary(std::move(value), operation, bitwiseAnd());
     }
-    std::unique_ptr<E> Parser::bitwiseOr() {
-        auto e=bitwiseXor();
-        while(match(K::Pipe)) {
-            auto o=previous();
-            e=binary(std::move(e),o,bitwiseXor());
-        }
-        return e;
+
+    return value;
+}
+
+std::unique_ptr<E> Parser::bitwiseAnd() {
+    auto value = equality();
+
+    while (match(K::Ampersand)) {
+        const T operation = previous();
+        value = binary(std::move(value), operation, equality());
     }
-    std::unique_ptr<E> Parser::bitwiseXor() {
-        auto e=bitwiseAnd();
-        while(match(K::Caret)) {
-            auto o=previous();
-            e=binary(std::move(e),o,bitwiseAnd());
-        }
-        return e;
+
+    return value;
+}
+
+std::unique_ptr<E> Parser::equality() {
+    auto value = comparison();
+
+    while (match(K::EqualEqual) || match(K::BangEqual)) {
+        const T operation = previous();
+        value = binary(std::move(value), operation, comparison());
     }
-    std::unique_ptr<E> Parser::bitwiseAnd() {
-        auto e=equality();
-        while(match(K::Ampersand)) {
-            auto o=previous();
-            e=binary(std::move(e),o,equality());
-        }
-        return e;
+
+    return value;
+}
+
+std::unique_ptr<E> Parser::comparison() {
+    auto value = shift();
+
+    while (match(K::Less) ||
+           match(K::LessEqual) ||
+           match(K::Greater) ||
+           match(K::GreaterEqual) ||
+           match(K::Spaceship) ||
+           (check(K::KwReserved) &&
+            (peek().lexeme == "is" || peek().lexeme == "as") &&
+            (advance(), true))) {
+        const T operation = previous();
+        value = binary(std::move(value), operation, shift());
     }
-    std::unique_ptr<E> Parser::equality() {
-        auto e=comparison();
-        while(match(K::EqualEqual)||match(K::BangEqual)) {
-            auto o=previous();
-            e=binary(std::move(e),o,comparison());
-        }
-        return e;
+
+    return value;
+}
+
+std::unique_ptr<E> Parser::shift() {
+    auto value = term();
+
+    while (match(K::ShiftLeft) ||
+           match(K::ShiftRight) ||
+           match(K::ShiftRightUnsigned)) {
+        const T operation = previous();
+        value = binary(std::move(value), operation, term());
     }
-    std::unique_ptr<E> Parser::comparison() {
-        auto e=shift();
-        while(match(K::Less)||match(K::LessEqual)||match(K::Greater)||match(K::GreaterEqual)||match(K::Spaceship)||
-              (check(K::KwReserved) && (peek().lexeme == "is" || peek().lexeme == "as") && (advance(), true))) {
-            auto o=previous();
-            e=binary(std::move(e),o,term());
-        }
-        return e;
+
+    return value;
+}
+
+std::unique_ptr<E> Parser::term() {
+    auto value = factor();
+
+    while (match(K::Plus) || match(K::Minus)) {
+        const T operation = previous();
+        value = binary(std::move(value), operation, factor());
     }
-    std::unique_ptr<E> Parser::shift() {
-        auto e=term();
-        while(match(K::ShiftLeft)||match(K::ShiftRight)||match(K::ShiftRightUnsigned)) {
-            auto o=previous();
-            e=binary(std::move(e),o,term());
-        }
-        return e;
+
+    return value;
+}
+
+std::unique_ptr<E> Parser::factor() {
+    auto value = unary();
+
+    while (match(K::Star) ||
+           match(K::Slash) ||
+           match(K::Percent) ||
+           match(K::IntegerDivide)) {
+        const T operation = previous();
+        value = binary(std::move(value), operation, unary());
     }
-    std::unique_ptr<E> Parser::term() {
-        auto e=factor();
-        while(match(K::Plus)||match(K::Minus)) {
-            auto o=previous();
-            e=binary(std::move(e),o,factor());
-        }
-        return e;
+
+    return value;
+}
+
+std::unique_ptr<E> Parser::unary() {
+    if (match(K::Bang) || match(K::Minus) || match(K::Tilde) ||
+        match(K::Plus) || match(K::PlusPlus) || match(K::MinusMinus)) {
+        const T operation = previous();
+
+        auto node = std::make_unique<E>();
+        node->kind = E::Kind::Unary;
+        node->location = operation.location;
+        node->value = operation.lexeme;
+        node->right = unary();
+        return node;
     }
-    std::unique_ptr<E> Parser::factor() {
-        auto e=unary();
-        while(match(K::Star)||match(K::Slash)||match(K::Percent)||match(K::IntegerDivide)) {
-            auto o=previous();
-            e=binary(std::move(e),o,unary());
-        }
-        return e;
-    }
-    std::unique_ptr<E> Parser::unary() {
-        if (match(K::Bang) || match(K::Minus)) {
-            const auto operation = previous();
+
+    if (check(K::KwReserved)) {
+        const std::string& keyword = peek().lexeme;
+        const bool prefixOperator =
+            keyword == "not" ||
+            keyword == "await" ||
+            keyword == "try" ||
+            keyword == "cast" ||
+            keyword == "throw" ||
+            keyword == "rethrow" ||
+            keyword == "new" ||
+            keyword == "alloc";
+
+        if (prefixOperator) {
+            const T operation = advance();
+
             auto node = std::make_unique<E>();
             node->kind = E::Kind::Unary;
             node->location = operation.location;
@@ -672,129 +975,201 @@ std::unique_ptr<S> Parser::statement() {
             node->right = unary();
             return node;
         }
-
-        if (check(K::KwReserved)) {
-            const std::string& keyword = peek().lexeme;
-            const bool isPrefixOperator =
-                keyword == "not" ||
-                keyword == "await" ||
-                keyword == "try" ||
-                keyword == "cast" ||
-                keyword == "throw";
-
-            if (isPrefixOperator) {
-                const auto operation = advance();
-                auto node = std::make_unique<E>();
-                node->kind = E::Kind::Unary;
-                node->location = operation.location;
-                node->value = operation.lexeme;
-                node->right = unary();
-                return node;
-            }
-        }
-
-        return power();
     }
-    std::unique_ptr<E> Parser::power() {
-        auto e=postfix();
-        if(match(K::Power)) { auto o=previous(); e=binary(std::move(e),o,unary()); }
-        return e;
+
+    return power();
+}
+
+std::unique_ptr<E> Parser::power() {
+    auto value = postfix();
+
+    if (match(K::Power)) {
+        const T operation = previous();
+        value = binary(std::move(value), operation, unary());
     }
-    std::unique_ptr<E> Parser::postfix() {
-        auto e=primary();
-        for(; ; ) {
-            if(match(K::LeftParen)) {
-                auto c=std::make_unique<E>();
-                c->kind=E::Kind::Call;
-                c->location=previous().location;
-                c->left=std::move(e);
-                if(!check(K::RightParen)) {
-                    do {
-                        c->arguments.push_back(expression());
-                    }
-                    while(match(K::Comma));
-                }
-                consume(K::RightParen,"Expected ')' after arguments");
-                e=std::move(c);
+
+    return value;
+}
+
+std::unique_ptr<E> Parser::postfix() {
+    auto value = primary();
+
+    for (;;) {
+        if (match(K::LeftParen)) {
+            auto call = std::make_unique<E>();
+            call->kind = E::Kind::Call;
+            call->location = previous().location;
+            call->left = std::move(value);
+
+            if (!check(K::RightParen)) {
+                do {
+                    call->arguments.push_back(expression());
+                } while (match(K::Comma));
             }
-            else if(match(K::Dot)) {
-                auto m=std::make_unique<E>();
-                m->kind=E::Kind::Member;
-                m->location=previous().location;
-                m->left=std::move(e);
-                if(check(K::Identifier))m->value=advance().lexeme;
-                else consume(K::Identifier,"Expected member name");
-                e=std::move(m);
-            }
-            else if(match(K::LeftBracket)) {
-                auto x=std::make_unique<E>();
-                x->kind=E::Kind::Index;
-                x->location=previous().location;
-                x->left=std::move(e);
-                x->right=expression();
-                consume(K::RightBracket,"Expected ']'");
-                e=std::move(x);
-            }
-            else break;
+
+            consume(K::RightParen, "Expected ')' after call arguments");
+            value = std::move(call);
+            continue;
         }
-        return e;
+
+        if (match(K::Dot) || match(K::QuestionDot)) {
+            const T operation = previous();
+
+            auto member = std::make_unique<E>();
+            member->kind = E::Kind::Member;
+            member->location = operation.location;
+            member->left = std::move(value);
+
+            if (check(K::Identifier) || check(K::KwReserved)) {
+                member->value = advance().lexeme;
+            } else {
+                consume(K::Identifier, "Expected member name");
+            }
+
+            if (operation.kind == K::QuestionDot) {
+                member->value = "?." + member->value;
+            }
+
+            value = std::move(member);
+            continue;
+        }
+
+        if (match(K::LeftBracket) || match(K::QuestionLeftBracket)) {
+            const T operation = previous();
+
+            auto index = std::make_unique<E>();
+            index->kind = E::Kind::Index;
+            index->location = operation.location;
+            index->left = std::move(value);
+            index->right = expression();
+
+            consume(K::RightBracket, "Expected ']' after index expression");
+
+            if (operation.kind == K::QuestionLeftBracket) {
+                index->value = "optional";
+            }
+
+            value = std::move(index);
+            continue;
+        }
+
+        if (match(K::PlusPlus) || match(K::MinusMinus)) {
+            const T operation = previous();
+
+            auto postfix = std::make_unique<E>();
+            postfix->kind = E::Kind::Unary;
+            postfix->location = operation.location;
+            postfix->value = "post" + operation.lexeme;
+            postfix->left = std::move(value);
+            value = std::move(postfix);
+            continue;
+        }
+
+        break;
     }
-    std::unique_ptr<E> Parser::primary() {
-        auto t=peek();
-        E::Kind k;
-        switch(t.kind) {
-            case K::Identifier:case K::KwSelf:case K::KwReserved:k=E::Kind::Identifier;
-            break;
-            case K::Integer:k=E::Kind::Integer;
-            break;
-            case K::Float:k=E::Kind::Float;
-            break;
-            case K::String:k=E::Kind::String;
-            break;
-            case K::KwTrue:case K::KwFalse:case K::Question:k=E::Kind::Boolean;
-            break;
-            case K::KwNull:k=E::Kind::Null;
-            break;
-            case K::LeftParen: {
-                advance();
-                auto n=std::make_unique<E>();
-                n->kind=E::Kind::Group;
-                n->location=t.location;
-                n->left=expression();
-                consume(K::RightParen,"Expected ')'");
-                return n;
-            }
-            case K::LeftBracket: {
-                advance();
-                auto n=std::make_unique<E>();
-                n->kind=E::Kind::Array;
-                n->location=t.location;
-                if (!check(K::RightBracket)) {
-                    do {
-                        n->arguments.push_back(expression());
-                    } while (match(K::Comma));
-                }
-                consume(K::RightBracket,"Expected ']' after array literal");
-                return n;
-            }
-            case K::Error:report("Invalid lexer token '"+t.lexeme+"'");
-            if(!atEnd())advance();
-            break;
-            default:report("Expected expression");
-            if(!atEnd()&&!check(K::Newline)&&!check(K::Dedent))advance();
-            break;
-        }
-        if(t.kind!=K::Identifier&&t.kind!=K::KwSelf&&t.kind!=K::KwReserved&&t.kind!=K::Integer&&t.kind!=K::Float&&t.kind!=K::String&&t.kind!=K::KwTrue&&t.kind!=K::KwFalse&&t.kind!=K::Question&&t.kind!=K::KwNull) {
-            auto n=std::make_unique<E>();
-            n->kind=E::Kind::Null;
-            n->location=t.location;
-            return n;
-        }
+
+    return value;
+}
+
+std::unique_ptr<E> Parser::primary() {
+    const T token = peek();
+
+    switch (token.kind) {
+    case K::Identifier:
+    case K::KwSelf:
+    case K::KwReserved: {
         advance();
-        auto n=std::make_unique<E>();
-        n->kind=k;
-        n->location=t.location;
-        n->value=t.lexeme;
-        return n;
+
+        auto node = std::make_unique<E>();
+        node->kind = E::Kind::Identifier;
+        node->location = token.location;
+        node->value = token.lexeme;
+        return node;
+    }
+
+    case K::Integer:
+    case K::Float:
+    case K::String: {
+        advance();
+
+        auto node = std::make_unique<E>();
+        node->kind = token.kind == K::Integer ? E::Kind::Integer :
+                     token.kind == K::Float ? E::Kind::Float :
+                     E::Kind::String;
+        node->location = token.location;
+        node->value = token.lexeme;
+        return node;
+    }
+
+    case K::KwTrue:
+    case K::KwFalse:
+    case K::Question: {
+        advance();
+
+        auto node = std::make_unique<E>();
+        node->kind = E::Kind::Boolean;
+        node->location = token.location;
+        node->value = token.lexeme;
+        return node;
+    }
+
+    case K::KwNull: {
+        advance();
+
+        auto node = std::make_unique<E>();
+        node->kind = E::Kind::Null;
+        node->location = token.location;
+        node->value = token.lexeme;
+        return node;
+    }
+
+    case K::LeftParen: {
+        advance();
+
+        auto node = std::make_unique<E>();
+        node->kind = E::Kind::Group;
+        node->location = token.location;
+        node->left = expression();
+
+        consume(K::RightParen, "Expected ')' after grouped expression");
+        return node;
+    }
+
+    case K::LeftBracket: {
+        advance();
+
+        auto node = std::make_unique<E>();
+        node->kind = E::Kind::Array;
+        node->location = token.location;
+
+        if (!check(K::RightBracket)) {
+            do {
+                node->arguments.push_back(expression());
+            } while (match(K::Comma) && !check(K::RightBracket));
+        }
+
+        consume(K::RightBracket, "Expected ']' after array literal");
+        return node;
+    }
+
+    case K::Error:
+        report("Invalid lexer token '" + token.lexeme + "'");
+        advance();
+        return nullptr;
+
+    case K::Newline:
+    case K::Dedent:
+    case K::EndOfFile:
+        report("Expected expression before end of statement");
+        return nullptr;
+
+    default:
+        report("Expected expression");
+        if (!atEnd() && !check(K::Newline) && !check(K::Dedent)) {
+            advance();
+        }
+        return nullptr;
     }
 }
+
+} // namespace basicc::parser
