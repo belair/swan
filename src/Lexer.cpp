@@ -101,8 +101,8 @@ void Lexer::scanString(){
         if(c==quote){closed=true;break;}
         if(c!='\\'){value.push_back(c);continue;}
         if(atEnd()||peek()=='\n'||peek()=='\r')break;
+        const auto escapeLocation = location();
         const char escaped=advance();
-        const auto escapeLocation = SourceLocation{offset_ - 1, line_, column_ - 1};
         switch(escaped){
             case 'n':value.push_back('\n');break;case 'r':value.push_back('\r');break;
             case 't':value.push_back('\t');break;case '0':value.push_back('\0');break;
