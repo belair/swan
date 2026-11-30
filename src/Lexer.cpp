@@ -524,35 +524,134 @@ void Lexer::scanRawString() {
     enqueue(TokenKind::String, std::move(value), start);
 }
 void Lexer::scanPunctuation(){
-    const auto start=location();const char c=advance();
-    switch(c){
-        case ':':enqueue(TokenKind::Colon,":",start);break;case ',':enqueue(TokenKind::Comma,",",start);break;
-        case '.':enqueue(TokenKind::Dot,".",start);break;case '(':delimiters_.push_back({TokenKind::LeftParen,start});enqueue(TokenKind::LeftParen,"(",start);break;
+    const auto start = location();
+    const char ch = advance();
+    switch (ch) {
+        case ':':
+            if (match(':')) enqueue(TokenKind::DoubleColon, "::", start);
+            else enqueue(TokenKind::Colon, ":", start);
+            break;
+        case ',':
+            enqueue(TokenKind::Comma, ",", start);
+            break;
+        case ';':
+            enqueue(TokenKind::Semicolon, ";", start);
+            break;
+        case '.':
+            if (match('.')) {
+                if (match('.')) enqueue(TokenKind::Ellipsis, "...", start);
+                else if (match('=')) enqueue(TokenKind::RangeInclusive, "..=", start);
+                else enqueue(TokenKind::Range, "..", start);
+            } else {
+                enqueue(TokenKind::Dot, ".", start);
+            }
+            break;
+        case '(':
+            delimiters_.push_back({TokenKind::LeftParen, start});
+            enqueue(TokenKind::LeftParen, "(", start);
+            break;
         case ')':
             if (delimiters_.empty() || delimiters_.back().opening != TokenKind::LeftParen)
-                enqueueError("unmatched closing parenthesis ')'",start,")");
-            else { delimiters_.pop_back(); enqueue(TokenKind::RightParen,")",start); }
-            break;case '[':delimiters_.push_back({TokenKind::LeftBracket,start});enqueue(TokenKind::LeftBracket,"[",start);break;
+                enqueueError("unmatched closing parenthesis ')'", start, ")");
+            else {
+                delimiters_.pop_back();
+                enqueue(TokenKind::RightParen, ")", start);
+            }
+            break;
+        case '[':
+            delimiters_.push_back({TokenKind::LeftBracket, start});
+            enqueue(TokenKind::LeftBracket, "[", start);
+            break;
         case ']':
             if (delimiters_.empty() || delimiters_.back().opening != TokenKind::LeftBracket)
-                enqueueError("unmatched closing bracket ']'",start,"]");
-            else { delimiters_.pop_back(); enqueue(TokenKind::RightBracket,"]",start); }
-            break;case '{':delimiters_.push_back({TokenKind::LeftBrace,start});enqueue(TokenKind::LeftBrace,"{",start);break;
+                enqueueError("unmatched closing bracket ']'", start, "]");
+            else {
+                delimiters_.pop_back();
+                enqueue(TokenKind::RightBracket, "]", start);
+            }
+            break;
+        case '{':
+            delimiters_.push_back({TokenKind::LeftBrace, start});
+            enqueue(TokenKind::LeftBrace, "{", start);
+            break;
         case '}':
             if (delimiters_.empty() || delimiters_.back().opening != TokenKind::LeftBrace)
-                enqueueError("unmatched closing brace '}'",start,"}");
-            else { delimiters_.pop_back(); enqueue(TokenKind::RightBrace,"}",start); }
-            break;case '+':enqueue(TokenKind::Plus,"+",start);break;
-        case '-':if(match('>'))enqueue(TokenKind::Arrow,"->",start);else enqueue(TokenKind::Minus,"-",start);break;
-        case '*':enqueue(TokenKind::Star,"*",start);break;case '/':enqueue(TokenKind::Slash,"/",start);break;
-        case '%':enqueue(TokenKind::Percent,"%",start);break;
-        case '=':if(match('='))enqueue(TokenKind::EqualEqual,"==",start);else enqueue(TokenKind::Equal,"=",start);break;
-        case '!':if(match('='))enqueue(TokenKind::BangEqual,"!=",start);else enqueue(TokenKind::Bang,"!",start);break;
-        case '<':if(match('='))enqueue(TokenKind::LessEqual,"<=",start);else enqueue(TokenKind::Less,"<",start);break;
-        case '>':if(match('='))enqueue(TokenKind::GreaterEqual,">=",start);else enqueue(TokenKind::Greater,">",start);break;
-        case '&':if(match('&'))enqueue(TokenKind::AndAnd,"&&",start);else enqueueError("expected '&' after '&'",start,"&");break;
-        case '|':if(match('|'))enqueue(TokenKind::OrOr,"||",start);else enqueueError("expected '|' after '|'",start,"|");break;
-        default:enqueueError(std::string("unexpected character '")+c+"'",start,std::string(1,c));break;
+                enqueueError("unmatched closing brace '}'", start, "}");
+            else {
+                delimiters_.pop_back();
+                enqueue(TokenKind::RightBrace, "}", start);
+            }
+            break;
+        case '+':
+            if (match('=')) enqueue(TokenKind::PlusEqual, "+=", start);
+            else enqueue(TokenKind::Plus, "+", start);
+            break;
+        case '-':
+            if (match('>')) enqueue(TokenKind::Arrow, "->", start);
+            else if (match('=')) enqueue(TokenKind::MinusEqual, "-=", start);
+            else enqueue(TokenKind::Minus, "-", start);
+            break;
+        case '*':
+            if (match('=')) enqueue(TokenKind::StarEqual, "*=", start);
+            else enqueue(TokenKind::Star, "*", start);
+            break;
+        case '/':
+            if (match('=')) enqueue(TokenKind::SlashEqual, "/=", start);
+            else enqueue(TokenKind::Slash, "/", start);
+            break;
+        case '%':
+            if (match('=')) enqueue(TokenKind::PercentEqual, "%=", start);
+            else enqueue(TokenKind::Percent, "%", start);
+            break;
+        case '=':
+            if (match('=')) enqueue(TokenKind::EqualEqual, "==", start);
+            else if (match('>')) enqueue(TokenKind::FatArrow, "=>", start);
+            else enqueue(TokenKind::Equal, "=", start);
+            break;
+        case '!':
+            if (match('=')) enqueue(TokenKind::BangEqual, "!=", start);
+            else enqueue(TokenKind::Bang, "!", start);
+            break;
+        case '<':
+            if (match('<')) {
+                if (match('=')) enqueue(TokenKind::ShiftLeftEqual, "<<=", start);
+                else enqueue(TokenKind::ShiftLeft, "<<", start);
+            } else if (match('=')) enqueue(TokenKind::LessEqual, "<=", start);
+            else enqueue(TokenKind::Less, "<", start);
+            break;
+        case '>':
+            if (match('>')) {
+                if (match('=')) enqueue(TokenKind::ShiftRightEqual, ">>=", start);
+                else enqueue(TokenKind::ShiftRight, ">>", start);
+            } else if (match('=')) enqueue(TokenKind::GreaterEqual, ">=", start);
+            else enqueue(TokenKind::Greater, ">", start);
+            break;
+        case '&':
+            if (match('&')) enqueue(TokenKind::AndAnd, "&&", start);
+            else if (match('=')) enqueue(TokenKind::AmpersandEqual, "&=", start);
+            else enqueue(TokenKind::Ampersand, "&", start);
+            break;
+        case '|':
+            if (match('|')) enqueue(TokenKind::OrOr, "||", start);
+            else if (match('=')) enqueue(TokenKind::PipeEqual, "|=", start);
+            else enqueue(TokenKind::Pipe, "|", start);
+            break;
+        case '^':
+            if (match('=')) enqueue(TokenKind::CaretEqual, "^=", start);
+            else enqueue(TokenKind::Caret, "^", start);
+            break;
+        case '~':
+            enqueue(TokenKind::Tilde, "~", start);
+            break;
+        case '?':
+            if (match('?')) enqueue(TokenKind::QuestionQuestion, "??", start);
+            else if (match('.')) enqueue(TokenKind::QuestionDot, "?.", start);
+            else enqueue(TokenKind::Question, "?", start);
+            break;
+        default:
+            enqueueError(std::string("unexpected character '") + ch + "'", start,
+                         std::string(1, ch));
+            break;
     }
 }
 void Lexer::finish(){
@@ -733,6 +832,31 @@ std::string_view tokenKindName(TokenKind kind) noexcept {
         BASIC_C_TOKEN(AndAnd);
         BASIC_C_TOKEN(OrOr);
         BASIC_C_TOKEN(Arrow);
+        BASIC_C_TOKEN(PlusEqual);
+        BASIC_C_TOKEN(MinusEqual);
+        BASIC_C_TOKEN(StarEqual);
+        BASIC_C_TOKEN(SlashEqual);
+        BASIC_C_TOKEN(PercentEqual);
+        BASIC_C_TOKEN(Ampersand);
+        BASIC_C_TOKEN(Pipe);
+        BASIC_C_TOKEN(Caret);
+        BASIC_C_TOKEN(Tilde);
+        BASIC_C_TOKEN(AmpersandEqual);
+        BASIC_C_TOKEN(PipeEqual);
+        BASIC_C_TOKEN(CaretEqual);
+        BASIC_C_TOKEN(ShiftLeft);
+        BASIC_C_TOKEN(ShiftRight);
+        BASIC_C_TOKEN(ShiftLeftEqual);
+        BASIC_C_TOKEN(ShiftRightEqual);
+        BASIC_C_TOKEN(Question);
+        BASIC_C_TOKEN(QuestionQuestion);
+        BASIC_C_TOKEN(QuestionDot);
+        BASIC_C_TOKEN(DoubleColon);
+        BASIC_C_TOKEN(Semicolon);
+        BASIC_C_TOKEN(FatArrow);
+        BASIC_C_TOKEN(Range);
+        BASIC_C_TOKEN(RangeInclusive);
+        BASIC_C_TOKEN(Ellipsis);
 #undef BASIC_C_TOKEN
     }
     return "Unknown";
