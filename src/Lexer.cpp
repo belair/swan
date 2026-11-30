@@ -302,7 +302,29 @@ void Lexer::scanNumber(){
         const char prefix = advance();
         const unsigned base = (prefix == 'x' || prefix == 'X') ? 16U :
                               (prefix == 'b' || prefix == 'B') ? 2U : 8U;
-        consumeDigits(base);
+        const bool hasWholeDigits = consumeDigits(base);
+
+        if (base == 16U) {
+            bool hasFractionDigits = false;
+            if (peek() == '.' && peekNext() != '.') {
+                floating = true;
+                advance();
+                if (!atEnd() && digitValue(peek()) >= 0 &&
+                    static_cast<unsigned>(digitValue(peek())) < 16U) {
+                    hasFractionDigits = consumeDigits(16);
+                }
+            }
+            if (peek() == 'p' || peek() == 'P') {
+                floating = true;
+                advance();
+                if (peek() == '+' || peek() == '-') advance();
+                consumeDigits(10);
+            } else if (floating) {
+                valid = false;
+            }
+            if (!hasWholeDigits && !hasFractionDigits) valid = false;
+        }
+
         if (!atEnd() && (isAsciiAlpha(peek()) || isAsciiDigit(peek()) || peek() == '_')) {
             valid = false;
             while (!atEnd() && (isAsciiAlpha(peek()) || isAsciiDigit(peek()) || peek() == '_')) advance();
@@ -314,10 +336,10 @@ void Lexer::scanNumber(){
             consumeDigits(10);
         } else {
             consumeDigits(10);
-            if (peek() == '.' && isAsciiDigit(peekNext())) {
+            if (peek() == '.' && peekNext() != '.') {
                 floating = true;
                 advance();
-                consumeDigits(10);
+                if (isAsciiDigit(peek()) || peek() == '_') consumeDigits(10);
             }
         }
 
