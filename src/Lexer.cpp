@@ -395,9 +395,9 @@ void Lexer::scanUntilToken(){
         if(c==' '||c=='\t')advance();
         else if(c=='\n'||c=='\r')consumeNewline();
         else if(startsComment())skipComment();
+        else if(c=='r'&&(peekNext()=='"'||peekNext()=='#'))scanRawString();
         else if(isIdentifierStart(c))scanIdentifier();
         else if(isAsciiDigit(c)||(c=='.'&&isAsciiDigit(peekNext())))scanNumber();
-        else if(c=='r'&&(peekNext()=='"'||peekNext()=='#'))scanRawString();
         else if(c=='"'||c=='\'')scanString();
         else scanPunctuation();
     }
