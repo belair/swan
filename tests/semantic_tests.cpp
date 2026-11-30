@@ -70,6 +70,16 @@ int main() {
     auto duplicate = analyze("let item = 1\nlet item = 2\n");
     assert(!duplicate.ok());
 
+    auto immutable = analyze("let item = 1\nitem = 2\n");
+    assert(!immutable.ok());
+    assert(immutable.diagnostics.back().message.find("immutable binding") != std::string::npos);
+
+    auto mutableBinding = analyze("var item int = 1\nitem = 2\n");
+    assert(mutableBinding.ok());
+
+    auto constant = analyze("const item int = 1\nitem = 2\n");
+    assert(!constant.ok());
+
     auto arity = analyze(
         "fn add(a int, b int)\n"
         "    return a\n"
