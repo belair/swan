@@ -82,6 +82,12 @@ int main() {
         "    age int\n"
         "let username String = User.name\n");
     assert(aggregateMembers.ok());
+    auto forwardAggregateMember = analyze(
+        "fn getName() -> String\n"
+        "    return User.name\n"
+        "struct User\n"
+        "    name String\n");
+    assert(forwardAggregateMember.ok());
     auto unknownMember = analyze(
         "struct User\n"
         "    name String\n"
