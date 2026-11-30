@@ -261,6 +261,57 @@ std::unique_ptr<S> Parser::declaration() {
     return statement();
 }
 
+bool Parser::consumeTypeGreater() {
+    if (check(K::Greater)) {
+        advance();
+        return true;
+    }
+
+    std::vector<T> closingTokens;
+    const T token = peek();
+
+    switch (token.kind) {
+    case K::GreaterEqual:
+        closingTokens = {
+            {K::Greater, ">", token.location, token.location},
+            {K::Equal, "=", token.endLocation, token.endLocation}
+        };
+        break;
+    case K::ShiftRight:
+        closingTokens = {
+            {K::Greater, ">", token.location, token.location},
+            {K::Greater, ">", token.endLocation, token.endLocation}
+        };
+        break;
+    case K::ShiftRightUnsigned:
+        closingTokens = {
+            {K::Greater, ">", token.location, token.location},
+            {K::Greater, ">", token.location, token.endLocation},
+            {K::Greater, ">", token.endLocation, token.endLocation}
+        };
+        break;
+    case K::ShiftRightEqual:
+        closingTokens = {
+            {K::Greater, ">", token.location, token.location},
+            {K::Greater, ">", token.location, token.location},
+            {K::Equal, "=", token.endLocation, token.endLocation}
+        };
+        break;
+    default:
+        report("Expected '>' after generic type arguments");
+        return false;
+    }
+
+    tokens_[current_] = closingTokens.front();
+    tokens_.insert(
+        tokens_.begin() + static_cast<std::ptrdiff_t>(current_ + 1),
+        closingTokens.begin() + 1,
+        closingTokens.end()
+    );
+    advance();
+    return true;
+}
+
 std::string Parser::typeAnnotation() {
     if (!isTypeToken(peek().kind)) {
         report("Expected type name");
@@ -293,7 +344,7 @@ std::string Parser::typeAnnotation() {
             } while (match(K::Comma));
         }
 
-        consume(K::Greater, "Expected '>' after generic type arguments");
+        consumeTypeGreater();
 
         name += "<";
         for (std::size_t index = 0; index < arguments.size(); ++index) {
