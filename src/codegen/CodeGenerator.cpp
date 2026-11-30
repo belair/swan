@@ -500,11 +500,27 @@ private:
                 error("Enum construction references an unknown payload variant", in.location);
                 return;
             }
-            if (!in.operands.empty() &&
-                in.operands.size() != variant->payloadTypes.size()) {
+            if (in.operands.size() != variant->payloadTypes.size()) {
                 error("Enum payload argument count does not match variant declaration",
                       in.location);
                 return;
+            }
+            if (variant->payloadNames.size() != variant->payloadTypes.size()) {
+                error("Enum variant payload names and types are inconsistent",
+                      in.location);
+                return;
+            }
+            for (std::size_t index = 0; index < in.operands.size(); ++index) {
+                const auto actual = valueTypes_.find(in.operands[index]);
+                if (actual == valueTypes_.end() ||
+                    (actual->second.kind != variant->payloadTypes[index].kind &&
+                     actual->second.kind != TypeKind::Unknown) ||
+                    (actual->second.kind == TypeKind::Aggregate &&
+                     actual->second.name != variant->payloadTypes[index].name)) {
+                    error("Enum payload argument type does not match variant field '" +
+                          variant->payloadNames[index] + "'", in.location);
+                    return;
+                }
             }
             const std::size_t tag = static_cast<std::size_t>(
                 std::distance(owner->members.data(), variant)
@@ -883,7 +899,7 @@ private:
                 out << "    if ((int64_t)" << operand(in, 1)
                     << " < 0 || (uint64_t)" << operand(in, 1)
                     << " >= " << operand(in, 0) << ".length) __builtin_trap();\n"
-                    << "    *((" << cType(symbolTypeFromName(baseType.name)) << " *)"
+                    << "    *((" << cType(arrayElementType(baseType.name)) << " *)"
                     << operand(in, 0) << ".data + " << operand(in, 1) << ") = "
                     << operand(in, 2) << ";\n";
                 return;
