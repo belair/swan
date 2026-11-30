@@ -74,8 +74,10 @@ functions have no executable blocks, block IDs are unique, parameter and
 instruction result IDs are unique, every block has a terminator, and every
 branch target belongs to the same function. It also validates value references
 used by instructions and terminators, rejects invalid value IDs, and checks
-the operand arity of each opcode. It also builds the function control-flow
-graph, computes reachability and dominator sets, rejects same-block
+the operand arity of each opcode, enforces whether each opcode must define a
+result, and rejects malformed terminator field combinations. It also builds
+the function control-flow graph, computes reachability and dominator sets,
+rejects same-block
 use-before-definition, and verifies that cross-block definitions dominate
 their uses. Function parameters are treated as entry-independent definitions
 that are available throughout the function. Unreachable blocks are checked
