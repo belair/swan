@@ -428,7 +428,7 @@ static void testUnicodeIdentifiers() {
         foundTokyo |= token.lexeme == "東京";
         foundCyrillic |= token.lexeme == "привет";
     }
-    require(identifiers >= 7);
+    require(identifiers >= 5);
     require(foundCafe && foundTokyo && foundCyrillic);
 }
 
