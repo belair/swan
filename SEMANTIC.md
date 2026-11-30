@@ -117,14 +117,21 @@ The semantic analyzer is complete for the constructs represented by the
 current AST, not for every reserved keyword in the language vocabulary. The
 current parser/AST does not yet represent array literals, generic type
 arguments, optional payload types, closures, destructuring patterns, or
-ownership/borrow declarations. Consequently, semantic analysis cannot provide
+ownership/borrow declarations. The parser can recognize additional prefix
+forms such as `try`, `throw`, `new`, `alloc`, and `cast`, but their error,
+allocation, and conversion models are not defined yet. The analyzer diagnoses
+those forms rather than assigning guessed types. Null-coalescing assignment is
+also rejected until optional payload types are represented. Consequently,
+semantic analysis cannot provide
 element-type inference for general collections, generic constraint checking,
 optional/nullability flow analysis, closure capture analysis, or ownership and
 lifetime checking yet. These require language syntax and AST design before
 they can be implemented correctly.
 
 The current AST also does not retain access modifiers on aggregate members, so
-private-member visibility cannot be enforced. Match exhaustiveness is proven
+private-member visibility cannot be enforced. Import declarations are recorded
+as module symbols, but module discovery and cross-module name resolution are
+not yet implemented. Match exhaustiveness is proven
 for Boolean and enum subjects; arbitrary user-defined algebraic data types are
 not represented. Definite assignment beyond declaration initialization and
 simple lexical scope rules is not yet a separate data-flow pass.
