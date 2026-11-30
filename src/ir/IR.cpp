@@ -1364,6 +1364,7 @@ GenerationResult IRGenerator::generate(
 
 std::vector<Diagnostic> Verifier::verify(const Module& module) const {
     std::vector<Diagnostic> diagnostics;
+    std::unordered_set<SymbolId> declaredFunctionSymbols;
 
     auto report = [&diagnostics](
         const std::string& message,
@@ -1371,6 +1372,14 @@ std::vector<Diagnostic> Verifier::verify(const Module& module) const {
     ) {
         diagnostics.push_back({message, location});
     };
+
+    for (const Function& function : module.functions) {
+        if (function.symbol != InvalidSymbol &&
+            !declaredFunctionSymbols.insert(function.symbol).second) {
+            report(
+                "Module contains multiple functions with the same semantic symbol ID"
+            );
+        }
 
     for (const Function& function : module.functions) {
         const std::string functionPrefix = "Function '" + function.name + "' ";
