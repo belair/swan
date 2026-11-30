@@ -178,6 +178,17 @@ int main() {
         "    case Ready\n"
         "        pass\n");
     assert(!incompleteEnumMatch.ok());
+    auto qualifiedEnumMatch = analyze(
+        "enum State\n"
+        "    Ready\n"
+        "    Running\n"
+        "let state State = State.Ready\n"
+        "match state\n"
+        "    case State.Ready\n"
+        "        pass\n"
+        "    case State.Running\n"
+        "        pass\n");
+    assert(qualifiedEnumMatch.ok());
     auto booleanMatch = analyze(
         "let enabled bool = true\n"
         "match enabled\n"
