@@ -229,6 +229,24 @@ int main() {
         "fn count() -> int\n"
         "    return \"one\"\n");
     assert(!returnMismatch.ok());
+    auto asyncAwait = analyze(
+        "async fn fetch() -> int\n"
+        "    return 42\n"
+        "async fn run() -> int\n"
+        "    return await fetch()\n");
+    assert(asyncAwait.ok());
+    auto awaitOutsideAsync = analyze(
+        "async fn fetch() -> int\n"
+        "    return 42\n"
+        "fn run() -> int\n"
+        "    return await fetch()\n");
+    assert(!awaitOutsideAsync.ok());
+    auto missingAwait = analyze(
+        "async fn fetch() -> int\n"
+        "    return 42\n"
+        "fn run() -> int\n"
+        "    return fetch()\n");
+    assert(!missingAwait.ok());
     auto missingReturn = analyze(
         "fn count() -> int\n"
         "    let value int = 1\n");
