@@ -3,19 +3,32 @@
 #include <memory>
 #include <string>
 #include <vector>
+
 namespace basicc::ast {
 struct Expr {
- enum class Kind { Identifier, Integer, Float, String, Boolean, Null, Unary, Binary, Assignment, Call, Member, Index, Group };
- Kind kind{Kind::Null}; SourceLocation location{}; std::string value;
- std::unique_ptr<Expr> left, right; std::vector<std::unique_ptr<Expr>> arguments;
+    enum class Kind { Identifier, Integer, Float, String, Boolean, Null, Unary, Binary, Assignment, Call, Member, Index, Group };
+    Kind kind{Kind::Null};
+    SourceLocation location{};
+    std::string value;
+    std::unique_ptr<Expr> left;
+    std::unique_ptr<Expr> right;
+    std::vector<std::unique_ptr<Expr>> arguments;
 };
+
 struct Stmt {
- enum class Kind { Variable, Expression, If, While, Loop, Block, For, Function, Return, Import, Export, Type, Struct, Enum };
- Kind kind{Kind::Expression}; SourceLocation location{}; std::string name, annotation;
- bool isExtern{false};
- std::unique_ptr<Expr> expression, condition;
- std::vector<std::unique_ptr<Stmt>> body, alternative;
- std::vector<std::string> parameters;
+    enum class Kind { Variable, Expression, If, Guard, While, Loop, Block, For, Function, Return, Import, Export, Type, Struct, Enum, Match, MatchArm };
+    Kind kind{Kind::Expression};
+    SourceLocation location{};
+    std::string name;
+    std::string annotation;
+    bool isExtern{false};
+    std::unique_ptr<Expr> expression;
+    std::unique_ptr<Expr> condition;
+    std::unique_ptr<Expr> pattern;
+    std::vector<std::unique_ptr<Stmt>> body;
+    std::vector<std::unique_ptr<Stmt>> alternative;
+    std::vector<std::string> parameters;
 };
+
 struct Program { std::vector<std::unique_ptr<Stmt>> statements; };
-}
+} // namespace basicc::ast
