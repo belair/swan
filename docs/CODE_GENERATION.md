@@ -28,7 +28,7 @@ ABI lowering, object emission, and linking.
 - Struct declarations, positional struct construction, and local struct field reads/writes.
 - Payload-free enum declarations, variant constants, enum-typed local storage and scalar comparisons.
 - The one-argument `print`, `println`, and `log` runtime intrinsics.
-- String concatenation and single-character string indexing using compiler-managed
+- String concatenation and single-byte string indexing using compiler-managed
   stack storage (no heap allocator), with runtime bounds checks.
 - Branches, conditional branches, returns and unreachable terminators.
 - A generated C `main` wrapper for Swan `main()`.
@@ -51,3 +51,12 @@ character cannot be consumed as part of a C hexadecimal escape. The print/log
 intrinsic accepts only the scalar types for which the backend emits a matching
 format string; unsupported aggregate, pointer, null, and iterator values produce
 a diagnostic instead of malformed C.
+
+
+## String representation limits
+
+The current IR represents strings as NUL-terminated byte strings in the C backend.
+String indexing is byte-oriented, not Unicode-scalar-oriented. Embedded NUL bytes
+are therefore not preserved by string length, comparison, concatenation, or print
+operations. A length-carrying string representation is required before those
+semantics can be implemented correctly.
