@@ -10,6 +10,7 @@ namespace basicc {
 struct LexError {
     std::string message;
     SourceLocation location;
+    std::string filename;
 };
 
 struct LexResult {
@@ -23,7 +24,9 @@ struct LexResult {
 // - Emits Newline at the end of each non-empty logical line.
 // - Emits Indent/Dedent when leading indentation changes.
 // - Always ends with any required Dedent tokens followed by EndOfFile.
-// - Preserves each token's original lexeme and 1-based source location.
+// - Stores decoded string contents in String tokens; other lexemes are source text.
+// - Preserves 1-based line/column locations and zero-based byte offsets.
+// - Attaches the input filename to each lexical diagnostic.
 class Lexer {
 public:
     explicit Lexer(std::string source, std::string filename = "<memory>");
