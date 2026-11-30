@@ -981,7 +981,7 @@ void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
                         } else if (pattern.kind == ast::Expr::Kind::Member &&
                                    pattern.left &&
                                    pattern.left->kind == ast::Expr::Kind::Identifier &&
-                                   pattern.left->value == canonicalSubject) {
+                                   canonicalType(pattern.left->value) == canonicalSubject) {
                             variantName = pattern.value;
                         }
                         if (!variantName.empty()) {
