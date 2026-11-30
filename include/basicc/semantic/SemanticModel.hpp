@@ -44,6 +44,8 @@ struct SymbolInfo {
     bool isExtern{false};
     bool isAsync{false};
     bool isThread{false};
+    bool isMutable{false};
+    bool isConstant{false};
     std::vector<std::string> parameterTypes;
 };
 
