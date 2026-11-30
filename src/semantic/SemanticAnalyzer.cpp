@@ -1110,18 +1110,28 @@ AnalysisResult SemanticAnalyzer::analyze(const ast::Program& program) {
     // CMM is the sole language memory model. Allocation and lifetime-control
     // APIs are forbidden even when a program declares a function with that name.
     static const std::unordered_set<std::string> forbiddenMemoryOperations = {
-        "alloc", "allocate", "new", "malloc", "calloc", "realloc",
-        "free", "dealloc", "deallocate", "delete", "operator_new",
-        "operator_delete", "retain", "release", "autorelease"
+        "alloc", "allocate", "aligned_alloc", "new", "malloc", "calloc",
+        "realloc", "reallocarray", "strdup", "free", "dealloc", "deallocate",
+        "delete", "operator_new", "operator_delete", "retain", "release",
+        "autorelease", "mmap", "munmap"
+    };
+    const auto calledName = [](const auto& self, const ast::Expr& callee) -> std::string {
+        using E = ast::Expr::Kind;
+        if (callee.kind == E::Identifier || callee.kind == E::Member)
+            return callee.value;
+        if (callee.kind == E::Group && callee.left)
+            return self(self, *callee.left);
+        return {};
     };
     const auto inspectExpression = [&](const auto& self, const ast::Expr& expression) -> void {
         using E = ast::Expr::Kind;
-        if (expression.kind == E::Call && expression.left &&
-            expression.left->kind == E::Identifier &&
-            forbiddenMemoryOperations.find(expression.left->value) != forbiddenMemoryOperations.end()) {
-            report("CMM forbids explicit memory operation '" + expression.left->value +
-                   "'; storage and object lifetimes are compiler-managed",
-                   expression.left->location);
+        if (expression.kind == E::Call && expression.left) {
+            const auto operation = calledName(calledName, *expression.left);
+            if (forbiddenMemoryOperations.find(operation) != forbiddenMemoryOperations.end()) {
+                report("CMM forbids explicit memory operation '" + operation +
+                       "'; storage and object lifetimes are compiler-managed",
+                       expression.left->location);
+            }
         }
         if (expression.kind == E::Unary &&
             (expression.value == "new" || expression.value == "alloc")) {
