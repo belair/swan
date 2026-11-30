@@ -154,8 +154,8 @@ bool Lexer::isAsciiDigit(char c)noexcept{return c>='0'&&c<='9';}
 bool Lexer::isIdentifierStart(char c)noexcept{return isAsciiAlpha(c)||c=='_';}
 bool Lexer::isIdentifierPart(char c)noexcept{return isIdentifierStart(c)||isAsciiDigit(c);}
 bool Lexer::startsComment()const noexcept{return peek()=='#'||(peek()=='/'&&(peekNext()=='/'||peekNext()=='*'));}
-void Lexer::enqueue(TokenKind k,std::string s,SourceLocation p){pending_.push_back({k,std::move(s),p});lastTokenKind_=k;}
-void Lexer::error(const std::string&m,SourceLocation p){errors_.push_back({m,p,filename_});}
+void Lexer::enqueue(TokenKind k,std::string s,SourceLocation p){pending_.push_back({k,std::move(s),p,location()});lastTokenKind_=k;}
+void Lexer::error(const std::string&m,SourceLocation p){errors_.push_back({m,p,filename_,location()});}
 void Lexer::enqueueError(const std::string&m,SourceLocation p,std::string s){error(m,p);enqueue(TokenKind::Error,std::move(s),p);}
 
 void Lexer::scanIndentation(){
@@ -798,12 +798,26 @@ void Lexer::restoreState(const LexerState&s){
     const auto validTokenLocation = [this](const Token& token) {
         return token.location.offset <= source_.size() &&
                token.location.line > 0 &&
-               token.location.column > 0;
+               token.location.column > 0 &&
+               token.endLocation.offset <= source_.size() &&
+               token.endLocation.line > 0 &&
+               token.endLocation.column > 0 &&
+               token.endLocation.offset >= token.location.offset;
     };
 
     for (const auto& token : s.pending) {
         if (!validTokenLocation(token)) {
             throw std::invalid_argument("invalid pending token in lexer checkpoint");
+        }
+    }
+
+    for (const auto& diagnostic : s.errors) {
+        if (diagnostic.location.offset > source_.size() ||
+            diagnostic.endLocation.offset > source_.size() ||
+            diagnostic.location.line == 0 || diagnostic.location.column == 0 ||
+            diagnostic.endLocation.line == 0 || diagnostic.endLocation.column == 0 ||
+            diagnostic.endLocation.offset < diagnostic.location.offset) {
+            throw std::invalid_argument("invalid diagnostic in lexer checkpoint");
         }
     }
 
