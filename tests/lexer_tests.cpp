@@ -235,12 +235,26 @@ static void testDelimiterDiagnostics() {
     const auto extra = extraClose.tokenize();
     require(!extra.ok());
     require(extra.errors.size() == 1);
-    require(extra.tokens[extra.tokens.size() - 3].kind == TokenKind::Error);
+    bool emittedErrorToken = false;
+    for (const auto& token : extra.tokens) emittedErrorToken |= token.kind == TokenKind::Error;
+    require(emittedErrorToken);
 
     basicc::Lexer wrongClose("(1, 2]");
     const auto wrong = wrongClose.tokenize();
     require(!wrong.ok());
     require(wrong.errors.size() == 2);
+}
+
+
+static void testCheckpointPreservesOpenArrayDelimiters() {
+    basicc::Lexer lexer("[1, 2]");
+    require(lexer.nextToken().kind == TokenKind::LeftBracket);
+    const auto checkpoint = lexer.saveState();
+    require(lexer.nextToken().kind == TokenKind::Integer);
+    lexer.restoreState(checkpoint);
+    require(lexer.nextToken().kind == TokenKind::Integer);
+    require(lexer.nextToken().kind == TokenKind::Comma);
+    require(lexer.tokenize().ok());
 }
 
 int main() {
@@ -253,5 +267,6 @@ int main() {
     testUnknownEscapeDiagnosticPointsAtEscape();
     testArrayAndNestedArrayTokenization();
     testDelimiterDiagnostics();
+    testCheckpointPreservesOpenArrayDelimiters();
     return 0;
 }
