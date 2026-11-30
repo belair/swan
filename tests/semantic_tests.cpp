@@ -3,6 +3,7 @@
 #include "basicc/semantic/SemanticAnalyzer.hpp"
 
 #include <cassert>
+#include <iostream>
 #include <string>
 #include <utility>
 
@@ -12,6 +13,14 @@ static basicc::semantic::AnalysisResult analyze(const std::string& source) {
     assert(lexed.ok());
     basicc::parser::Parser parser(std::move(lexed.tokens));
     auto parsed = parser.parse();
+    if (!parsed.ok()) {
+        std::cerr << "PARSER FAILED FOR SOURCE:\n" << source << "\n";
+        for (const auto& diagnostic : parsed.diagnostics) {
+            std::cerr << diagnostic.location.line << ":"
+                      << diagnostic.location.column << " "
+                      << diagnostic.message << "\n";
+        }
+    }
     assert(parsed.ok());
     basicc::semantic::SemanticAnalyzer analyzer;
     return analyzer.analyze(parsed);
