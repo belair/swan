@@ -38,6 +38,8 @@ The parser handles the following syntax using indentation-delimited blocks and n
 - `if` / `else if` / `else`, `guard` / `else`, `while`, `loop`, `for` / `in`, and `for` / `upto`.
 - `match` / `case`, `switch` as a match alias, return, break, continue, pass, and nested blocks.
 - Qualified and nested generic type annotations, optional type suffixes, and array type suffixes.
+- Trailing commas in call arguments, function parameters, enum payloads, and array literals.
+- Range expressions and range match patterns, plus preserved `class` and `union` aggregate tags.
 - Array literals, calls, member access, optional member access, indexing, optional indexing, grouping, unary and postfix operators, and assignment expressions.
 - Logical, bitwise, equality, comparison, shift, arithmetic, integer-division, remainder, and exponentiation operators.
 
@@ -117,6 +119,7 @@ The current AST does not yet have dedicated representations for:
 - Exception-handler and catch clauses.
 - Generic declarations and generic constraints.
 - Access-control modifiers and member-level attributes.
+- Namespace declarations.
 - Full declaration modifiers and operator declarations.
 
 The parser reports unsupported constructs when their syntax would otherwise be silently discarded. Adding syntax to the parser does not imply that semantic analysis, IR lowering, or code generation already implements its behavior.
