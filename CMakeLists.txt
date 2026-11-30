@@ -130,6 +130,25 @@ add_test(NAME bac_lex_unknown_option
         -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli_test.cmake
 )
 
+
+option(BASIC_C_ENABLE_FUZZING "Build the libFuzzer lexer target" OFF)
+if(BASIC_C_ENABLE_FUZZING)
+    if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+        message(FATAL_ERROR "BASIC_C_ENABLE_FUZZING requires Clang with libFuzzer support.")
+    endif()
+
+    add_executable(basicc_lexer_fuzz tests/lexer_fuzz.cpp)
+    target_link_libraries(basicc_lexer_fuzz PRIVATE basicc_lexer)
+    target_compile_options(basicc_lexer_fuzz PRIVATE
+        -fsanitize=fuzzer,address,undefined
+        -fno-omit-frame-pointer
+        -Wall -Wextra -Wpedantic
+    )
+    target_link_options(basicc_lexer_fuzz PRIVATE
+        -fsanitize=fuzzer,address,undefined
+    )
+endif()
+
 install(TARGETS basicc_lexer basicc_parser basicc_semantic basicc_ir bac-lex bac-check
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
