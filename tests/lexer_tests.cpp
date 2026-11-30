@@ -39,6 +39,10 @@ static void testSwanKeywords() {
     CHECK(words.size() == 59);
     CHECK(words.front() == "fn");
     CHECK(words[words.size() - 1] == "post");
+    for (const auto& token : result.tokens) {
+        if (token.lexeme == "alloc" || token.lexeme == "new" || token.lexeme == "deinit")
+            CHECK(token.kind == TokenKind::Identifier);
+    }
 }
 
 static void testIndentationAndNewlines() {
