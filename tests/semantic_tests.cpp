@@ -61,6 +61,120 @@ int main() {
         "let id UserId = \"invalid\"\n");
     assert(!aliasMismatch.ok());
 
+    auto cyclicAliases = analyze(
+        "type First = Second\n"
+        "type Second = First\n");
+    assert(!cyclicAliases.ok());
+
+    auto constExpression = analyze(
+        "const base int = 40 + 2\n"
+        "const answer int = base + 1\n");
+    assert(constExpression.ok());
+    auto nonConstant = analyze(
+        "fn compute() -> int\n"
+        "    return 1\n"
+        "const answer int = compute()\n");
+    assert(!nonConstant.ok());
+
+    auto aggregateMembers = analyze(
+        "struct User\n"
+        "    name String\n"
+        "    age int\n"
+        "let username String = User.name\n");
+    assert(aggregateMembers.ok());
+    auto unknownMember = analyze(
+        "struct User\n"
+        "    name String\n"
+        "let username String = User.missing\n");
+    assert(!unknownMember.ok());
+    auto memberTypeMismatch = analyze(
+        "struct User\n"
+        "    name String\n"
+        "let age int = User.name\n");
+    assert(!memberTypeMismatch.ok());
+
+    auto methodCall = analyze(
+        "struct Math\n"
+        "    fn add(a int, b int) -> int\n"
+        "        return a + b\n"
+        "let result int = Math.add(1, 2)\n");
+    assert(methodCall.ok());
+    auto methodArgumentMismatch = analyze(
+        "struct Math\n"
+        "    fn add(a int, b int) -> int\n"
+        "        return a + b\n"
+        "let result int = Math.add(\"one\", 2)\n");
+    assert(!methodArgumentMismatch.ok());
+
+    auto enumMatch = analyze(
+        "enum State\n"
+        "    Ready\n"
+        "    Running\n"
+        "let state State = State.Ready\n"
+        "match state\n"
+        "    case Ready\n"
+        "        pass\n"
+        "    case Running\n"
+        "        pass\n");
+    assert(enumMatch.ok());
+    auto incompleteEnumMatch = analyze(
+        "enum State\n"
+        "    Ready\n"
+        "    Running\n"
+        "let state State = State.Ready\n"
+        "match state\n"
+        "    case Ready\n"
+        "        pass\n");
+    assert(!incompleteEnumMatch.ok());
+    auto booleanMatch = analyze(
+        "let enabled bool = true\n"
+        "match enabled\n"
+        "    case true\n"
+        "        pass\n"
+        "    case false\n"
+        "        pass\n");
+    assert(booleanMatch.ok());
+    auto matchReturn = analyze(
+        "fn choose(flag bool) -> int\n"
+        "    match flag\n"
+        "        case true\n"
+        "            return 1\n"
+        "        case false\n"
+        "            return 0\n");
+    assert(matchReturn.ok());
+
+    auto stringIndex = analyze(
+        "let first String = \\"abc\\"[0]\n");
+    assert(stringIndex.ok());
+    auto invalidStringIndex = analyze(
+        "let first String = \\"abc\\"[\\"zero\\"]\n");
+    assert(!invalidStringIndex.ok());
+    auto numericRange = analyze(
+        "for index in 0 upto 10\n"
+        "    let value int = index\n");
+    assert(numericRange.ok());
+    auto invalidRange = analyze(
+        "for index in \\"zero\\" upto 10\n"
+        "    pass\n");
+    assert(!invalidRange.ok());
+
+    auto validGuard = analyze(
+        "fn check() -> int\n"
+        "    guard true\n"
+        "        pass\n"
+        "    else\n"
+        "        return 0\n"
+        "    return 1\n");
+    assert(validGuard.ok());
+    auto invalidGuard = analyze(
+        "fn check() -> int\n"
+        "    guard true\n"
+        "        pass\n"
+        "    else\n"
+        "        pass\n"
+        "    return 1\n");
+    assert(!invalidGuard.ok());
+
     auto unknownType = analyze("let value MissingType = 1\n");
     assert(!unknownType.ok());
     auto unknown = analyze("let value = missing\n");
