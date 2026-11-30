@@ -205,6 +205,8 @@ void SemanticAnalyzer::predeclare(const ast::Stmt& statement) {
                 model_.symbols[symbol.id].parameterTypes = symbol.parameterTypes;
             }
             symbol.returnType = statement.annotation;
+            symbol.isAsync = statement.isAsync;
+            symbol.isThread = statement.isThread;
             model_.symbols[symbol.id].arity = symbol.arity;
             model_.symbols[symbol.id].isExtern = statement.isExtern;
             model_.symbols[symbol.id].isAsync = statement.isAsync;
