@@ -6,16 +6,10 @@
 #include <string>
 
 #ifndef BASIC_C_VERSION
-#define BASIC_C_VERSION "0.1.0"
+#define BASIC_C_VERSION "dev"
 #endif
 
 namespace {
-
-void printUsage(std::ostream& output) {
-    output << "Usage: bac-lex [--help] [--version] <source.bac>\n"
-              "Tokenize a Basic-C source file and print its token stream.\n";
-}
-
 void printEscaped(const std::string& value) {
     constexpr char hex[] = "0123456789ABCDEF";
     for (const unsigned char c : value) {
@@ -35,16 +29,22 @@ void printEscaped(const std::string& value) {
     }
 }
 
+void printUsage(std::ostream& output) {
+    output << "Basic-C lexer " << BASIC_C_VERSION << "\n"
+           << "Usage: bac-lex <source.bac>\n"
+           << "       bac-lex --help\n"
+           << "       bac-lex --version\n";
+}
 } // namespace
 
 int main(int argc, char** argv) {
+    if (argc == 2 && std::string(argv[1]) == "--version") {
+        std::cout << "bac-lex " << BASIC_C_VERSION << '\n';
+        return 0;
+    }
     if (argc == 2 && (std::string(argv[1]) == "--help" ||
                       std::string(argv[1]) == "-h")) {
         printUsage(std::cout);
-        return 0;
-    }
-    if (argc == 2 && std::string(argv[1]) == "--version") {
-        std::cout << "bac-lex " << BASIC_C_VERSION << '\n';
         return 0;
     }
     if (argc != 2) {
@@ -52,22 +52,20 @@ int main(int argc, char** argv) {
         return 2;
     }
 
-    const std::string filename = argv[1];
-    if (!filename.empty() && filename.front() == '-') {
-        std::cerr << "bac-lex: unexpected option '" << filename << "'\n";
-        printUsage(std::cerr);
-        return 2;
-    }
-
-    std::ifstream input(filename, std::ios::binary);
+    std::ifstream input(argv[1], std::ios::binary);
     if (!input) {
-        std::cerr << "bac-lex: cannot open '" << filename << "'\n";
+        std::cerr << "bac-lex: cannot open '" << argv[1] << "'\n";
         return 2;
     }
 
     const std::string source((std::istreambuf_iterator<char>(input)),
                              std::istreambuf_iterator<char>());
-    basicc::Lexer lexer(source, filename);
+    if (input.bad()) {
+        std::cerr << "bac-lex: failed while reading '" << argv[1] << "'\n";
+        return 2;
+    }
+
+    basicc::Lexer lexer(source, argv[1]);
     const basicc::LexResult result = lexer.tokenize();
 
     for (const auto& token : result.tokens) {
@@ -81,12 +79,9 @@ int main(int argc, char** argv) {
     }
 
     for (const auto& error : result.errors) {
-        const std::string& errorFilename =
-            error.filename.empty() ? filename : error.filename;
-        std::cerr << errorFilename << ':' << error.location.line << ':'
-                  << error.location.column << ": lexer error: "
-                  << error.message << '\n';
+        std::cerr << (error.filename.empty() ? argv[1] : error.filename)
+                  << ':' << error.location.line << ':' << error.location.column
+                  << ": lexer error: " << error.message << '\n';
     }
-
     return result.ok() ? 0 : 1;
 }
