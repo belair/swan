@@ -13,7 +13,7 @@ static basicc::semantic::AnalysisResult analyze(const std::string& source) {
     auto parsed = parser.parse();
     assert(parsed.ok());
     basicc::semantic::SemanticAnalyzer analyzer;
-    return analyzer.analyze(parsed.program);
+    return analyzer.analyze(parsed);
 }
 
 int main() {
@@ -24,6 +24,7 @@ int main() {
         "greet(answer)\n"
         "log: ready\n");
     assert(valid.ok());
+    assert(valid.model.symbols.size() >= 4);
 
     auto unknown = analyze("let: value = missing\n");
     assert(!unknown.ok());
@@ -42,6 +43,19 @@ int main() {
     auto control = analyze("break\nreturn 1\n");
     assert(!control.ok());
     assert(control.diagnostics.size() == 2);
+
+    // The parser-to-sema entry point preserves parser diagnostics and refuses
+    // to analyze a malformed AST.
+    basicc::Lexer malformedLexer("let: = 2\\n", "malformed.bac");
+    auto malformedTokens = malformedLexer.tokenize();
+    assert(malformedTokens.ok());
+    basicc::parser::Parser malformedParser(std::move(malformedTokens.tokens));
+    auto malformedParse = malformedParser.parse();
+    assert(!malformedParse.ok());
+    basicc::semantic::SemanticAnalyzer malformedAnalyzer;
+    auto rejected = malformedAnalyzer.analyze(malformedParse);
+    assert(!rejected.ok());
+    assert(rejected.diagnostics.size() == malformedParse.diagnostics.size());
 
     auto scoped = analyze(
         "if: true\n"
