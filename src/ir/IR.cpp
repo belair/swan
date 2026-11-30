@@ -1364,73 +1364,212 @@ GenerationResult IRGenerator::generate(
 std::vector<Diagnostic> Verifier::verify(const Module& module) const {
     std::vector<Diagnostic> diagnostics;
 
+    auto report = [&diagnostics](
+        const std::string& message,
+        SourceLocation location = {}
+    ) {
+        diagnostics.push_back({message, location});
+    };
+
     for (const Function& function : module.functions) {
+        const std::string functionPrefix = "Function '" + function.name + "' ";
+
         if (function.external) {
             if (!function.blocks.empty()) {
-                diagnostics.push_back({
-                    "External function '" + function.name + "' has executable blocks",
-                    {}
-                });
+                report(
+                    functionPrefix + "is external but contains executable blocks"
+                );
             }
+
+            for (const Parameter& parameter : function.parameters) {
+                if (parameter.value == InvalidValue) {
+                    report(
+                        functionPrefix + "has a parameter with an invalid value ID"
+                    );
+                }
+            }
+
             continue;
         }
 
         if (function.blocks.empty()) {
-            diagnostics.push_back({
-                "Defined function '" + function.name + "' has no entry block",
-                {}
-            });
+            report(functionPrefix + "has no entry block");
             continue;
         }
 
         std::unordered_set<BlockId> blockIds;
         std::unordered_set<ValueId> valueIds;
 
-        for (const BasicBlock& block : function.blocks) {
+        for (const Parameter& parameter : function.parameters) {
+            if (parameter.value == InvalidValue) {
+                report(
+                    functionPrefix + "has a parameter with an invalid value ID"
+                );
+                continue;
+            }
+
+            if (!valueIds.insert(parameter.value).second) {
+                report(
+                    functionPrefix + "has duplicate parameter or instruction value IDs"
+                );
+            }
+        }
+
+        for (std::size_t blockIndex = 0;
+             blockIndex < function.blocks.size();
+             ++blockIndex) {
+            const BasicBlock& block = function.blocks[blockIndex];
+
             if (block.id == InvalidBlock || !blockIds.insert(block.id).second) {
-                diagnostics.push_back({
-                    "Function '" + function.name + "' has an invalid or duplicate block ID",
-                    {}
-                });
+                report(
+                    functionPrefix + "has an invalid or duplicate basic-block ID"
+                );
+            }
+
+            if (blockIndex == 0 && block.name.empty()) {
+                report(functionPrefix + "has an unnamed entry block");
             }
 
             for (const Instruction& instruction : block.instructions) {
-                if (instruction.result != InvalidValue &&
-                    !valueIds.insert(instruction.result).second) {
-                    diagnostics.push_back({
-                        "Function '" + function.name + "' has a duplicate value ID",
+                if (instruction.result == InvalidValue) {
+                    if (instruction.opcode == Opcode::Constant ||
+                        instruction.opcode == Opcode::FunctionReference ||
+                        instruction.opcode == Opcode::Allocate ||
+                        instruction.opcode == Opcode::Load ||
+                        instruction.opcode == Opcode::Unary ||
+                        instruction.opcode == Opcode::Binary ||
+                        instruction.opcode == Opcode::Call ||
+                        instruction.opcode == Opcode::IndirectCall ||
+                        instruction.opcode == Opcode::GetMember ||
+                        instruction.opcode == Opcode::GetIndex ||
+                        instruction.opcode == Opcode::IteratorBegin ||
+                        instruction.opcode == Opcode::IteratorHasNext ||
+                        instruction.opcode == Opcode::IteratorNext) {
+                        report(
+                            "Value-producing instruction in block '" +
+                                block.name + "' has no result ID",
+                            instruction.location
+                        );
+                    }
+                } else if (!valueIds.insert(instruction.result).second) {
+                    report(
+                        functionPrefix + "has duplicate parameter or instruction value IDs",
                         instruction.location
-                    });
+                    );
+                }
+
+                const std::size_t operandCount = instruction.operands.size();
+                bool validArity = true;
+
+                switch (instruction.opcode) {
+                case Opcode::Constant:
+                case Opcode::FunctionReference:
+                case Opcode::Allocate:
+                    validArity = operandCount == 0;
+                    break;
+
+                case Opcode::Load:
+                case Opcode::Unary:
+                case Opcode::IteratorBegin:
+                case Opcode::IteratorHasNext:
+                case Opcode::IteratorNext:
+                case Opcode::GetMember:
+                    validArity = operandCount == 1;
+                    break;
+
+                case Opcode::Store:
+                case Opcode::Binary:
+                case Opcode::GetIndex:
+                case Opcode::SetMember:
+                    validArity = operandCount == 2;
+                    break;
+
+                case Opcode::SetIndex:
+                    validArity = operandCount == 3;
+                    break;
+
+                case Opcode::Call:
+                    validArity = true;
+                    break;
+
+                case Opcode::IndirectCall:
+                    validArity = operandCount >= 1;
+                    break;
+                }
+
+                if (!validArity) {
+                    report(
+                        "Instruction '" + std::string(opcodeName(instruction.opcode)) +
+                            "' in block '" + block.name +
+                            "' has an invalid operand count",
+                        instruction.location
+                    );
                 }
             }
 
             if (block.terminator.kind == Terminator::Kind::None) {
-                diagnostics.push_back({
-                    "Basic block '" + block.name + "' has no terminator",
-                    {}
-                });
+                report(
+                    "Basic block '" + block.name + "' in " +
+                        functionPrefix + "has no terminator"
+                );
             }
         }
 
         for (const BasicBlock& block : function.blocks) {
+            for (const Instruction& instruction : block.instructions) {
+                for (const ValueId operand : instruction.operands) {
+                    if (operand == InvalidValue || valueIds.find(operand) == valueIds.end()) {
+                        report(
+                            "Instruction in block '" + block.name +
+                                "' references an undefined value ID",
+                            instruction.location
+                        );
+                    }
+                }
+            }
+
             const Terminator& terminator = block.terminator;
 
             if (terminator.kind == Terminator::Kind::Branch ||
                 terminator.kind == Terminator::Kind::ConditionalBranch) {
-                if (blockIds.find(terminator.first) == blockIds.end()) {
-                    diagnostics.push_back({
-                        "Basic block '" + block.name + "' branches to a missing block",
+                if (terminator.first == InvalidBlock ||
+                    blockIds.find(terminator.first) == blockIds.end()) {
+                    report(
+                        "Basic block '" + block.name +
+                            "' branches to a missing or invalid block",
                         terminator.location
-                    });
+                    );
                 }
             }
 
-            if (terminator.kind == Terminator::Kind::ConditionalBranch &&
-                blockIds.find(terminator.second) == blockIds.end()) {
-                diagnostics.push_back({
-                    "Basic block '" + block.name + "' has a conditional edge to a missing block",
+            if (terminator.kind == Terminator::Kind::ConditionalBranch) {
+                if (terminator.second == InvalidBlock ||
+                    blockIds.find(terminator.second) == blockIds.end()) {
+                    report(
+                        "Basic block '" + block.name +
+                            "' has a conditional edge to a missing or invalid block",
+                        terminator.location
+                    );
+                }
+
+                if (terminator.condition == InvalidValue ||
+                    valueIds.find(terminator.condition) == valueIds.end()) {
+                    report(
+                        "Conditional branch in block '" + block.name +
+                            "' references an undefined condition value",
+                        terminator.location
+                    );
+                }
+            }
+
+            if (terminator.kind == Terminator::Kind::Return &&
+                terminator.value != InvalidValue &&
+                valueIds.find(terminator.value) == valueIds.end()) {
+                report(
+                    "Return in block '" + block.name +
+                        "' references an undefined value",
                     terminator.location
-                });
+                );
             }
         }
     }
