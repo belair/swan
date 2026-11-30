@@ -216,6 +216,23 @@ void Lexer::scanString(){
 
     std::string value;
     bool closed = false;
+    const auto appendUnicodeScalar = [&value](std::uint32_t scalar) {
+        if (scalar <= 0x7F) {
+            value.push_back(static_cast<char>(scalar));
+        } else if (scalar <= 0x7FF) {
+            value.push_back(static_cast<char>(0xC0 | (scalar >> 6)));
+            value.push_back(static_cast<char>(0x80 | (scalar & 0x3F)));
+        } else if (scalar <= 0xFFFF) {
+            value.push_back(static_cast<char>(0xE0 | (scalar >> 12)));
+            value.push_back(static_cast<char>(0x80 | ((scalar >> 6) & 0x3F)));
+            value.push_back(static_cast<char>(0x80 | (scalar & 0x3F)));
+        } else {
+            value.push_back(static_cast<char>(0xF0 | (scalar >> 18)));
+            value.push_back(static_cast<char>(0x80 | ((scalar >> 12) & 0x3F)));
+            value.push_back(static_cast<char>(0x80 | ((scalar >> 6) & 0x3F)));
+            value.push_back(static_cast<char>(0x80 | (scalar & 0x3F)));
+        }
+    };
     while (!atEnd()) {
         if (multiline && peek() == '"' && peekNext() == '"' &&
             offset_ + 2 < source_.size() && source_[offset_ + 2] == '"') {
@@ -260,6 +277,40 @@ void Lexer::scanString(){
             case '\\': value.push_back('\\'); break;
             case '"': value.push_back('"'); break;
             case '\'': value.push_back('\''); break;
+            case 'u':
+            case 'U': {
+                const bool braced = escaped == 'u' && peek() == '{';
+                if (braced) advance();
+                const std::size_t requiredDigits = escaped == 'U' ? 8 : 4;
+                std::size_t digits = 0;
+                std::uint32_t scalar = 0;
+                bool validEscape = true;
+                while (!atEnd()) {
+                    const char digit = peek();
+                    int valueDigit = -1;
+                    if (digit >= '0' && digit <= '9') valueDigit = digit - '0';
+                    else if (digit >= 'a' && digit <= 'f') valueDigit = 10 + digit - 'a';
+                    else if (digit >= 'A' && digit <= 'F') valueDigit = 10 + digit - 'A';
+                    if (valueDigit < 0 || (!braced && digits == requiredDigits)) break;
+                    if (digits >= 8) validEscape = false;
+                    else scalar = (scalar << 4) | static_cast<std::uint32_t>(valueDigit);
+                    ++digits;
+                    advance();
+                }
+                if (braced) {
+                    if (peek() == '}') advance();
+                    else validEscape = false;
+                    if (digits == 0 || digits > 6) validEscape = false;
+                } else if (digits != requiredDigits) {
+                    validEscape = false;
+                }
+                if (scalar > 0x10FFFF || (scalar >= 0xD800 && scalar <= 0xDFFF)) {
+                    validEscape = false;
+                }
+                if (validEscape) appendUnicodeScalar(scalar);
+                else error("invalid Unicode escape sequence", characterLocation);
+                break;
+            }
             default:
                 error("unknown string escape sequence", characterLocation);
                 value.push_back(escaped);
