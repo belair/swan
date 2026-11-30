@@ -378,6 +378,35 @@ static void testUnterminatedRawAndMultilineStrings() {
     require(multilineResult.errors.front().message == "unterminated string literal");
 }
 
+
+static void testCppRawStringsAndUnicodeEscapes() {
+    basicc::Lexer lexer(R"BAC(let: cpp = R"tag(raw\ntext)tag"
+let: smile = "\u{1F600}"
+let: omega = "\u03A9"
+)BAC");
+    const auto result = lexer.tokenize();
+    require(result.ok());
+
+    bool cppRaw = false;
+    bool smile = false;
+    bool omega = false;
+    for (const auto& token : result.tokens) {
+        if (token.kind != TokenKind::String) continue;
+        cppRaw |= token.lexeme == "raw\\ntext";
+        smile |= token.lexeme == "\xF0\x9F\x98\x80";
+        omega |= token.lexeme == "\xCE\xA9";
+    }
+    require(cppRaw && smile && omega);
+}
+
+static void testInvalidUnicodeEscape() {
+    basicc::Lexer lexer(R"BAC(let: bad = "\u{110000}")BAC");
+    const auto result = lexer.tokenize();
+    require(!result.ok());
+    require(result.errors.size() == 1);
+    require(result.errors.front().message == "invalid Unicode escape sequence");
+}
+
 int main() {
     testBasicCExampleAndIndentation(); testEveryReservedKeyword(); testOperatorsAndPunctuation();
     testStringsCommentsAndNewlines(); testNumericTokens(); testLocations();
@@ -396,5 +425,7 @@ int main() {
     testUnterminatedBlockComment();
     testRawAndMultilineStrings();
     testUnterminatedRawAndMultilineStrings();
+    testCppRawStringsAndUnicodeEscapes();
+    testInvalidUnicodeEscape();
     return 0;
 }
