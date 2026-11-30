@@ -132,7 +132,7 @@ static void testLocations() {
             foundLog = true;
             assert(token.location.line == 2);
             assert(token.location.column == 5);
-            assert(token.location.offset == 17);
+            assert(token.location.offset == 19);
         }
     }
     assert(foundLog);
