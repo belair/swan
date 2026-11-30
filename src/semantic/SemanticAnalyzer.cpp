@@ -383,7 +383,12 @@ AnalysisResult SemanticAnalyzer::analyze(const ast::Program& program) {
         symbol.name = builtin;
         symbol.arity = static_cast<std::size_t>(-1); // Runtime intrinsic: variadic.
         symbol.id = static_cast<SymbolId>(model_.symbols.size());
-        model_.symbols.push_back({symbol.id, SymbolKind::Builtin, builtin, symbol.arity, {}, false});
+        SymbolInfo builtinInfo;
+        builtinInfo.id = symbol.id;
+        builtinInfo.kind = SymbolKind::Builtin;
+        builtinInfo.name = builtin;
+        builtinInfo.arity = symbol.arity;
+        model_.symbols.push_back(std::move(builtinInfo));
         scopes_[0].symbols.emplace(builtin, std::move(symbol));
     }
     analyzeStatements(program.statements);
