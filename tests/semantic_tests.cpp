@@ -3,6 +3,7 @@
 #include "basicc/semantic/SemanticAnalyzer.hpp"
 
 #include <cassert>
+#include <iostream>
 #include <string>
 #include <utility>
 
@@ -105,6 +106,7 @@ int main() {
         "    name String\n"
         "    fn rename() -> void\n"
         "        self.name = \"Swan\"\n");
+    if (!fieldAssignment.ok()) { for (const auto& d : fieldAssignment.diagnostics) std::cerr << d.message << '\n'; }
     assert(fieldAssignment.ok());
     auto invalidMemberAssignment = analyze(
         "struct User\n"
