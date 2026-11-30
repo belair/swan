@@ -340,5 +340,23 @@ int main() {
     assert(control.diagnostics.size() == 2);
     auto scoped = analyze("if true\n    let hidden = 1\nprint(hidden)\n");
     assert(!scoped.ok());
+
+    // CMM rejects allocation APIs even if user code declares them itself.
+    auto declaredAllocator = analyze(
+        "fn malloc(size int) -> int\n"
+        "    return size\n"
+        "let buffer int = malloc(64)\n");
+    assert(!declaredAllocator.ok());
+    bool sawCmmDiagnostic = false;
+    for (const auto& diagnostic : declaredAllocator.diagnostics)
+        sawCmmDiagnostic |= diagnostic.message.find("CMM forbids") != std::string::npos;
+    assert(sawCmmDiagnostic);
+
+    auto allocatorMember = analyze(
+        "struct Heap\n"
+        "    fn alloc(size int) -> int\n"
+        "        return size\n"
+        "let result int = Heap.alloc(8)\n");
+    assert(!allocatorMember.ok());
     return 0;
 }
