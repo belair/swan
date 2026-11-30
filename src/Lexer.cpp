@@ -712,8 +712,8 @@ void Lexer::scanPunctuation(){
     }
     switch (ch) {
         case '@': enqueue(TokenKind::At, "@", start); break;
-        case ' enqueue(TokenKind::DoubleColon, "::", start);
-            else enqueue(TokenKind::Colon, ":", start);
+        case ':':
+            enqueueError("':' is not part of Swan syntax", start, ":");
             break;
         case ',':
             enqueue(TokenKind::Comma, ",", start);
@@ -757,16 +757,9 @@ void Lexer::scanPunctuation(){
             }
             break;
         case '{':
-            delimiters_.push_back({TokenKind::LeftBrace, start});
-            enqueue(TokenKind::LeftBrace, "{", start);
-            break;
         case '}':
-            if (delimiters_.empty() || delimiters_.back().opening != TokenKind::LeftBrace)
-                enqueueError("unmatched closing brace '}'", start, "}");
-            else {
-                delimiters_.pop_back();
-                enqueue(TokenKind::RightBrace, "}", start);
-            }
+            enqueueError("brace-delimited blocks are not part of Swan syntax", start,
+                         std::string(1, ch));
             break;
         default:
             enqueueError(std::string("unexpected character '") + ch + "'", start,
