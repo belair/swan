@@ -143,9 +143,9 @@ std::unique_ptr<S> Parser::declaration() {
         return functionDeclaration(false);
     }
 
-    if (match(K::KwLet) || match(K::KwVar) || match(K::KwConst)) {
-        return variableDeclaration();
-    }
+    if (match(K::KwLet)) return variableDeclaration(S::BindingKind::Let);
+    if (match(K::KwVar)) return variableDeclaration(S::BindingKind::Var);
+    if (match(K::KwConst)) return variableDeclaration(S::BindingKind::Const);
     if (match(K::KwFn) || match(K::KwFnThread)) {
         return functionDeclaration();
     }
@@ -171,10 +171,11 @@ std::unique_ptr<S> Parser::declaration() {
     return statement();
 }
 
-std::unique_ptr<S> Parser::variableDeclaration() {
+std::unique_ptr<S> Parser::variableDeclaration(S::BindingKind bindingKind) {
     auto node = std::make_unique<S>();
     node->kind = S::Kind::Variable;
     node->location = previous().location;
+    node->bindingKind = bindingKind;
 
     if (check(K::Identifier)) {
         node->name = advance().lexeme;
