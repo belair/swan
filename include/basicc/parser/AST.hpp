@@ -23,6 +23,8 @@ struct Stmt {
     std::string name;
     std::string annotation;
     bool isExtern{false};
+    bool isAsync{false};
+    bool isThread{false};
     BindingKind bindingKind{BindingKind::Let};
     std::unique_ptr<Expr> expression;
     std::unique_ptr<Expr> condition;
