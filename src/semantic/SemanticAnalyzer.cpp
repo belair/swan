@@ -654,7 +654,7 @@ void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
             auto& symbol = scopes_[currentScope_].symbols.at(statement.name);
             symbol.declaredType = statement.annotation;
             symbol.mutableBinding = statement.bindingKind == ast::Stmt::BindingKind::Var;
-            symbol.compileTimeConstant = statement.bindingKind == ast::Stmt::BindingKind::Const;
+            symbol.compileTimeConstant = false;
             model_.symbols[symbol.id].declaredType = statement.annotation;
             model_.declarations[&statement] = symbol.id;
         }
@@ -698,7 +698,9 @@ void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
                             return false;
                         }
                     };
-                    if (!isConstant(isConstant, *statement.expression))
+                    const bool constant = isConstant(isConstant, *statement.expression);
+                    symbol.compileTimeConstant = constant;
+                    if (!constant)
                         report("Initializer for const '" + statement.name +
                                "' must be a compile-time constant expression",
                                statement.expression->location);
@@ -754,8 +756,8 @@ void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
                 ? inferExpressionType(*statement.expression) : std::string{};
             const auto last = statement.condition
                 ? inferExpressionType(*statement.condition) : std::string{};
-            if ((!first.empty() && !numericType(first)) ||
-                (!last.empty() && !numericType(last)))
+            if ((!first.empty() && !numericType(canonicalType(first))) ||
+                (!last.empty() && !numericType(canonicalType(last))))
                 report("Range bounds must be numeric", statement.location);
             elementType = canonicalType(first) == "float" ||
                           canonicalType(last) == "float" ? "float" : "int";
