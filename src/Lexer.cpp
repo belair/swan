@@ -291,7 +291,7 @@ void Lexer::scanNumber(){
             previousSeparator = false;
             advance();
         }
-        if (!sawDigit || previousSeparator) valid = false;
+        if ((!sawDigit && requireDigits) || previousSeparator) valid = false;
         return sawDigit;
     };
 
