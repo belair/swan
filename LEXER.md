@@ -67,14 +67,15 @@ enum or translate token kinds between the lexer and parser.
 - Parentheses, square brackets, and braces are tracked as nested delimiters.
   Unmatched closing delimiters and unclosed opening delimiters produce
   source-positioned diagnostics. This includes nested array and index forms.
-- Token locations use one-based line and column values and a zero-based byte
-  offset. Columns currently count UTF-8 bytes, not Unicode grapheme clusters.
-- UTF-8 is validated before non-ASCII source is accepted. Identifiers support
+- Tokens and diagnostics carry start and end source locations. Offsets are
+  zero-based UTF-8 byte offsets; line and column values are one-based. Columns
+  currently count UTF-8 bytes, not Unicode grapheme clusters.
+- UTF-8 is validated while scanning non-ASCII identifiers. Identifiers support
   ASCII plus a broad set of Latin, Greek, Cyrillic, Hebrew, Arabic, Indic,
   Southeast Asian, Hangul, Japanese, and CJK letter ranges. Combining marks
   and several script-specific decimal digit ranges are allowed after the first
-  character. This is a practical Unicode subset, not yet a generated, complete
-  Unicode XID_Start/XID_Continue implementation.
+  character. This is a practical Unicode subset, not a generated, complete Unicode
+  XID_Start/XID_Continue implementation.
 - `String` token lexemes contain decoded string contents. Other token lexemes
   contain their source spelling.
 - Lexical errors are available in `LexResult::errors`; malformed characters
