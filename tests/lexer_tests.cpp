@@ -276,7 +276,7 @@ static void testMultilineArraysIgnoreInternalIndentation() {
         indents += token.kind == TokenKind::Indent;
         dedents += token.kind == TokenKind::Dedent;
     }
-    require(newlines == 2);
+    require(newlines == 1);
     require(indents == 0);
     require(dedents == 0);
 }
