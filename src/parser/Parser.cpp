@@ -579,7 +579,7 @@ std::unique_ptr<S> Parser::statement() {
     }
     std::unique_ptr<E> Parser::comparison() {
         auto e=shift();
-        while(match(K::Less)||match(K::LessEqual)||match(K::Greater)||match(K::GreaterEqual)||match(K::Spaceship)) {
+        while(match(K::Less)||match(K::LessEqual)||match(K::Greater)||match(K::GreaterEqual)||match(K::Spaceship)||\n              (check(K::KwReserved) && (peek().lexeme == "is" || peek().lexeme == "as") && (advance(), true))) {
             auto o=previous();
             e=binary(std::move(e),o,term());
         }
