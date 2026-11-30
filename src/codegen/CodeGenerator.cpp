@@ -262,7 +262,7 @@ private:
             const Function* callee = functionForSymbol(module_, in.symbol);
             if (callee) {
                 out << "    ";
-                if (in.type.kind != TypeKind::Void)
+                if (effectiveReturnType(*callee).kind != TypeKind::Void)
                     out << result << " = ";
                 out << fnName(callee->symbol) << "(";
                 for (std::size_t i = 0; i < in.operands.size(); ++i) {
