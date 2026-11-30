@@ -455,6 +455,48 @@ static void testBlockCommentPreservesStatementNewlines() {
     require(newlines == 2);
 }
 
+
+static void testModernOperatorTokenization() {
+    basicc::Lexer lexer(
+        "a += b -= c *= d /= e %= f\n"
+        "x &= y |= z ^= q\n"
+        "a << b >> c <<= d >>= e\n"
+        "a && b || c & d | e ^ f ~g\n"
+        "a ?? b ?. c ? d :: e => f -> g\n"
+        "a .. b ..= c ... d; \n");
+    const auto result = lexer.tokenize();
+    require(result.ok());
+
+    const std::vector<TokenKind> expected = {
+        TokenKind::Identifier, TokenKind::PlusEqual, TokenKind::Identifier,
+        TokenKind::MinusEqual, TokenKind::Identifier, TokenKind::StarEqual,
+        TokenKind::Identifier, TokenKind::SlashEqual, TokenKind::Identifier,
+        TokenKind::PercentEqual, TokenKind::Identifier, TokenKind::Newline,
+        TokenKind::Identifier, TokenKind::AmpersandEqual, TokenKind::Identifier,
+        TokenKind::PipeEqual, TokenKind::Identifier, TokenKind::CaretEqual,
+        TokenKind::Identifier, TokenKind::Newline,
+        TokenKind::Identifier, TokenKind::ShiftLeft, TokenKind::Identifier,
+        TokenKind::ShiftRight, TokenKind::Identifier, TokenKind::ShiftLeftEqual,
+        TokenKind::Identifier, TokenKind::ShiftRightEqual, TokenKind::Identifier,
+        TokenKind::Newline,
+        TokenKind::Identifier, TokenKind::AndAnd, TokenKind::Identifier,
+        TokenKind::OrOr, TokenKind::Identifier, TokenKind::Ampersand,
+        TokenKind::Identifier, TokenKind::Pipe, TokenKind::Identifier,
+        TokenKind::Caret, TokenKind::Identifier, TokenKind::Tilde,
+        TokenKind::Identifier, TokenKind::Newline,
+        TokenKind::Identifier, TokenKind::QuestionQuestion, TokenKind::Identifier,
+        TokenKind::QuestionDot, TokenKind::Identifier, TokenKind::Question,
+        TokenKind::Identifier, TokenKind::DoubleColon, TokenKind::Identifier,
+        TokenKind::FatArrow, TokenKind::Identifier, TokenKind::Arrow,
+        TokenKind::Identifier, TokenKind::Newline,
+        TokenKind::Identifier, TokenKind::Range, TokenKind::Identifier,
+        TokenKind::RangeInclusive, TokenKind::Identifier, TokenKind::Ellipsis,
+        TokenKind::Identifier, TokenKind::Semicolon, TokenKind::Newline,
+        TokenKind::EndOfFile
+    };
+    require(kinds(result) == expected);
+}
+
 int main() {
     testBasicCExampleAndIndentation(); testEveryReservedKeyword(); testOperatorsAndPunctuation();
     testStringsCommentsAndNewlines(); testNumericTokens(); testLocations();
@@ -478,5 +520,6 @@ int main() {
     testUnicodeIdentifiers();
     testInvalidUtf8IsDiagnosed();
     testBlockCommentPreservesStatementNewlines();
+    testModernOperatorTokenization();
     return 0;
 }
