@@ -82,9 +82,20 @@ add_test(NAME bac_check_missing_file
         -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli_test.cmake
 )
 add_test(NAME bac_check_version COMMAND bac-check --version)
+set_tests_properties(bac_check_version PROPERTIES PASS_REGULAR_EXPRESSION "bac-check ${PROJECT_VERSION}")
 add_test(NAME bac_check_help COMMAND bac-check --help)
+set_tests_properties(bac_check_help PROPERTIES PASS_REGULAR_EXPRESSION "Usage: bac-check")
 add_test(NAME bac_lex_version COMMAND bac-lex --version)
+set_tests_properties(bac_lex_version PROPERTIES PASS_REGULAR_EXPRESSION "bac-lex ${PROJECT_VERSION}")
 add_test(NAME bac_lex_help COMMAND bac-lex --help)
+set_tests_properties(bac_lex_help PROPERTIES PASS_REGULAR_EXPRESSION "Usage: bac-lex")
+add_test(NAME bac_lex_unknown_option
+    COMMAND ${CMAKE_COMMAND}
+        -DPROGRAM=$<TARGET_FILE:bac-lex>
+        -DSOURCE=--unknown
+        -DEXPECTED_EXIT=2
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli_test.cmake
+)
 
 install(TARGETS basicc_lexer basicc_parser bac-lex bac-check
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
