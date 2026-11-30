@@ -491,17 +491,19 @@ void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
     case K::Return:
         if (functionDepth_ == 0)
             report("'return' is only valid inside a function", statement.location);
-        if (statement.expression) {
-            analyzeExpression(*statement.expression);
-            const auto actual = inferExpressionType(*statement.expression);
-            if (currentReturnType_.empty())
-                report("Returning a value requires an explicit function return type", statement.location);
-            else if (!actual.empty() && !typesCompatible(currentReturnType_, actual))
-                report("Return type mismatch: expected " + currentReturnType_ +
-                       ", got " + actual, statement.location);
-        } else if (!currentReturnType_.empty() &&
-                   canonicalType(currentReturnType_) != "void") {
-            report("Function must return a value of type " + currentReturnType_, statement.location);
+        if (statement.expression) analyzeExpression(*statement.expression);
+        if (functionDepth_ > 0) {
+            if (statement.expression) {
+                const auto actual = inferExpressionType(*statement.expression);
+                if (currentReturnType_.empty())
+                    report("Returning a value requires an explicit function return type", statement.location);
+                else if (!actual.empty() && !typesCompatible(currentReturnType_, actual))
+                    report("Return type mismatch: expected " + currentReturnType_ +
+                           ", got " + actual, statement.location);
+            } else if (!currentReturnType_.empty() &&
+                       canonicalType(currentReturnType_) != "void") {
+                report("Function must return a value of type " + currentReturnType_, statement.location);
+            }
         }
         break;
     case K::Match:
