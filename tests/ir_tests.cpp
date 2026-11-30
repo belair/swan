@@ -34,14 +34,14 @@ static FrontendResult buildFrontend(const std::string& source) {
 
 int main() {
     auto program = buildFrontend(
-        "fn: add(a: Int, b: Int) -> Int\n"
-        "    let: total = a + b\n"
+        "fn add(a int, b int) -> int\n"
+        "    let total = a + b\n"
         "    return total\n"
-        "let: answer = add(20, 22)\n"
-        "if: true\n"
-        "    log: ready\n"
-        "else:\n"
-        "    log: unavailable\n"
+        "let answer = add(20, 22)\n"
+        "if true\n"
+        "    print("ready")\n"
+        "else\n"
+        "    print("unavailable")\n"
     );
 
     assert(program.semantic.ok());
@@ -57,12 +57,12 @@ int main() {
     assert(!generated.module.symbols.empty());
 
     auto loopProgram = buildFrontend(
-        "let: sum = 0\n"
-        "for: i from 1 upto 3\n"
+        "var sum int = 0\n"
+        "for i in 1 upto 3\n"
         "    sum = sum + i\n"
-        "while: sum < 10\n"
+        "while sum < 10\n"
         "    sum = sum + 1\n"
-        "loop:\n"
+        "loop\n"
         "    break\n"
     );
 
@@ -75,11 +75,11 @@ int main() {
     assert(loopIR.module.functions.front().blocks.size() >= 8);
 
     auto aggregateProgram = buildFrontend(
-        "struct: User\n"
-        "    id: Int\n"
-        "enum: State\n"
+        "struct User\n"
+        "    id int\n"
+        "enum State\n"
         "    Ready\n"
-        "type: UserId = Int\n"
+        "type UserId = int\n"
     );
 
     assert(aggregateProgram.semantic.ok());
@@ -94,7 +94,7 @@ int main() {
     assert(aggregateIR.module.types.front().members.size() == 1);
 
     auto invalidProgram = buildFrontend(
-        "let: value = missing\n"
+        "let value = missing\n"
     );
 
     assert(!invalidProgram.semantic.ok());
@@ -108,7 +108,7 @@ int main() {
     assert(rejectedIR.module.functions.empty());
 
     auto verifierProgram = buildFrontend(
-        "let: value = 10\n"
+        "let value = 10\n"
     );
 
     auto verifierIR = generator.generate(
