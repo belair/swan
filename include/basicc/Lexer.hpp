@@ -61,6 +61,7 @@ private:
     static bool isIdentifierStart(char) noexcept;
     static bool isIdentifierPart(char) noexcept;
     bool startsComment() const noexcept;
+    bool startsSwiftRawString() const noexcept;
     void enqueue(TokenKind,std::string,SourceLocation);
     void error(const std::string&,SourceLocation);
     void enqueueError(const std::string&,SourceLocation,std::string={});
