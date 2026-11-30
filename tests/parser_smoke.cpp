@@ -244,5 +244,37 @@ int main() {
         assert(!parsed.diagnostics.empty());
     }
 
+    {
+        const auto parsed = parse(
+            "fn collect(first int, second int,) -> Array<Int>\n"
+            "    return [first, second,]\n"
+            "fn main()\n"
+            "    print(1, 2,)\n");
+        assert(parsed.ok());
+        assert(parsed.program.statements.size() == 2);
+        assert(parsed.program.statements[0]->parameters.size() == 2);
+        assert(parsed.program.statements[0]->body[0]->expression->arguments.size() == 2);
+        assert(parsed.program.statements[1]->body[0]->expression->arguments.size() == 2);
+    }
+
+    {
+        const auto parsed = parse(
+            "class Entity\n"
+            "    id int\n"
+            "union Storage\n"
+            "    count int\n"
+            "match value\n"
+            "    case 1..3\n"
+            "        pass\n");
+        assert(parsed.ok());
+        assert(parsed.program.statements[0]->kind ==
+               basicc::ast::Stmt::Kind::Struct);
+        assert(parsed.program.statements[0]->annotation == "class");
+        assert(parsed.program.statements[1]->annotation == "union");
+        assert(parsed.program.statements[2]->body[0]->pattern->kind ==
+               basicc::ast::Expr::Kind::Binary);
+        assert(parsed.program.statements[2]->body[0]->pattern->value == "..");
+    }
+
     return 0;
 }
