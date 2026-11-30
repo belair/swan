@@ -118,17 +118,17 @@ void Lexer::scanPunctuation(){
     const auto start=location();const char c=advance();
     switch(c){
         case ':':enqueue(TokenKind::Colon,":",start);break;case ',':enqueue(TokenKind::Comma,",",start);break;
-        case '.':enqueue(TokenKind::Dot,".",start);break;case '(':enqueue(TokenKind::LeftParen,"(",start);break;
+        case '.':enqueue(TokenKind::Dot,".",start);break;case '(':delimiters_.push_back({TokenKind::LeftParen,start});enqueue(TokenKind::LeftParen,"(",start);break;
         case ')':
             if (delimiters_.empty() || delimiters_.back().opening != TokenKind::LeftParen)
                 enqueueError("unmatched closing parenthesis ')'",start,")");
             else { delimiters_.pop_back(); enqueue(TokenKind::RightParen,")",start); }
-            break;case '[':enqueue(TokenKind::LeftBracket,"[",start);break;
+            break;case '[':delimiters_.push_back({TokenKind::LeftBracket,start});enqueue(TokenKind::LeftBracket,"[",start);break;
         case ']':
             if (delimiters_.empty() || delimiters_.back().opening != TokenKind::LeftBracket)
                 enqueueError("unmatched closing bracket ']'",start,"]");
             else { delimiters_.pop_back(); enqueue(TokenKind::RightBracket,"]",start); }
-            break;case '{':enqueue(TokenKind::LeftBrace,"{",start);break;
+            break;case '{':delimiters_.push_back({TokenKind::LeftBrace,start});enqueue(TokenKind::LeftBrace,"{",start);break;
         case '}':
             if (delimiters_.empty() || delimiters_.back().opening != TokenKind::LeftBrace)
                 enqueueError("unmatched closing brace '}'",start,"}");
