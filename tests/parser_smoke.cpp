@@ -2,6 +2,7 @@
 #include "basicc/parser/Parser.hpp"
 
 #include <cassert>
+#include <iostream>
 #include <string>
 #include <utility>
 
@@ -221,6 +222,13 @@ int main() {
             "            return\n");
         assert(parsed.ok());
         const auto& main = parsed.program.statements[0];
+        if (main->body.size() != 3) {
+            std::cerr << "parser body count: " << main->body.size() << "\n";
+            for (const auto& statement : main->body) {
+                std::cerr << "statement kind: " << static_cast<int>(statement->kind)
+                          << " name: " << statement->name << "\n";
+            }
+        }
         assert(main->body.size() == 3);
         assert(main->body[0]->expression->kind ==
                basicc::ast::Expr::Kind::Member);
