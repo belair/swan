@@ -1,0 +1,307 @@
+#include "basicc/Lexer.hpp"
+
+#include <cctype>
+#include <unordered_map>
+#include <utility>
+
+namespace basicc {
+namespace {
+
+const std::unordered_map<std::string, TokenKind> keywords = {
+    {"fn", TokenKind::KwFn}, {"fn-thread", TokenKind::KwFnThread},
+    {"import", TokenKind::KwImport}, {"struct", TokenKind::KwStruct},
+    {"enum", TokenKind::KwEnum}, {"type", TokenKind::KwType},
+    {"export", TokenKind::KwExport}, {"let", TokenKind::KwLet},
+    {"var", TokenKind::KwVar}, {"const", TokenKind::KwConst},
+    {"extern", TokenKind::KwExtern}, {"if", TokenKind::KwIf},
+    {"else", TokenKind::KwElse}, {"while", TokenKind::KwWhile},
+    {"for", TokenKind::KwFor}, {"in", TokenKind::KwIn},
+    {"loop", TokenKind::KwLoop}, {"block", TokenKind::KwBlock},
+    {"guard", TokenKind::KwGuard}, {"match", TokenKind::KwMatch},
+    {"return", TokenKind::KwReturn}, {"break", TokenKind::KwBreak},
+    {"continue", TokenKind::KwContinue}, {"null", TokenKind::KwNull},
+    {"self", TokenKind::KwSelf}, {"true", TokenKind::KwTrue},
+    {"false", TokenKind::KwFalse}, {"from", TokenKind::KwFrom},
+    {"upto", TokenKind::KwUpto}
+};
+
+class Scanner {
+public:
+    explicit Scanner(const std::string& source) : source_(source) {
+        indentation_.push_back(0);
+    }
+
+    LexResult run() {
+        while (!atEnd()) {
+            if (atLineStart_) {
+                scanIndentation();
+                if (atEnd()) break;
+                if (peek() == '\n' || peek() == '\r') {
+                    consumeNewline();
+                    continue;
+                }
+                if (startsComment()) {
+                    skipComment();
+                    if (!atEnd() && (peek() == '\n' || peek() == '\r')) consumeNewline();
+                    continue;
+                }
+                atLineStart_ = false;
+            }
+
+            const char c = peek();
+            if (c == ' ' || c == '\t' || c == '\r') {
+                advance();
+            } else if (c == '\n') {
+                consumeNewline();
+            } else if (c == '#' || (c == '/' && peekNext() == '/')) {
+                skipComment();
+            } else if (isIdentifierStart(c)) {
+                scanIdentifier();
+            } else if (std::isdigit(static_cast<unsigned char>(c))) {
+                scanNumber();
+            } else if (c == '"' || c == '\'') {
+                scanString();
+            } else {
+                scanPunctuation();
+            }
+        }
+
+        // A final line without a newline is still a logical line.
+        if (!tokens_.empty() && tokens_.back().kind != TokenKind::Newline &&
+            tokens_.back().kind != TokenKind::Indent &&
+            tokens_.back().kind != TokenKind::Dedent) {
+            emit(TokenKind::Newline, "", location());
+        }
+        while (indentation_.size() > 1) {
+            indentation_.pop_back();
+            emit(TokenKind::Dedent, "", location());
+        }
+        emit(TokenKind::EndOfFile, "", location());
+        return {std::move(tokens_), std::move(errors_)};
+    }
+
+private:
+    const std::string& source_;
+    std::size_t offset_ = 0;
+    std::size_t line_ = 1;
+    std::size_t column_ = 1;
+    bool atLineStart_ = true;
+    std::vector<std::size_t> indentation_;
+    std::vector<Token> tokens_;
+    std::vector<LexError> errors_;
+
+    bool atEnd() const { return offset_ >= source_.size(); }
+    char peek() const { return atEnd() ? '\0' : source_[offset_]; }
+    char peekNext() const { return offset_ + 1 >= source_.size() ? '\0' : source_[offset_ + 1]; }
+    SourceLocation location() const { return {offset_, line_, column_}; }
+
+    char advance() {
+        if (atEnd()) return '\0';
+        const char c = source_[offset_++];
+        ++column_;
+        return c;
+    }
+
+    bool match(char expected) {
+        if (atEnd() || peek() != expected) return false;
+        advance();
+        return true;
+    }
+
+    static bool isIdentifierStart(char c) {
+        return std::isalpha(static_cast<unsigned char>(c)) || c == '_';
+    }
+    static bool isIdentifierPart(char c) {
+        return std::isalnum(static_cast<unsigned char>(c)) || c == '_';
+    }
+
+    void emit(TokenKind kind, std::string text, SourceLocation where) {
+        tokens_.push_back({kind, std::move(text), where});
+    }
+
+    void error(const std::string& message, SourceLocation where) {
+        errors_.push_back({message, where});
+    }
+
+    bool startsComment() const {
+        return peek() == '#' || (peek() == '/' && peekNext() == '/');
+    }
+
+    void scanIndentation() {
+        const SourceLocation start = location();
+        std::size_t width = 0;
+        bool sawSpace = false;
+        bool sawTab = false;
+        while (!atEnd() && (peek() == ' ' || peek() == '\t')) {
+            if (peek() == ' ') {
+                sawSpace = true;
+                ++width;
+            } else {
+                sawTab = true;
+                width += 4 - (width % 4);
+            }
+            advance();
+        }
+        if (sawSpace && sawTab)
+            error("do not mix tabs and spaces in indentation", start);
+
+        // Blank and comment-only lines do not alter indentation.
+        if (atEnd() || peek() == '\n' || peek() == '\r' || startsComment()) return;
+
+        if (width > indentation_.back()) {
+            indentation_.push_back(width);
+            emit(TokenKind::Indent, "", start);
+        } else if (width < indentation_.back()) {
+            while (indentation_.size() > 1 && width < indentation_.back()) {
+                indentation_.pop_back();
+                emit(TokenKind::Dedent, "", start);
+            }
+            if (width != indentation_.back())
+                error("indentation does not match an earlier indentation level", start);
+        }
+    }
+
+    void consumeNewline() {
+        const SourceLocation start = location();
+        if (peek() == '\r') {
+            advance();
+            if (peek() == '\n') advance();
+        } else {
+            advance();
+        }
+        emit(TokenKind::Newline, "\\n", start);
+        ++line_;
+        column_ = 1;
+        atLineStart_ = true;
+    }
+
+    void skipComment() {
+        while (!atEnd() && peek() != '\n' && peek() != '\r') advance();
+    }
+
+    void scanIdentifier() {
+        const SourceLocation start = location();
+        const std::size_t begin = offset_;
+        while (!atEnd() && isIdentifierPart(peek())) advance();
+        // fn-thread is a single reserved word; ordinary identifiers may contain hyphens.
+        if (source_.compare(begin, 9, "fn-thread") == 0 &&
+            (begin + 9 == source_.size() || !isIdentifierPart(source_[begin + 9]))) {
+            while (offset_ < begin + 9) advance();
+        }
+        std::string text = source_.substr(begin, offset_ - begin);
+        const auto found = keywords.find(text);
+        emit(found == keywords.end() ? TokenKind::Identifier : found->second,
+             std::move(text), start);
+    }
+
+    void scanNumber() {
+        const SourceLocation start = location();
+        const std::size_t begin = offset_;
+        while (!atEnd() && std::isdigit(static_cast<unsigned char>(peek()))) advance();
+        bool isFloat = false;
+        if (peek() == '.' && std::isdigit(static_cast<unsigned char>(peekNext()))) {
+            isFloat = true;
+            advance();
+            while (!atEnd() && std::isdigit(static_cast<unsigned char>(peek()))) advance();
+        }
+        emit(isFloat ? TokenKind::Float : TokenKind::Integer,
+             source_.substr(begin, offset_ - begin), start);
+    }
+
+    void scanString() {
+        const SourceLocation start = location();
+        const char quote = advance();
+        std::string value;
+        bool closed = false;
+        while (!atEnd()) {
+            const char c = advance();
+            if (c == quote) { closed = true; break; }
+            if (c == '\n' || c == '\r') {
+                error("unterminated string literal", start);
+                break;
+            }
+            if (c == '\\') {
+                if (atEnd()) break;
+                const char escaped = advance();
+                switch (escaped) {
+                    case 'n': value.push_back('\n'); break;
+                    case 'r': value.push_back('\r'); break;
+                    case 't': value.push_back('\t'); break;
+                    case '\\': value.push_back('\\'); break;
+                    case '"': value.push_back('"'); break;
+                    case '\'': value.push_back('\''); break;
+                    default:
+                        error("unknown string escape sequence", location());
+                        value.push_back(escaped);
+                        break;
+                }
+            } else {
+                value.push_back(c);
+            }
+        }
+        if (!closed) error("unterminated string literal", start);
+        emit(TokenKind::String, std::move(value), start);
+    }
+
+    void scanPunctuation() {
+        const SourceLocation start = location();
+        const char c = advance();
+        switch (c) {
+            case ':': emit(TokenKind::Colon, ":", start); break;
+            case ',': emit(TokenKind::Comma, ",", start); break;
+            case '.': emit(TokenKind::Dot, ".", start); break;
+            case '(': emit(TokenKind::LeftParen, "(", start); break;
+            case ')': emit(TokenKind::RightParen, ")", start); break;
+            case '[': emit(TokenKind::LeftBracket, "[", start); break;
+            case ']': emit(TokenKind::RightBracket, "]", start); break;
+            case '{': emit(TokenKind::LeftBrace, "{", start); break;
+            case '}': emit(TokenKind::RightBrace, "}", start); break;
+            case '+': emit(TokenKind::Plus, "+", start); break;
+            case '-':
+                if (match('>')) emit(TokenKind::Arrow, "->", start);
+                else emit(TokenKind::Minus, "-", start);
+                break;
+            case '*': emit(TokenKind::Star, "*", start); break;
+            case '/': emit(TokenKind::Slash, "/", start); break;
+            case '%': emit(TokenKind::Percent, "%", start); break;
+            case '=':
+                if (match('=')) emit(TokenKind::EqualEqual, "==", start);
+                else emit(TokenKind::Equal, "=", start);
+                break;
+            case '!':
+                if (match('=')) emit(TokenKind::BangEqual, "!=", start);
+                else emit(TokenKind::Bang, "!", start);
+                break;
+            case '<':
+                if (match('=')) emit(TokenKind::LessEqual, "<=", start);
+                else emit(TokenKind::Less, "<", start);
+                break;
+            case '>':
+                if (match('=')) emit(TokenKind::GreaterEqual, ">=", start);
+                else emit(TokenKind::Greater, ">", start);
+                break;
+            case '&':
+                if (match('&')) emit(TokenKind::AndAnd, "&&", start);
+                else error("expected '&' after '&'", start);
+                break;
+            case '|':
+                if (match('|')) emit(TokenKind::OrOr, "||", start);
+                else error("expected '|' after '|'", start);
+                break;
+            default:
+                error(std::string("unexpected character '") + c + "'", start);
+                emit(TokenKind::Error, std::string(1, c), start);
+                break;
+        }
+    }
+};
+
+} // namespace
+
+Lexer::Lexer(std::string source, std::string) : source_(std::move(source)) {}
+
+LexResult Lexer::tokenize() {
+    return Scanner(source_).run();
+}
+
+} // namespace basicc
