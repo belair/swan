@@ -81,8 +81,14 @@ static void testInvalidOperator() {
 static void testAsciiIdentifiersAndFnThreadBoundary() {
     basicc::Lexer lexer("fn-thread fn-threaded fn_thread _name name2"); const auto result=lexer.tokenize();
     require(result.ok());
-    require(result.tokens[0].kind==TokenKind::KwFnThread);
-    for(std::size_t i=1;i<=4;++i)require(result.tokens[i].kind==TokenKind::Identifier);
+    require(result.tokens[0].kind == TokenKind::KwFnThread);
+    // The longer spelling is tokenized as the keyword, minus, and identifier.
+    require(result.tokens[1].kind == TokenKind::KwFn);
+    require(result.tokens[2].kind == TokenKind::Minus);
+    require(result.tokens[3].kind == TokenKind::Identifier);
+    require(result.tokens[3].lexeme == "threaded");
+    require(result.tokens[4].kind == TokenKind::Identifier);
+    require(result.tokens[5].kind == TokenKind::Identifier);
     const std::string nonAscii=std::string("caf")+char(0xC3)+char(0xA9);
     basicc::Lexer invalid(nonAscii); const auto bad=invalid.tokenize();
     require(!bad.ok()&&bad.tokens[1].kind==TokenKind::Error);
