@@ -79,8 +79,8 @@ Release-mode test targets explicitly keep assertions enabled.
 The checker runs the lexer, parser, and semantic analyzer. It can validate multiple files in one
 invocation and reports source-positioned diagnostics. Exit codes are:
 
-- `0` when every file parses successfully.
-- `1` when at least one source contains a lexical or parser error.
+- `0` when every file passes lexing, parsing, and implemented semantic checks.
+- `1` when at least one source contains a lexical, parser, or semantic error.
 - `2` for invalid command usage or a file I/O error.
 
 ### Inspect tokens
@@ -106,8 +106,8 @@ Ensure `~/.local/bin` is on your `PATH`.
 ## Repository layout
 
 ```text
-include/basicc/       Public lexer, token, and parser headers
-src/                  Lexer and parser implementation
+include/basicc/       Public lexer, parser, and semantic headers
+src/                  Lexer, parser, and semantic implementation
 tools/                bac-lex and bac-check command-line tools
 tests/                Lexer, parser, and CLI integration tests
 examples/             Basic-C example programs
