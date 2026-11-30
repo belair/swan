@@ -164,6 +164,13 @@ static void testUnterminatedString() {
     require(!result.ok());
     require(result.errors.size() == 1);
     require(result.errors.front().filename == "broken.bac");
+    bool preservedInvalidText = false;
+    for (const auto& token : result.tokens) {
+        if (token.kind == TokenKind::Error) {
+            preservedInvalidText = token.lexeme == "\\"not closed";
+        }
+    }
+    require(preservedInvalidText);
 
     bool sawErrorToken = false;
     for (const auto& token : result.tokens)
