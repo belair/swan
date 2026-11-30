@@ -27,13 +27,17 @@ enum class SymbolKind {
     Module,
     Parameter,
     LoopVariable,
-    Builtin
+    Builtin,
+    Field,
+    Variant
 };
 
 struct SymbolInfo {
     SymbolId id{0};
     SymbolKind kind{SymbolKind::Variable};
     std::string name;
+    std::string declaredType;
+    std::string returnType;
     std::size_t arity{0};
     SourceLocation declaration{};
     bool isExtern{false};
