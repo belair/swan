@@ -145,7 +145,8 @@ public:
                                 functionForSymbol(module_, instruction.symbol))
                             type = callee->returnType;
                     }
-                    valueTypes_[instruction.result] = type;
+                    if (instruction.opcode != Opcode::Allocate)
+                        valueTypes_[instruction.result] = type;
                 }
                 if (instruction.opcode == Opcode::Allocate &&
                     instruction.symbol != InvalidSymbol)
