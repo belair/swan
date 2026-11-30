@@ -29,6 +29,10 @@ add_executable(bac-lex tools/bac-lex.cpp)
 target_link_libraries(bac-lex PRIVATE basicc_lexer)
 
 enable_testing()
+add_executable(basicc_lexer_tests tests/lexer_tests.cpp)
+target_link_libraries(basicc_lexer_tests PRIVATE basicc_lexer)
+add_test(NAME basicc_lexer_tests COMMAND basicc_lexer_tests)
+
 add_executable(basicc_parser_smoke tests/parser_smoke.cpp)
 target_link_libraries(basicc_parser_smoke PRIVATE basicc_parser)
 add_test(NAME basicc_parser_smoke COMMAND basicc_parser_smoke)
