@@ -175,13 +175,14 @@ void Lexer::skipBlockComment() {
             continue;
         }
         if (peek() == '\r' || peek() == '\n') {
+            const auto newlineLocation = location();
             if (peek() == '\r') {
                 advance();
                 if (peek() == '\n') advance();
             } else {
                 advance();
             }
-            if (delimiters_.empty()) enqueue(TokenKind::Newline, "", location());
+            if (delimiters_.empty()) enqueue(TokenKind::Newline, "", newlineLocation);
             ++line_;
             column_ = 1;
             atLineStart_ = true;
