@@ -42,6 +42,8 @@ struct SymbolInfo {
     std::size_t arity{0};
     SourceLocation declaration{};
     bool isExtern{false};
+    bool isAsync{false};
+    bool isThread{false};
     std::vector<std::string> parameterTypes;
 };
 
