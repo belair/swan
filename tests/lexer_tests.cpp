@@ -90,7 +90,7 @@ static void testAsciiIdentifiersAndFnThreadBoundary() {
 static void testUnknownEscapeIsDiagnosed() {
     basicc::Lexer lexer("let: text = \"bad\\q\""); const auto result=lexer.tokenize();
     require(!result.ok()&&result.errors.size()==1);
-    require(result.tokens[3].kind==TokenKind::String&&result.tokens[3].lexeme=="badq");
+    require(result.tokens[4].kind==TokenKind::String&&result.tokens[4].lexeme=="badq");
 }
 static void testRepeatedTokenizationIsStable() {
     basicc::Lexer lexer("let: x = 1\n"); const auto a=lexer.tokenize(), b=lexer.tokenize();
