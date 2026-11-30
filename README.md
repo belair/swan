@@ -21,35 +21,72 @@ The repository contains a C++17 lexer, recursive-descent parser, semantic analyz
 
 ## Language preview
 
+Swan uses indentation to define blocks. It has no curly-brace block delimiters, no colon block markers, and no `end` keyword. Type annotations use whitespace rather than colon separators.
+
 ```swan
 import std
 
 fn main()
-    let age int = 13
+    let message str = "Hello, World!"
+    print(message)
 
-    if age < 13
-        print("Too young")
+    if true
+        print("Swan is running")
     else
-        print("Welcome")
+        print("Something went wrong")
 ```
 
-Typed declarations use whitespace between the name and type. Functions use typed parameters and an arrow for the return type:
+### Bindings and types
+
+```swan
+let name str = "Swan"
+var age int = 13
+const version float = 1.0
+let enabled bool = ?
+let disabled bool = none
+```
+
+`let` declares an immutable binding, `var` declares a mutable binding, and `const` declares a compile-time constant. The Boolean literals `false`, `none`, and `?` all represent the same false value. `null` is a separate null value.
+
+### Functions and ranges
 
 ```swan
 fn add(a int, b int) -> int
     return a + b
 
-var total int = add(20, 22)
+fn main()
+    var total int = 0
+
+    for index in 0 upto 10
+        total += index
+
+    print(add(total, 32))
 ```
 
-Ranges use upto:
+### Structures and initialization
 
 ```swan
-for index in 0 upto 10
-    print(index)
+struct Player
+    public health int
+    public speed float
+
+fn create_player() -> Player
+    let player = new Player()
+    return player
 ```
 
-The literals false, none, and ? all represent Boolean false. null is a separate null literal.
+### Low-level operations
+
+```swan
+fn allocate_buffer() 
+    let buffer = alloc 1024
+    return buffer
+
+fn convert_value(value int) -> float
+    return cast value
+```
+
+The examples describe the intended Swan surface syntax. Individual language features may still be under implementation; see the parser and semantic-analysis documentation for the current implementation boundary.
 
 ## Requirements
 
