@@ -15,82 +15,117 @@ source
   -> IR lowering
 ```
 
-The preferred entry point is `analyze(const parser::ParseResult&)`. It
-propagates parser diagnostics and refuses to analyze an invalid parse result.
-The AST overload is for callers that already own a valid program.
+The preferred entry point is `analyze(const parser::ParseResult&)`. Parser
+diagnostics are propagated and invalid parse results are not semantically
+analyzed. The AST overload is for callers that already own a valid program.
 
-## Symbol and scope analysis
+## Declarations, scopes, and symbols
 
-The analyzer builds lexical scopes and predeclares functions, types, imports,
-aggregate fields, and enum variants before analyzing each scope. It supports
-forward references to declarations in the same scope, nested scopes, duplicate
-declaration diagnostics, identifier resolution, callability checks, and
-function arity validation.
+The analyzer creates lexical scopes and predeclares functions, types, imports,
+aggregate fields, and enum variants. It supports same-scope forward references
+for those declarations, nested lexical scopes, duplicate declaration
+diagnostics, identifier resolution, callability checks, and function arity
+validation.
 
-Bindings retain their source declaration kind:
+Bindings preserve declaration semantics:
 
 - `let`: immutable.
 - `var`: mutable.
-- `const`: immutable.
+- `const`: immutable and restricted to compile-time constant expressions.
+- Function parameters and loop variables are immutable.
 
-The analyzer rejects assignment to immutable local bindings. It resolves
-function parameter and return annotations, validates named types, and follows
-type aliases while checking compatibility. Built-in runtime functions and
-primitive types are configurable through `AnalysisOptions`.
+Variable declarations require an initializer in the current grammar. Explicit
+annotations are validated; unannotated bindings infer their type from the
+initializer. Assignment to immutable bindings and assignment to non-binding
+symbols are rejected.
 
-## Type analysis
+## Type system
 
-The analyzer infers types for integer, floating-point, string, Boolean, and null
-literals; identifiers; grouping; unary expressions; supported binary
-expressions; assignments; and direct function calls. The resulting expression
-types are exposed through `SemanticModel::typeOf(const ast::Expr&)`.
+Primitive aliases are normalized (`Int`/`int`, `Float`/`float`,
+`String`/`string`, `Bool`/`bool`, and `Void`/`void`). User-defined
+type aliases are followed during compatibility checks and cyclic aliases are
+diagnosed. Integer-to-float widening is accepted.
 
-It checks:
+Expression types are recorded in `SemanticModel::expressionTypes` and queried
+through `SemanticModel::typeOf(const ast::Expr&)`. The analyzer handles:
 
-- Explicit variable and field initializer compatibility.
-- Inferred variable binding types.
-- Function argument types and arity for direct calls.
-- Function return expression compatibility.
-- Missing return paths for non-void functions where the current control-flow
-  analysis can prove a path is not covered.
-- Boolean types for `if`, `guard`, and `while` conditions.
-- Basic numeric, logical, and string-concatenation operator constraints.
-- Assignment target validity and immutable binding writes.
-- Function-only `return` and loop-only `break` / `continue`.
+- Integer, floating-point, string, Boolean, and null literals.
+- Identifier references, grouping, unary expressions, and assignments.
+- Numeric arithmetic, string concatenation, comparison, logical, bitwise,
+  shift, remainder, and integer-division operators.
+- Direct calls and calls to methods declared in aggregates.
+- Struct field access and enum variant access through member expressions.
+- String indexing with integer indices.
 
-Numeric widening from integer to floating point is accepted. Type aliases are
-resolved when comparing types. A function is considered definitely returning
-when a return is reached in sequence, or when both branches of an if/guard
-return. Loops and match exhaustiveness are not yet proven.
+Invalid operand combinations, assignment mismatches, invalid indices, unknown
+members, and non-callable expressions produce diagnostics. Builtin functions
+are supplied by `AnalysisOptions`.
+
+## Functions and control flow
+
+Function symbols retain parameter and return types. Direct and aggregate method
+calls are checked for arity and argument compatibility. Return statements are
+checked against the enclosing function's return type. Non-void functions must
+return on every statically proven path. The control-flow analysis understands
+sequential returns, both branches of an if/else, and exhaustive matches whose
+arms all return.
+
+Conditions for `if`, `guard`, and `while` must be Boolean. A guard requires
+an else block, and the else block must exit via a return in the currently
+supported control-flow analysis. `break` and `continue` are restricted to
+loops. Numeric range bounds are checked and range loop variables receive the
+appropriate numeric type. String iteration is supported by the current
+element-type model.
+
+## Aggregates and pattern matching
+
+Struct and enum declarations publish aggregate metadata to the semantic model.
+Member metadata includes field types, method signatures, and enum variants.
+Member expressions resolve to stable symbol IDs. Struct field initializers are
+checked against declared field types.
+
+Match analysis resolves enum variant patterns, checks pattern compatibility,
+rejects duplicate and unreachable arms, and verifies exhaustiveness for Boolean
+and enum subjects. Other subject types require a wildcard pattern. The wildcard
+pattern is `_`.
 
 ## Semantic model contract for IR
 
 A successful result includes a `SemanticModel`:
 
-- `symbols`: stable IDs and metadata for declarations and builtins.
+- `symbols`: stable IDs and declaration metadata, including callable
+  signatures.
 - `declarations`: AST declaration to symbol ID mappings.
-- `resolvedReferences`: identifier and direct call-callee resolution.
+- `resolvedReferences`: identifier, member, enum variant, and direct call
+  callee resolution.
 - `functionParameters`: ordered parameter symbol IDs.
-- `aggregateMembers`: ordered field and variant symbol IDs.
-- `expressionTypes`: inferred source-level type for analyzed expressions.
+- `aggregateMembers`: ordered field, method, and variant symbol IDs.
+- `aggregates`: member-name lookup and aggregate kind by type symbol.
+- `typeSymbols`: type-name to type-symbol lookup.
+- `expressionTypes`: inferred source-level types.
+- `exhaustiveMatches`: match statements proven exhaustive.
 
-AST pointer keys are non-owning. Keep the associated `ast::Program` alive while
-consuming the model. IR lowering should use resolved symbol IDs rather than
-repeating name lookup.
+AST pointer keys are non-owning. Keep the associated `ast::Program` alive
+while consuming the model. IR lowering should use resolved symbol IDs rather
+than repeating name lookup.
 
-## Known limitations
+## Explicit limitations
 
-Semantic analysis is materially stronger but is not a complete static type
-system yet. Remaining work includes full member and index type resolution,
-aggregate construction and field access checking, array/collection element
-types, optional/nullability rules, overload resolution, generic constraints,
-ownership and lifetime analysis, exhaustive match checking, complete definite
-assignment analysis, and complete return-path analysis for loops and complex
-branching.
+The semantic analyzer is complete for the constructs represented by the
+current AST, not for every reserved keyword in the language vocabulary. The
+current parser/AST does not yet represent array literals, generic type
+arguments, optional payload types, closures, destructuring patterns, or
+ownership/borrow declarations. Consequently, semantic analysis cannot provide
+element-type inference for general collections, generic constraint checking,
+optional/nullability flow analysis, closure capture analysis, or ownership and
+lifetime checking yet. These require language syntax and AST design before
+they can be implemented correctly.
 
-Some reserved language constructs do not yet have complete AST or IR support;
-semantic analysis cannot validate semantics that the frontend does not
-represent.
+The current AST also does not retain access modifiers on aggregate members, so
+private-member visibility cannot be enforced. Match exhaustiveness is proven
+for Boolean and enum subjects; arbitrary user-defined algebraic data types are
+not represented. Definite assignment beyond declaration initialization and
+simple lexical scope rules is not yet a separate data-flow pass.
 
 ## Build integration
 
