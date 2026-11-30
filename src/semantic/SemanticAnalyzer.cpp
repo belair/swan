@@ -9,6 +9,9 @@
 namespace basicc::semantic {
 
 namespace {
+bool numericType(const std::string& type) {
+    return type == "int" || type == "float" || type == "Int" || type == "Float";
+}
 bool blockAlwaysReturns(
     const std::vector<std::unique_ptr<ast::Stmt>>& statements,
     const std::unordered_set<const ast::Stmt*>& exhaustiveMatches);
@@ -715,6 +718,14 @@ void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
             if (!type.empty() && canonicalType(type) != "bool")
                 report("Condition must be bool, got " + type, statement.condition->location);
         }
+        if (statement.kind == K::Guard) {
+            if (statement.alternative.empty()) {
+                report("'guard' requires an 'else' block", statement.location);
+            } else if (!blockAlwaysReturns(statement.alternative, model_.exhaustiveMatches)) {
+                report("The 'else' block of a guard must exit the current control flow",
+                       statement.location);
+            }
+        }
         analyzeBlock(statement.body);
         if (!statement.alternative.empty()) analyzeBlock(statement.alternative);
         break;
@@ -734,17 +745,43 @@ void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
         analyzeBlock(statement.body);
         --loopDepth_;
         break;
-    case K::For:
+    case K::For: {
         if (statement.expression) analyzeExpression(*statement.expression);
         if (statement.condition) analyzeExpression(*statement.condition);
+        std::string elementType;
+        if (statement.annotation == "range") {
+            const auto first = statement.expression
+                ? inferExpressionType(*statement.expression) : std::string{};
+            const auto last = statement.condition
+                ? inferExpressionType(*statement.condition) : std::string{};
+            if ((!first.empty() && !numericType(first)) ||
+                (!last.empty() && !numericType(last)))
+                report("Range bounds must be numeric", statement.location);
+            elementType = canonicalType(first) == "float" ||
+                          canonicalType(last) == "float" ? "float" : "int";
+        } else if (statement.expression) {
+            const auto iterableType = inferExpressionType(*statement.expression);
+            if (canonicalType(iterableType) == "string") {
+                elementType = "string";
+            } else if (!iterableType.empty()) {
+                report("Type '" + iterableType +
+                       "' is not iterable by the currently supported type system",
+                       statement.expression->location);
+            }
+        }
         ++loopDepth_;
         enterScope();
-        if (declare(statement.name, "loop variable", statement.location))
-            model_.declarations[&statement] = scopes_[currentScope_].symbols.at(statement.name).id;
+        if (declare(statement.name, "loop variable", statement.location)) {
+            auto& variable = scopes_[currentScope_].symbols.at(statement.name);
+            variable.declaredType = elementType;
+            model_.symbols[variable.id].declaredType = elementType;
+            model_.declarations[&statement] = variable.id;
+        }
         analyzeStatements(statement.body);
         leaveScope();
         --loopDepth_;
         break;
+    }
     case K::Block:
         analyzeBlock(statement.body);
         break;
@@ -796,12 +833,41 @@ void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
         break;
     case K::Field:
         validateTypeName(statement.annotation, statement.location);
-        if (statement.expression) analyzeExpression(*statement.expression);
+        if (statement.expression) {
+            analyzeExpression(*statement.expression);
+            const auto actual = inferExpressionType(*statement.expression);
+            if (!statement.annotation.empty() && !actual.empty() &&
+                !typesCompatible(statement.annotation, actual))
+                report("Initializer for field '" + statement.name + "' has type " +
+                       actual + ", expected " + statement.annotation,
+                       statement.expression->location);
+        }
+        break;
+    case K::Type:
+        if (statement.expression) {
+            analyzeExpression(*statement.expression);
+            if (statement.expression->kind == ast::Expr::Kind::Identifier) {
+                const auto& target = statement.expression->value;
+                validateTypeName(target, statement.expression->location);
+                std::unordered_set<std::string> visited{statement.name};
+                std::string current = target;
+                while (true) {
+                    if (!visited.insert(current).second) {
+                        report("Cyclic type alias involving '" + current + "'",
+                               statement.location);
+                        break;
+                    }
+                    const auto* alias = lookup(current);
+                    if (!alias || alias->kind != Symbol::Kind::Type ||
+                        alias->declaredType.empty()) break;
+                    current = alias->declaredType;
+                }
+            }
+        }
         break;
     case K::Variant:
     case K::Import:
     case K::Export:
-    case K::Type:
         if (statement.expression) analyzeExpression(*statement.expression);
         break;
     }
