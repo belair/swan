@@ -183,5 +183,95 @@ int main() {
     const auto duplicateSymbolDiagnostics = verifier.verify(duplicateSymbolModule);
     assert(!duplicateSymbolDiagnostics.empty());
 
+    basicc::ir::Module useBeforeDefinitionModule;
+    basicc::ir::Function useBeforeDefinitionFunction;
+    useBeforeDefinitionFunction.name = "use_before_definition";
+    basicc::ir::BasicBlock useBeforeDefinitionBlock;
+    useBeforeDefinitionBlock.id = 1;
+    useBeforeDefinitionBlock.name = "entry";
+
+    basicc::ir::Instruction earlyUse;
+    earlyUse.opcode = basicc::ir::Opcode::Unary;
+    earlyUse.result = 1;
+    earlyUse.operands = {2};
+    earlyUse.text = "-";
+    useBeforeDefinitionBlock.instructions.push_back(earlyUse);
+
+    basicc::ir::Instruction lateDefinition;
+    lateDefinition.opcode = basicc::ir::Opcode::Constant;
+    lateDefinition.result = 2;
+    lateDefinition.type = {basicc::ir::TypeKind::Int, "i64"};
+    lateDefinition.text = "1";
+    useBeforeDefinitionBlock.instructions.push_back(lateDefinition);
+
+    basicc::ir::Terminator useBeforeDefinitionReturn;
+    useBeforeDefinitionReturn.kind = basicc::ir::Terminator::Kind::Return;
+    useBeforeDefinitionBlock.terminator = useBeforeDefinitionReturn;
+    useBeforeDefinitionFunction.blocks.push_back(useBeforeDefinitionBlock);
+    useBeforeDefinitionModule.functions.push_back(useBeforeDefinitionFunction);
+
+    const auto useBeforeDefinitionDiagnostics =
+        verifier.verify(useBeforeDefinitionModule);
+    assert(!useBeforeDefinitionDiagnostics.empty());
+
+    basicc::ir::Module nonDominatingDefinitionModule;
+    basicc::ir::Function nonDominatingDefinitionFunction;
+    nonDominatingDefinitionFunction.name = "non_dominating_definition";
+
+    basicc::ir::BasicBlock dominanceEntry;
+    dominanceEntry.id = 1;
+    dominanceEntry.name = "entry";
+
+    basicc::ir::Instruction branchCondition;
+    branchCondition.opcode = basicc::ir::Opcode::Constant;
+    branchCondition.result = 1;
+    branchCondition.type = {basicc::ir::TypeKind::Bool, "bool"};
+    branchCondition.text = "true";
+    dominanceEntry.instructions.push_back(branchCondition);
+
+    basicc::ir::Terminator split;
+    split.kind = basicc::ir::Terminator::Kind::ConditionalBranch;
+    split.condition = 1;
+    split.first = 2;
+    split.second = 3;
+    dominanceEntry.terminator = split;
+
+    basicc::ir::BasicBlock definingBranch;
+    definingBranch.id = 2;
+    definingBranch.name = "defining";
+    basicc::ir::Instruction branchLocalValue;
+    branchLocalValue.opcode = basicc::ir::Opcode::Constant;
+    branchLocalValue.result = 2;
+    branchLocalValue.type = {basicc::ir::TypeKind::Int, "i64"};
+    branchLocalValue.text = "42";
+    definingBranch.instructions.push_back(branchLocalValue);
+    basicc::ir::Terminator definingReturn;
+    definingReturn.kind = basicc::ir::Terminator::Kind::Return;
+    definingBranch.terminator = definingReturn;
+
+    basicc::ir::BasicBlock usingBranch;
+    usingBranch.id = 3;
+    usingBranch.name = "using";
+    basicc::ir::Instruction invalidCrossBlockUse;
+    invalidCrossBlockUse.opcode = basicc::ir::Opcode::Unary;
+    invalidCrossBlockUse.result = 3;
+    invalidCrossBlockUse.operands = {2};
+    invalidCrossBlockUse.text = "-";
+    usingBranch.instructions.push_back(invalidCrossBlockUse);
+    basicc::ir::Terminator usingReturn;
+    usingReturn.kind = basicc::ir::Terminator::Kind::Return;
+    usingBranch.terminator = usingReturn;
+
+    nonDominatingDefinitionFunction.blocks.push_back(dominanceEntry);
+    nonDominatingDefinitionFunction.blocks.push_back(definingBranch);
+    nonDominatingDefinitionFunction.blocks.push_back(usingBranch);
+    nonDominatingDefinitionModule.functions.push_back(
+        nonDominatingDefinitionFunction
+    );
+
+    const auto nonDominatingDiagnostics =
+        verifier.verify(nonDominatingDefinitionModule);
+    assert(!nonDominatingDiagnostics.empty());
+
     return 0;
 }
