@@ -42,7 +42,7 @@ symbols are rejected.
 ## Type system
 
 Primitive aliases are normalized (`Int`/`int`, `Float`/`float`,
-`String`/`string`, `Bool`/`bool`, and `Void`/`void`). User-defined
+`String`/`string`/`Str`/`str`, `Bool`/`bool`, and `Void`/`void`). User-defined
 type aliases are followed during compatibility checks and cyclic aliases are
 diagnosed. Integer-to-float widening is accepted.
 
@@ -121,13 +121,13 @@ destructor-control operations. Allocator calls such as `alloc`, `new`,
 `malloc`, `calloc`, `realloc`, `free`, and `delete` are rejected by
 semantic analysis, including calls to user-declared functions with those names.
 The lexer treats `alloc`, `new`, and `deinit` as ordinary identifiers, not
-language keywords. The
-current parser/AST does not yet represent array literals, generic type
+language keywords. The current parser/AST does not yet represent array literals, generic type
 arguments, optional payload types, closures, destructuring patterns, or
 ownership/borrow declarations. The parser can recognize additional prefix forms such as `try`, `throw`, and
 `cast`; their error and conversion models are not fully defined yet. The
-analyzer diagnoses unsupported forms rather than assigning guessed types. Null-coalescing assignment is
-also rejected until optional payload types are represented. Consequently, semantic analysis cannot provide element-type inference for
+analyzer diagnoses unsupported forms rather than assigning guessed types. The current `??` annotation has no payload type and therefore accepts only
+`null`; payload-aware optional values and null-coalescing assignment await
+explicit optional-type representation in the AST. Consequently, semantic analysis cannot provide element-type inference for
 general collections, generic constraint checking, optional/nullability flow
 analysis, closure capture analysis, or destructuring binding analysis yet. These require language syntax and AST design before
 they can be implemented correctly.
