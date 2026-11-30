@@ -500,36 +500,51 @@ std::string SemanticAnalyzer::inferExpressionType(const ast::Expr& expression) {
 
 void SemanticAnalyzer::analyzeCall(const ast::Expr& expression) {
     if (!expression.left) return;
-    if (expression.left->kind == ast::Expr::Kind::Identifier) {
-        const auto& name = expression.left->value;
-        const auto* symbol = lookup(name);
-        if (symbol) model_.resolvedReferences[expression.left.get()] = symbol->id;
-        const bool builtin = std::find(options_.builtins.begin(), options_.builtins.end(), name)
-                             != options_.builtins.end();
+
+    const auto& callee = *expression.left;
+    if (callee.kind == ast::Expr::Kind::Identifier) {
+        const auto* symbol = lookup(callee.value);
+        const bool builtin = std::find(options_.builtins.begin(), options_.builtins.end(),
+                                       callee.value) != options_.builtins.end();
+        if (symbol) model_.resolvedReferences[&callee] = symbol->id;
         if (!symbol && !builtin) {
-            report("Call to undeclared function '" + name + "'", expression.left->location);
-        } else if (symbol && symbol->kind != Symbol::Kind::Function) {
-            report("'" + name + "' is not callable", expression.left->location);
-        } else if (symbol && symbol->kind == Symbol::Kind::Function &&
-                   symbol->arity != static_cast<std::size_t>(-1) &&
-                   symbol->arity != expression.arguments.size()) {
-            std::ostringstream message;
-            message << "Function '" << name << "' expects " << symbol->arity
-                    << " argument(s), but " << expression.arguments.size() << " provided";
-            report(message.str(), expression.location);
-        } else if (symbol && symbol->kind == Symbol::Kind::Function) {
-            const auto count = std::min(symbol->parameterTypes.size(), expression.arguments.size());
-            for (std::size_t i = 0; i < count; ++i) {
-                if (symbol->parameterTypes[i].empty() || !expression.arguments[i]) continue;
-                const auto actual = inferExpressionType(*expression.arguments[i]);
-                if (!actual.empty() && !typesCompatible(symbol->parameterTypes[i], actual))
-                    report("Argument " + std::to_string(i + 1) + " of '" + name +
-                           "' expects " + symbol->parameterTypes[i] + ", got " + actual,
-                           expression.arguments[i]->location);
-            }
+            report("Call to undeclared function '" + callee.value + "'", callee.location);
+            return;
         }
+        if (symbol && symbol->kind != Symbol::Kind::Function) {
+            report("'" + callee.value + "' is not callable", callee.location);
+            return;
+        }
+        if (builtin) return;
     } else {
-        analyzeExpression(*expression.left);
+        analyzeExpression(callee);
+    }
+
+    const auto* callable = model_.resolve(callee);
+    if (!callable || callable->kind != SymbolKind::Function) {
+        if (callee.kind != ast::Expr::Kind::Identifier)
+            report("Expression is not callable", callee.location);
+        return;
+    }
+
+    if (callable->arity != static_cast<std::size_t>(-1) &&
+        callable->arity != expression.arguments.size()) {
+        std::ostringstream message;
+        message << "Function '" << callable->name << "' expects " << callable->arity
+                << " argument(s), but " << expression.arguments.size() << " provided";
+        report(message.str(), expression.location);
+        return;
+    }
+
+    const auto count = std::min(callable->parameterTypes.size(), expression.arguments.size());
+    for (std::size_t index = 0; index < count; ++index) {
+        if (callable->parameterTypes[index].empty() || !expression.arguments[index]) continue;
+        const auto actual = inferExpressionType(*expression.arguments[index]);
+        if (!actual.empty() && !typesCompatible(callable->parameterTypes[index], actual)) {
+            report("Argument " + std::to_string(index + 1) + " of '" + callable->name +
+                   "' expects " + callable->parameterTypes[index] + ", got " + actual,
+                   expression.arguments[index]->location);
+        }
     }
 }
 
