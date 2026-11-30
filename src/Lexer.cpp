@@ -278,48 +278,90 @@ void Lexer::scanString(){
 
 void Lexer::scanRawString() {
     const auto start = location();
-    advance(); // r
-    std::size_t hashCount = 0;
-    while (!atEnd() && peek() == '#') {
-        advance();
-        ++hashCount;
-    }
-    if (atEnd() || peek() != '"') {
-        enqueueError("malformed raw string delimiter", start,
-                     source_.substr(start.offset, offset_ - start.offset));
-        return;
-    }
-    advance();
-
     std::string value;
     bool closed = false;
-    while (!atEnd()) {
-        if (peek() == '"') {
-            std::size_t matchedHashes = 0;
-            while (matchedHashes < hashCount &&
-                   offset_ + 1 + matchedHashes < source_.size() &&
-                   source_[offset_ + 1 + matchedHashes] == '#') {
-                ++matchedHashes;
+
+    if (peek() == 'R' && peekNext() == '"') {
+        advance();
+        advance();
+        std::string delimiter;
+        while (!atEnd() && peek() != '(') {
+            const char ch = peek();
+            if (delimiter.size() == 16 || ch == ' ' || ch == '\t' ||
+                ch == '\r' || ch == '\n' || ch == '\\' || ch == ')') {
+                enqueueError("invalid C++ raw string delimiter", start,
+                             source_.substr(start.offset, offset_ - start.offset));
+                return;
             }
-            if (matchedHashes == hashCount) {
-                advance();
-                for (std::size_t i = 0; i < hashCount; ++i) advance();
+            delimiter.push_back(advance());
+        }
+        if (atEnd()) {
+            enqueueError("unterminated C++ raw string delimiter", start,
+                         source_.substr(start.offset, offset_ - start.offset));
+            return;
+        }
+        advance(); // (
+        const std::string terminator = ")" + delimiter + "\"";
+        while (!atEnd()) {
+            if (source_.compare(offset_, terminator.size(), terminator) == 0) {
+                for (std::size_t i = 0; i < terminator.size(); ++i) advance();
                 closed = true;
                 break;
             }
+            if (peek() == '\r' || peek() == '\n') {
+                const char newline = advance();
+                if (newline == '\r' && peek() == '\n') advance();
+                value.push_back('\n');
+                ++line_;
+                column_ = 1;
+                atLineStart_ = true;
+                continue;
+            }
+            value.push_back(advance());
+            atLineStart_ = false;
         }
+    } else {
+        advance(); // r
+        std::size_t hashCount = 0;
+        while (!atEnd() && peek() == '#') {
+            advance();
+            ++hashCount;
+        }
+        if (atEnd() || peek() != '"') {
+            enqueueError("malformed raw string delimiter", start,
+                         source_.substr(start.offset, offset_ - start.offset));
+            return;
+        }
+        advance();
 
-        if (peek() == '\r' || peek() == '\n') {
-            const char newline = advance();
-            if (newline == '\r' && peek() == '\n') advance();
-            value.push_back('\n');
-            ++line_;
-            column_ = 1;
-            atLineStart_ = true;
-            continue;
+        while (!atEnd()) {
+            if (peek() == '"') {
+                std::size_t matchedHashes = 0;
+                while (matchedHashes < hashCount &&
+                       offset_ + 1 + matchedHashes < source_.size() &&
+                       source_[offset_ + 1 + matchedHashes] == '#') {
+                    ++matchedHashes;
+                }
+                if (matchedHashes == hashCount) {
+                    advance();
+                    for (std::size_t i = 0; i < hashCount; ++i) advance();
+                    closed = true;
+                    break;
+                }
+            }
+
+            if (peek() == '\r' || peek() == '\n') {
+                const char newline = advance();
+                if (newline == '\r' && peek() == '\n') advance();
+                value.push_back('\n');
+                ++line_;
+                column_ = 1;
+                atLineStart_ = true;
+                continue;
+            }
+            value.push_back(advance());
+            atLineStart_ = false;
         }
-        value.push_back(advance());
-        atLineStart_ = false;
     }
 
     if (!closed) {
@@ -395,7 +437,7 @@ void Lexer::scanUntilToken(){
         if(c==' '||c=='\t')advance();
         else if(c=='\n'||c=='\r')consumeNewline();
         else if(startsComment())skipComment();
-        else if(c=='r'&&(peekNext()=='"'||peekNext()=='#'))scanRawString();
+        else if((c=='r'&&(peekNext()=='"'||peekNext()=='#'))||(c=='R'&&peekNext()=='"'))scanRawString();
         else if(isIdentifierStart(c))scanIdentifier();
         else if(isAsciiDigit(c)||(c=='.'&&isAsciiDigit(peekNext())))scanNumber();
         else if(c=='"'||c=='\'')scanString();
