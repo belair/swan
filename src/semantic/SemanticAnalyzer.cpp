@@ -8,10 +8,11 @@
 namespace basicc::semantic {
 
 struct SemanticAnalyzer::Symbol {
-    enum class Kind { Variable, Function, Type, Module, Parameter, LoopVariable };
+    enum class Kind { Variable, Function, Type, Module, Parameter, LoopVariable, Field, Variant };
     Kind kind{Kind::Variable};
     std::string name;
     std::size_t arity{0};
+    std::string declaredType;
     SymbolId id{0};
     SourceLocation location{};
 };
@@ -66,16 +67,21 @@ bool SemanticAnalyzer::declare(const std::string& name, const std::string& kind,
     else if (kind == "module") symbol.kind = Symbol::Kind::Module;
     else if (kind == "parameter") symbol.kind = Symbol::Kind::Parameter;
     else if (kind == "loop variable") symbol.kind = Symbol::Kind::LoopVariable;
+    else if (kind == "field") symbol.kind = Symbol::Kind::Field;
+    else if (kind == "variant") symbol.kind = Symbol::Kind::Variant;
     symbol.id = static_cast<SymbolId>(model_.symbols.size());
     SymbolInfo publicSymbol;
     publicSymbol.id = symbol.id;
     publicSymbol.name = symbol.name;
+    publicSymbol.declaredType = symbol.declaredType;
     publicSymbol.declaration = location;
     if (kind == "function") publicSymbol.kind = SymbolKind::Function;
     else if (kind == "type") publicSymbol.kind = SymbolKind::Type;
     else if (kind == "module") publicSymbol.kind = SymbolKind::Module;
     else if (kind == "parameter") publicSymbol.kind = SymbolKind::Parameter;
     else if (kind == "loop variable") publicSymbol.kind = SymbolKind::LoopVariable;
+    else if (kind == "field") publicSymbol.kind = SymbolKind::Field;
+    else if (kind == "variant") publicSymbol.kind = SymbolKind::Variant;
     else publicSymbol.kind = SymbolKind::Variable;
     model_.symbols.push_back(std::move(publicSymbol));
     symbols.emplace(name, std::move(symbol));
@@ -102,6 +108,7 @@ void SemanticAnalyzer::predeclare(const ast::Stmt& statement) {
             symbol.arity = statement.parameters.size();
             model_.symbols[symbol.id].arity = symbol.arity;
             model_.symbols[symbol.id].isExtern = statement.isExtern;
+            model_.symbols[symbol.id].returnType = statement.annotation;
             model_.declarations[&statement] = symbol.id;
         }
         break;
@@ -115,14 +122,21 @@ void SemanticAnalyzer::predeclare(const ast::Stmt& statement) {
         if (declare(statement.name, "module", statement.location))
             model_.declarations[&statement] = scopes_[currentScope_].symbols.at(statement.name).id;
         break;
+    case K::Field:
+        if (declare(statement.name, "field", statement.location)) {
+            auto& symbol = scopes_[currentScope_].symbols.at(statement.name);
+            symbol.declaredType = statement.annotation;
+            model_.symbols[symbol.id].declaredType = statement.annotation;
+            model_.declarations[&statement] = symbol.id;
+        }
+        break;
+    case K::Variant:
+        if (declare(statement.name, "variant", statement.location))
+            model_.declarations[&statement] = scopes_[currentScope_].symbols.at(statement.name).id;
+        break;
     default:
         break;
     }
-}
-
-void SemanticAnalyzer::declareProgram(const ast::Program& program) {
-    for (const auto& statement : program.statements)
-        if (statement) predeclare(*statement);
 }
 
 void SemanticAnalyzer::analyzeExpression(const ast::Expr& expression) {
@@ -133,7 +147,8 @@ void SemanticAnalyzer::analyzeExpression(const ast::Expr& expression) {
         if (symbol) {
             model_.resolvedReferences[&expression] = symbol->id;
         } else if (expression.value != "self" &&
-                   std::find(options_.builtins.begin(), options_.builtins.end(), expression.value) == options_.builtins.end()) {
+                   std::find(options_.builtins.begin(), options_.builtins.end(), expression.value) == options_.builtins.end() &&
+                   std::find(options_.builtinTypes.begin(), options_.builtinTypes.end(), expression.value) == options_.builtinTypes.end()) {
             report("Use of undeclared identifier '" + expression.value + "'", expression.location);
         }
         break;
@@ -213,7 +228,12 @@ void SemanticAnalyzer::analyzeFunction(const ast::Stmt& statement) {
         const auto separator = parameter.find(':');
         const auto name = parameter.substr(0, separator);
         if (declare(name, "parameter", statement.location)) {
-            const auto& parameterSymbol = scopes_[currentScope_].symbols.at(name);
+            auto& parameterSymbol = scopes_[currentScope_].symbols.at(name);
+            const auto typeSeparator = parameter.find(':');
+            if (typeSeparator != std::string::npos) {
+                parameterSymbol.declaredType = parameter.substr(typeSeparator + 1);
+                model_.symbols[parameterSymbol.id].declaredType = parameterSymbol.declaredType;
+            }
             model_.functionParameters[&statement].push_back(parameterSymbol.id);
         }
     }
@@ -226,10 +246,12 @@ void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
     using K = ast::Stmt::Kind;
     switch (statement.kind) {
     case K::Variable:
-        if (lookup(statement.name) && scopes_[currentScope_].symbols.count(statement.name))
-            report("Duplicate declaration of '" + statement.name + "'", statement.location);
-        else if (declare(statement.name, "variable", statement.location))
-            model_.declarations[&statement] = scopes_[currentScope_].symbols.at(statement.name).id;
+        if (declare(statement.name, "variable", statement.location)) {
+            auto& symbol = scopes_[currentScope_].symbols.at(statement.name);
+            symbol.declaredType = statement.annotation;
+            model_.symbols[symbol.id].declaredType = statement.annotation;
+            model_.declarations[&statement] = symbol.id;
+        }
         if (statement.expression) analyzeExpression(*statement.expression);
         break;
     case K::Function:
@@ -300,6 +322,8 @@ void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
         analyzeBlock(statement.body);
         break;
     case K::Field:
+        if (statement.expression) analyzeExpression(*statement.expression);
+        break;
     case K::Variant:
     case K::Import:
     case K::Export:
@@ -311,6 +335,9 @@ void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
 
 void SemanticAnalyzer::analyzeStatements(
     const std::vector<std::unique_ptr<ast::Stmt>>& statements) {
+    // Hoist declarations within this lexical scope before resolving bodies.
+    for (const auto& statement : statements)
+        if (statement) predeclare(*statement);
     for (const auto& statement : statements)
         if (statement) analyzeStatement(*statement);
 }
@@ -346,7 +373,6 @@ AnalysisResult SemanticAnalyzer::analyze(const ast::Program& program) {
         model_.symbols.push_back({symbol.id, SymbolKind::Builtin, builtin, symbol.arity, {}, false});
         scopes_[0].symbols.emplace(builtin, std::move(symbol));
     }
-    declareProgram(program);
     analyzeStatements(program.statements);
     return {diagnostics_, symbolsDeclared_, scopes_.size(), std::move(model_)};
 }
