@@ -270,36 +270,51 @@ bool Parser::consumeTypeGreater() {
     std::vector<T> closingTokens;
     const T token = peek();
 
+    std::size_t closingCount = 0;
+    bool hasAssignment = false;
+
     switch (token.kind) {
     case K::GreaterEqual:
-        closingTokens = {
-            {K::Greater, ">", token.location, token.location},
-            {K::Equal, "=", token.endLocation, token.endLocation}
-        };
+        closingCount = 1;
+        hasAssignment = true;
         break;
     case K::ShiftRight:
-        closingTokens = {
-            {K::Greater, ">", token.location, token.location},
-            {K::Greater, ">", token.endLocation, token.endLocation}
-        };
+        closingCount = 2;
         break;
     case K::ShiftRightUnsigned:
-        closingTokens = {
-            {K::Greater, ">", token.location, token.location},
-            {K::Greater, ">", token.location, token.endLocation},
-            {K::Greater, ">", token.endLocation, token.endLocation}
-        };
+        closingCount = 3;
         break;
     case K::ShiftRightEqual:
-        closingTokens = {
-            {K::Greater, ">", token.location, token.location},
-            {K::Greater, ">", token.location, token.location},
-            {K::Equal, "=", token.endLocation, token.endLocation}
-        };
+        closingCount = 2;
+        hasAssignment = true;
         break;
     default:
         report("Expected '>' after generic type arguments");
         return false;
+    }
+
+    for (std::size_t index = 0; index < closingCount; ++index) {
+        SourceLocation location = token.location;
+        location.offset += index;
+        location.column += index;
+
+        SourceLocation endLocation = location;
+        ++endLocation.offset;
+        ++endLocation.column;
+
+        closingTokens.push_back({K::Greater, ">", location, endLocation});
+    }
+
+    if (hasAssignment) {
+        SourceLocation location = token.location;
+        location.offset += closingCount;
+        location.column += closingCount;
+
+        SourceLocation endLocation = location;
+        ++endLocation.offset;
+        ++endLocation.column;
+
+        closingTokens.push_back({K::Equal, "=", location, endLocation});
     }
 
     tokens_[current_] = closingTokens.front();
@@ -576,7 +591,7 @@ std::unique_ptr<S> Parser::functionDeclaration(bool isExtern) {
             }
 
             node->parameters.push_back(std::move(parameter));
-        } while (match(K::Comma));
+        } while (match(K::Comma) && !check(K::RightParen));
     }
 
     consume(K::RightParen, "Expected ')' after parameters");
@@ -737,7 +752,7 @@ std::unique_ptr<S> Parser::statement() {
 
                     payload += ":" + typeAnnotation();
                     node->parameters.push_back(std::move(payload));
-                } while (match(K::Comma));
+                } while (match(K::Comma) && !check(K::RightParen));
             }
 
             consume(K::RightParen, "Expected ')' after enum payload fields");
