@@ -44,6 +44,32 @@ int main() {
     const auto resolvedId = modelResult.model.resolvedReferences.begin()->second;
     assert(modelResult.model.find(resolvedId) != nullptr);
 
+    auto forwardLocalFunction = analyze(
+        "fn: main()\\n"
+        "    later()\\n"
+        "    fn: later()\\n"
+        "        log: ready\\n");
+    assert(forwardLocalFunction.ok());
+
+    auto typedDeclarations = analyze(
+        "type: UserId = int\\n"
+        "struct: User\\n"
+        "    id: UserId\\n"
+        "enum: State\\n"
+        "    Ready\\n");
+    assert(typedDeclarations.ok());
+    bool foundField = false;
+    bool foundVariant = false;
+    for (const auto& symbol : typedDeclarations.model.symbols) {
+        foundField = foundField || symbol.kind == basicc::semantic::SymbolKind::Field;
+        foundVariant = foundVariant || symbol.kind == basicc::semantic::SymbolKind::Variant;
+    }
+    assert(foundField && foundVariant);
+
+    auto unknownType = analyze("let: value: MissingType = 1\\n");
+    assert(!unknownType.ok());
+    assert(unknownType.diagnostics.front().message.find("Unknown type") != std::string::npos);
+
     auto unknown = analyze("let: value = missing\n");
     assert(!unknown.ok());
     assert(unknown.diagnostics.front().message.find("undeclared identifier") != std::string::npos);
