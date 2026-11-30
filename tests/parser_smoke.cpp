@@ -118,6 +118,27 @@ int main() {
     }
 
     {
+        const auto parsed = parse(
+            "type: UserId = int\n"
+            "import: write from io\n"
+            "struct: User\n"
+            "    name: string\n"
+            "enum: State\n"
+            "    Ready\n"
+            "    Busy\n");
+
+        assert(parsed.ok());
+        assert(parsed.program.statements.size() == 4);
+        assert(parsed.program.statements[0]->kind == basicc::ast::Stmt::Kind::Type);
+        assert(parsed.program.statements[0]->expression);
+        assert(parsed.program.statements[1]->annotation == "io");
+        assert(parsed.program.statements[2]->kind == basicc::ast::Stmt::Kind::Struct);
+        assert(parsed.program.statements[2]->body.size() == 1);
+        assert(parsed.program.statements[3]->kind == basicc::ast::Stmt::Kind::Enum);
+        assert(parsed.program.statements[3]->body.size() == 2);
+    }
+
+    {
         const auto parsed = parse("let: broken =\n");
         assert(!parsed.ok());
         assert(!parsed.diagnostics.empty());
