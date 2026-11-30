@@ -607,12 +607,19 @@ void Lexer::scanOperator(char first, SourceLocation start) {
         switch (ch) {
             case '+': case '-': case '*': case '/': case '%':
             case '=': case '!': case '<': case '>':
-            case '&': case '|': case '^': case '~': case '?':
+            case '&': case '|': case '^': case '~': case '?': case '.':
                 return true;
             default:
                 return false;
         }
     };
+
+    if (first == '?' && peek() == '[') {
+        advance();
+        delimiters_.push_back({TokenKind::LeftBracket, start});
+        enqueue(TokenKind::QuestionLeftBracket, "?[", start);
+        return;
+    }
 
     std::string spelling(1, first);
     while (!atEnd() && isOperatorCharacter(peek())) {
@@ -637,7 +644,7 @@ void Lexer::scanOperator(char first, SourceLocation start) {
         {"<<", TokenKind::ShiftLeft}, {">>", TokenKind::ShiftRight},
         {"<<=", TokenKind::ShiftLeftEqual}, {">>=", TokenKind::ShiftRightEqual},
         {"?", TokenKind::Question}, {"??", TokenKind::QuestionQuestion},
-        {"?.", TokenKind::QuestionDot}, {"=>", TokenKind::FatArrow},
+        {"?.", TokenKind::QuestionDot}, {"??=", TokenKind::NullCoalescingEqual}, {"=>", TokenKind::FatArrow},
         {"<=>", TokenKind::Spaceship}, {"->*", TokenKind::ArrowStar}
     };
 
@@ -674,6 +681,7 @@ void Lexer::scanPunctuation(){
             else if (match('.')) {
                 if (match('.')) enqueue(TokenKind::Ellipsis, "...", start);
                 else if (match('=')) enqueue(TokenKind::RangeInclusive, "..=", start);
+                else if (match('<')) enqueue(TokenKind::RangeExclusive, "..<", start);
                 else enqueue(TokenKind::Range, "..", start);
             } else {
                 enqueue(TokenKind::Dot, ".", start);
@@ -942,6 +950,9 @@ std::string_view tokenKindName(TokenKind kind) noexcept {
         BASIC_C_TOKEN(DotStar);
         BASIC_C_TOKEN(ArrowStar);
         BASIC_C_TOKEN(CustomOperator);
+        BASIC_C_TOKEN(RangeExclusive);
+        BASIC_C_TOKEN(QuestionLeftBracket);
+        BASIC_C_TOKEN(NullCoalescingEqual);
 #undef BASIC_C_TOKEN
     }
     return "Unknown";
