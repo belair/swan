@@ -46,6 +46,7 @@ struct SemanticModel {
     std::vector<SymbolInfo> symbols;
     std::unordered_map<const ast::Expr*, SymbolId> resolvedReferences;
     std::unordered_map<const ast::Stmt*, SymbolId> declarations;
+    std::unordered_map<const ast::Stmt*, std::vector<SymbolId>> functionParameters;
 
     const SymbolInfo* find(SymbolId id) const noexcept {
         return id < symbols.size() && symbols[id].id == id ? &symbols[id] : nullptr;
