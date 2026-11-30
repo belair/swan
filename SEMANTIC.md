@@ -63,8 +63,10 @@ are supplied by `AnalysisOptions`.
 
 ## Functions and control flow
 
-Function symbols retain parameter and return types. Direct and aggregate method
-calls are checked for arity and argument compatibility. Return statements are
+Function symbols retain parameter and return types plus their async/thread modifiers.
+Direct and aggregate method calls are checked for arity and argument compatibility.
+Async calls have the semantic type `Task<T>`; `await` is restricted to async
+functions and unwraps the task result type. Return statements are
 checked against the enclosing function's return type. Non-void functions must
 return on every statically proven path. The control-flow analysis understands
 sequential returns, both branches of an if/else, and exhaustive matches whose
