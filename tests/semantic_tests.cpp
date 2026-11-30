@@ -255,6 +255,10 @@ int main() {
     assert(!initializerMismatch.ok());
     auto invalidArithmetic = analyze("let result int = true + 1\n");
     assert(!invalidArithmetic.ok());
+    auto invalidCast = analyze("let result int = 1 as String\n");
+    assert(!invalidCast.ok());
+    auto unsupportedAllocation = analyze("let result = new User\n");
+    assert(!unsupportedAllocation.ok());
     auto invalidLogical = analyze("let result bool = 1 and true\n");
     assert(!invalidLogical.ok());
     auto invalidCompoundAssignment = analyze(
