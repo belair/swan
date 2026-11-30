@@ -158,7 +158,11 @@ std::unique_ptr<S> Parser::declaration() {
     if (match(K::KwType)) {
         return simpleDeclaration(S::Kind::Type);
     }
-    if (match(K::KwStruct) || match(K::KwClass) || match(K::KwUnion)) {
+    if (match(K::KwStruct)) {
+        return simpleDeclaration(S::Kind::Struct);
+    }
+    if (check(K::KwReserved) && (peek().lexeme == "class" || peek().lexeme == "union")) {
+        advance();
         return simpleDeclaration(S::Kind::Struct);
     }
     if (match(K::KwEnum)) {
@@ -394,8 +398,9 @@ std::unique_ptr<S> Parser::simpleDeclaration(S::Kind kind) {
 
 std::vector<std::unique_ptr<S>> Parser::block() {
     std::vector<std::unique_ptr<S>> statements;
-    consume(K::Newline, "Expected a new line before an indented block");
-    skipSeparators();
+    if (match(K::Newline)) {
+        skipSeparators();
+    }
     consume(K::Indent, "Expected an indented block");
     skipSeparators();
 
