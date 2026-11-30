@@ -96,8 +96,9 @@ enum or translate token kinds between the lexer and parser.
 - Integer literals support decimal, hexadecimal (`0x`), binary (`0b`), and
   octal (`0o`) bases. Underscores may separate digits but cannot lead, trail,
   or repeat.
-- Floating-point literals support decimal fractions and scientific exponents,
-  including signed exponents and leading-dot forms such as `.5e-2`.
+- Floating-point literals support decimal fractions (including `42.`), scientific
+  exponents with signs, leading-dot forms such as `.5e-2`, and hexadecimal
+  significands with binary exponents such as `0x1.fp3`.
 - Malformed radix prefixes, digit separators, and exponents produce lexical
   diagnostics and `Error` tokens.
 - Single-quoted and double-quoted strings are supported; triple-double-quoted
