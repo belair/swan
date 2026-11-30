@@ -1064,7 +1064,7 @@ std::unique_ptr<E> Parser::unary() {
         return node;
     }
 
-    if (check(K::KwReserved)) {
+    if (check(K::KwReserved) || check(K::Identifier)) {
         const std::string& keyword = peek().lexeme;
         const bool prefixOperator =
             keyword == "not" ||
