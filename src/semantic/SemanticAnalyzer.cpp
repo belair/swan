@@ -417,6 +417,11 @@ std::string SemanticAnalyzer::inferExpressionType(const ast::Expr& expression) {
             if (!operand.empty() && !numeric(operand))
                 report("Numeric negation requires a number, got " + operand, expression.location);
             result = operand;
+        } else if (expression.value == "try" || expression.value == "throw" ||
+                   expression.value == "new" || expression.value == "alloc" ||
+                   expression.value == "cast") {
+            report("Operator '" + expression.value +
+                   "' does not yet have a defined semantic type in Swan", expression.location);
         } else {
             result = operand;
         }
@@ -433,13 +438,19 @@ std::string SemanticAnalyzer::inferExpressionType(const ast::Expr& expression) {
             const auto op = expression.value.substr(0, expression.value.size() - 1);
             const bool bitwise = op == "&" || op == "|" || op == "^" ||
                                  op == "<<" || op == ">>" || op == ">>>";
-            if (bitwise && (!integer(lhs) || !integer(rhs)))
+            if (op == "??") {
+                report("Null-coalescing assignment is not yet supported by the type system",
+                       expression.location);
+            } else if (bitwise && (!integer(lhs) || !integer(rhs))) {
                 report("Compound bitwise assignment requires int operands", expression.location);
-            else if (op == "+" && canonicalType(lhs) == "string" &&
-                     canonicalType(rhs) == "string") {
+            } else if (op == "+" && canonicalType(lhs) == "string" &&
+                       canonicalType(rhs) == "string") {
                 // String concatenation assignment.
             } else if (!numeric(lhs) || !numeric(rhs)) {
                 report("Compound arithmetic assignment requires numeric operands",
+                       expression.location);
+            } else if (op == "/" && canonicalType(lhs) == "int") {
+                report("'/=' produces float and cannot be assigned to an int binding",
                        expression.location);
             }
         }
@@ -477,13 +488,20 @@ std::string SemanticAnalyzer::inferExpressionType(const ast::Expr& expression) {
         } else if (op == "as") {
             if (expression.right && expression.right->kind == K::Identifier) {
                 validateTypeName(expression.right->value, expression.right->location);
-                result = expression.right->value;
+                const auto target = expression.right->value;
+                if (!lhs.empty() && !typesCompatible(target, lhs) &&
+                    !(numeric(lhs) && numeric(target)))
+                    report("Cannot cast " + lhs + " to " + target, expression.location);
+                result = target;
             } else {
                 report("The right side of 'as' must be a type name", expression.location);
             }
         } else if (op == "<=>") {
-            if (!lhs.empty() && !rhs.empty() && !numeric(lhs) && !compatible(lhs, rhs))
-                report("Incompatible operands for three-way comparison", expression.location);
+            if (!lhs.empty() && !rhs.empty() &&
+                !((numeric(lhs) && numeric(rhs)) ||
+                  (canonicalType(lhs) == "string" && canonicalType(rhs) == "string")))
+                report("Three-way comparison requires two numbers or two strings",
+                       expression.location);
             result = "int";
         } else if (op == "+" && canonicalType(lhs) == "string" &&
                    canonicalType(rhs) == "string") {
