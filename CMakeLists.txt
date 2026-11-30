@@ -66,6 +66,11 @@ target_include_directories(basicc_optimizer PUBLIC
 target_link_libraries(basicc_optimizer PUBLIC basicc_ir)
 target_compile_options(basicc_optimizer PRIVATE -Wall -Wextra -Wpedantic)
 
+add_executable(basicc_ir_optimizer_tests tests/ir_optimizer_tests.cpp)
+target_link_libraries(basicc_ir_optimizer_tests PRIVATE basicc_optimizer)
+target_compile_options(basicc_ir_optimizer_tests PRIVATE -UNDEBUG)
+add_test(NAME basicc_ir_optimizer_tests COMMAND basicc_ir_optimizer_tests)
+
 add_library(basicc_compiler src/Compiler.cpp)
 target_include_directories(basicc_compiler PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
