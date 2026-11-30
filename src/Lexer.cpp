@@ -205,27 +205,130 @@ void Lexer::scanNumber(){
     enqueue(floating ? TokenKind::Float : TokenKind::Integer, std::move(spelling), start);
 }
 void Lexer::scanString(){
-    const auto start=location();const auto begin=offset_;const char quote=advance();
-    std::string value;bool closed=false;
-    while(!atEnd()){
-        if(peek()=='\n'||peek()=='\r')break;
+    const auto start = location();
+    const auto begin = offset_;
+    const char quote = advance();
+    const bool multiline = quote == '"' && peek() == '"' && peekNext() == '"';
+    if (multiline) {
+        advance();
+        advance();
+    }
+
+    std::string value;
+    bool closed = false;
+    while (!atEnd()) {
+        if (multiline && peek() == '"' && peekNext() == '"' &&
+            offset_ + 2 < source_.size() && source_[offset_ + 2] == '"') {
+            advance();
+            advance();
+            advance();
+            closed = true;
+            break;
+        }
+        if (!multiline && peek() == quote) {
+            advance();
+            closed = true;
+            break;
+        }
+        if (!multiline && (peek() == '\n' || peek() == '\r')) break;
+
+        if (peek() == '\r' || peek() == '\n') {
+            const char newline = advance();
+            if (newline == '\r' && peek() == '\n') advance();
+            value.push_back('\n');
+            ++line_;
+            column_ = 1;
+            atLineStart_ = true;
+            continue;
+        }
+
         const auto characterLocation = location();
-        const char c=advance();
-        if(c==quote){closed=true;break;}
-        if(c!='\\'){value.push_back(c);continue;}
-        if(atEnd()||peek()=='\n'||peek()=='\r')break;
-        const auto escapeLocation = characterLocation;
-        const char escaped=advance();
-        switch(escaped){
-            case 'n':value.push_back('\n');break;case 'r':value.push_back('\r');break;
-            case 't':value.push_back('\t');break;case '0':value.push_back('\0');break;
-            case '\\':value.push_back('\\');break;case '"':value.push_back('"');break;
-            case '\'':value.push_back('\'');break;
-            default:error("unknown string escape sequence",escapeLocation);value.push_back(escaped);break;
+        const char ch = advance();
+        if (ch != '\\') {
+            value.push_back(ch);
+            atLineStart_ = false;
+            continue;
+        }
+        if (atEnd() || peek() == '\n' || peek() == '\r') break;
+
+        const char escaped = advance();
+        switch (escaped) {
+            case 'n': value.push_back('\n'); break;
+            case 'r': value.push_back('\r'); break;
+            case 't': value.push_back('\t'); break;
+            case '0': value.push_back('\0'); break;
+            case '\\': value.push_back('\\'); break;
+            case '"': value.push_back('"'); break;
+            case '\'': value.push_back('\''); break;
+            default:
+                error("unknown string escape sequence", characterLocation);
+                value.push_back(escaped);
+                break;
         }
     }
-    if(!closed){enqueueError("unterminated string literal",start,source_.substr(begin,offset_-begin));return;}
-    enqueue(TokenKind::String,std::move(value),start);
+
+    if (!closed) {
+        enqueueError("unterminated string literal", start,
+                     source_.substr(begin, offset_ - begin));
+        return;
+    }
+    atLineStart_ = false;
+    enqueue(TokenKind::String, std::move(value), start);
+}
+
+void Lexer::scanRawString() {
+    const auto start = location();
+    advance(); // r
+    std::size_t hashCount = 0;
+    while (!atEnd() && peek() == '#') {
+        advance();
+        ++hashCount;
+    }
+    if (atEnd() || peek() != '"') {
+        enqueueError("malformed raw string delimiter", start,
+                     source_.substr(start.offset, offset_ - start.offset));
+        return;
+    }
+    advance();
+
+    std::string value;
+    bool closed = false;
+    while (!atEnd()) {
+        if (peek() == '"') {
+            std::size_t matchedHashes = 0;
+            while (matchedHashes < hashCount &&
+                   offset_ + 1 + matchedHashes < source_.size() &&
+                   source_[offset_ + 1 + matchedHashes] == '#') {
+                ++matchedHashes;
+            }
+            if (matchedHashes == hashCount) {
+                advance();
+                for (std::size_t i = 0; i < hashCount; ++i) advance();
+                closed = true;
+                break;
+            }
+        }
+
+        if (peek() == '\r' || peek() == '\n') {
+            const char newline = advance();
+            if (newline == '\r' && peek() == '\n') advance();
+            value.push_back('\n');
+            ++line_;
+            column_ = 1;
+            atLineStart_ = true;
+            continue;
+        }
+        value.push_back(advance());
+        atLineStart_ = false;
+    }
+
+    if (!closed) {
+        enqueueError("unterminated raw string literal", start,
+                     source_.substr(start.offset, offset_ - start.offset));
+        return;
+    }
+    atLineStart_ = false;
+    enqueue(TokenKind::String, std::move(value), start);
 }
 void Lexer::scanPunctuation(){
     const auto start=location();const char c=advance();
@@ -294,6 +397,7 @@ void Lexer::scanUntilToken(){
         else if(startsComment())skipComment();
         else if(isIdentifierStart(c))scanIdentifier();
         else if(isAsciiDigit(c)||(c=='.'&&isAsciiDigit(peekNext())))scanNumber();
+        else if(c=='r'&&(peekNext()=='"'||peekNext()=='#'))scanRawString();
         else if(c=='"'||c=='\'')scanString();
         else scanPunctuation();
     }
