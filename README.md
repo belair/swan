@@ -17,6 +17,8 @@ and the standard library remain planned; this is not yet a complete compiler.
     -> Basic-C lexer (C++)
     -> Basic-C parser (C++)
     -> semantic analysis                 (scopes, symbols, calls, control flow)
+    -> Basic-C IR                         [in development]
+    -> IR optimization                    [planned]
     -> C source generation                [planned]
     -> Clang
     -> native executable
@@ -115,6 +117,7 @@ examples/             Basic-C example programs
 
 - [Lexer contract and token reference](LEXER.md)
 - [Parser grammar, AST, and integration API](PARSER.md)
+- [Semantic analysis and Basic IR handoff](SEMANTIC.md)
 
 ## Continuous integration
 
