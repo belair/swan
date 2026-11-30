@@ -4,6 +4,7 @@
 
 #include <cassert>
 #include <string>
+#include <utility>
 
 static basicc::semantic::AnalysisResult analyze(const std::string& source) {
     basicc::Lexer lexer(source, "semantic-test.bac");
