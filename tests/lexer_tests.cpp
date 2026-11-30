@@ -281,6 +281,72 @@ static void testMultilineArraysIgnoreInternalIndentation() {
     require(dedents == 0);
 }
 
+
+static void testAdvancedNumericLiterals() {
+    basicc::Lexer lexer(
+        "let: hex = 0xCA_FE\n"
+        "let: binary = 0b1010_0101\n"
+        "let: octal = 0o755\n"
+        "let: large = 1_000_000\n"
+        "let: exponent = 6.02e+23\n"
+        "let: small = .5e-2\n");
+    const auto result = lexer.tokenize();
+    require(result.ok());
+
+    bool hex = false;
+    bool binary = false;
+    bool octal = false;
+    bool large = false;
+    bool exponent = false;
+    bool small = false;
+    for (const auto& token : result.tokens) {
+        hex |= token.kind == TokenKind::Integer && token.lexeme == "0xCA_FE";
+        binary |= token.kind == TokenKind::Integer && token.lexeme == "0b1010_0101";
+        octal |= token.kind == TokenKind::Integer && token.lexeme == "0o755";
+        large |= token.kind == TokenKind::Integer && token.lexeme == "1_000_000";
+        exponent |= token.kind == TokenKind::Float && token.lexeme == "6.02e+23";
+        small |= token.kind == TokenKind::Float && token.lexeme == ".5e-2";
+    }
+    require(hex && binary && octal && large && exponent && small);
+}
+
+static void testMalformedNumericLiterals() {
+    basicc::Lexer lexer("let: a = 0x\nlet: b = 1__2\nlet: c = 3e+\n");
+    const auto result = lexer.tokenize();
+    require(!result.ok());
+    require(result.errors.size() == 3);
+    std::size_t errorTokens = 0;
+    for (const auto& token : result.tokens) errorTokens += token.kind == TokenKind::Error;
+    require(errorTokens == 3);
+}
+
+static void testNestedBlockComments() {
+    basicc::Lexer lexer(
+        "let: first = 1\n"
+        "/* outer comment\n"
+        "   /* nested comment */\n"
+        "   end outer */\n"
+        "let: second = 2\n");
+    const auto result = lexer.tokenize();
+    require(result.ok());
+    std::size_t identifiers = 0;
+    for (const auto& token : result.tokens) {
+        if (token.kind == TokenKind::Identifier &&
+            (token.lexeme == "first" || token.lexeme == "second")) {
+            ++identifiers;
+        }
+    }
+    require(identifiers == 2);
+}
+
+static void testUnterminatedBlockComment() {
+    basicc::Lexer lexer("let: value = 1\n/* never closed");
+    const auto result = lexer.tokenize();
+    require(!result.ok());
+    require(result.errors.size() == 1);
+    require(result.errors.front().message == "unterminated block comment");
+}
+
 int main() {
     testBasicCExampleAndIndentation(); testEveryReservedKeyword(); testOperatorsAndPunctuation();
     testStringsCommentsAndNewlines(); testNumericTokens(); testLocations();
@@ -293,5 +359,9 @@ int main() {
     testDelimiterDiagnostics();
     testCheckpointPreservesOpenArrayDelimiters();
     testMultilineArraysIgnoreInternalIndentation();
+    testAdvancedNumericLiterals();
+    testMalformedNumericLiterals();
+    testNestedBlockComments();
+    testUnterminatedBlockComment();
     return 0;
 }
