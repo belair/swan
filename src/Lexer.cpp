@@ -1,5 +1,7 @@
 #include "basicc/Lexer.hpp"
 #include <cstdint>
+#include <algorithm>
+#include <string_view>
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
@@ -123,16 +125,152 @@ bool isUnicodeIdentifierContinue(std::uint32_t value) noexcept {
 }
 
 const std::unordered_map<std::string, TokenKind> keywords = {
-    {"fn",TokenKind::KwFn},{"fn-thread",TokenKind::KwFnThread},{"import",TokenKind::KwImport},
-    {"struct",TokenKind::KwStruct},{"enum",TokenKind::KwEnum},{"type",TokenKind::KwType},
-    {"export",TokenKind::KwExport},{"let",TokenKind::KwLet},{"var",TokenKind::KwVar},
-    {"const",TokenKind::KwConst},{"extern",TokenKind::KwExtern},{"if",TokenKind::KwIf},
-    {"else",TokenKind::KwElse},{"while",TokenKind::KwWhile},{"for",TokenKind::KwFor},
-    {"in",TokenKind::KwIn},{"loop",TokenKind::KwLoop},{"block",TokenKind::KwBlock},
-    {"guard",TokenKind::KwGuard},{"match",TokenKind::KwMatch},{"return",TokenKind::KwReturn},
-    {"break",TokenKind::KwBreak},{"continue",TokenKind::KwContinue},{"null",TokenKind::KwNull},
-    {"self",TokenKind::KwSelf},{"true",TokenKind::KwTrue},{"false",TokenKind::KwFalse},
-    {"from",TokenKind::KwFrom},{"upto",TokenKind::KwUpto}
+    {"fn", TokenKind::KwFn},
+    {"return", TokenKind::KwReturn},
+    {"yield", TokenKind::KwReserved},
+    {"let", TokenKind::KwLet},
+    {"var", TokenKind::KwVar},
+    {"const", TokenKind::KwConst},
+    {"static", TokenKind::KwReserved},
+    {"extern", TokenKind::KwExtern},
+    {"inline", TokenKind::KwReserved},
+    {"noinline", TokenKind::KwReserved},
+    {"if", TokenKind::KwIf},
+    {"else", TokenKind::KwElse},
+    {"elif", TokenKind::KwReserved},
+    {"unless", TokenKind::KwReserved},
+    {"switch", TokenKind::KwReserved},
+    {"match", TokenKind::KwMatch},
+    {"case", TokenKind::KwReserved},
+    {"default", TokenKind::KwReserved},
+    {"when", TokenKind::KwReserved},
+    {"while", TokenKind::KwWhile},
+    {"for", TokenKind::KwFor},
+    {"in", TokenKind::KwIn},
+    {"loop", TokenKind::KwLoop},
+    {"break", TokenKind::KwBreak},
+    {"continue", TokenKind::KwContinue},
+    {"type", TokenKind::KwType},
+    {"struct", TokenKind::KwStruct},
+    {"class", TokenKind::KwReserved},
+    {"enum", TokenKind::KwEnum},
+    {"union", TokenKind::KwReserved},
+    {"trait", TokenKind::KwReserved},
+    {"interface", TokenKind::KwReserved},
+    {"impl", TokenKind::KwReserved},
+    {"extends", TokenKind::KwReserved},
+    {"implements", TokenKind::KwReserved},
+    {"where", TokenKind::KwReserved},
+    {"self", TokenKind::KwSelf},
+    {"super", TokenKind::KwReserved},
+    {"this", TokenKind::KwReserved},
+    {"new", TokenKind::KwReserved},
+    {"delete", TokenKind::KwReserved},
+    {"pub", TokenKind::KwReserved},
+    {"private", TokenKind::KwReserved},
+    {"protected", TokenKind::KwReserved},
+    {"internal", TokenKind::KwReserved},
+    {"public", TokenKind::KwReserved},
+    {"friend", TokenKind::KwReserved},
+    {"readonly", TokenKind::KwReserved},
+    {"mutable", TokenKind::KwReserved},
+    {"import", TokenKind::KwImport},
+    {"export", TokenKind::KwExport},
+    {"from", TokenKind::KwFrom},
+    {"as", TokenKind::KwReserved},
+    {"module", TokenKind::KwReserved},
+    {"package", TokenKind::KwReserved},
+    {"namespace", TokenKind::KwReserved},
+    {"use", TokenKind::KwReserved},
+    {"try", TokenKind::KwReserved},
+    {"catch", TokenKind::KwReserved},
+    {"finally", TokenKind::KwReserved},
+    {"throw", TokenKind::KwReserved},
+    {"throws", TokenKind::KwReserved},
+    {"panic", TokenKind::KwReserved},
+    {"recover", TokenKind::KwReserved},
+    {"assert", TokenKind::KwReserved},
+    {"ensure", TokenKind::KwReserved},
+    {"alloc", TokenKind::KwReserved},
+    {"dealloc", TokenKind::KwReserved},
+    {"move", TokenKind::KwReserved},
+    {"copy", TokenKind::KwReserved},
+    {"clone", TokenKind::KwReserved},
+    {"borrow", TokenKind::KwReserved},
+    {"ref", TokenKind::KwReserved},
+    {"deref", TokenKind::KwReserved},
+    {"mut", TokenKind::KwReserved},
+    {"own", TokenKind::KwReserved},
+    {"weak", TokenKind::KwReserved},
+    {"shared", TokenKind::KwReserved},
+    {"async", TokenKind::KwReserved},
+    {"await", TokenKind::KwReserved},
+    {"spawn", TokenKind::KwReserved},
+    {"thread", TokenKind::KwReserved},
+    {"task", TokenKind::KwReserved},
+    {"parallel", TokenKind::KwReserved},
+    {"atomic", TokenKind::KwReserved},
+    {"volatile", TokenKind::KwReserved},
+    {"synchronized", TokenKind::KwReserved},
+    {"lock", TokenKind::KwReserved},
+    {"comptime", TokenKind::KwReserved},
+    {"constexpr", TokenKind::KwReserved},
+    {"compile", TokenKind::KwReserved},
+    {"macro", TokenKind::KwReserved},
+    {"template", TokenKind::KwReserved},
+    {"generic", TokenKind::KwReserved},
+    {"specialize", TokenKind::KwReserved},
+    {"static_assert", TokenKind::KwReserved},
+    {"sizeof", TokenKind::KwReserved},
+    {"true", TokenKind::KwTrue},
+    {"false", TokenKind::KwFalse},
+    {"null", TokenKind::KwNull},
+    {"none", TokenKind::KwReserved},
+    {"some", TokenKind::KwReserved},
+    {"and", TokenKind::KwReserved},
+    {"or", TokenKind::KwReserved},
+    {"not", TokenKind::KwReserved},
+    {"is", TokenKind::KwReserved},
+    {"unsafe", TokenKind::KwReserved},
+    {"safe", TokenKind::KwReserved},
+    {"asm", TokenKind::KwReserved},
+    {"register", TokenKind::KwReserved},
+    {"packed", TokenKind::KwReserved},
+    {"align", TokenKind::KwReserved},
+    {"unaligned", TokenKind::KwReserved},
+    {"bitcast", TokenKind::KwReserved},
+    {"reinterpret", TokenKind::KwReserved},
+    {"iterator", TokenKind::KwReserved},
+    {"iter", TokenKind::KwReserved},
+    {"next", TokenKind::KwReserved},
+    {"filter", TokenKind::KwReserved},
+    {"map", TokenKind::KwReserved},
+    {"reduce", TokenKind::KwReserved},
+    {"collect", TokenKind::KwReserved},
+    {"operator", TokenKind::KwReserved},
+    {"overload", TokenKind::KwReserved},
+    {"init", TokenKind::KwReserved},
+    {"deinit", TokenKind::KwReserved},
+    {"drop", TokenKind::KwReserved},
+    {"virtual", TokenKind::KwReserved},
+    {"override", TokenKind::KwReserved},
+    {"final", TokenKind::KwReserved},
+    {"test", TokenKind::KwReserved},
+    {"bench", TokenKind::KwReserved},
+    {"debug", TokenKind::KwReserved},
+    {"trace", TokenKind::KwReserved},
+    {"log", TokenKind::KwReserved},
+    {"do", TokenKind::KwReserved},
+    {"with", TokenKind::KwReserved},
+    {"provide", TokenKind::KwReserved},
+    {"requires", TokenKind::KwReserved},
+    {"opaque", TokenKind::KwReserved},
+    {"lazy", TokenKind::KwReserved},
+    {"defer", TokenKind::KwReserved},
+    {"guard", TokenKind::KwGuard},
+    {"select", TokenKind::KwReserved},
+    {"fallthrough", TokenKind::KwReserved}
+
 };
 }
 
@@ -185,7 +323,7 @@ void Lexer::scanIndentation(){
 void Lexer::consumeNewline(){
     const auto start=location();
     if(peek()=='\r'){advance();if(peek()=='\n')advance();}else advance();
-    if (delimiters_.empty()) enqueue(TokenKind::Newline,"",start);
+    if (std::none_of(delimiters_.begin(), delimiters_.end(), [](const LexDelimiter& d) { return d.opening == TokenKind::LeftParen || d.opening == TokenKind::LeftBracket; })) enqueue(TokenKind::Newline,"",start);
     ++line_;column_=1;atLineStart_=true;
 }
 void Lexer::skipComment(){
@@ -223,7 +361,7 @@ void Lexer::skipBlockComment() {
             } else {
                 advance();
             }
-            if (delimiters_.empty()) enqueue(TokenKind::Newline, "", newlineLocation);
+            if (std::none_of(delimiters_.begin(), delimiters_.end(), [](const LexDelimiter& d) { return d.opening == TokenKind::LeftParen || d.opening == TokenKind::LeftBracket; })) enqueue(TokenKind::Newline, "", newlineLocation);
             ++line_;
             column_ = 1;
             atLineStart_ = true;
@@ -603,57 +741,42 @@ void Lexer::scanRawString() {
     enqueue(TokenKind::String, std::move(value), start);
 }
 void Lexer::scanOperator(char first, SourceLocation start) {
-    const auto isOperatorCharacter = [](char ch) {
-        switch (ch) {
-            case '+': case '-': case '*': case '/': case '%':
-            case '=': case '!': case '<': case '>':
-            case '&': case '|': case '^': case '~': case '?': case '.':
-                return true;
-            default:
-                return false;
-        }
+    struct OperatorEntry { std::string_view spelling; TokenKind kind; };
+    static constexpr OperatorEntry operators[] = {
+        {">>>=", TokenKind::ShiftRightUnsignedEqual},
+        {"**=", TokenKind::PowerEqual}, {"//=", TokenKind::IntegerDivideEqual},
+        {"<<=", TokenKind::ShiftLeftEqual}, {">>=", TokenKind::ShiftRightEqual},
+        {"??=", TokenKind::NullCoalescingEqual}, {"<=>", TokenKind::Spaceship},
+        {"->*", TokenKind::ArrowStar}, {">>>", TokenKind::ShiftRightUnsigned},
+        {"**", TokenKind::Power}, {"//", TokenKind::IntegerDivide},
+        {"++", TokenKind::PlusPlus}, {"--", TokenKind::MinusMinus},
+        {"&&", TokenKind::AndAnd}, {"||", TokenKind::OrOr}, {"^^", TokenKind::LogicalXor},
+        {"->", TokenKind::Arrow}, {"+=", TokenKind::PlusEqual}, {"-=", TokenKind::MinusEqual},
+        {"*=", TokenKind::StarEqual}, {"/=", TokenKind::SlashEqual}, {"%=", TokenKind::PercentEqual},
+        {"&=", TokenKind::AmpersandEqual}, {"|=", TokenKind::PipeEqual}, {"^=", TokenKind::CaretEqual},
+        {"<<", TokenKind::ShiftLeft}, {">>", TokenKind::ShiftRight},
+        {"??", TokenKind::QuestionQuestion}, {"?.", TokenKind::QuestionDot},
+        {"=>", TokenKind::FatArrow}, {"==", TokenKind::EqualEqual}, {"!=", TokenKind::BangEqual},
+        {"<=", TokenKind::LessEqual}, {">=", TokenKind::GreaterEqual},
+        {"+", TokenKind::Plus}, {"-", TokenKind::Minus}, {"*", TokenKind::Star},
+        {"/", TokenKind::Slash}, {"%", TokenKind::Percent}, {"=", TokenKind::Equal},
+        {"!", TokenKind::Bang}, {"<", TokenKind::Less}, {">", TokenKind::Greater},
+        {"&", TokenKind::Ampersand}, {"|", TokenKind::Pipe}, {"^", TokenKind::Caret},
+        {"~", TokenKind::Tilde}, {"?", TokenKind::Question}
     };
 
-    if (first == '?' && peek() == '[') {
-        advance();
-        delimiters_.push_back({TokenKind::LeftBracket, start});
-        enqueue(TokenKind::QuestionLeftBracket, "?[", start);
+    for (const auto& candidate : operators) {
+        if (candidate.spelling.front() != first ||
+            source_.compare(start.offset, candidate.spelling.size(), candidate.spelling) != 0) {
+            continue;
+        }
+        while (offset_ < start.offset + candidate.spelling.size()) advance();
+        enqueue(candidate.kind, std::string(candidate.spelling), start);
         return;
     }
 
-    std::string spelling(1, first);
-    while (!atEnd() && isOperatorCharacter(peek())) {
-        spelling.push_back(advance());
-    }
-
-    static const std::unordered_map<std::string, TokenKind> operators = {
-        {"+", TokenKind::Plus}, {"-", TokenKind::Minus},
-        {"*", TokenKind::Star}, {"/", TokenKind::Slash},
-        {"%", TokenKind::Percent}, {"=", TokenKind::Equal},
-        {"==", TokenKind::EqualEqual}, {"!", TokenKind::Bang},
-        {"!=", TokenKind::BangEqual}, {"<", TokenKind::Less},
-        {"<=", TokenKind::LessEqual}, {">", TokenKind::Greater},
-        {">=", TokenKind::GreaterEqual}, {"&&", TokenKind::AndAnd},
-        {"||", TokenKind::OrOr}, {"->", TokenKind::Arrow},
-        {"+=", TokenKind::PlusEqual}, {"-=", TokenKind::MinusEqual},
-        {"*=", TokenKind::StarEqual}, {"/=", TokenKind::SlashEqual},
-        {"%=", TokenKind::PercentEqual}, {"&", TokenKind::Ampersand},
-        {"|", TokenKind::Pipe}, {"^", TokenKind::Caret},
-        {"~", TokenKind::Tilde}, {"&=", TokenKind::AmpersandEqual},
-        {"|=", TokenKind::PipeEqual}, {"^=", TokenKind::CaretEqual},
-        {"<<", TokenKind::ShiftLeft}, {">>", TokenKind::ShiftRight},
-        {"<<=", TokenKind::ShiftLeftEqual}, {">>=", TokenKind::ShiftRightEqual},
-        {"?", TokenKind::Question}, {"??", TokenKind::QuestionQuestion},
-        {"?.", TokenKind::QuestionDot}, {"??=", TokenKind::NullCoalescingEqual}, {"=>", TokenKind::FatArrow},
-        {"<=>", TokenKind::Spaceship}, {"->*", TokenKind::ArrowStar}
-    };
-
-    const auto found = operators.find(spelling);
-    if (found != operators.end()) {
-        enqueue(found->second, std::move(spelling), start);
-    } else {
-        enqueue(TokenKind::CustomOperator, std::move(spelling), start);
-    }
+    enqueueError(std::string("unsupported operator '") + first + "'", start,
+                 std::string(1, first));
 }
 
 void Lexer::scanPunctuation(){
@@ -666,6 +789,306 @@ void Lexer::scanPunctuation(){
         return;
     }
     switch (ch) {
+        case '@': enqueue(TokenKind::At, "@", start); break;
+        case ' enqueue(TokenKind::DoubleColon, "::", start);
+            else enqueue(TokenKind::Colon, ":", start);
+            break;
+        case ',':
+            enqueue(TokenKind::Comma, ",", start);
+            break;
+        case ';':
+            enqueue(TokenKind::Semicolon, ";", start);
+            break;
+        case '.':
+            if (match('*')) enqueue(TokenKind::DotStar, ".*", start);
+            else if (match('.')) {
+                if (match('.')) enqueue(TokenKind::Ellipsis, "...", start);
+                else if (match('=')) enqueue(TokenKind::RangeInclusive, "..=", start);
+                else if (match('<')) enqueue(TokenKind::RangeExclusive, "..<", start);
+                else enqueue(TokenKind::Range, "..", start);
+            } else {
+                enqueue(TokenKind::Dot, ".", start);
+            }
+            break;
+        case '(':
+            delimiters_.push_back({TokenKind::LeftParen, start});
+            enqueue(TokenKind::LeftParen, "(", start);
+            break;
+        case ')':
+            if (delimiters_.empty() || delimiters_.back().opening != TokenKind::LeftParen)
+                enqueueError("unmatched closing parenthesis ')'", start, ")");
+            else {
+                delimiters_.pop_back();
+                enqueue(TokenKind::RightParen, ")", start);
+            }
+            break;
+        case '[':
+            delimiters_.push_back({TokenKind::LeftBracket, start});
+            enqueue(TokenKind::LeftBracket, "[", start);
+            break;
+        case ']':
+            if (delimiters_.empty() || delimiters_.back().opening != TokenKind::LeftBracket)
+                enqueueError("unmatched closing bracket ']'", start, "]");
+            else {
+                delimiters_.pop_back();
+                enqueue(TokenKind::RightBracket, "]", start);
+            }
+            break;
+        case '{':
+            delimiters_.push_back({TokenKind::LeftBrace, start});
+            enqueue(TokenKind::LeftBrace, "{", start);
+            break;
+        case '}':
+            if (delimiters_.empty() || delimiters_.back().opening != TokenKind::LeftBrace)
+                enqueueError("unmatched closing brace '}'", start, "}");
+            else {
+                delimiters_.pop_back();
+                enqueue(TokenKind::RightBrace, "}", start);
+            }
+            break;
+        default:
+            enqueueError(std::string("unexpected character '") + ch + "'", start,
+                         std::string(1, ch));
+            break;
+    }
+}
+void Lexer::finish(){
+    if(finished_)return;
+    for (auto it = delimiters_.rbegin(); it != delimiters_.rend(); ++it) {
+        const char* name = it->opening == TokenKind::LeftParen ? "parenthesis" :
+                           it->opening == TokenKind::LeftBracket ? "bracket" : "brace";
+        error(std::string("unclosed opening ") + name, it->location);
+    }
+    delimiters_.clear();
+    if(lastTokenKind_!=TokenKind::Newline&&lastTokenKind_!=TokenKind::Indent&&
+       lastTokenKind_!=TokenKind::Dedent&&lastTokenKind_!=TokenKind::EndOfFile)
+        enqueue(TokenKind::Newline,"",location());
+    enqueue(TokenKind::EndOfFile,"",location());finished_=true;
+}
+void Lexer::scanUntilToken(){
+    while(pending_.empty()&&!finished_){
+        if(atEnd()){finish();break;}
+        if(atLineStart_){
+            while (!atEnd() && (peek() == ' ' || peek() == '\t')) advance();
+            if(atEnd())continue;
+            if(peek()=='\n'||peek()=='\r'){consumeNewline();break;}
+            if(startsComment()){skipComment();continue;}
+            atLineStart_=false;
+        }
+        const char c=peek();
+        if(c==' '||c=='\t')advance();
+        else if(c=='\n'||c=='\r')consumeNewline();
+        else if(startsComment())skipComment();
+        else if((c=='r'&&(peekNext()=='"'||peekNext()=='#'))||(c=='R'&&peekNext()=='"')||(c=='#'&&startsSwiftRawString()))scanRawString();
+        else if(isIdentifierStart(c))scanIdentifier();
+        else if(static_cast<unsigned char>(c)>=0x80){
+            const auto scalar = decodeUtf8(source_, offset_);
+            if (!scalar.valid) {
+                enqueueError("invalid UTF-8 sequence", location(), std::string(1, c));
+                advance();
+            } else if (isUnicodeIdentifierStart(scalar.value)) {
+                scanIdentifier();
+            } else {
+                const auto start = location();
+                std::string spelling;
+                for (std::size_t i = 0; i < scalar.width; ++i) spelling.push_back(advance());
+                enqueueError("Unicode character is not valid at the start of an identifier", start, std::move(spelling));
+            }
+        }
+        else if(isAsciiDigit(c)||(c=='.'&&isAsciiDigit(peekNext())))scanNumber();
+        else if(c=='"'||c=='\'')scanString();
+        else scanPunctuation();
+    }
+}
+Token Lexer::nextToken(){
+    if(lookahead_){Token t=std::move(*lookahead_);lookahead_.reset();return t;}
+    scanUntilToken();
+    if(pending_.empty())return{TokenKind::EndOfFile,"",location(),location()};
+    Token t=std::move(pending_.front());pending_.pop_front();return t;
+}
+const Token& Lexer::peekNextToken(){if(!lookahead_)lookahead_=nextToken();return*lookahead_;}
+LexerState Lexer::saveState()const{
+    return{offset_,line_,column_,atLineStart_,finished_,lastTokenKind_,indentation_,delimiters_,pending_,lookahead_,errors_,sourceFingerprint_};
+}
+void Lexer::restoreState(const LexerState&s){
+    if (s.sourceFingerprint != sourceFingerprint_ ||
+        s.offset > source_.size() ||
+        s.line == 0 ||
+        s.column == 0 ||
+        s.indentation.empty() ||
+        s.indentation.front() != 0) {
+        throw std::invalid_argument("invalid lexer checkpoint for this source");
+    }
+
+    for (const auto& delimiter : s.delimiters) {
+        if (delimiter.location.offset > source_.size() || delimiter.location.line == 0 || delimiter.location.column == 0 ||
+            (delimiter.opening != TokenKind::LeftParen && delimiter.opening != TokenKind::LeftBracket && delimiter.opening != TokenKind::LeftBrace)) {
+            throw std::invalid_argument("invalid delimiter stack in lexer checkpoint");
+        }
+    }
+
+    for (std::size_t i = 1; i < s.indentation.size(); ++i) {
+        if (s.indentation[i] <= s.indentation[i - 1]) {
+            throw std::invalid_argument("invalid indentation stack in lexer checkpoint");
+        }
+    }
+
+    const auto validTokenLocation = [this](const Token& token) {
+        return token.location.offset <= source_.size() &&
+               token.location.line > 0 &&
+               token.location.column > 0 &&
+               token.endLocation.offset <= source_.size() &&
+               token.endLocation.line > 0 &&
+               token.endLocation.column > 0 &&
+               token.endLocation.offset >= token.location.offset;
+    };
+
+    for (const auto& token : s.pending) {
+        if (!validTokenLocation(token)) {
+            throw std::invalid_argument("invalid pending token in lexer checkpoint");
+        }
+    }
+
+    for (const auto& diagnostic : s.errors) {
+        if (diagnostic.location.offset > source_.size() ||
+            diagnostic.endLocation.offset > source_.size() ||
+            diagnostic.location.line == 0 || diagnostic.location.column == 0 ||
+            diagnostic.endLocation.line == 0 || diagnostic.endLocation.column == 0 ||
+            diagnostic.endLocation.offset < diagnostic.location.offset) {
+            throw std::invalid_argument("invalid diagnostic in lexer checkpoint");
+        }
+    }
+
+    if (s.lookahead && !validTokenLocation(*s.lookahead)) {
+        throw std::invalid_argument("invalid lookahead token in lexer checkpoint");
+    }
+    offset_=s.offset;line_=s.line;column_=s.column;atLineStart_=s.atLineStart;
+    finished_=s.finished;lastTokenKind_=s.lastTokenKind;indentation_=s.indentation;delimiters_=s.delimiters;
+    pending_=s.pending;lookahead_=s.lookahead;errors_=s.errors;
+}
+LexResult Lexer::tokenize(){
+    reset();LexResult result;
+    for(;;){Token t=nextToken();const bool done=t.kind==TokenKind::EndOfFile;result.tokens.push_back(std::move(t));if(done)break;}
+    result.errors=errors_;return result;
+}
+
+std::string_view tokenKindName(TokenKind kind) noexcept {
+    switch (kind) {
+#define BASIC_C_TOKEN(name) case TokenKind::name: return #name
+        BASIC_C_TOKEN(EndOfFile);
+        BASIC_C_TOKEN(Error);
+        BASIC_C_TOKEN(Newline);
+        BASIC_C_TOKEN(Indent);
+        BASIC_C_TOKEN(Dedent);
+        BASIC_C_TOKEN(Identifier);
+        BASIC_C_TOKEN(Integer);
+        BASIC_C_TOKEN(Float);
+        BASIC_C_TOKEN(String);
+        BASIC_C_TOKEN(KwFn);
+        BASIC_C_TOKEN(KwFnThread);
+        BASIC_C_TOKEN(KwImport);
+        BASIC_C_TOKEN(KwStruct);
+        BASIC_C_TOKEN(KwEnum);
+        BASIC_C_TOKEN(KwType);
+        BASIC_C_TOKEN(KwExport);
+        BASIC_C_TOKEN(KwLet);
+        BASIC_C_TOKEN(KwVar);
+        BASIC_C_TOKEN(KwConst);
+        BASIC_C_TOKEN(KwExtern);
+        BASIC_C_TOKEN(KwIf);
+        BASIC_C_TOKEN(KwElse);
+        BASIC_C_TOKEN(KwWhile);
+        BASIC_C_TOKEN(KwFor);
+        BASIC_C_TOKEN(KwIn);
+        BASIC_C_TOKEN(KwLoop);
+        BASIC_C_TOKEN(KwBlock);
+        BASIC_C_TOKEN(KwGuard);
+        BASIC_C_TOKEN(KwMatch);
+        BASIC_C_TOKEN(KwReturn);
+        BASIC_C_TOKEN(KwBreak);
+        BASIC_C_TOKEN(KwContinue);
+        BASIC_C_TOKEN(KwNull);
+        BASIC_C_TOKEN(KwSelf);
+        BASIC_C_TOKEN(KwTrue);
+        BASIC_C_TOKEN(KwFalse);
+        BASIC_C_TOKEN(KwFrom);
+        BASIC_C_TOKEN(KwUpto);
+        BASIC_C_TOKEN(KwReserved);
+        BASIC_C_TOKEN(Power);
+        BASIC_C_TOKEN(IntegerDivide);
+        BASIC_C_TOKEN(PlusPlus);
+        BASIC_C_TOKEN(MinusMinus);
+        BASIC_C_TOKEN(PowerEqual);
+        BASIC_C_TOKEN(IntegerDivideEqual);
+        BASIC_C_TOKEN(LogicalXor);
+        BASIC_C_TOKEN(ShiftRightUnsigned);
+        BASIC_C_TOKEN(ShiftRightUnsignedEqual);
+        BASIC_C_TOKEN(At);
+        BASIC_C_TOKEN(Dollar);
+        BASIC_C_TOKEN(Colon);
+        BASIC_C_TOKEN(Comma);
+        BASIC_C_TOKEN(Dot);
+        BASIC_C_TOKEN(LeftParen);
+        BASIC_C_TOKEN(RightParen);
+        BASIC_C_TOKEN(LeftBracket);
+        BASIC_C_TOKEN(RightBracket);
+        BASIC_C_TOKEN(LeftBrace);
+        BASIC_C_TOKEN(RightBrace);
+        BASIC_C_TOKEN(Plus);
+        BASIC_C_TOKEN(Minus);
+        BASIC_C_TOKEN(Star);
+        BASIC_C_TOKEN(Slash);
+        BASIC_C_TOKEN(Percent);
+        BASIC_C_TOKEN(Equal);
+        BASIC_C_TOKEN(EqualEqual);
+        BASIC_C_TOKEN(Bang);
+        BASIC_C_TOKEN(BangEqual);
+        BASIC_C_TOKEN(Less);
+        BASIC_C_TOKEN(LessEqual);
+        BASIC_C_TOKEN(Greater);
+        BASIC_C_TOKEN(GreaterEqual);
+        BASIC_C_TOKEN(AndAnd);
+        BASIC_C_TOKEN(OrOr);
+        BASIC_C_TOKEN(Arrow);
+        BASIC_C_TOKEN(PlusEqual);
+        BASIC_C_TOKEN(MinusEqual);
+        BASIC_C_TOKEN(StarEqual);
+        BASIC_C_TOKEN(SlashEqual);
+        BASIC_C_TOKEN(PercentEqual);
+        BASIC_C_TOKEN(Ampersand);
+        BASIC_C_TOKEN(Pipe);
+        BASIC_C_TOKEN(Caret);
+        BASIC_C_TOKEN(Tilde);
+        BASIC_C_TOKEN(AmpersandEqual);
+        BASIC_C_TOKEN(PipeEqual);
+        BASIC_C_TOKEN(CaretEqual);
+        BASIC_C_TOKEN(ShiftLeft);
+        BASIC_C_TOKEN(ShiftRight);
+        BASIC_C_TOKEN(ShiftLeftEqual);
+        BASIC_C_TOKEN(ShiftRightEqual);
+        BASIC_C_TOKEN(Question);
+        BASIC_C_TOKEN(QuestionQuestion);
+        BASIC_C_TOKEN(QuestionDot);
+        BASIC_C_TOKEN(DoubleColon);
+        BASIC_C_TOKEN(Semicolon);
+        BASIC_C_TOKEN(FatArrow);
+        BASIC_C_TOKEN(Range);
+        BASIC_C_TOKEN(RangeInclusive);
+        BASIC_C_TOKEN(Ellipsis);
+        BASIC_C_TOKEN(Spaceship);
+        BASIC_C_TOKEN(DotStar);
+        BASIC_C_TOKEN(ArrowStar);
+        BASIC_C_TOKEN(CustomOperator);
+        BASIC_C_TOKEN(RangeExclusive);
+        BASIC_C_TOKEN(QuestionLeftBracket);
+        BASIC_C_TOKEN(NullCoalescingEqual);
+#undef BASIC_C_TOKEN
+    }
+    return "Unknown";
+}
+
+} // namespace basicc
+: enqueue(TokenKind::Dollar, "$", start); break;
         case ':':
             if (match(':')) enqueue(TokenKind::DoubleColon, "::", start);
             else enqueue(TokenKind::Colon, ":", start);
@@ -740,23 +1163,17 @@ void Lexer::finish(){
     if(lastTokenKind_!=TokenKind::Newline&&lastTokenKind_!=TokenKind::Indent&&
        lastTokenKind_!=TokenKind::Dedent&&lastTokenKind_!=TokenKind::EndOfFile)
         enqueue(TokenKind::Newline,"",location());
-    while(indentation_.size()>1){indentation_.pop_back();enqueue(TokenKind::Dedent,"",location());}
     enqueue(TokenKind::EndOfFile,"",location());finished_=true;
 }
 void Lexer::scanUntilToken(){
     while(pending_.empty()&&!finished_){
         if(atEnd()){finish();break;}
         if(atLineStart_){
-            if (delimiters_.empty()) {
-                scanIndentation();
-            } else {
-                while (!atEnd() && (peek() == ' ' || peek() == '\t')) advance();
-            }
+            while (!atEnd() && (peek() == ' ' || peek() == '\t')) advance();
             if(atEnd())continue;
             if(peek()=='\n'||peek()=='\r'){consumeNewline();break;}
             if(startsComment()){skipComment();continue;}
             atLineStart_=false;
-            if(!pending_.empty())break;
         }
         const char c=peek();
         if(c==' '||c=='\t')advance();
