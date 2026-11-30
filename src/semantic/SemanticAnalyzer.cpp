@@ -12,6 +12,7 @@ struct SemanticAnalyzer::Symbol {
     Kind kind{Kind::Variable};
     std::string name;
     std::size_t arity{0};
+    SymbolId id{0};
     SourceLocation location{};
 };
 
@@ -65,6 +66,18 @@ bool SemanticAnalyzer::declare(const std::string& name, const std::string& kind,
     else if (kind == "module") symbol.kind = Symbol::Kind::Module;
     else if (kind == "parameter") symbol.kind = Symbol::Kind::Parameter;
     else if (kind == "loop variable") symbol.kind = Symbol::Kind::LoopVariable;
+    symbol.id = static_cast<SymbolId>(model_.symbols.size());
+    SymbolInfo publicSymbol;
+    publicSymbol.id = symbol.id;
+    publicSymbol.name = symbol.name;
+    publicSymbol.declaration = location;
+    if (kind == "function") publicSymbol.kind = SymbolKind::Function;
+    else if (kind == "type") publicSymbol.kind = SymbolKind::Type;
+    else if (kind == "module") publicSymbol.kind = SymbolKind::Module;
+    else if (kind == "parameter") publicSymbol.kind = SymbolKind::Parameter;
+    else if (kind == "loop variable") publicSymbol.kind = SymbolKind::LoopVariable;
+    else publicSymbol.kind = SymbolKind::Variable;
+    model_.symbols.push_back(std::move(publicSymbol));
     symbols.emplace(name, std::move(symbol));
     ++symbolsDeclared_;
     return true;
@@ -87,6 +100,8 @@ void SemanticAnalyzer::predeclare(const ast::Stmt& statement) {
         if (declare(statement.name, "function", statement.location)) {
             auto& symbol = scopes_[currentScope_].symbols.at(statement.name);
             symbol.arity = statement.parameters.size();
+            model_.symbols[symbol.id].arity = symbol.arity;
+            model_.declarations[&statement] = symbol.id;
         }
         break;
     case K::Struct:
@@ -288,6 +303,19 @@ void SemanticAnalyzer::analyzeStatements(
         if (statement) analyzeStatement(*statement);
 }
 
+
+AnalysisResult SemanticAnalyzer::analyze(const parser::ParseResult& parsed) {
+    if (!parsed.ok()) {
+        AnalysisResult result;
+        result.diagnostics.reserve(parsed.diagnostics.size());
+        for (const auto& diagnostic : parsed.diagnostics)
+            result.diagnostics.push_back(
+                {Severity::Error, diagnostic.message, diagnostic.location});
+        return result;
+    }
+    return analyze(parsed.program);
+}
+
 AnalysisResult SemanticAnalyzer::analyze(const ast::Program& program) {
     diagnostics_.clear();
     scopes_.clear();
@@ -305,7 +333,7 @@ AnalysisResult SemanticAnalyzer::analyze(const ast::Program& program) {
     }
     declareProgram(program);
     analyzeStatements(program.statements);
-    return {diagnostics_, symbolsDeclared_, scopes_.size()};
+    return {diagnostics_, symbolsDeclared_, scopes_.size(), std::move(model_)};
 }
 
 } // namespace basicc::semantic
