@@ -111,8 +111,15 @@ CompilationResult Compiler::compile(
     }
 
     ir::Optimizer optimizer;
-    ir::OptimizationResult optimized =
-        optimizer.optimize(result.module, options_.optimizationLevel);
+    // The explicit pre-optimization verification above already validates
+    // this exact module. Do not pay for the optimizer's input verification a
+    // second time; retain optimizer-side verification when the pipeline check
+    // is disabled.
+    ir::OptimizationResult optimized = optimizer.optimize(
+        result.module,
+        options_.optimizationLevel,
+        !options_.verifyIR
+    );
 
     result.statistics.optimization = optimized.statistics;
 
