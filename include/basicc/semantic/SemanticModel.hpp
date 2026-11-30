@@ -49,9 +49,15 @@ struct SymbolInfo {
 struct SemanticModel {
     std::vector<SymbolInfo> symbols;
     std::unordered_map<const ast::Expr*, SymbolId> resolvedReferences;
+    std::unordered_map<const ast::Expr*, std::string> expressionTypes;
     std::unordered_map<const ast::Stmt*, SymbolId> declarations;
     std::unordered_map<const ast::Stmt*, std::vector<SymbolId>> functionParameters;
     std::unordered_map<const ast::Stmt*, std::vector<SymbolId>> aggregateMembers;
+
+    const std::string* typeOf(const ast::Expr& expression) const noexcept {
+        const auto found = expressionTypes.find(&expression);
+        return found == expressionTypes.end() ? nullptr : &found->second;
+    }
 
     const SymbolInfo* find(SymbolId id) const noexcept {
         return id < symbols.size() && symbols[id].id == id ? &symbols[id] : nullptr;
