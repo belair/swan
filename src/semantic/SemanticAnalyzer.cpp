@@ -8,6 +8,24 @@
 
 namespace basicc::semantic {
 
+namespace {
+bool blockAlwaysReturns(const std::vector<std::unique_ptr<ast::Stmt>>& statements);
+bool statementAlwaysReturns(const ast::Stmt& statement) {
+    using K = ast::Stmt::Kind;
+    if (statement.kind == K::Return) return true;
+    if (statement.kind == K::Block) return blockAlwaysReturns(statement.body);
+    if (statement.kind == K::If || statement.kind == K::Guard)
+        return !statement.alternative.empty() &&
+               blockAlwaysReturns(statement.body) &&
+               blockAlwaysReturns(statement.alternative);
+    return false;
+}
+bool blockAlwaysReturns(const std::vector<std::unique_ptr<ast::Stmt>>& statements) {
+    for (const auto& statement : statements)
+        if (statement && statementAlwaysReturns(*statement)) return true;
+    return false;
+}
+} // namespace
 struct SemanticAnalyzer::Symbol {
     enum class Kind { Variable, Function, Type, Module, Parameter, LoopVariable, Field, Variant };
     Kind kind{Kind::Variable};
@@ -387,6 +405,12 @@ void SemanticAnalyzer::analyzeFunction(const ast::Stmt& statement) {
         }
     }
     analyzeStatements(statement.body);
+    if (!statement.isExtern && !statement.annotation.empty() &&
+        canonicalType(statement.annotation) != "void" &&
+        !blockAlwaysReturns(statement.body)) {
+        report("Not all control-flow paths return a value of type " +
+               statement.annotation, statement.location);
+    }
     leaveScope();
     --functionDepth_;
     loopDepth_ = enclosingLoopDepth;
