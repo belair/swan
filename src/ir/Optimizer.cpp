@@ -13,12 +13,12 @@ bool isPureRemovable(const Instruction& instruction) {
     switch (instruction.opcode) {
     case Opcode::Constant:
     case Opcode::FunctionReference:
+        return instruction.result != InvalidValue;
+
     case Opcode::Unary:
     case Opcode::Binary:
     case Opcode::GetMember:
     case Opcode::GetIndex:
-        return instruction.result != InvalidValue;
-
     case Opcode::Allocate:
     case Opcode::Load:
     case Opcode::Store:
