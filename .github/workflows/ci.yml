@@ -41,3 +41,6 @@ jobs:
 
       - name: Build lexer fuzz target
         run: cmake --build build-fuzz --target basicc_lexer_fuzz --parallel 2
+
+      - name: Smoke-test lexer fuzz target
+        run: ./build-fuzz/basicc_lexer_fuzz -runs=1000 -max_len=2048
