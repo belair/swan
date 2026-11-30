@@ -1,5 +1,6 @@
 #include "basicc/Lexer.hpp"
 #include <cstdlib>
+#include <stdexcept>
 #include <string>
 #include <vector>
 using basicc::TokenKind;
@@ -163,11 +164,55 @@ static void testEmptyAndNoFinalNewline() {
     require(b.ok()&&b.tokens.back().kind==TokenKind::EndOfFile);
     require(b.tokens[b.tokens.size()-2].kind==TokenKind::Newline);
 }
+
+static void testCheckpointCannotCrossSourceInstances() {
+    basicc::Lexer original("let: value = 1");
+    const auto checkpoint = original.saveState();
+
+    basicc::Lexer differentSource("let: other = 2");
+    bool rejected = false;
+    try {
+        differentSource.restoreState(checkpoint);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+
+    require(rejected);
+}
+
+static void testCheckpointRejectsCorruptIndentationStack() {
+    basicc::Lexer lexer("if: true\\n    log: ready\\n");
+    auto checkpoint = lexer.saveState();
+    checkpoint.indentation = {0, 4, 2};
+
+    bool rejected = false;
+    try {
+        lexer.restoreState(checkpoint);
+    } catch (const std::invalid_argument&) {
+        rejected = true;
+    }
+
+    require(rejected);
+}
+
+static void testUnknownEscapeDiagnosticPointsAtEscape() {
+    basicc::Lexer lexer("\\\"bad\\\\q\\\"");
+    const auto result = lexer.tokenize();
+
+    require(!result.ok());
+    require(result.errors.size() == 1);
+    require(result.errors.front().location.line == 1);
+    require(result.errors.front().location.column == 5);
+    require(result.errors.front().location.offset == 4);
+}
+
 int main() {
     testBasicCExampleAndIndentation(); testEveryReservedKeyword(); testOperatorsAndPunctuation();
     testStringsCommentsAndNewlines(); testNumericTokens(); testLocations();
     testBlankAndCommentIndentationIsIgnored(); testInvalidIndentation(); testUnterminatedString();
     testInvalidOperator(); testAsciiIdentifiersAndFnThreadBoundary(); testUnknownEscapeIsDiagnosed();
     testRepeatedTokenizationIsStable(); testStandaloneCarriageReturnLineEndings(); testIncrementalLookaheadAndCheckpoint(); testTokenizeAfterIncrementalUseResets(); testEmptyAndNoFinalNewline();
+    testCheckpointCannotCrossSourceInstances(); testCheckpointRejectsCorruptIndentationStack();
+    testUnknownEscapeDiagnosticPointsAtEscape();
     return 0;
 }
