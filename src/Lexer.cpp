@@ -1,6 +1,7 @@
 #include "basicc/Lexer.hpp"
 
 #include <cctype>
+#include <string>
 #include <unordered_map>
 #include <utility>
 
@@ -42,7 +43,6 @@ public:
                 }
                 if (startsComment()) {
                     skipComment();
-                    if (!atEnd() && (peek() == '\n' || peek() == '\r')) consumeNewline();
                     continue;
                 }
                 atLineStart_ = false;
@@ -53,7 +53,7 @@ public:
                 advance();
             } else if (c == '\n') {
                 consumeNewline();
-            } else if (c == '#' || (c == '/' && peekNext() == '/')) {
+            } else if (startsComment()) {
                 skipComment();
             } else if (isIdentifierStart(c)) {
                 scanIdentifier();
@@ -66,10 +66,10 @@ public:
             }
         }
 
-        // A final line without a newline is still a logical line.
         if (!tokens_.empty() && tokens_.back().kind != TokenKind::Newline &&
             tokens_.back().kind != TokenKind::Indent &&
-            tokens_.back().kind != TokenKind::Dedent) {
+            tokens_.back().kind != TokenKind::Dedent &&
+            tokens_.back().kind != TokenKind::EndOfFile) {
             emit(TokenKind::Newline, "", location());
         }
         while (indentation_.size() > 1) {
@@ -90,10 +90,12 @@ private:
     std::vector<Token> tokens_;
     std::vector<LexError> errors_;
 
-    bool atEnd() const { return offset_ >= source_.size(); }
-    char peek() const { return atEnd() ? '\0' : source_[offset_]; }
-    char peekNext() const { return offset_ + 1 >= source_.size() ? '\0' : source_[offset_ + 1]; }
-    SourceLocation location() const { return {offset_, line_, column_}; }
+    bool atEnd() const noexcept { return offset_ >= source_.size(); }
+    char peek() const noexcept { return atEnd() ? '\0' : source_[offset_]; }
+    char peekNext() const noexcept {
+        return offset_ + 1 >= source_.size() ? '\0' : source_[offset_ + 1];
+    }
+    SourceLocation location() const noexcept { return {offset_, line_, column_}; }
 
     char advance() {
         if (atEnd()) return '\0';
@@ -109,21 +111,27 @@ private:
     }
 
     static bool isIdentifierStart(char c) {
-        return std::isalpha(static_cast<unsigned char>(c)) || c == '_';
+        const auto value = static_cast<unsigned char>(c);
+        return std::isalpha(value) || c == '_';
     }
     static bool isIdentifierPart(char c) {
-        return std::isalnum(static_cast<unsigned char>(c)) || c == '_';
+        const auto value = static_cast<unsigned char>(c);
+        return std::isalnum(value) || c == '_';
     }
 
     void emit(TokenKind kind, std::string text, SourceLocation where) {
         tokens_.push_back({kind, std::move(text), where});
     }
-
     void error(const std::string& message, SourceLocation where) {
         errors_.push_back({message, where});
     }
+    void emitError(const std::string& message, SourceLocation where,
+                   std::string text = {}) {
+        error(message, where);
+        emit(TokenKind::Error, std::move(text), where);
+    }
 
-    bool startsComment() const {
+    bool startsComment() const noexcept {
         return peek() == '#' || (peek() == '/' && peekNext() == '/');
     }
 
@@ -142,11 +150,13 @@ private:
             }
             advance();
         }
+
         if (sawSpace && sawTab)
             error("do not mix tabs and spaces in indentation", start);
 
-        // Blank and comment-only lines do not alter indentation.
-        if (atEnd() || peek() == '\n' || peek() == '\r' || startsComment()) return;
+        // Blank and comment-only lines must not affect the indentation stack.
+        if (atEnd() || peek() == '\n' || peek() == '\r' || startsComment())
+            return;
 
         if (width > indentation_.back()) {
             indentation_.push_back(width);
@@ -176,18 +186,25 @@ private:
     }
 
     void skipComment() {
-        while (!atEnd() && peek() != '\n' && peek() != '\r') advance();
+        while (!atEnd() && peek() != '\n' && peek() != '\r')
+            advance();
     }
 
     void scanIdentifier() {
         const SourceLocation start = location();
         const std::size_t begin = offset_;
-        while (!atEnd() && isIdentifierPart(peek())) advance();
-        // fn-thread is the only reserved word containing a hyphen.
-        if (source_.compare(begin, 9, "fn-thread") == 0 &&
-            (begin + 9 == source_.size() || !isIdentifierPart(source_[begin + 9]))) {
-            while (offset_ < begin + 9) advance();
+        while (!atEnd() && isIdentifierPart(peek()))
+            advance();
+
+        // fn-thread is a single reserved token; other hyphens remain operators.
+        constexpr std::size_t threadLength = 9;
+        if (source_.compare(begin, threadLength, "fn-thread") == 0 &&
+            (begin + threadLength == source_.size() ||
+             !isIdentifierPart(source_[begin + threadLength]))) {
+            while (offset_ < begin + threadLength)
+                advance();
         }
+
         std::string text = source_.substr(begin, offset_ - begin);
         const auto found = keywords.find(text);
         emit(found == keywords.end() ? TokenKind::Identifier : found->second,
@@ -197,13 +214,19 @@ private:
     void scanNumber() {
         const SourceLocation start = location();
         const std::size_t begin = offset_;
-        while (!atEnd() && std::isdigit(static_cast<unsigned char>(peek()))) advance();
+        while (!atEnd() && std::isdigit(static_cast<unsigned char>(peek())))
+            advance();
+
         bool isFloat = false;
-        if (peek() == '.' && std::isdigit(static_cast<unsigned char>(peekNext()))) {
+        if (peek() == '.' &&
+            std::isdigit(static_cast<unsigned char>(peekNext()))) {
             isFloat = true;
             advance();
-            while (!atEnd() && std::isdigit(static_cast<unsigned char>(peek()))) advance();
+            while (!atEnd() &&
+                   std::isdigit(static_cast<unsigned char>(peek())))
+                advance();
         }
+
         emit(isFloat ? TokenKind::Float : TokenKind::Integer,
              source_.substr(begin, offset_ - begin), start);
     }
@@ -213,33 +236,40 @@ private:
         const char quote = advance();
         std::string value;
         bool closed = false;
+
         while (!atEnd()) {
-            if (peek() == '\n' || peek() == '\r') {
-                error("unterminated string literal", start);
+            if (peek() == '\n' || peek() == '\r') break;
+            const char c = advance();
+            if (c == quote) {
+                closed = true;
                 break;
             }
-            const char c = advance();
-            if (c == quote) { closed = true; break; }
-            if (c == '\\') {
-                if (atEnd()) break;
-                const char escaped = advance();
-                switch (escaped) {
-                    case 'n': value.push_back('\n'); break;
-                    case 'r': value.push_back('\r'); break;
-                    case 't': value.push_back('\t'); break;
-                    case '\\': value.push_back('\\'); break;
-                    case '"': value.push_back('"'); break;
-                    case '\'': value.push_back('\''); break;
-                    default:
-                        error("unknown string escape sequence", location());
-                        value.push_back(escaped);
-                        break;
-                }
-            } else {
+            if (c != '\\') {
                 value.push_back(c);
+                continue;
+            }
+            if (atEnd() || peek() == '\n' || peek() == '\r') break;
+
+            const char escaped = advance();
+            switch (escaped) {
+                case 'n': value.push_back('\n'); break;
+                case 'r': value.push_back('\r'); break;
+                case 't': value.push_back('\t'); break;
+                case '0': value.push_back('\0'); break;
+                case '\\': value.push_back('\\'); break;
+                case '"': value.push_back('"'); break;
+                case '\'': value.push_back('\''); break;
+                default:
+                    error("unknown string escape sequence", location());
+                    value.push_back(escaped);
+                    break;
             }
         }
-        if (!closed) error("unterminated string literal", start);
+
+        if (!closed) {
+            emitError("unterminated string literal", start, std::move(value));
+            return;
+        }
         emit(TokenKind::String, std::move(value), start);
     }
 
@@ -282,15 +312,15 @@ private:
                 break;
             case '&':
                 if (match('&')) emit(TokenKind::AndAnd, "&&", start);
-                else error("expected '&' after '&'", start);
+                else emitError("expected '&' after '&'", start, "&");
                 break;
             case '|':
                 if (match('|')) emit(TokenKind::OrOr, "||", start);
-                else error("expected '|' after '|'", start);
+                else emitError("expected '|' after '|'", start, "|");
                 break;
             default:
-                error(std::string("unexpected character '") + c + "'", start);
-                emit(TokenKind::Error, std::string(1, c), start);
+                emitError(std::string("unexpected character '") + c + "'",
+                          start, std::string(1, c));
                 break;
         }
     }
@@ -298,7 +328,8 @@ private:
 
 } // namespace
 
-Lexer::Lexer(std::string source, std::string) : source_(std::move(source)) {}
+Lexer::Lexer(std::string source, std::string)
+    : source_(std::move(source)) {}
 
 LexResult Lexer::tokenize() {
     return Scanner(source_).run();
