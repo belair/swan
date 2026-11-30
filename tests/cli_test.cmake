@@ -21,6 +21,9 @@ if("${EXPECTED_EXIT}" STREQUAL "1" AND NOT stderr MATCHES "invalid.bac:[0-9]+:[0
     message(FATAL_ERROR "Expected a source-positioned diagnostic, got:\n${stderr}")
 endif()
 
-if("${EXPECTED_EXIT}" STREQUAL "2" AND NOT stderr MATCHES "cannot open")
+# Exit code 2 is shared by missing files and invalid command-line options.
+# Only assert a file-open diagnostic when the test argument is a filename.
+if("${EXPECTED_EXIT}" STREQUAL "2" AND NOT "${SOURCE}" MATCHES "^-"
+   AND NOT stderr MATCHES "cannot open")
     message(FATAL_ERROR "Expected a file-open diagnostic, got:\n${stderr}")
 endif()
