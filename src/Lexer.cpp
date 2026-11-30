@@ -134,11 +134,12 @@ void Lexer::scanUntilToken(){
     while(pending_.empty()&&!finished_){
         if(atEnd()){finish();break;}
         if(atLineStart_){
-            scanIndentation();if(!pending_.empty())break;
+            scanIndentation();
             if(atEnd())continue;
             if(peek()=='\n'||peek()=='\r'){consumeNewline();break;}
             if(startsComment()){skipComment();continue;}
             atLineStart_=false;
+            if(!pending_.empty())break;
         }
         const char c=peek();
         if(c==' '||c=='\t')advance();
