@@ -1,5 +1,6 @@
 #pragma once
 #include "basicc/Token.hpp"
+#include <cstdint>
 #include <deque>
 #include <optional>
 #include <string>
@@ -19,6 +20,7 @@ struct LexerState {
     std::deque<Token> pending;
     std::optional<Token> lookahead;
     std::vector<LexError> errors;
+    std::uint64_t sourceFingerprint = 0;
 };
 // Stateful, incremental lexer. Checkpoints are valid on the Lexer/source that
 // created them. tokenize() remains the parser-compatible batch interface.
@@ -34,6 +36,7 @@ public:
     LexResult tokenize();
 private:
     std::string source_, filename_;
+    std::uint64_t sourceFingerprint_ = 0;
     std::size_t offset_=0, line_=1, column_=1;
     bool atLineStart_=true, finished_=false;
     TokenKind lastTokenKind_=TokenKind::EndOfFile;
