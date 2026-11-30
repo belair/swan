@@ -565,9 +565,7 @@ void Lexer::scanRawString() {
         }
 
         advance();
-        const bool multiline = peek() == '"' && peekNext() == '"' &&
-                               offset_ + 2 < source_.size() &&
-                               source_[offset_ + 2] == '"';
+        const bool multiline = peek() == '"' && peekNext() == '"';
         if (multiline) {
             advance();
             advance();
