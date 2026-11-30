@@ -915,8 +915,8 @@ std::unique_ptr<E> Parser::logicalOr() {
     auto value = logicalXor();
 
     while (match(K::OrOr) ||
-           (check(K::KwReserved) && peek().lexeme == "or" &&
-            (advance(), true))) {
+           ((check(K::KwReserved) || check(K::Identifier)) &&
+            peek().lexeme == "or" && (advance(), true))) {
         const T operation = previous();
         value = binary(std::move(value), operation, logicalXor());
     }
@@ -939,8 +939,8 @@ std::unique_ptr<E> Parser::logicalAnd() {
     auto value = bitwiseOr();
 
     while (match(K::AndAnd) ||
-           (check(K::KwReserved) && peek().lexeme == "and" &&
-            (advance(), true))) {
+           ((check(K::KwReserved) || check(K::Identifier)) &&
+            peek().lexeme == "and" && (advance(), true))) {
         const T operation = previous();
         value = binary(std::move(value), operation, bitwiseOr());
     }
