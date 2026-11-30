@@ -49,12 +49,6 @@ int checkFile(const std::string& filename) {
 
     basicc::parser::Parser parser(std::move(lexed.tokens));
     auto parsed = parser.parse();
-    for (const auto& diagnostic : parsed.diagnostics) {
-        std::cerr << filename << ':' << diagnostic.location.line << ':'
-                  << diagnostic.location.column << ": error: "
-                  << diagnostic.message << '\n';
-    }
-
     basicc::semantic::SemanticAnalyzer analyzer;
     auto analyzed = analyzer.analyze(parsed);
     for (const auto& diagnostic : analyzed.diagnostics) {
