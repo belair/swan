@@ -60,6 +60,19 @@ target_link_libraries(basicc_ir PUBLIC basicc_semantic)
 
 target_compile_options(basicc_ir PRIVATE -Wall -Wextra -Wpedantic)
 
+add_library(basicc_codegen src/codegen/CodeGenerator.cpp)
+target_include_directories(basicc_codegen PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+    $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+)
+target_link_libraries(basicc_codegen PUBLIC basicc_optimizer)
+target_compile_options(basicc_codegen PRIVATE -Wall -Wextra -Wpedantic)
+
+add_executable(basicc_codegen_tests tests/codegen_tests.cpp)
+target_link_libraries(basicc_codegen_tests PRIVATE basicc_codegen)
+target_compile_options(basicc_codegen_tests PRIVATE -UNDEBUG)
+add_test(NAME basicc_codegen_tests COMMAND basicc_codegen_tests)
+
 add_library(basicc_optimizer src/ir/Optimizer.cpp)
 target_include_directories(basicc_optimizer PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
@@ -177,7 +190,7 @@ if(BASIC_C_ENABLE_FUZZING)
     )
 endif()
 
-install(TARGETS basicc_lexer basicc_parser basicc_semantic basicc_ir basicc_optimizer basicc_compiler bac-lex bac-check
+install(TARGETS basicc_lexer basicc_parser basicc_semantic basicc_ir basicc_optimizer basicc_codegen basicc_compiler bac-lex bac-check
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
