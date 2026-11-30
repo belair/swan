@@ -1017,7 +1017,7 @@ private:
             }
             out << "    return";
             if (term.value != InvalidValue) out << " " << valueName(term.value);
-            out << ";\\n";
+            out << ";\n";
             return;
         case Terminator::Kind::Unreachable:
             out << "    __builtin_unreachable();\n";
