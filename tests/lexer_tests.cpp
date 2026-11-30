@@ -1,10 +1,17 @@
 #include "basicc/Lexer.hpp"
 #include <cstdlib>
+#include <iostream>
 #include <stdexcept>
 #include <string>
 #include <vector>
 using basicc::TokenKind;
-static void require(bool condition) { if (!condition) std::abort(); }
+static void requireAt(bool condition, int line) {
+    if (!condition) {
+        std::cerr << "lexer test assertion failed at line " << line << '\\n';
+        std::abort();
+    }
+}
+#define require(condition) requireAt((condition), __LINE__)
 static std::vector<TokenKind> kinds(const basicc::LexResult& result) {
     std::vector<TokenKind> output;
     for (const auto& token : result.tokens) output.push_back(token.kind);
