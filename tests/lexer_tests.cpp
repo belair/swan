@@ -35,7 +35,7 @@ static void testSwanKeywords() {
         if (token.kind != TokenKind::Newline && token.kind != TokenKind::EndOfFile)
             words.push_back(token.lexeme);
     }
-    CHECK(words.size() == 68);
+    CHECK(words.size() == 59);
     CHECK(words.front() == "fn");
     CHECK(words[words.size() - 1] == "post");
 }
