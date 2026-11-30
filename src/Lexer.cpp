@@ -151,12 +151,13 @@ private:
             advance();
         }
 
-        if (sawSpace && sawTab)
-            error("do not mix tabs and spaces in indentation", start);
-
-        // Blank and comment-only lines must not affect the indentation stack.
+        // Blank and comment-only lines are ignored completely: their leading
+        // whitespace must not trigger indentation diagnostics or stack changes.
         if (atEnd() || peek() == '\n' || peek() == '\r' || startsComment())
             return;
+
+        if (sawSpace && sawTab)
+            error("do not mix tabs and spaces in indentation", start);
 
         if (width > indentation_.back()) {
             indentation_.push_back(width);
