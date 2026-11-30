@@ -128,8 +128,9 @@ analyzer.
 `:`, `,`, `.`, `()`, `[]`, `{}`, `+`, `-`, `*`, `/`, `%`,
 `=`, `==`, `!`, `!=`, `<`, `<=`, `>`, `>=`, `&&`, `||`, `->`, `=>`,
 `+=`, `-=`, `*=`, `/=`, `%=`, `&`, `|`, `^`, `~`, `&=`, `|=`, `^=`,
-`<<`, `>>`, `<<=`, `>>=`, `?`, `??`, `?.`, `::`, `;`, `..`, `..=`,
-and `...`.
+`<<`, `>>`, `<<=`, `>>=`, `?`, `??`, `??=`, `?.`, `?[`, `::`, `;`, `..`,
+`..<`, `..=`, `...`, `<=>`, `.*`, and `->*`. Swift-style custom operator
+runs are emitted as `CustomOperator` when they are not a built-in token.
 
 Function and command call syntax remains colon-based, for example
 `log: Hello, World!`. The lexer emits the colon and following source tokens;
