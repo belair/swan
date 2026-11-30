@@ -16,6 +16,27 @@ bool isTypeToken(K kind) {
     return kind == K::Identifier || kind == K::KwReserved;
 }
 
+bool isBlockStatement(const ast::Stmt& statement) {
+    using Kind = ast::Stmt::Kind;
+
+    switch (statement.kind) {
+    case Kind::If:
+    case Kind::Guard:
+    case Kind::While:
+    case Kind::Loop:
+    case Kind::Block:
+    case Kind::For:
+    case Kind::Struct:
+    case Kind::Enum:
+    case Kind::Match:
+        return true;
+    case Kind::Function:
+        return !statement.isExtern;
+    default:
+        return false;
+    }
+}
+
 bool isAssignmentOperator(K kind) {
     switch (kind) {
     case K::Equal:
@@ -152,7 +173,15 @@ ParseResult Parser::parse() {
         auto node = declaration();
 
         if (node) {
+            const bool needsTerminator = !isBlockStatement(*node);
             program.statements.push_back(std::move(node));
+
+            if (needsTerminator &&
+                !check(K::Newline) &&
+                !check(K::Semicolon) &&
+                !atEnd()) {
+                report("Expected end of statement");
+            }
         }
 
         if (current_ == start) {
@@ -680,7 +709,16 @@ std::vector<std::unique_ptr<S>> Parser::block() {
         auto item = declaration();
 
         if (item) {
+            const bool needsTerminator = !isBlockStatement(*item);
             statements.push_back(std::move(item));
+
+            if (needsTerminator &&
+                !check(K::Newline) &&
+                !check(K::Semicolon) &&
+                !check(K::Dedent) &&
+                !atEnd()) {
+                report("Expected end of statement");
+            }
         }
 
         if (current_ == before) {
