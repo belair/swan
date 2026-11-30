@@ -1,78 +1,122 @@
 # Swan parser
 
-The parser is a C++17 recursive-descent parser. It consumes the shared basicc::Token stream emitted by the Swan lexer.
+The Swan parser is a C++17 recursive-descent parser. It consumes the shared \`basicc::Token\` stream emitted by the Swan lexer and produces the AST consumed by semantic analysis.
 
-## Integration
+## Frontend integration
 
-```cpp
+\`\`\`cpp
 #include "basicc/Lexer.hpp"
 #include "basicc/parser/Parser.hpp"
+
 #include <utility>
 
 basicc::Lexer lexer(source, "main.swan");
 auto lexed = lexer.tokenize();
+
 if (!lexed.ok()) {
-    // Report lexical diagnostics.
+    // Report lexical diagnostics and stop.
     return;
 }
 
 basicc::parser::Parser parser(std::move(lexed.tokens));
 auto parsed = parser.parse();
+
 if (!parsed.ok()) {
-    // Report parser diagnostics.
+    // Report parser diagnostics. Do not run semantic analysis.
 }
-```
+\`\`\`
 
-The parser consumes Newline, Indent, and Dedent tokens from the lexer. Always stop after lexical errors rather than passing an invalid token stream to the parser.
+The parser consumes \`Newline\`, \`Indent\`, and \`Dedent\` tokens. It guarantees forward progress during recovery, preserves enclosing \`Dedent\` tokens, and accumulates source-positioned diagnostics.
 
-## Syntax currently represented by the parser
+## Grammar surface
 
-```swan
-let immutable int = 1
-var mutable int = 2
-const fixed int = 3
-let enabled bool = ?
-let disabled bool = none
+The parser handles the following syntax using indentation-delimited blocks and no braces or colon separators:
 
-fn add(a int, b int) -> int
-    return a + b
+- \`let\`, \`var\`, and \`const\` declarations with inferred or explicit types and required initializers.
+- Functions, typed parameters, return annotations, \`extern\`, \`async\`, and \`thread_fn\`.
+- Imports, exports, type aliases, structs, classes, unions, root aggregates, enums, and enum payload declarations.
+- \`if\` / \`else if\` / \`else\`, \`guard\` / \`else\`, \`while\`, \`loop\`, \`for\` / \`in\`, and \`for\` / \`upto\`.
+- \`match\` / \`case\`, \`switch\` as a match alias, return, break, continue, pass, and nested blocks.
+- Qualified and nested generic type annotations, optional type suffixes, and array type suffixes.
+- Array literals, calls, member access, optional member access, indexing, optional indexing, grouping, unary and postfix operators, and assignment expressions.
+- Logical, bitwise, equality, comparison, shift, arithmetic, integer-division, remainder, and exponentiation operators.
 
-fn create_buffer()
-    let buffer = alloc 1024
-    return buffer
+Example:
 
-fn create_player() -> Player
-    let player = new Player()
-    return player
+\`\`\`swan
+import std
 
-fn convert(value int) -> float
-    return cast value
-
-if mutable > 0
-    print(mutable)
-else
-    pass
-
-for index in 0 upto 10
-    print(index)
+const limit int = 10
 
 struct Player
-    public health int
-    private speed float
+    health int
+    speed float
 
 enum State
     Ready
     Busy
-```
 
-Implemented parser paths include variable declarations, typed function parameters and return types, extern functions, async function prefixes, imports/exports, type aliases, structs, enums, if/else, guard/else, while, loop, block, iterable/range for loops, match/case, return, break, continue, and expression statements.
+async fn fetch_player(id int) -> Player
+    return await load_player(id)
 
-The lexer recognizes the complete declared keyword vocabulary. The parser handles indentation-delimited blocks, whitespace-separated type annotations, Boolean false aliases, async and thread function prefixes, switch/match forms, and prefix expression forms for `await`, `try`, `new`, `alloc`, `cast`, and `throw`. These prefix forms are represented as unary AST expressions; this does not mean their runtime or semantic behavior is complete.
+fn main()
+    let values Array<Int> = [1, 2, 3]
+    var total int = 0
 
-Exception propagation and catch clauses, allocation semantics, class/union layout, operator declarations, namespaces, contracts, visibility enforcement, and concurrency semantics still require semantic-analysis and IR implementation.
+    for value in values
+        total += value
+
+    if total > limit
+        print(total)
+    else
+        pass
+
+    match total
+        case 0
+            print("empty")
+        case 6
+            print("complete")
+\`\`\`
+
+## Expression precedence
+
+Expressions use a layered precedence parser. From lower to higher precedence:
+
+1. Assignment (right associative).
+2. Logical OR.
+3. Logical XOR.
+4. Logical AND.
+5. Bitwise OR.
+6. Bitwise XOR.
+7. Bitwise AND.
+8. Equality.
+9. Comparison and type tests/casts.
+10. Shifts.
+11. Addition and subtraction.
+12. Multiplication, division, remainder, and integer division.
+13. Prefix unary operators.
+14. Exponentiation (right associative).
+15. Calls, member access, indexing, and postfix operators.
+
+Exponentiation binds more tightly than a leading unary sign, so \`-2 ** 3\` parses as \`-(2 ** 3)\`.
 
 ## AST and diagnostics
 
-The AST is defined in include/basicc/parser/AST.hpp. Nodes own child expressions and statements with std::unique_ptr. Parser diagnostics carry source locations, and the parser synchronizes at statement boundaries to continue reporting recoverable errors.
+The AST is defined in \`include/basicc/parser/AST.hpp\`. Expressions and statements own their children. The parser preserves optional postfix-access information in the AST instead of encoding it into member names.
 
-The AST is the input to semantic analysis. Semantic analysis should only run on a successful ParseResult. The preferred analyzer entry point accepts that result and propagates parser diagnostics without analyzing an invalid AST.
+The parser returns a \`ParseResult\` containing the program and diagnostics. A failed parse may contain a partial AST for diagnostic tooling, but semantic analysis must only consume a successful result. The preferred semantic analyzer entry point accepts the \`ParseResult\` directly.
+
+## Explicit AST limitations
+
+The current AST does not yet have dedicated representations for:
+
+- Closure and lambda expressions.
+- Destructuring patterns and tuple types.
+- Default parameter values and variadic parameter metadata.
+- Guarded match-arm conditions.
+- Exception-handler and catch clauses.
+- Generic declarations and generic constraints.
+- Access-control modifiers and member-level attributes.
+- Full declaration modifiers and operator declarations.
+
+The parser reports unsupported constructs when their syntax would otherwise be silently discarded. Adding syntax to the parser does not imply that semantic analysis, IR lowering, or code generation already implements its behavior.
