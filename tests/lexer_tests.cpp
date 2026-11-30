@@ -98,8 +98,10 @@ static void testAsciiIdentifiersAndFnThreadBoundary() {
     require(result.tokens[4].kind == TokenKind::Identifier);
     require(result.tokens[5].kind == TokenKind::Identifier);
     const std::string nonAscii=std::string("caf")+char(0xC3)+char(0xA9);
-    basicc::Lexer invalid(nonAscii); const auto bad=invalid.tokenize();
-    require(!bad.ok()&&bad.tokens[1].kind==TokenKind::Error);
+    basicc::Lexer unicode(nonAscii); const auto validUnicode=unicode.tokenize();
+    require(validUnicode.ok());
+    require(validUnicode.tokens.front().kind == TokenKind::Identifier);
+    require(validUnicode.tokens.front().lexeme == nonAscii);
 }
 static void testUnknownEscapeIsDiagnosed() {
     basicc::Lexer lexer("let: text = \"bad\\q\""); const auto result=lexer.tokenize();
