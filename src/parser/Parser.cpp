@@ -418,10 +418,8 @@ std::unique_ptr<S> Parser::matchStatement() {
         arm->location = advance().location;
         arm->pattern = expression();
 
-        if (match(K::KwReserved) && previous().lexeme == "if") {
-            // The AST currently represents a case pattern but has no guard
-            // field. Preserve the guard expression as a diagnostic rather
-            // than silently discarding it.
+        if (check(K::KwReserved) && peek().lexeme == "if") {
+            advance();
             report("Guarded match cases are not represented by the current AST");
             expression();
         }
@@ -1026,9 +1024,7 @@ std::unique_ptr<E> Parser::postfix() {
                 consume(K::Identifier, "Expected member name");
             }
 
-            if (operation.kind == K::QuestionDot) {
-                member->value = "?." + member->value;
-            }
+            member->isOptionalAccess = operation.kind == K::QuestionDot;
 
             value = std::move(member);
             continue;
@@ -1045,9 +1041,7 @@ std::unique_ptr<E> Parser::postfix() {
 
             consume(K::RightBracket, "Expected ']' after index expression");
 
-            if (operation.kind == K::QuestionLeftBracket) {
-                index->value = "optional";
-            }
+            index->isOptionalAccess = operation.kind == K::QuestionLeftBracket;
 
             value = std::move(index);
             continue;
