@@ -28,7 +28,7 @@ int main() {
 
     // The semantic model exposes stable declaration IDs and resolved
     // identifier bindings for the Basic IR builder.
-    basicc::Lexer modelLexer("let: item = 1\\nprint(item)\\n", "model.bac");
+    basicc::Lexer modelLexer("let: item = 1\nprint(item)\n", "model.bac");
     auto modelTokens = modelLexer.tokenize();
     assert(modelTokens.ok());
     basicc::parser::Parser modelParser(std::move(modelTokens.tokens));
