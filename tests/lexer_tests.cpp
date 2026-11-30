@@ -82,7 +82,7 @@ static void testUnterminatedString() {
     require(preserved);
 }
 static void testInvalidOperator() {
-    basicc::Lexer lexer("let: x = 1 @ 2"); const auto result=lexer.tokenize(); bool error=false;
+    basicc::Lexer lexer("let: x = 1 § 2"); const auto result=lexer.tokenize(); bool error=false;
     for(const auto& t:result.tokens)error|=t.kind==TokenKind::Error;
     require(!result.ok()&&error);
 }
