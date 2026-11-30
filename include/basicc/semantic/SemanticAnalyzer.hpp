@@ -54,6 +54,7 @@ private:
     std::size_t currentScope_{0};
     std::size_t loopDepth_{0};
     std::size_t functionDepth_{0};
+    std::string currentReturnType_;
     std::size_t symbolsDeclared_{0};
     SemanticModel model_;
 
@@ -61,6 +62,9 @@ private:
     void analyzeStatements(const std::vector<std::unique_ptr<ast::Stmt>>&);
     void analyzeStatement(const ast::Stmt&);
     void analyzeExpression(const ast::Expr&);
+    std::string inferExpressionType(const ast::Expr&);
+    bool typesCompatible(const std::string&, const std::string&) const;
+    std::string canonicalType(const std::string&) const;
     void enterScope();
     void leaveScope();
     bool declare(const std::string&, const std::string&, SourceLocation);
