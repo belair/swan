@@ -39,6 +39,15 @@ const std::vector<basicc::Token>& tokens = result.tokens;
 
 Token streams include `Newline`, `Indent`, and `Dedent` so the parser can construct indentation-based blocks. Every token carries a 1-based line and column. The stream always ends with `EndOfFile`.
 
+## Parser tests
+
+The parser integration test sends tokens produced by the repository lexer directly into the parser:
+
+```sh
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
+
 ## Build with Clang
 
 Requirements: CMake 3.16+, and Clang/LLVM with a C++17 standard library.
