@@ -292,6 +292,15 @@ struct IRGenerator::FunctionBuilder {
         return found->second;
     }
 
+    Type expressionType(const ast::Expr& expression, Type fallback) const {
+        const std::string* inferred = semanticModel.typeOf(expression);
+        if (inferred == nullptr || inferred->empty()) {
+            return fallback;
+        }
+
+        return typeFromName(*inferred, &semanticModel);
+    }
+
     bool enumVariantValue(
         SymbolId variantSymbol,
         Type& enumType,
@@ -417,7 +426,10 @@ struct IRGenerator::FunctionBuilder {
 
             return emitValue(
                 Opcode::Call,
-                makeType(TypeKind::Unknown, "unknown"),
+                expressionType(
+                    expression,
+                    makeType(TypeKind::Unknown, "unknown")
+                ),
                 std::move(arguments),
                 expression.left->value,
                 expression.location,
@@ -547,7 +559,10 @@ struct IRGenerator::FunctionBuilder {
 
             return emitValue(
                 Opcode::Unary,
-                makeType(TypeKind::Unknown, "unknown"),
+                expressionType(
+                    expression,
+                    makeType(TypeKind::Unknown, "unknown")
+                ),
                 {operand},
                 expression.value,
                 expression.location
@@ -566,7 +581,10 @@ struct IRGenerator::FunctionBuilder {
             const ValueId left = lowerExpression(*expression.left);
             const ValueId right = lowerExpression(*expression.right);
 
-            Type resultType = literalType(*expression.left);
+            Type resultType = expressionType(
+                expression,
+                literalType(*expression.left)
+            );
 
             if (isBooleanResult(expression.value)) {
                 resultType = makeType(TypeKind::Bool, "bool");
@@ -611,7 +629,10 @@ struct IRGenerator::FunctionBuilder {
 
             return emitValue(
                 Opcode::GetMember,
-                makeType(TypeKind::Unknown, "unknown"),
+                expressionType(
+                    expression,
+                    makeType(TypeKind::Unknown, "unknown")
+                ),
                 {object},
                 expression.value,
                 expression.location
@@ -628,7 +649,10 @@ struct IRGenerator::FunctionBuilder {
 
             return emitValue(
                 Opcode::GetIndex,
-                makeType(TypeKind::Unknown, "unknown"),
+                expressionType(
+                    expression,
+                    makeType(TypeKind::Unknown, "unknown")
+                ),
                 {object, index},
                 {},
                 expression.location

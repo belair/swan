@@ -65,6 +65,29 @@ int main() {
     controlString.text = std::string("\"") + static_cast<char>(1) + "A\"";
     entry.instructions.push_back(controlString);
 
+    basicc::ir::Instruction concatRight;
+    concatRight.opcode = basicc::ir::Opcode::Constant;
+    concatRight.result = 13;
+    concatRight.type = {basicc::ir::TypeKind::String, "string"};
+    concatRight.text = "\\"Compiler\\"";
+    entry.instructions.push_back(concatRight);
+
+    basicc::ir::Instruction concatenate;
+    concatenate.opcode = basicc::ir::Opcode::Binary;
+    concatenate.result = 14;
+    concatenate.type = {basicc::ir::TypeKind::String, "string"};
+    concatenate.operands = {4, 13};
+    concatenate.text = "+";
+    entry.instructions.push_back(concatenate);
+
+    basicc::ir::Instruction compareStrings;
+    compareStrings.opcode = basicc::ir::Opcode::Binary;
+    compareStrings.result = 15;
+    compareStrings.type = {basicc::ir::TypeKind::Bool, "bool"};
+    compareStrings.operands = {4, 13};
+    compareStrings.text = "==";
+    entry.instructions.push_back(compareStrings);
+
     basicc::ir::TypeDeclaration direction;
     direction.symbol = 40;
     direction.name = "Direction";
@@ -191,6 +214,9 @@ int main() {
     assert(generated.source.find("static const int64_t swan_enum_Direction_South = 1;") != std::string::npos);
     assert(generated.source.find("int64_t v12 = {0};") != std::string::npos);
     assert(generated.source.find("v12 = 1;") != std::string::npos);
+    assert(generated.source.find("__builtin_alloca") != std::string::npos);
+    assert(generated.source.find("memcpy(v14_storage") != std::string::npos);
+    assert(generated.source.find("strcmp(v4, v13) == 0") != std::string::npos);
     assert(generated.source.find(".score = v2") != std::string::npos);
     assert(generated.source.find(".swan_switch_a5a87ac5b0b379b1 = v4") != std::string::npos);
     assert(generated.source.find("v11 = \"\\001A\";") != std::string::npos);

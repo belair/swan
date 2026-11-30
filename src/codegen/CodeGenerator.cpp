@@ -349,10 +349,11 @@ private:
             return;
         case Opcode::Unary:
             if (in.operands.size() != 1) break;
-            if (in.text == "!" || in.text == "-" || in.text == "+" ||
-                in.text == "~") {
-                out << "    " << result << " = (" << in.text
-                    << operand(in, 0) << ");\n";
+            if (in.text == "!" || in.text == "not" || in.text == "-" ||
+                in.text == "+" || in.text == "~") {
+                const std::string op = in.text == "not" ? "!" : in.text;
+                out << "    " << result << " = (" << op
+                    << operand(in, 0) << ");\\n";
                 return;
             }
             error("Unsupported unary operator '" + in.text + "'", in.location);
@@ -360,19 +361,74 @@ private:
         case Opcode::Binary:
             if (in.operands.size() != 2) break;
             {
+                const Type leftType = valueTypes_.count(in.operands[0])
+                    ? valueTypes_.at(in.operands[0]) : Type{};
+                const Type rightType = valueTypes_.count(in.operands[1])
+                    ? valueTypes_.at(in.operands[1]) : Type{};
+                const Type resultType = valueTypes_.count(in.result)
+                    ? valueTypes_.at(in.result) : in.type;
                 std::string op = in.text;
                 if (op == "and") op = "&&";
                 if (op == "or") op = "||";
+                if (op == "^^") op = "^";
+                if (op == "//") op = "/";
                 static const std::unordered_set<std::string> supported = {
                     "+", "-", "*", "/", "%", "==", "!=", "<", "<=", ">",
-                    ">=", "&&", "||", "&", "|", "^", "<<", ">>"
+                    ">=", "&&", "||", "&", "|", "^", "<<", ">>", ">>>", "<=>"
                 };
                 if (!supported.count(op)) {
                     error("Unsupported binary operator '" + in.text + "'", in.location);
                     return;
                 }
-                out << "    " << result << " = (" << operand(in, 0) << " "
-                    << op << " " << operand(in, 1) << ");\n";
+
+                const std::string left = operand(in, 0);
+                const std::string right = operand(in, 1);
+                if (leftType.kind == TypeKind::String &&
+                    rightType.kind == TypeKind::String) {
+                    if (op == "+") {
+                        out << "    size_t " << result << "_left_length = strlen("
+                            << left << ");\\n"
+                            << "    size_t " << result << "_right_length = strlen("
+                            << right << ");\\n"
+                            << "    char *" << result
+                            << "_storage = (char *)__builtin_alloca("
+                            << result << "_left_length + " << result
+                            << "_right_length + 1);\\n"
+                            << "    memcpy(" << result << "_storage, " << left
+                            << ", " << result << "_left_length);\\n"
+                            << "    memcpy(" << result << "_storage + " << result
+                            << "_left_length, " << right << ", " << result
+                            << "_right_length + 1);\\n"
+                            << "    " << result << " = " << result << "_storage;\\n";
+                        return;
+                    }
+                    if (op == "==" || op == "!=" || op == "<" ||
+                        op == "<=" || op == ">" || op == ">=") {
+                        out << "    " << result << " = (strcmp("
+                            << left << ", " << right << ") " << op << " 0);\\n";
+                        return;
+                    }
+                    error("Unsupported string operator '" + in.text + "'", in.location);
+                    return;
+                }
+
+                if (op == "<=>") {
+                    out << "    " << result << " = ((" << left << " > " << right
+                        << ") - (" << left << " < " << right << "));\\n";
+                    return;
+                }
+                if (op == ">>>") {
+                    out << "    " << result << " = ((uint64_t)" << left
+                        << " >> (uint64_t)" << right << ");\\n";
+                    return;
+                }
+                if (op == "/" && resultType.kind == TypeKind::Float) {
+                    out << "    " << result << " = ((double)" << left
+                        << " / (double)" << right << ");\\n";
+                    return;
+                }
+                out << "    " << result << " = (" << left << " "
+                    << op << " " << right << ");\\n";
                 return;
             }
         case Opcode::Call: {
