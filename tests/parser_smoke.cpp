@@ -134,8 +134,11 @@ int main() {
         assert(parsed.program.statements[1]->annotation == "io");
         assert(parsed.program.statements[2]->kind == basicc::ast::Stmt::Kind::Struct);
         assert(parsed.program.statements[2]->body.size() == 1);
+        assert(parsed.program.statements[2]->body[0]->kind == basicc::ast::Stmt::Kind::Field);
+        assert(parsed.program.statements[2]->body[0]->annotation == "string");
         assert(parsed.program.statements[3]->kind == basicc::ast::Stmt::Kind::Enum);
         assert(parsed.program.statements[3]->body.size() == 2);
+        assert(parsed.program.statements[3]->body[0]->kind == basicc::ast::Stmt::Kind::Variant);
     }
 
     {
