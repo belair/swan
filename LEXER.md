@@ -145,3 +145,18 @@ cmake -S . -B build \
 cmake --build build --parallel 2
 ctest --test-dir build --output-on-failure
 ```
+
+For Clang libFuzzer builds, enable the optional target:
+
+```sh
+cmake -S . -B build-fuzz \\
+  -DCMAKE_C_COMPILER=clang \\
+  -DCMAKE_CXX_COMPILER=clang++ \\
+  -DBASIC_C_ENABLE_FUZZING=ON
+cmake --build build-fuzz --target basicc_lexer_fuzz
+./build-fuzz/basicc_lexer_fuzz corpus/ -max_len=4096
+```
+
+The fuzz harness checks token ordering, source-range bounds, diagnostic-range
+bounds, and the single-EOF stream invariant while AddressSanitizer and
+UndefinedBehaviorSanitizer instrument the harness.
