@@ -355,7 +355,9 @@ void SemanticAnalyzer::analyzeAggregate(const ast::Stmt& statement) {
 
 void SemanticAnalyzer::analyzeFunction(const ast::Stmt& statement) {
     const auto enclosingLoopDepth = loopDepth_;
+    const auto enclosingReturnType = currentReturnType_;
     loopDepth_ = 0;
+    currentReturnType_ = statement.annotation;
     ++functionDepth_;
     validateTypeName(statement.annotation, statement.location);
     enterScope();
@@ -377,6 +379,7 @@ void SemanticAnalyzer::analyzeFunction(const ast::Stmt& statement) {
     leaveScope();
     --functionDepth_;
     loopDepth_ = enclosingLoopDepth;
+    currentReturnType_ = enclosingReturnType;
 }
 
 void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
@@ -391,7 +394,20 @@ void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
             model_.declarations[&statement] = symbol.id;
         }
         validateTypeName(statement.annotation, statement.location);
-        if (statement.expression) analyzeExpression(*statement.expression);
+        if (statement.expression) {
+            analyzeExpression(*statement.expression);
+            const auto inferred = inferExpressionType(*statement.expression);
+            if (!statement.annotation.empty() && !inferred.empty() &&
+                !typesCompatible(statement.annotation, inferred))
+                report("Initializer for '" + statement.name + "' has type " + inferred +
+                       ", expected " + statement.annotation, statement.expression->location);
+            const auto found = scopes_[currentScope_].symbols.find(statement.name);
+            if (found != scopes_[currentScope_].symbols.end() &&
+                found->second.declaredType.empty()) {
+                found->second.declaredType = inferred;
+                model_.symbols[found->second.id].declaredType = inferred;
+            }
+        }
         break;
     case K::Function:
         analyzeFunction(statement);
@@ -430,7 +446,18 @@ void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
     case K::Return:
         if (functionDepth_ == 0)
             report("'return' is only valid inside a function", statement.location);
-        if (statement.expression) analyzeExpression(*statement.expression);
+        if (statement.expression) {
+            analyzeExpression(*statement.expression);
+            const auto actual = inferExpressionType(*statement.expression);
+            if (currentReturnType_.empty())
+                report("Returning a value requires an explicit function return type", statement.location);
+            else if (!actual.empty() && !typesCompatible(currentReturnType_, actual))
+                report("Return type mismatch: expected " + currentReturnType_ +
+                       ", got " + actual, statement.location);
+        } else if (!currentReturnType_.empty() &&
+                   canonicalType(currentReturnType_) != "void") {
+            report("Function must return a value of type " + currentReturnType_, statement.location);
+        }
         break;
     case K::Match:
         if (statement.expression) analyzeExpression(*statement.expression);
