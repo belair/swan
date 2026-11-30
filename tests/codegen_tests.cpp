@@ -69,7 +69,7 @@ int main() {
     concatRight.opcode = basicc::ir::Opcode::Constant;
     concatRight.result = 13;
     concatRight.type = {basicc::ir::TypeKind::String, "string"};
-    concatRight.text = "\\"Compiler\\"";
+    concatRight.text = "\"Compiler\"";
     entry.instructions.push_back(concatRight);
 
     basicc::ir::Instruction concatenate;

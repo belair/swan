@@ -353,7 +353,7 @@ private:
                 in.text == "+" || in.text == "~") {
                 const std::string op = in.text == "not" ? "!" : in.text;
                 out << "    " << result << " = (" << op
-                    << operand(in, 0) << ");\\n";
+                    << operand(in, 0) << ");\n";
                 return;
             }
             error("Unsupported unary operator '" + in.text + "'", in.location);
@@ -387,25 +387,25 @@ private:
                     rightType.kind == TypeKind::String) {
                     if (op == "+") {
                         out << "    size_t " << result << "_left_length = strlen("
-                            << left << ");\\n"
+                            << left << ");\n"
                             << "    size_t " << result << "_right_length = strlen("
-                            << right << ");\\n"
+                            << right << ");\n"
                             << "    char *" << result
                             << "_storage = (char *)__builtin_alloca("
                             << result << "_left_length + " << result
-                            << "_right_length + 1);\\n"
+                            << "_right_length + 1);\n"
                             << "    memcpy(" << result << "_storage, " << left
-                            << ", " << result << "_left_length);\\n"
+                            << ", " << result << "_left_length);\n"
                             << "    memcpy(" << result << "_storage + " << result
                             << "_left_length, " << right << ", " << result
-                            << "_right_length + 1);\\n"
-                            << "    " << result << " = " << result << "_storage;\\n";
+                            << "_right_length + 1);\n"
+                            << "    " << result << " = " << result << "_storage;\n";
                         return;
                     }
                     if (op == "==" || op == "!=" || op == "<" ||
                         op == "<=" || op == ">" || op == ">=") {
                         out << "    " << result << " = (strcmp("
-                            << left << ", " << right << ") " << op << " 0);\\n";
+                            << left << ", " << right << ") " << op << " 0);\n";
                         return;
                     }
                     error("Unsupported string operator '" + in.text + "'", in.location);
@@ -414,21 +414,21 @@ private:
 
                 if (op == "<=>") {
                     out << "    " << result << " = ((" << left << " > " << right
-                        << ") - (" << left << " < " << right << "));\\n";
+                        << ") - (" << left << " < " << right << "));\n";
                     return;
                 }
                 if (op == ">>>") {
                     out << "    " << result << " = ((uint64_t)" << left
-                        << " >> (uint64_t)" << right << ");\\n";
+                        << " >> (uint64_t)" << right << ");\n";
                     return;
                 }
                 if (op == "/" && resultType.kind == TypeKind::Float) {
                     out << "    " << result << " = ((double)" << left
-                        << " / (double)" << right << ");\\n";
+                        << " / (double)" << right << ");\n";
                     return;
                 }
                 out << "    " << result << " = (" << left << " "
-                    << op << " " << right << ");\\n";
+                    << op << " " << right << ");\n";
                 return;
             }
         case Opcode::Call: {
