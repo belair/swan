@@ -1068,7 +1068,7 @@ std::unique_ptr<E> Parser::postfix() {
             if (!check(K::RightParen)) {
                 do {
                     call->arguments.push_back(expression());
-                } while (match(K::Comma));
+                } while (match(K::Comma) && !check(K::RightParen));
             }
 
             consume(K::RightParen, "Expected ')' after call arguments");
