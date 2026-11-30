@@ -196,7 +196,7 @@ static void testCheckpointRejectsCorruptIndentationStack() {
 }
 
 static void testUnknownEscapeDiagnosticPointsAtEscape() {
-    basicc::Lexer lexer("\\\"bad\\\\q\\\"");
+    basicc::Lexer lexer("\"bad\\q\"");
     const auto result = lexer.tokenize();
 
     require(!result.ok());
