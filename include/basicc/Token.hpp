@@ -73,7 +73,32 @@ enum class TokenKind {
     GreaterEqual,
     AndAnd,
     OrOr,
-    Arrow
+    Arrow,
+    PlusEqual,
+    MinusEqual,
+    StarEqual,
+    SlashEqual,
+    PercentEqual,
+    Ampersand,
+    Pipe,
+    Caret,
+    Tilde,
+    AmpersandEqual,
+    PipeEqual,
+    CaretEqual,
+    ShiftLeft,
+    ShiftRight,
+    ShiftLeftEqual,
+    ShiftRightEqual,
+    Question,
+    QuestionQuestion,
+    QuestionDot,
+    DoubleColon,
+    Semicolon,
+    FatArrow,
+    Range,
+    RangeInclusive,
+    Ellipsis
 };
 
 struct SourceLocation {
