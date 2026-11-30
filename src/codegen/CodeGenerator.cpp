@@ -304,15 +304,48 @@ public:
                             }
                         }
                     }
-                    if (instruction.opcode == Opcode::FunctionReference)
+                    if (instruction.opcode == Opcode::FunctionReference) {
                         valueFunctionSymbols_[instruction.result] = instruction.symbol;
+                        const Function* target = functionForSymbol(module_, instruction.symbol);
+                        if (target && !target->captures.empty())
+                            stackBackedValues_.insert(instruction.result);
+                    }
                     if (instruction.opcode == Opcode::Load) {
                         const auto capturedFunction =
                             slotFunctionSymbols_.find(instruction.symbol);
                         if (capturedFunction != slotFunctionSymbols_.end())
                             valueFunctionSymbols_[instruction.result] =
                                 capturedFunction->second;
+                        if (slotStackBackedSymbols_.count(instruction.symbol))
+                            stackBackedValues_.insert(instruction.result);
                     }
+                    if (instruction.opcode == Opcode::ArrayConstruct ||
+                        instruction.opcode == Opcode::IteratorBegin) {
+                        stackBackedValues_.insert(instruction.result);
+                    }
+                    if (instruction.opcode == Opcode::Binary &&
+                        instruction.text == "+" &&
+                        instruction.operands.size() == 2) {
+                        const auto leftType = valueTypes_.find(instruction.operands[0]);
+                        if (leftType != valueTypes_.end() &&
+                            leftType->second.kind == TypeKind::String)
+                            stackBackedValues_.insert(instruction.result);
+                    }
+                    if (instruction.opcode == Opcode::GetIndex &&
+                        !instruction.operands.empty()) {
+                        const auto baseType = valueTypes_.find(instruction.operands[0]);
+                        if (baseType != valueTypes_.end() &&
+                            baseType->second.kind == TypeKind::String)
+                            stackBackedValues_.insert(instruction.result);
+                    }
+                    if (instruction.opcode == Opcode::IteratorNext &&
+                        instruction.type.kind == TypeKind::String)
+                        stackBackedValues_.insert(instruction.result);
+                    if ((instruction.opcode == Opcode::TaskConstruct ||
+                         instruction.opcode == Opcode::TaskGet) &&
+                        !instruction.operands.empty() &&
+                        stackBackedValues_.count(instruction.operands[0]))
+                        stackBackedValues_.insert(instruction.result);
                     if (instruction.opcode == Opcode::IndirectCall &&
                         !instruction.operands.empty()) {
                         const auto target = valueFunctionSymbols_.find(instruction.operands[0]);
@@ -332,6 +365,8 @@ public:
                     if (storedFunction != valueFunctionSymbols_.end())
                         slotFunctionSymbols_[instruction.symbol] =
                             storedFunction->second;
+                    if (stackBackedValues_.count(instruction.operands[1]))
+                        slotStackBackedSymbols_.insert(instruction.symbol);
                 }
                 if (instruction.opcode == Opcode::Allocate &&
                     instruction.symbol != InvalidSymbol &&
@@ -973,9 +1008,16 @@ private:
                 << blockName(term.second) << ";\n";
             return;
         case Terminator::Kind::Return:
+            if (term.value != InvalidValue &&
+                stackBackedValues_.count(term.value)) {
+                error("Returning a stack-backed array, iterator, temporary string, or "
+                      "capturing closure would outlive its compiler-managed storage",
+                      term.location);
+                return;
+            }
             out << "    return";
             if (term.value != InvalidValue) out << " " << valueName(term.value);
-            out << ";\n";
+            out << ";\\n";
             return;
         case Terminator::Kind::Unreachable:
             out << "    __builtin_unreachable();\n";
@@ -992,6 +1034,8 @@ private:
     std::unordered_map<ValueId, Type> valueTypes_;
     std::unordered_map<ValueId, SymbolId> valueFunctionSymbols_;
     std::unordered_map<SymbolId, SymbolId> slotFunctionSymbols_;
+    std::unordered_set<ValueId> stackBackedValues_;
+    std::unordered_set<SymbolId> slotStackBackedSymbols_;
     std::unordered_set<ValueId> parameterValues_;
     std::unordered_set<SymbolId> slots_;
 };
