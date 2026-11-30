@@ -65,6 +65,9 @@ int main() {
         foundVariant = foundVariant || symbol.kind == basicc::semantic::SymbolKind::Variant;
     }
     assert(foundField && foundVariant);
+    assert(typedDeclarations.model.aggregateMembers.size() == 2);
+    for (const auto& aggregate : typedDeclarations.model.aggregateMembers)
+        assert(!aggregate.second.empty());
 
     auto nestedFunctionControl = analyze(
         "loop:\n"
