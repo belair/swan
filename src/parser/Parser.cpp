@@ -245,8 +245,12 @@ std::unique_ptr<S> Parser::declaration() {
         (peek().lexeme == "class" ||
          peek().lexeme == "union" ||
          peek().lexeme == "root")) {
-        advance();
-        return simpleDeclaration(S::Kind::Struct);
+        const std::string aggregateKind = advance().lexeme;
+        auto aggregate = simpleDeclaration(S::Kind::Struct);
+        if (aggregate) {
+            aggregate->annotation = aggregateKind;
+        }
+        return aggregate;
     }
 
     if (match(K::KwEnum)) {
@@ -254,8 +258,10 @@ std::unique_ptr<S> Parser::declaration() {
     }
 
     if (check(K::KwReserved) && peek().lexeme == "namespace") {
+        report("Namespace declarations are not represented by the current AST");
         advance();
-        return simpleDeclaration(S::Kind::Block);
+        synchronize();
+        return nullptr;
     }
 
     return statement();
@@ -956,6 +962,9 @@ std::unique_ptr<E> Parser::comparison() {
            match(K::Greater) ||
            match(K::GreaterEqual) ||
            match(K::Spaceship) ||
+           match(K::Range) ||
+           match(K::RangeInclusive) ||
+           match(K::RangeExclusive) ||
            (check(K::KwReserved) &&
             (peek().lexeme == "is" || peek().lexeme == "as") &&
             (advance(), true))) {
