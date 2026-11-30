@@ -52,6 +52,15 @@ int main() {
         "    Ready\n");
     assert(typedDeclarations.ok());
 
+    auto aliasCompatible = analyze(
+        "type UserId = int\n"
+        "let id UserId = 42\n");
+    assert(aliasCompatible.ok());
+    auto aliasMismatch = analyze(
+        "type UserId = int\n"
+        "let id UserId = \"invalid\"\n");
+    assert(!aliasMismatch.ok());
+
     auto unknownType = analyze("let value MissingType = 1\n");
     assert(!unknownType.ok());
     auto unknown = analyze("let value = missing\n");
