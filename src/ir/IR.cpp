@@ -104,11 +104,27 @@ struct IRGenerator::FunctionBuilder {
         }
     }
 
-    ValueId newValue() {
+    ValueId newValue(SourceLocation location = {}) {
+        if (nextValue == InvalidValue) {
+            diagnostics.push_back({
+                "IR value ID space is exhausted",
+                location
+            });
+            return InvalidValue;
+        }
+
         return nextValue++;
     }
 
     BlockId createBlock(const std::string& name) {
+        if (nextBlock == InvalidBlock) {
+            diagnostics.push_back({
+                "IR basic-block ID space is exhausted",
+                {}
+            });
+            return InvalidBlock;
+        }
+
         BasicBlock block;
         block.id = nextBlock++;
         block.name = name;
@@ -188,7 +204,19 @@ struct IRGenerator::FunctionBuilder {
         SourceLocation location,
         SymbolId symbol = InvalidSymbol
     ) {
-        const ValueId result = newValue();
+        if (isTerminated()) {
+            diagnostics.push_back({
+                "IR builder cannot emit a value into a terminated or missing block",
+                location
+            });
+            return InvalidValue;
+        }
+
+        const ValueId result = newValue(location);
+
+        if (result == InvalidValue) {
+            return InvalidValue;
+        }
 
         emit(
             opcode,
