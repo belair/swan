@@ -5,7 +5,8 @@
 #include <string>
 
 extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size) {
-    const std::string source(reinterpret_cast<const char*>(data), size);
+    std::string source;
+    if (size != 0) source.assign(reinterpret_cast<const char*>(data), size);
     basicc::Lexer lexer(source, "<fuzz>");
     const basicc::LexResult result = lexer.tokenize();
 
