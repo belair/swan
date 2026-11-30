@@ -289,7 +289,10 @@ static void testAdvancedNumericLiterals() {
         "let: octal = 0o755\n"
         "let: large = 1_000_000\n"
         "let: exponent = 6.02e+23\n"
-        "let: small = .5e-2\n");
+        "let: small = .5e-2\n"
+        "let: trailing = 42.\n"
+        "let: hexFloat = 0x1.fp3\n"
+        "let: hexFraction = 0x.8p0\n");
     const auto result = lexer.tokenize();
     require(result.ok());
 
@@ -299,6 +302,9 @@ static void testAdvancedNumericLiterals() {
     bool large = false;
     bool exponent = false;
     bool small = false;
+    bool trailing = false;
+    bool hexFloat = false;
+    bool hexFraction = false;
     for (const auto& token : result.tokens) {
         hex |= token.kind == TokenKind::Integer && token.lexeme == "0xCA_FE";
         binary |= token.kind == TokenKind::Integer && token.lexeme == "0b1010_0101";
@@ -306,8 +312,11 @@ static void testAdvancedNumericLiterals() {
         large |= token.kind == TokenKind::Integer && token.lexeme == "1_000_000";
         exponent |= token.kind == TokenKind::Float && token.lexeme == "6.02e+23";
         small |= token.kind == TokenKind::Float && token.lexeme == ".5e-2";
+        trailing |= token.kind == TokenKind::Float && token.lexeme == "42.";
+        hexFloat |= token.kind == TokenKind::Float && token.lexeme == "0x1.fp3";
+        hexFraction |= token.kind == TokenKind::Float && token.lexeme == "0x.8p0";
     }
-    require(hex && binary && octal && large && exponent && small);
+    require(hex && binary && octal && large && exponent && small && trailing && hexFloat && hexFraction);
 }
 
 static void testMalformedNumericLiterals() {
