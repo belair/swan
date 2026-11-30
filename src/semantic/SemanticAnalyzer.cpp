@@ -270,62 +270,234 @@ bool SemanticAnalyzer::typesCompatible(const std::string& expected, const std::s
 
 std::string SemanticAnalyzer::inferExpressionType(const ast::Expr& expression) {
     using K = ast::Expr::Kind;
+    const auto cached = model_.expressionTypes.find(&expression);
+    if (cached != model_.expressionTypes.end()) return cached->second;
+
+    const auto numeric = [this](const std::string& type) {
+        const auto canonical = canonicalType(type);
+        return canonical == "int" || canonical == "float";
+    };
+    const auto integer = [this](const std::string& type) {
+        return canonicalType(type) == "int";
+    };
+    const auto compatible = [this](const std::string& lhs, const std::string& rhs) {
+        return typesCompatible(lhs, rhs) || typesCompatible(rhs, lhs) ||
+               lhs == "null" || rhs == "null";
+    };
+
     std::string result;
     switch (expression.kind) {
-    case K::Integer: result = "int"; break;
-    case K::Float: result = "float"; break;
-    case K::String: result = "string"; break;
-    case K::Boolean: result = "bool"; break;
-    case K::Null: result = "null"; break;
+    case K::Integer:
+        result = "int";
+        break;
+    case K::Float:
+        result = "float";
+        break;
+    case K::String:
+        result = "string";
+        break;
+    case K::Boolean:
+        result = "bool";
+        break;
+    case K::Null:
+        result = "null";
+        break;
     case K::Identifier: {
         const auto* symbol = lookup(expression.value);
-        if (symbol) result = symbol->kind == Symbol::Kind::Function ? "function" : symbol->declaredType;
+        if (symbol) {
+            if (symbol->kind == Symbol::Kind::Type) result = symbol->name;
+            else if (symbol->kind == Symbol::Kind::Function) result = "function";
+            else result = symbol->declaredType;
+        }
         break;
     }
     case K::Group:
         if (expression.left) result = inferExpressionType(*expression.left);
         break;
-    case K::Unary:
-        if (expression.right) {
-            const auto operand = inferExpressionType(*expression.right);
-            if (expression.value == "!" || expression.value == "not") result = "bool";
-            else result = operand;
+    case K::Unary: {
+        const auto operand = expression.right
+            ? inferExpressionType(*expression.right) : std::string{};
+        if (expression.value == "!" || expression.value == "not") {
+            if (!operand.empty() && canonicalType(operand) != "bool")
+                report("Logical negation requires bool, got " + operand, expression.location);
+            result = "bool";
+        } else if (expression.value == "~") {
+            if (!operand.empty() && !integer(operand))
+                report("Bitwise negation requires int, got " + operand, expression.location);
+            result = "int";
+        } else if (expression.value == "-") {
+            if (!operand.empty() && !numeric(operand))
+                report("Numeric negation requires a number, got " + operand, expression.location);
+            result = operand;
+        } else {
+            result = operand;
         }
         break;
-    case K::Assignment:
-        if (expression.left && expression.right) {
-            const auto lhs = inferExpressionType(*expression.left);
-            const auto rhs = inferExpressionType(*expression.right);
-            if (!lhs.empty() && !rhs.empty() && !typesCompatible(lhs, rhs))
-                report("Cannot assign " + rhs + " to " + lhs, expression.location);
-            result = lhs;
+    }
+    case K::Assignment: {
+        const auto lhs = expression.left
+            ? inferExpressionType(*expression.left) : std::string{};
+        const auto rhs = expression.right
+            ? inferExpressionType(*expression.right) : std::string{};
+        if (!lhs.empty() && !rhs.empty() && !typesCompatible(lhs, rhs))
+            report("Cannot assign " + rhs + " to " + lhs, expression.location);
+        if (expression.value != "=" && !lhs.empty() && !rhs.empty()) {
+            const auto op = expression.value.substr(0, expression.value.size() - 1);
+            const bool bitwise = op == "&" || op == "|" || op == "^" ||
+                                 op == "<<" || op == ">>" || op == ">>>";
+            if (bitwise && (!integer(lhs) || !integer(rhs)))
+                report("Compound bitwise assignment requires int operands", expression.location);
+            else if (op == "+" && canonicalType(lhs) == "string" &&
+                     canonicalType(rhs) == "string") {
+                // String concatenation assignment.
+            } else if (!numeric(lhs) || !numeric(rhs)) {
+                report("Compound arithmetic assignment requires numeric operands",
+                       expression.location);
+            }
         }
+        result = lhs;
         break;
+    }
     case K::Binary: {
-        const auto lhs = expression.left ? inferExpressionType(*expression.left) : std::string{};
-        const auto rhs = expression.right ? inferExpressionType(*expression.right) : std::string{};
-        const auto op = expression.value;
-        if (op == "==" || op == "!=" || op == "<" || op == "<=" || op == ">" || op == ">=" || op == "&&" || op == "||" || op == "and" || op == "or") result = "bool";
-        else if (op == "+" && canonicalType(lhs) == "string" && canonicalType(rhs) == "string") result = "string";
-        else if ((!lhs.empty() && canonicalType(lhs) != "int" && canonicalType(lhs) != "float") || (!rhs.empty() && canonicalType(rhs) != "int" && canonicalType(rhs) != "float")) report("Arithmetic operators require numeric operands", expression.location);
-        else if (!lhs.empty() && !rhs.empty() && canonicalType(lhs) != canonicalType(rhs)) result = "float";
-        else result = lhs.empty() ? rhs : lhs;
-        break;
-    }
-    case K::Call:
-        if (expression.left && expression.left->kind == K::Identifier) {
-            const auto* symbol = lookup(expression.left->value);
-            if (symbol && symbol->kind == Symbol::Kind::Function) result = symbol->returnType;
-            else if (std::find(options_.builtins.begin(), options_.builtins.end(), expression.left->value) != options_.builtins.end()) result = "void";
+        const auto lhs = expression.left
+            ? inferExpressionType(*expression.left) : std::string{};
+        const auto rhs = expression.right
+            ? inferExpressionType(*expression.right) : std::string{};
+        const auto& op = expression.value;
+
+        if (op == "&&" || op == "||" || op == "and" || op == "or" || op == "^^") {
+            if ((!lhs.empty() && canonicalType(lhs) != "bool") ||
+                (!rhs.empty() && canonicalType(rhs) != "bool"))
+                report("Logical operators require bool operands", expression.location);
+            result = "bool";
+        } else if (op == "==" || op == "!=") {
+            if (!lhs.empty() && !rhs.empty() && !compatible(lhs, rhs))
+                report("Cannot compare " + lhs + " with " + rhs, expression.location);
+            result = "bool";
+        } else if (op == "<" || op == "<=" || op == ">" || op == ">=") {
+            const bool bothNumeric = numeric(lhs) && numeric(rhs);
+            const bool bothString = canonicalType(lhs) == "string" &&
+                                    canonicalType(rhs) == "string";
+            if (!lhs.empty() && !rhs.empty() && !bothNumeric && !bothString)
+                report("Relational comparison requires two numbers or two strings",
+                       expression.location);
+            result = "bool";
+        } else if (op == "is") {
+            if (expression.right && expression.right->kind == K::Identifier)
+                validateTypeName(expression.right->value, expression.right->location);
+            result = "bool";
+        } else if (op == "as") {
+            if (expression.right && expression.right->kind == K::Identifier) {
+                validateTypeName(expression.right->value, expression.right->location);
+                result = expression.right->value;
+            } else {
+                report("The right side of 'as' must be a type name", expression.location);
+            }
+        } else if (op == "<=>") {
+            if (!lhs.empty() && !rhs.empty() && !numeric(lhs) && !compatible(lhs, rhs))
+                report("Incompatible operands for three-way comparison", expression.location);
+            result = "int";
+        } else if (op == "+" && canonicalType(lhs) == "string" &&
+                   canonicalType(rhs) == "string") {
+            result = "string";
+        } else {
+            const bool bitwise = op == "&" || op == "|" || op == "^" ||
+                                 op == "<<" || op == ">>" || op == ">>>";
+            if (bitwise) {
+                if ((!lhs.empty() && !integer(lhs)) ||
+                    (!rhs.empty() && !integer(rhs)))
+                    report("Bitwise operators require int operands", expression.location);
+                result = "int";
+            } else if (op == "%" || op == "//") {
+                if ((!lhs.empty() && !integer(lhs)) ||
+                    (!rhs.empty() && !integer(rhs)))
+                    report("Remainder and integer division require int operands",
+                           expression.location);
+                result = "int";
+            } else {
+                if ((!lhs.empty() && !numeric(lhs)) ||
+                    (!rhs.empty() && !numeric(rhs))) {
+                    report("Arithmetic operator '" + op +
+                           "' requires numeric operands", expression.location);
+                }
+                if (lhs.empty()) result = rhs;
+                else if (rhs.empty()) result = lhs;
+                else if (canonicalType(lhs) == "float" ||
+                         canonicalType(rhs) == "float" || op == "/")
+                    result = "float";
+                else
+                    result = "int";
+            }
         }
         break;
-    case K::Member:
-    case K::Index:
+    }
+    case K::Member: {
+        const auto baseType = expression.left
+            ? inferExpressionType(*expression.left) : std::string{};
+        std::string aggregateType = canonicalType(baseType);
+        const auto type = model_.typeSymbols.find(aggregateType);
+        if (type != model_.typeSymbols.end()) {
+            const auto aggregate = model_.aggregates.find(type->second);
+            if (aggregate != model_.aggregates.end()) {
+                const auto member = aggregate->second.members.find(expression.value);
+                if (member != aggregate->second.members.end()) {
+                    model_.resolvedReferences[&expression] = member->second;
+                    const auto* info = model_.find(member->second);
+                    if (info) {
+                        if (info->kind == SymbolKind::Field) result = info->declaredType;
+                        else if (info->kind == SymbolKind::Function) result = "function";
+                        else if (info->kind == SymbolKind::Variant)
+                            result = model_.symbols[aggregate->second.symbol].name;
+                    }
+                } else {
+                    report("Type '" + aggregateType + "' has no member '" +
+                           expression.value + "'", expression.location);
+                }
+            } else if (!baseType.empty()) {
+                report("Type '" + aggregateType + "' has no declared members",
+                       expression.location);
+            }
+        } else if (!baseType.empty() && canonicalType(baseType) != "unknown") {
+            report("Cannot access member '" + expression.value +
+                   "' on value of type '" + baseType + "'", expression.location);
+        }
         break;
     }
-    model_.expressionTypes[&expression] = result;
+    case K::Index: {
+        const auto baseType = expression.left
+            ? inferExpressionType(*expression.left) : std::string{};
+        const auto indexType = expression.right
+            ? inferExpressionType(*expression.right) : std::string{};
+        if (!indexType.empty() && !integer(indexType))
+            report("Collection index must have type int, got " + indexType,
+                   expression.right ? expression.right->location : expression.location);
+        if (canonicalType(baseType) == "string") {
+            result = "string";
+        } else if (!baseType.empty()) {
+            report("Type '" + baseType +
+                   "' is not indexable by the currently supported type system",
+                   expression.location);
+        }
+        break;
+    }
+    case K::Call: {
+        if (expression.left) {
+            const auto* callee = model_.resolve(*expression.left);
+            if (callee && callee->kind == SymbolKind::Function)
+                result = callee->returnType;
+            else if (expression.left->kind == K::Identifier &&
+                     std::find(options_.builtins.begin(), options_.builtins.end(),
+                               expression.left->value) != options_.builtins.end())
+                result = "void";
+        }
+        break;
+    }
+    }
+
+    model_.expressionTypes.emplace(&expression, result);
     return result;
 }
+
 void SemanticAnalyzer::analyzeCall(const ast::Expr& expression) {
     if (!expression.left) return;
     if (expression.left->kind == ast::Expr::Kind::Identifier) {
