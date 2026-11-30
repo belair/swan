@@ -67,6 +67,7 @@ private:
     void scanIndentation();
     void consumeNewline();
     void skipComment();
+    void skipBlockComment();
     void scanIdentifier();
     void scanNumber();
     void scanString();
