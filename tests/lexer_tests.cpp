@@ -332,10 +332,10 @@ static void testMalformedNumericLiterals() {
     basicc::Lexer lexer("let: a = 0x\nlet: b = 1__2\nlet: c = 3e+\n");
     const auto result = lexer.tokenize();
     require(!result.ok());
-    require(result.errors.size() == 4);
+    require(result.errors.size() == 5);
     std::size_t errorTokens = 0;
     for (const auto& token : result.tokens) errorTokens += token.kind == TokenKind::Error;
-    require(errorTokens == 4);
+    require(errorTokens == 5);
 }
 
 static void testNestedBlockComments() {
