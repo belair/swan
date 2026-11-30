@@ -320,10 +320,11 @@ std::unique_ptr<S> Parser::functionDeclaration(bool isExtern) {
     node->location = previous().location;
     node->isExtern = isExtern;
 
-    if (check(K::Identifier)) {
+    if (check(K::Identifier) || (check(K::KwReserved) &&
+        (peek().lexeme == "init" || peek().lexeme == "deinit" || peek().lexeme == "operator"))) {
         node->name = advance().lexeme;
     } else {
-        consume(K::Identifier, "Expected function name");
+        report("Expected function name");
     }
 
     consume(K::LeftParen, "Expected '(' after function name");
@@ -422,6 +423,11 @@ std::vector<std::unique_ptr<S>> Parser::block() {
 }
 
 std::unique_ptr<S> Parser::statement() {
+    if (aggregateMode_ == 1 && check(K::KwReserved) &&
+        (peek().lexeme == "public" || peek().lexeme == "private")) {
+        advance();
+    }
+
     if (aggregateMode_ == 1 && check(K::Identifier)) {
         auto node = std::make_unique<S>();
         node->kind = S::Kind::Field;
@@ -613,7 +619,7 @@ std::unique_ptr<S> Parser::statement() {
             n->right=unary();
             return n;
         }
-        if(check(K::KwReserved)&&peek().lexeme=="not") { auto o=advance(); auto n=std::make_unique<E>(); n->kind=E::Kind::Unary; n->location=o.location; n->value=o.lexeme; n->right=unary(); return n; }
+        if(check(K::KwReserved)&&(peek().lexeme=="not" || peek().lexeme=="await" || peek().lexeme=="try")) { auto o=advance(); auto n=std::make_unique<E>(); n->kind=E::Kind::Unary; n->location=o.location; n->value=o.lexeme; n->right=unary(); return n; }
         return power();
     }
     std::unique_ptr<E> Parser::power() {
