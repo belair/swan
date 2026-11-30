@@ -26,6 +26,22 @@ int main() {
     assert(valid.ok());
     assert(valid.model.symbols.size() >= 4);
 
+    // The semantic model exposes stable declaration IDs and resolved
+    // identifier bindings for the Basic IR builder.
+    basicc::Lexer modelLexer("let: item = 1\\nprint(item)\\n", "model.bac");
+    auto modelTokens = modelLexer.tokenize();
+    assert(modelTokens.ok());
+    basicc::parser::Parser modelParser(std::move(modelTokens.tokens));
+    auto modelParsed = modelParser.parse();
+    assert(modelParsed.ok());
+    basicc::semantic::SemanticAnalyzer modelAnalyzer;
+    auto modelResult = modelAnalyzer.analyze(modelParsed);
+    assert(modelResult.ok());
+    assert(!modelResult.model.declarations.empty());
+    assert(!modelResult.model.resolvedReferences.empty());
+    const auto resolvedId = modelResult.model.resolvedReferences.begin()->second;
+    assert(modelResult.model.find(resolvedId) != nullptr);
+
     auto unknown = analyze("let: value = missing\n");
     assert(!unknown.ok());
     assert(unknown.diagnostics.front().message.find("undeclared identifier") != std::string::npos);
