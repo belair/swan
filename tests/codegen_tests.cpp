@@ -85,6 +85,37 @@ int main() {
     module.symbols.push_back(local);
     module.functions.push_back(function);
 
+    basicc::ir::Function helper;
+    helper.symbol = 30;
+    helper.name = "identity";
+    helper.returnType = {basicc::ir::TypeKind::Int, "i64"};
+    basicc::ir::Parameter parameter;
+    parameter.value = 1;
+    parameter.name = "value";
+    parameter.type = {basicc::ir::TypeKind::Int, "i64"};
+    helper.parameters.push_back(parameter);
+    basicc::ir::BasicBlock helperEntry;
+    helperEntry.id = 1;
+    helperEntry.name = "entry";
+    helperEntry.terminator.kind = basicc::ir::Terminator::Kind::Return;
+    helperEntry.terminator.value = 1;
+    helper.blocks.push_back(helperEntry);
+    module.functions.push_back(helper);
+
+    basicc::ir::Instruction functionReference;
+    functionReference.opcode = basicc::ir::Opcode::FunctionReference;
+    functionReference.result = 7;
+    functionReference.type = {basicc::ir::TypeKind::Pointer, "function"};
+    functionReference.symbol = 30;
+    entry.instructions.push_back(functionReference);
+
+    basicc::ir::Instruction indirectCall;
+    indirectCall.opcode = basicc::ir::Opcode::IndirectCall;
+    indirectCall.result = 8;
+    indirectCall.type = {basicc::ir::TypeKind::Unknown, "unknown"};
+    indirectCall.operands = {7, 2};
+    entry.instructions.insert(entry.instructions.end() - 0, indirectCall);
+
     const auto generated = basicc::codegen::CBackend{}.generate(module);
     assert(generated.ok());
     assert(!generated.source.empty());
@@ -95,6 +126,8 @@ int main() {
     assert(generated.source.find("struct swan_type_Player") != std::string::npos);
     assert(generated.source.find(".score = v2") != std::string::npos);
     assert(generated.source.find("v6 = v5.score") != std::string::npos);
+    assert(generated.source.find("(*v7)(int64_t)") != std::string::npos);
+    assert(generated.source.find("v8 = v7(v2)") != std::string::npos);
 
     // An empty module cannot become an executable because it has no entry point.
     const basicc::ir::Module empty;
