@@ -25,6 +25,7 @@ int main() {
         "log: ready\n");
     assert(valid.ok());
     assert(valid.model.symbols.size() >= 4);
+    assert(!valid.model.functionParameters.empty());
 
     // The semantic model exposes stable declaration IDs and resolved
     // identifier bindings for the Basic IR builder.
