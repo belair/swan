@@ -55,10 +55,8 @@ int checkFile(const std::string& filename) {
                   << diagnostic.message << '\n';
     }
 
-    if (!parsed.ok()) return 1;
-
     basicc::semantic::SemanticAnalyzer analyzer;
-    auto analyzed = analyzer.analyze(parsed.program);
+    auto analyzed = analyzer.analyze(parsed);
     for (const auto& diagnostic : analyzed.diagnostics) {
         std::cerr << filename << ':' << diagnostic.location.line << ':'
                   << diagnostic.location.column << ": error: "
