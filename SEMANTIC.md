@@ -22,7 +22,8 @@ analyzed. The AST overload is for callers that already own a valid program.
 ## Declarations, scopes, and symbols
 
 The analyzer creates lexical scopes and predeclares functions, types, imports,
-aggregate fields, and enum variants. It supports same-scope forward references
+aggregate fields, and enum variants. Module-level exports resolve to stable symbol
+IDs; missing, duplicate, and nested exports are diagnosed. It supports same-scope forward references
 for those declarations, nested lexical scopes, duplicate declaration
 diagnostics, identifier resolution, callability checks, and function arity
 validation.
@@ -105,6 +106,7 @@ A successful result includes a `SemanticModel`:
 - `aggregateMembers`: ordered field, method, and variant symbol IDs.
 - `aggregates`: member-name lookup and aggregate kind by type symbol.
 - `typeSymbols`: type-name to type-symbol lookup.
+- `exports`: resolved module-level export symbol IDs.
 - `expressionTypes`: inferred source-level types.
 - `exhaustiveMatches`: match statements proven exhaustive.
 
