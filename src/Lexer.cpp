@@ -126,6 +126,7 @@ bool isUnicodeIdentifierContinue(std::uint32_t value) noexcept {
 
 const std::unordered_map<std::string, TokenKind> keywords = {
     {"fn", TokenKind::KwFn},
+    {"fn-thread", TokenKind::KwFnThread},
     {"thread_fn", TokenKind::KwFnThread},
     {"return", TokenKind::KwReturn},
     {"let", TokenKind::KwLet},
@@ -137,6 +138,10 @@ const std::unordered_map<std::string, TokenKind> keywords = {
     {"while", TokenKind::KwWhile},
     {"for", TokenKind::KwFor},
     {"in", TokenKind::KwIn},
+    {"loop", TokenKind::KwLoop},
+    {"block", TokenKind::KwBlock},
+    {"self", TokenKind::KwSelf},
+    {"from", TokenKind::KwFrom},
     {"guard", TokenKind::KwGuard},
     {"match", TokenKind::KwMatch},
     {"break", TokenKind::KwBreak},
@@ -962,6 +967,7 @@ std::string_view tokenKindName(TokenKind kind) noexcept {
         BASIC_C_TOKEN(KwFalse);
         BASIC_C_TOKEN(KwFrom);
         BASIC_C_TOKEN(KwUpto);
+        BASIC_C_TOKEN(KwReserved);
         BASIC_C_TOKEN(KwReserved);
         BASIC_C_TOKEN(Power);
         BASIC_C_TOKEN(IntegerDivide);
