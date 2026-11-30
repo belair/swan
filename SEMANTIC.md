@@ -54,6 +54,10 @@ A successful `AnalysisResult` contains a `SemanticModel`:
   `SymbolId`.
 - `resolvedReferences`: maps identifier-expression nodes and direct call
   callee nodes to their resolved `SymbolId`.
+- `functionParameters`: maps each function declaration to its ordered parameter
+  `SymbolId` list.
+- `aggregateMembers`: maps each struct or enum declaration to its ordered
+  field or variant `SymbolId` list.
 
 The Basic IR builder should accept both the parsed AST and semantic model,
 conceptually:
@@ -74,8 +78,10 @@ The model contains non-owning AST-node keys. Keep the corresponding
 after destroying or replacing that AST.
 
 This is the handoff boundary for the Basic IR implementation. The semantic
-phase deliberately does not include or depend on a Basic IR header, so the IR
-agent can implement its own builder without creating a circular dependency.
+phase deliberately does not include or depend on a Basic IR header, avoiding a
+circular dependency. The Basic IR implementation is not yet present on `main`;
+when its builder lands, it should include `SemanticModel.hpp` and consume the
+AST plus this model directly.
 
 ## Current semantic checks
 
