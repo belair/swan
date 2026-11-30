@@ -241,9 +241,9 @@ void SemanticAnalyzer::analyzeExpression(const ast::Expr& expression) {
         if (symbol) {
             model_.resolvedReferences[&expression] = symbol->id;
         } else if (expression.value == "self" && !currentAggregateType_.empty()) {
-            const auto aggregate = model_.typeSymbols.find(currentAggregateType_);
-            if (aggregate != model_.typeSymbols.end())
-                model_.resolvedReferences[&expression] = aggregate->second;
+            const auto* aggregate = lookup(currentAggregateType_);
+            if (aggregate && aggregate->kind == Symbol::Kind::Type)
+                model_.resolvedReferences[&expression] = aggregate->id;
         } else if (expression.value != "self" &&
                    std::find(options_.builtins.begin(), options_.builtins.end(), expression.value) == options_.builtins.end() &&
                    std::find(options_.builtinTypes.begin(), options_.builtinTypes.end(), expression.value) == options_.builtinTypes.end()) {
@@ -509,9 +509,13 @@ std::string SemanticAnalyzer::inferExpressionType(const ast::Expr& expression) {
         const auto baseType = expression.left
             ? inferExpressionType(*expression.left) : std::string{};
         std::string aggregateType = canonicalType(baseType);
-        const auto type = model_.typeSymbols.find(aggregateType);
-        if (type != model_.typeSymbols.end()) {
-            const auto aggregate = model_.aggregates.find(type->second);
+        const auto* aggregateSymbol = lookup(aggregateType);
+        const auto typeId = aggregateSymbol && aggregateSymbol->kind == Symbol::Kind::Type
+            ? aggregateSymbol->id
+            : (model_.typeSymbols.find(aggregateType) != model_.typeSymbols.end()
+                ? model_.typeSymbols.at(aggregateType) : static_cast<SymbolId>(-1));
+        if (typeId != static_cast<SymbolId>(-1)) {
+            const auto aggregate = model_.aggregates.find(typeId);
             if (aggregate != model_.aggregates.end()) {
                 const auto member = aggregate->second.members.find(expression.value);
                 if (member != aggregate->second.members.end()) {
@@ -860,10 +864,14 @@ void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
         const auto subjectType = statement.expression
             ? inferExpressionType(*statement.expression) : std::string{};
         const auto canonicalSubject = canonicalType(subjectType);
-        const auto typeEntry = model_.typeSymbols.find(canonicalSubject);
+        const auto* subjectSymbol = lookup(canonicalSubject);
+        const auto typeId = subjectSymbol && subjectSymbol->kind == Symbol::Kind::Type
+            ? subjectSymbol->id
+            : (model_.typeSymbols.find(canonicalSubject) != model_.typeSymbols.end()
+                ? model_.typeSymbols.at(canonicalSubject) : static_cast<SymbolId>(-1));
         const AggregateInfo* enumInfo = nullptr;
-        if (typeEntry != model_.typeSymbols.end()) {
-            const auto aggregate = model_.aggregates.find(typeEntry->second);
+        if (typeId != static_cast<SymbolId>(-1)) {
+            const auto aggregate = model_.aggregates.find(typeId);
             if (aggregate != model_.aggregates.end() && aggregate->second.isEnum)
                 enumInfo = &aggregate->second;
         }
