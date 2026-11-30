@@ -76,7 +76,7 @@ int main() {
     }
 
     {
-        basicc::Lexer lexer("  let: x = 1\n    let: y = 2\n");
+        basicc::Lexer lexer("if: true\n    let: x = 1\n  let: y = 2\n");
         const auto result = lexer.tokenize();
         assert(!result.ok());
         assert(!result.errors.empty());
