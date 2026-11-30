@@ -181,5 +181,65 @@ int main() {
         assert(!parsed.diagnostics.empty());
     }
 
+    {
+        const auto parsed = parse(
+            "let result int = 1 + 2 * 3 ** 2\n");
+        assert(parsed.ok());
+        const auto& expression = parsed.program.statements[0]->expression;
+        assert(expression->kind == basicc::ast::Expr::Kind::Binary);
+        assert(expression->value == "+");
+        assert(expression->right->kind == basicc::ast::Expr::Kind::Binary);
+        assert(expression->right->value == "*");
+        assert(expression->right->right->kind == basicc::ast::Expr::Kind::Binary);
+        assert(expression->right->right->value == "**");
+    }
+
+    {
+        const auto parsed = parse(
+            "let table Map<String, Array<Int>>? = null\n"
+            "fn transform(value Result<Int, String>) -> Array<Int>\n"
+            "    return value.items\n");
+        assert(parsed.ok());
+        assert(parsed.program.statements[0]->annotation ==
+               "Map<String,Array<Int>>?");
+        assert(parsed.program.statements[1]->parameters[0] ==
+               "value:Result<Int,String>");
+        assert(parsed.program.statements[1]->annotation == "Array<Int>");
+    }
+
+    {
+        const auto parsed = parse(
+            "fn main()\n"
+            "    let item = values?[0]?.name\n"
+            "    let answer = -2 ** 3\n"
+            "    if answer > 0\n"
+            "        pass\n"
+            "    else\n"
+            "        guard answer < 0\n"
+            "            pass\n"
+            "        else\n"
+            "            return\n");
+        assert(parsed.ok());
+        const auto& main = parsed.program.statements[0];
+        assert(main->body.size() == 3);
+        assert(main->body[0]->expression->kind ==
+               basicc::ast::Expr::Kind::Index);
+        assert(main->body[0]->expression->value == "optional");
+        assert(main->body[1]->expression->kind ==
+               basicc::ast::Expr::Kind::Unary);
+        assert(main->body[2]->kind == basicc::ast::Stmt::Kind::If);
+        assert(main->body[2]->alternative[0]->kind ==
+               basicc::ast::Stmt::Kind::Guard);
+    }
+
+    {
+        const auto parsed = parse(
+            "fn broken()\n"
+            "    let value int =\n"
+            "    print(1)\n");
+        assert(!parsed.ok());
+        assert(!parsed.diagnostics.empty());
+    }
+
     return 0;
 }
