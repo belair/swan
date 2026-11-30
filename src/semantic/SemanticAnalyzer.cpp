@@ -803,16 +803,98 @@ void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
             }
         }
         break;
-    case K::Match:
+    case K::Match: {
         if (statement.expression) analyzeExpression(*statement.expression);
+        const auto subjectType = statement.expression
+            ? inferExpressionType(*statement.expression) : std::string{};
+        const auto canonicalSubject = canonicalType(subjectType);
+        const auto typeEntry = model_.typeSymbols.find(canonicalSubject);
+        const AggregateInfo* enumInfo = nullptr;
+        if (typeEntry != model_.typeSymbols.end()) {
+            const auto aggregate = model_.aggregates.find(typeEntry->second);
+            if (aggregate != model_.aggregates.end() && aggregate->second.isEnum)
+                enumInfo = &aggregate->second;
+        }
+
+        std::unordered_set<std::string> covered;
+        std::unordered_set<std::string> enumVariants;
+        bool coversTrue = false;
+        bool coversFalse = false;
+        bool hasWildcard = false;
         for (const auto& arm : statement.body) {
             if (!arm) continue;
+            if (hasWildcard) {
+                report("Unreachable match arm after wildcard case", arm->location);
+            }
             enterScope();
-            if (arm->pattern) analyzeExpression(*arm->pattern);
+            if (arm->pattern) {
+                auto& pattern = *arm->pattern;
+                if (pattern.kind == ast::Expr::Kind::Identifier &&
+                    pattern.value == "_") {
+                    hasWildcard = true;
+                } else {
+                    bool resolvedVariant = false;
+                    if (enumInfo && pattern.kind == ast::Expr::Kind::Identifier) {
+                        const auto variant = enumInfo->members.find(pattern.value);
+                        if (variant != enumInfo->members.end()) {
+                            const auto* variantInfo = model_.find(variant->second);
+                            if (variantInfo && variantInfo->kind == SymbolKind::Variant) {
+                                model_.resolvedReferences[&pattern] = variant->second;
+                                model_.expressionTypes[&pattern] = subjectType;
+                                enumVariants.insert(pattern.value);
+                                resolvedVariant = true;
+                            }
+                        }
+                    }
+                    if (!resolvedVariant) {
+                        analyzeExpression(pattern);
+                        const auto patternType = inferExpressionType(pattern);
+                        if (!subjectType.empty() && !patternType.empty() &&
+                            !typesCompatible(subjectType, patternType))
+                            report("Match case has type " + patternType +
+                                   ", but the matched value has type " + subjectType,
+                                   pattern.location);
+                        if (pattern.kind == ast::Expr::Kind::Boolean) {
+                            if (pattern.value == "true") coversTrue = true;
+                            if (pattern.value == "false" || pattern.value == "?" ||
+                                pattern.value == "none") coversFalse = true;
+                        }
+                    }
+                    const auto key = std::to_string(static_cast<int>(pattern.kind)) +
+                                     ":" + pattern.value;
+                    if (!covered.insert(key).second)
+                        report("Duplicate match case '" + pattern.value + "'",
+                               pattern.location);
+                }
+            } else {
+                report("Match arm requires a case pattern", arm->location);
+            }
             analyzeStatements(arm->body);
             leaveScope();
         }
+
+        bool exhaustive = hasWildcard;
+        if (!exhaustive && canonicalSubject == "bool")
+            exhaustive = coversTrue && coversFalse;
+        if (!exhaustive && enumInfo) {
+            exhaustive = true;
+            for (const auto& member : enumInfo->members) {
+                const auto* info = model_.find(member.second);
+                if (info && info->kind == SymbolKind::Variant &&
+                    enumVariants.find(member.first) == enumVariants.end()) {
+                    exhaustive = false;
+                    break;
+                }
+            }
+        }
+        if (exhaustive) {
+            model_.exhaustiveMatches.insert(&statement);
+        } else {
+            report("Non-exhaustive match; add the missing cases or a wildcard '_' case",
+                   statement.location);
+        }
         break;
+    }
     case K::MatchArm:
         analyzeStatements(statement.body);
         break;
