@@ -249,12 +249,13 @@ OptimizationResult Optimizer::optimize(
 
         ++result.statistics.functionsVisited;
 
+        ++result.statistics.passesExecuted;
         eliminateUnreachableBlocks(function, result.statistics);
 
         if (level == OptimizationLevel::Basic ||
             level == OptimizationLevel::Aggressive) {
-            eliminateDeadPureInstructions(function, result.statistics);
             ++result.statistics.passesExecuted;
+            eliminateDeadPureInstructions(function, result.statistics);
         }
     }
 
