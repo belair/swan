@@ -48,7 +48,7 @@ bool Lexer::isAsciiAlpha(char c)noexcept{return(c>='a'&&c<='z')||(c>='A'&&c<='Z'
 bool Lexer::isAsciiDigit(char c)noexcept{return c>='0'&&c<='9';}
 bool Lexer::isIdentifierStart(char c)noexcept{return isAsciiAlpha(c)||c=='_';}
 bool Lexer::isIdentifierPart(char c)noexcept{return isIdentifierStart(c)||isAsciiDigit(c);}
-bool Lexer::startsComment()const noexcept{return peek()=='#'||(peek()=='/'&&peekNext()=='/');}
+bool Lexer::startsComment()const noexcept{return peek()=='#'||(peek()=='/'&&(peekNext()=='/'||peekNext()=='*'));}
 void Lexer::enqueue(TokenKind k,std::string s,SourceLocation p){pending_.push_back({k,std::move(s),p});lastTokenKind_=k;}
 void Lexer::error(const std::string&m,SourceLocation p){errors_.push_back({m,p,filename_});}
 void Lexer::enqueueError(const std::string&m,SourceLocation p,std::string s){error(m,p);enqueue(TokenKind::Error,std::move(s),p);}
@@ -74,7 +74,50 @@ void Lexer::consumeNewline(){
     if (delimiters_.empty()) enqueue(TokenKind::Newline,"",start);
     ++line_;column_=1;atLineStart_=true;
 }
-void Lexer::skipComment(){while(!atEnd()&&peek()!='\n'&&peek()!='\r')advance();}
+void Lexer::skipComment(){
+    if (peek() == '/' && peekNext() == '*') {
+        skipBlockComment();
+        return;
+    }
+    while (!atEnd() && peek() != '\n' && peek() != '\r') advance();
+}
+
+void Lexer::skipBlockComment() {
+    const auto start = location();
+    advance();
+    advance();
+    std::size_t depth = 1;
+
+    while (!atEnd() && depth > 0) {
+        if (peek() == '/' && peekNext() == '*') {
+            advance();
+            advance();
+            ++depth;
+            continue;
+        }
+        if (peek() == '*' && peekNext() == '/') {
+            advance();
+            advance();
+            --depth;
+            continue;
+        }
+        if (peek() == '\r' || peek() == '\n') {
+            if (peek() == '\r') {
+                advance();
+                if (peek() == '\n') advance();
+            } else {
+                advance();
+            }
+            ++line_;
+            column_ = 1;
+            atLineStart_ = true;
+            continue;
+        }
+        advance();
+    }
+
+    if (depth != 0) error("unterminated block comment", start);
+}
 void Lexer::scanIdentifier(){
     const auto start=location();const auto begin=offset_;
     while(!atEnd()&&isIdentifierPart(peek()))advance();
@@ -87,11 +130,79 @@ void Lexer::scanIdentifier(){
     enqueue(found==keywords.end()?TokenKind::Identifier:found->second,std::move(text),start);
 }
 void Lexer::scanNumber(){
-    const auto start=location();const auto begin=offset_;
-    while(!atEnd()&&isAsciiDigit(peek()))advance();
-    bool floating=false;
-    if(peek()=='.'&&isAsciiDigit(peekNext())){floating=true;advance();while(!atEnd()&&isAsciiDigit(peek()))advance();}
-    enqueue(floating?TokenKind::Float:TokenKind::Integer,source_.substr(begin,offset_-begin),start);
+    const auto start = location();
+    const auto begin = offset_;
+    bool valid = true;
+    bool floating = false;
+
+    const auto digitValue = [](char ch) -> int {
+        if (ch >= '0' && ch <= '9') return ch - '0';
+        if (ch >= 'a' && ch <= 'f') return 10 + ch - 'a';
+        if (ch >= 'A' && ch <= 'F') return 10 + ch - 'A';
+        return -1;
+    };
+
+    const auto consumeDigits = [&](unsigned base) {
+        bool sawDigit = false;
+        bool previousSeparator = false;
+        while (!atEnd()) {
+            const char ch = peek();
+            if (ch == '_') {
+                if (!sawDigit || previousSeparator) valid = false;
+                previousSeparator = true;
+                advance();
+                continue;
+            }
+            const int value = digitValue(ch);
+            if (value < 0 || static_cast<unsigned>(value) >= base) break;
+            sawDigit = true;
+            previousSeparator = false;
+            advance();
+        }
+        if (!sawDigit || previousSeparator) valid = false;
+        return sawDigit;
+    };
+
+    if (peek() == '0' && (peekNext() == 'x' || peekNext() == 'X' ||
+                          peekNext() == 'b' || peekNext() == 'B' ||
+                          peekNext() == 'o' || peekNext() == 'O')) {
+        advance();
+        const char prefix = advance();
+        const unsigned base = (prefix == 'x' || prefix == 'X') ? 16U :
+                              (prefix == 'b' || prefix == 'B') ? 2U : 8U;
+        consumeDigits(base);
+        if (!atEnd() && (isAsciiAlpha(peek()) || isAsciiDigit(peek()) || peek() == '_')) {
+            valid = false;
+            while (!atEnd() && (isAsciiAlpha(peek()) || isAsciiDigit(peek()) || peek() == '_')) advance();
+        }
+    } else {
+        if (peek() == '.') {
+            floating = true;
+            advance();
+            consumeDigits(10);
+        } else {
+            consumeDigits(10);
+            if (peek() == '.' && isAsciiDigit(peekNext())) {
+                floating = true;
+                advance();
+                consumeDigits(10);
+            }
+        }
+
+        if (peek() == 'e' || peek() == 'E') {
+            floating = true;
+            advance();
+            if (peek() == '+' || peek() == '-') advance();
+            consumeDigits(10);
+        }
+    }
+
+    std::string spelling = source_.substr(begin, offset_ - begin);
+    if (!valid) {
+        enqueueError("malformed numeric literal '" + spelling + "'", start, std::move(spelling));
+        return;
+    }
+    enqueue(floating ? TokenKind::Float : TokenKind::Integer, std::move(spelling), start);
 }
 void Lexer::scanString(){
     const auto start=location();const auto begin=offset_;const char quote=advance();
@@ -182,7 +293,7 @@ void Lexer::scanUntilToken(){
         else if(c=='\n'||c=='\r')consumeNewline();
         else if(startsComment())skipComment();
         else if(isIdentifierStart(c))scanIdentifier();
-        else if(isAsciiDigit(c))scanNumber();
+        else if(isAsciiDigit(c)||(c=='.'&&isAsciiDigit(peekNext())))scanNumber();
         else if(c=='"'||c=='\'')scanString();
         else scanPunctuation();
     }
