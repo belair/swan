@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 namespace basicc {
-struct LexError { std::string message; SourceLocation location; std::string filename; };
+struct LexError { std::string message; SourceLocation location; std::string filename; SourceLocation endLocation; };
 struct LexResult {
     std::vector<Token> tokens;
     std::vector<LexError> errors;
