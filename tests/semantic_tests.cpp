@@ -611,6 +611,15 @@ int main() {
         "catch Error\n"
         "    pass\n");
     assert(!catchAfterCatchAll.ok());
+    auto nestedFunctionDoesNotInheritTry = analyze(
+        "fn compute() -> int\n"
+        "    return 1\n"
+        "try\n"
+        "    fn nested() -> int\n"
+        "        return try compute()\n"
+        "catch Error\n"
+        "    pass\n");
+    assert(!nestedFunctionDoesNotInheritTry.ok());
     auto tryOutsideHandler = analyze("let value = try 1\n");
     assert(!tryOutsideHandler.ok());
     auto unsupportedAllocation = analyze("let result = new User\n");
