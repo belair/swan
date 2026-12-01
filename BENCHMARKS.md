@@ -23,7 +23,7 @@ frontend:
 
 The default scales are 24, 96, and 384 generated functions/records per
 workload. The generated source files are compiled through the public
-`bac-check` command, so the measurement includes lexing, parsing, semantic
+`swanc` command, so the measurement includes lexing, parsing, semantic
 analysis, IR generation, IR verification, optimization, process startup, and
 source-file I/O.
 
