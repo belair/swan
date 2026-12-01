@@ -1722,29 +1722,41 @@ void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
                        statement.expression->location);
         }
         break;
-    case K::Type:
-        if (statement.expression) {
-            if (statement.expression->kind != ast::Expr::Kind::Identifier) {
-                report("A type alias must refer to a named type", statement.expression->location);
-            } else {
-                const auto& target = statement.expression->value;
-                validateTypeName(target, statement.expression->location);
-                std::unordered_set<std::string> visited{statement.name};
-                std::string current = target;
-                while (true) {
-                    if (!visited.insert(current).second) {
-                        report("Cyclic type alias involving '" + current + "'",
-                               statement.location);
-                        break;
-                    }
-                    const auto* alias = lookup(current);
-                    if (!alias || alias->kind != Symbol::Kind::Type ||
-                        alias->declaredType.empty()) break;
-                    current = alias->declaredType;
+    case K::Type: {
+        std::string target;
+        SourceLocation targetLocation = statement.location;
+        if (!statement.annotation.empty()) {
+            target = statement.annotation;
+        } else if (statement.expression &&
+                   statement.expression->kind == ast::Expr::Kind::Identifier) {
+            target = statement.expression->value;
+            targetLocation = statement.expression->location;
+        } else if (statement.expression) {
+            report("A type alias must refer to a named type", statement.expression->location);
+            break;
+        }
+
+        if (!target.empty()) {
+            validateTypeName(target, targetLocation);
+            // Alias chains are followed only for simple named aliases. Generic
+            // and qualified type spellings are validated as types, not treated
+            // as symbol names in this cycle walk.
+            std::unordered_set<std::string> visited{statement.name};
+            std::string current = target;
+            while (current.find_first_of("<.[?(") == std::string::npos) {
+                if (!visited.insert(current).second) {
+                    report("Cyclic type alias involving '" + current + "'",
+                           statement.location);
+                    break;
                 }
+                const auto* alias = lookup(current);
+                if (!alias || alias->kind != Symbol::Kind::Type ||
+                    alias->declaredType.empty()) break;
+                current = alias->declaredType;
             }
         }
         break;
+    }
     case K::Variant:
         for (const std::string& payload : statement.parameters) {
             const std::size_t separator = payload.find(':');
