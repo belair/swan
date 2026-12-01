@@ -31,6 +31,27 @@ jobs:
       - name: Run tests
         run: ctest --test-dir build --output-on-failure
 
+      - name: Generate Goose-shaped Swan workloads
+        run: python3 benchmarks/generate_workloads.py --output build/bench-workloads
+
+      - name: Benchmark Swan compilation
+        run: >-
+          python3 benchmarks/run_compilation.py
+          --compiler ./build/bac-check
+          --workloads build/bench-workloads
+          --output build/benchmark-results
+          --warmups 1
+          --repetitions 5
+
+      - name: Upload benchmark results
+        uses: actions/upload-artifact@v4
+        with:
+          name: swan-benchmark-results
+          path: |
+            build/benchmark-results/results.json
+            build/benchmark-results/results.csv
+          if-no-files-found: error
+
       - name: Configure lexer fuzz target
         run: >-
           cmake -S . -B build-fuzz -G Ninja
