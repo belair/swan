@@ -659,7 +659,7 @@ std::string SemanticAnalyzer::canonicalType(const std::string& type) const {
 }
 
 bool SemanticAnalyzer::typesCompatible(const std::string& expected, const std::string& actual) const {
-    if (expected.empty() || actual.empty()) return true;
+    if (expected.empty() || actual.empty() || actual == "never") return true;
     const auto isArray = [](const std::string& value) {
         return value.size() > 7 && value.compare(0, 6, "Array<") == 0 &&
                value.back() == '>';
