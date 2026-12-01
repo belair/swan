@@ -148,7 +148,8 @@ bool statementAlwaysReturns(
     if (statement.kind == K::Return) return true;
     if (statement.kind == K::Expression && statement.expression &&
         statement.expression->kind == ast::Expr::Kind::Unary &&
-        statement.expression->value == "throw") return true;
+        (statement.expression->value == "throw" ||
+         statement.expression->value == "rethrow")) return true;
     if (statement.kind == K::Block)
         return blockAlwaysReturns(statement.body, exhaustiveMatches);
     if (statement.kind == K::If)
@@ -906,8 +907,20 @@ std::string SemanticAnalyzer::inferExpressionType(const ast::Expr& expression) {
                        expression.location);
             result = operand;
         } else if (expression.value == "throw") {
-            if (!expression.right)
-                report("'throw' requires an error value", expression.location);
+            if (!expression.right) {
+                report("'throw' requires an error value of type Error", expression.location);
+            } else if (!operand.empty() && canonicalType(operand) != "Error") {
+                report("'throw' requires a value of type Error, got " + operand,
+                       expression.right->location);
+            }
+            result = "never";
+        } else if (expression.value == "rethrow") {
+            if (catchDepth_ == 0)
+                report("'rethrow' is only valid inside a catch handler",
+                       expression.location);
+            if (expression.right)
+                report("'rethrow' does not accept an explicit value; use 'throw' instead",
+                       expression.location);
             result = "never";
         } else if (expression.value == "new" || expression.value == "alloc" ||
                    expression.value == "cast") {
@@ -1503,9 +1516,11 @@ void SemanticAnalyzer::analyzeLambda(const ast::Expr& expression) {
     const auto enclosingLoopDepth = loopDepth_;
     const auto enclosingAsyncDepth = asyncDepth_;
     const auto enclosingTryDepth = tryDepth_;
+    const auto enclosingCatchDepth = catchDepth_;
     loopDepth_ = 0;
     asyncDepth_ = 0;
     tryDepth_ = 0;
+    catchDepth_ = 0;
     currentReturnType_ = expression.value;
     ++functionDepth_;
     enterScope();
@@ -1575,6 +1590,7 @@ void SemanticAnalyzer::analyzeLambda(const ast::Expr& expression) {
     loopDepth_ = enclosingLoopDepth;
     asyncDepth_ = enclosingAsyncDepth;
     tryDepth_ = enclosingTryDepth;
+    catchDepth_ = enclosingCatchDepth;
 }
 
 void SemanticAnalyzer::analyzeFunction(const ast::Stmt& statement) {
@@ -1582,9 +1598,11 @@ void SemanticAnalyzer::analyzeFunction(const ast::Stmt& statement) {
     const auto enclosingReturnType = currentReturnType_;
     const auto enclosingAsyncDepth = asyncDepth_;
     const auto enclosingTryDepth = tryDepth_;
+    const auto enclosingCatchDepth = catchDepth_;
     loopDepth_ = 0;
     asyncDepth_ = statement.isAsync ? enclosingAsyncDepth + 1 : 0;
     tryDepth_ = 0;
+    catchDepth_ = 0;
     currentReturnType_ = statement.annotation;
     if (statement.isOperator) {
         const std::size_t arity = statement.parameters.size();
@@ -1654,6 +1672,7 @@ void SemanticAnalyzer::analyzeFunction(const ast::Stmt& statement) {
     currentReturnType_ = enclosingReturnType;
     asyncDepth_ = enclosingAsyncDepth;
     tryDepth_ = enclosingTryDepth;
+    catchDepth_ = enclosingCatchDepth;
 }
 
 void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
@@ -1859,9 +1878,14 @@ void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
             if (hasCatchAll)
                 report("Unreachable catch clause after an untyped catch-all",
                        handler->location);
-            if (handler->annotation.empty()) hasCatchAll = true;
-            else {
+            if (handler->annotation.empty()) {
+                hasCatchAll = true;
+            } else {
                 validateTypeName(handler->annotation, handler->location);
+                if (canonicalType(handler->annotation) != "Error")
+                    report("Typed catch clauses currently require the built-in Error type; "
+                           "user-defined exception hierarchies are not supported",
+                           handler->location);
                 if (!caughtTypes.insert(canonicalType(handler->annotation)).second)
                     report("Duplicate catch clause for type '" + handler->annotation + "'",
                            handler->location);
@@ -1875,7 +1899,9 @@ void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
                     model_.declarations[handler.get()] = binding.id;
                 }
             }
+            ++catchDepth_;
             analyzeStatements(handler->body);
+            --catchDepth_;
             leaveScope();
         }
         break;
@@ -2181,6 +2207,7 @@ AnalysisResult SemanticAnalyzer::analyze(const ast::Program& program) {
     functionDepth_ = 0;
     asyncDepth_ = 0;
     tryDepth_ = 0;
+    catchDepth_ = 0;
     currentReturnType_.clear();
     currentAggregateType_.clear();
     symbolsDeclared_ = 0;
