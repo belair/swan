@@ -1,32 +1,101 @@
 #include "basicc/pipeline/Stages.hpp"
 #include "basicc/hir/HIR.hpp"
-#include <memory>
-#include "basicc/driver/PassManager.hpp"
 #include <cassert>
+#include <memory>
+#include <string>
+#include "basicc/driver/PassManager.hpp"
+
 int main() {
     using namespace basicc;
     assert(frontend::SourceManager::run().state == pipeline::StageState::Implemented);
     assert(frontend::ModuleResolver::run().state == pipeline::StageState::Implemented);
     assert(hir::Lowering::run().state == pipeline::StageState::Scaffolded);
+
     ast::Program astProgram;
     auto function = std::make_unique<ast::Stmt>();
     function->kind = ast::Stmt::Kind::Function;
-    function->name = "main";
-    auto ret = std::make_unique<ast::Stmt>();
-    ret->kind = ast::Stmt::Kind::Return;
-    ret->expression = std::make_unique<ast::Expr>();
-    ret->expression->kind = ast::Expr::Kind::Integer;
-    ret->expression->value = "42";
-    ret->body.clear();
-    function->body.push_back(std::move(ret));
+    function->name = "generic";
+    function->visibility = ast::Stmt::Visibility::Public;
+    function->isAsync = true;
+    function->genericParameters.push_back({"T", {"Printable", "Copy"}});
+    function->parameters.push_back("value T");
+    function->parameterDefaults.push_back(std::make_unique<ast::Expr>());
+    function->parameterDefaults.back()->kind = ast::Expr::Kind::Integer;
+    function->parameterDefaults.back()->value = "7";
+
+    auto conditional = std::make_unique<ast::Stmt>();
+    conditional->kind = ast::Stmt::Kind::If;
+    conditional->condition = std::make_unique<ast::Expr>();
+    conditional->condition->kind = ast::Expr::Kind::Boolean;
+    conditional->condition->value = "true";
+
+    auto returned = std::make_unique<ast::Stmt>();
+    returned->kind = ast::Stmt::Kind::Return;
+    returned->expression = std::make_unique<ast::Expr>();
+    returned->expression->kind = ast::Expr::Kind::Binary;
+    returned->expression->value = "+";
+    returned->expression->left = std::make_unique<ast::Expr>();
+    returned->expression->left->kind = ast::Expr::Kind::Identifier;
+    returned->expression->left->value = "value";
+    returned->expression->right = std::make_unique<ast::Expr>();
+    returned->expression->right->kind = ast::Expr::Kind::Integer;
+    returned->expression->right->value = "1";
+    conditional->body.push_back(std::move(returned));
+
+    auto alternative = std::make_unique<ast::Stmt>();
+    alternative->kind = ast::Stmt::Kind::Return;
+    alternative->expression = std::make_unique<ast::Expr>();
+    alternative->expression->kind = ast::Expr::Kind::Integer;
+    alternative->expression->value = "0";
+    conditional->alternative.push_back(std::move(alternative));
+    function->body.push_back(std::move(conditional));
     astProgram.statements.push_back(std::move(function));
+
+    auto trait = std::make_unique<ast::Stmt>();
+    trait->kind = ast::Stmt::Kind::Trait;
+    trait->name = "Printable";
+    astProgram.statements.push_back(std::move(trait));
+    auto implementation = std::make_unique<ast::Stmt>();
+    implementation->kind = ast::Stmt::Kind::Impl;
+    implementation->name = "Printable for Item";
+    astProgram.statements.push_back(std::move(implementation));
+
     auto lowered = hir::Lowering::run(astProgram);
     assert(lowered.ok());
     assert(lowered.module.root != hir::InvalidNode);
-    assert(lowered.module.nodes.size() == 4);
+    assert(lowered.module.nodes.size() > 8);
     assert(hir::Verifier::verify(lowered.module).empty());
+
+    const hir::Node* loweredFunction = nullptr;
+    const hir::Node* loweredBinary = nullptr;
+    bool sawTrait = false;
+    bool sawImpl = false;
+    for (const auto& node : lowered.module.nodes) {
+        if (node.kind == hir::NodeKind::Function) loweredFunction = &node;
+        if (node.kind == hir::NodeKind::Binary) loweredBinary = &node;
+        sawTrait = sawTrait || node.kind == hir::NodeKind::Trait;
+        sawImpl = sawImpl || node.kind == hir::NodeKind::Impl;
+    }
+    assert(loweredFunction);
+    assert(loweredFunction->name == "generic");
+    assert(loweredFunction->visibility == "public");
+    assert(loweredFunction->flag);
+    assert(loweredFunction->genericParameters.size() == 1);
+    assert(loweredFunction->genericParameters[0].constraints.size() == 2);
+    assert(loweredFunction->parameterDefaults.size() == 1);
+    assert(loweredBinary);
+    assert(lowered.module.get(loweredBinary->left)->value == "value");
+    assert(lowered.module.get(loweredBinary->right)->value == "1");
+    assert(sawTrait && sawImpl);
+
     auto malformed = lowered.module;
     malformed.root = hir::InvalidNode;
+    assert(!hir::Verifier::verify(malformed).empty());
+    malformed = lowered.module;
+    malformed.nodes.back().children.push_back(999999);
+    assert(!hir::Verifier::verify(malformed).empty());
+    malformed = lowered.module;
+    malformed.nodes.push_back(hir::Node{});
     assert(!hir::Verifier::verify(malformed).empty());
 
     assert(thir::Lowering::run().state == pipeline::StageState::Scaffolded);
