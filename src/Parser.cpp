@@ -1385,7 +1385,9 @@ std::unique_ptr<E> Parser::unary() {
             node->kind = E::Kind::Unary;
             node->location = operation.location;
             node->value = operation.lexeme;
-            node->right = unary();
+            // rethrow propagates the active exception and has no operand.
+            if (operation.lexeme != "rethrow")
+                node->right = unary();
             return node;
         }
     }
