@@ -80,10 +80,11 @@ public:
         node.flag = source->isOptionalAccess;
         node.parameters = source->parameters;
         const NodeId id = add(std::move(node));
-        auto& out = result.module.nodes[id - 1];
-        if (source->left) out.children.push_back(expr(source->left.get()));
-        if (source->right) out.children.push_back(expr(source->right.get()));
-        for (const auto& arg : source->arguments) out.children.push_back(expr(arg.get()));
+        std::vector<NodeId> children;
+        if (source->left) children.push_back(expr(source->left.get()));
+        if (source->right) children.push_back(expr(source->right.get()));
+        for (const auto& arg : source->arguments) children.push_back(expr(arg.get()));
+        result.module.nodes[id - 1].children = std::move(children);
         return id;
     }
     NodeId stmt(const ast::Stmt* source) {
@@ -98,12 +99,15 @@ public:
         node.parameters = source->parameters;
         node.flag = source->isAsync;
         const NodeId id = add(std::move(node));
-        auto& out = result.module.nodes[id - 1];
-        if (source->expression) out.children.push_back(expr(source->expression.get()));
-        if (source->condition) out.children.push_back(expr(source->condition.get()));
-        if (source->pattern) out.children.push_back(expr(source->pattern.get()));
-        for (const auto& child : source->body) out.children.push_back(stmt(child.get()));
-        for (const auto& child : source->alternative) out.alternative.push_back(stmt(child.get()));
+        std::vector<NodeId> children;
+        std::vector<NodeId> alternative;
+        if (source->expression) children.push_back(expr(source->expression.get()));
+        if (source->condition) children.push_back(expr(source->condition.get()));
+        if (source->pattern) children.push_back(expr(source->pattern.get()));
+        for (const auto& child : source->body) children.push_back(stmt(child.get()));
+        for (const auto& child : source->alternative) alternative.push_back(stmt(child.get()));
+        result.module.nodes[id - 1].children = std::move(children);
+        result.module.nodes[id - 1].alternative = std::move(alternative);
         return id;
     }
 };
