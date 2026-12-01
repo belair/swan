@@ -440,6 +440,8 @@ int main() {
             "namespace Graphics\n"
             "    public fn draw()\n"
             "        pass\n"
+            "    internal fn helper()\n"
+            "        pass\n"
             "    namespace Shapes\n"
             "        private struct Circle\n"
             "            radius float\n");
@@ -448,10 +450,12 @@ int main() {
         const auto& graphics = parsed.program.statements[0];
         assert(graphics->kind == basicc::ast::Stmt::Kind::Namespace);
         assert(graphics->name == "Graphics");
-        assert(graphics->body.size() == 2);
+        assert(graphics->body.size() == 3);
         assert(graphics->body[0]->kind == basicc::ast::Stmt::Kind::Function);
         assert(graphics->body[0]->visibility == basicc::ast::Stmt::Visibility::Public);
-        const auto& shapes = graphics->body[1];
+        assert(graphics->body[1]->kind == basicc::ast::Stmt::Kind::Function);
+        assert(graphics->body[1]->visibility == basicc::ast::Stmt::Visibility::Internal);
+        const auto& shapes = graphics->body[2];
         assert(shapes->kind == basicc::ast::Stmt::Kind::Namespace);
         assert(shapes->name == "Shapes");
         assert(shapes->body[0]->kind == basicc::ast::Stmt::Kind::Struct);
