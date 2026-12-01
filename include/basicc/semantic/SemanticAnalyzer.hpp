@@ -59,6 +59,7 @@ private:
     std::size_t functionDepth_{0};
     std::size_t asyncDepth_{0};
     std::size_t tryDepth_{0};
+    std::size_t catchDepth_{0};
     std::string currentReturnType_;
     std::string currentAggregateType_;
     std::size_t symbolsDeclared_{0};
