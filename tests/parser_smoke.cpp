@@ -469,6 +469,7 @@ int main() {
         const auto parsed = parse(
             "trait Printable<T>\n"
             "    fn display(value T) -> String\n"
+            "        pass\n"
             "impl Printable for Player\n"
             "    fn display(value Player) -> String\n"
             "        return \"player\"\n");
