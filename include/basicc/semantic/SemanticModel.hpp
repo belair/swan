@@ -35,6 +35,11 @@ enum class SymbolKind {
     Variant
 };
 
+struct GenericParameterInfo {
+    std::string name;
+    std::vector<std::string> constraints;
+};
+
 struct SymbolInfo {
     SymbolId id{0};
     SymbolKind kind{SymbolKind::Variable};
@@ -52,6 +57,7 @@ struct SymbolInfo {
     SemanticVisibility visibility{SemanticVisibility::Default};
     std::vector<std::string> parameterTypes;
     std::vector<std::string> genericParameters;
+    std::vector<GenericParameterInfo> genericParameterDetails;
 };
 
 struct AggregateInfo {
