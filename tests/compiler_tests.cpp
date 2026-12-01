@@ -17,6 +17,14 @@ int main() {
     assert(valid.statistics.tokenCount > 0);
     assert(valid.statistics.topLevelStatementCount == 1);
     assert(valid.statistics.hirNodeCount == valid.hirModule.nodes.size());
+    assert(valid.statistics.thirNodeCount == valid.thirModule.nodes.size());
+    assert(valid.thirModule.root == valid.hirModule.root);
+    assert(valid.thirModule.nodes.size() == valid.hirModule.nodes.size());
+    bool hasTypedFunction = false;
+    for (const auto& node : valid.thirModule.nodes) {
+        if (node.hasSymbol) hasTypedFunction = true;
+    }
+    assert(hasTypedFunction);
     assert(valid.hirModule.root != basicc::hir::InvalidNode);
     assert(basicc::hir::Verifier::verify(valid.hirModule).empty());
     assert(valid.statistics.functionCount > 0);
@@ -32,6 +40,8 @@ int main() {
         compiler.compile(genericSource, "generic.swan");
     assert(genericResult.ok());
     assert(genericResult.hirModule.root != basicc::hir::InvalidNode);
+    assert(genericResult.thirModule.root != basicc::hir::InvalidNode);
+    assert(genericResult.statistics.thirNodeCount == genericResult.statistics.hirNodeCount);
     bool hirHasGenericDeclaration = false;
     for (const auto& node : genericResult.hirModule.nodes) {
         if (node.kind == basicc::hir::NodeKind::Function &&
@@ -39,6 +49,11 @@ int main() {
             hirHasGenericDeclaration = true;
     }
     assert(hirHasGenericDeclaration);
+    bool thirHasTypedGeneric = false;
+    for (const auto& node : genericResult.thirModule.nodes) {
+        if (node.hasSymbol && node.hasType) thirHasTypedGeneric = true;
+    }
+    assert(thirHasTypedGeneric);
     std::size_t genericTemplates = 0;
     std::size_t genericSpecializations = 0;
     for (const auto& function : genericResult.module.functions) {
