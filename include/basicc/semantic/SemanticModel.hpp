@@ -21,6 +21,8 @@ namespace basicc::semantic {
 // rather than re-resolving source-level names.
 using SymbolId = std::uint32_t;
 
+enum class SemanticVisibility { Default, Public, Internal, Protected, Private };
+
 enum class SymbolKind {
     Variable,
     Function,
@@ -47,6 +49,7 @@ struct SymbolInfo {
     bool isThread{false};
     bool isMutable{false};
     bool isConstant{false};
+    SemanticVisibility visibility{SemanticVisibility::Default};
     std::vector<std::string> parameterTypes;
 };
 
