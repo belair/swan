@@ -334,10 +334,17 @@ const SemanticAnalyzer::Symbol* SemanticAnalyzer::lookup(const std::string& name
 
 void SemanticAnalyzer::predeclare(const ast::Stmt& statement) {
     using K = ast::Stmt::Kind;
+    std::string declarationName = statement.name;
+    if (statement.kind == K::Function && statement.isOperator)
+        declarationName += "#" + std::to_string(model_.symbols.size());
     switch (statement.kind) {
     case K::Function:
-        if (declare(statement.name, "function", statement.location)) {
-            auto& symbol = scopes_[currentScope_].symbols.at(statement.name);
+        if (declare(declarationName, "function", statement.location)) {
+            auto& symbol = scopes_[currentScope_].symbols.at(declarationName);
+            if (statement.isOperator) {
+                symbol.name = statement.name;
+                model_.symbols[symbol.id].name = statement.name;
+            }
             symbol.arity = statement.parameters.size();
             symbol.minArity = statement.parameters.size();
             for (std::size_t index = 0; index < statement.parameters.size(); ++index) {
@@ -493,7 +500,7 @@ void SemanticAnalyzer::predeclare(const ast::Stmt& statement) {
     const auto declaration = model_.declarations.find(&statement);
     if (declaration != model_.declarations.end()) {
         auto& symbols = scopes_[currentScope_].symbols;
-        const auto found = symbols.find(statement.name);
+        const auto found = symbols.find(declarationName);
         if (found != symbols.end() && found->second.id == declaration->second) {
             found->second.visibility = statement.visibility;
             found->second.ownerScope = currentScope_;
