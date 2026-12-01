@@ -193,6 +193,7 @@ int main() {
         "let number int = identity(42)\n"
         "let word String = identity(\"swan\")\n");
     assert(genericIdentity.ok());
+    assert(genericIdentity.model.genericInstantiations.size() == 2);
     auto genericRepeatedType = analyze(
         "fn same<T>(left T, right T) -> T\n"
         "    return left\n"
