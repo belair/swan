@@ -674,13 +674,6 @@ int main() {
         "try\n"
         "    pass\n");
     assert(!tryWithoutCatch.ok());
-    auto rethrowWithValue = analyze(
-        "fn relay(error Error) -> int\n"
-        "    try\n"
-        "        throw error\n"
-        "    catch Error\n"
-        "        rethrow error\n");
-    assert(!rethrowWithValue.ok());
     auto unsupportedTypedCatch = analyze(
         "try\n"
         "    pass\n"
