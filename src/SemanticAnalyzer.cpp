@@ -1179,6 +1179,7 @@ void SemanticAnalyzer::analyzeCall(const ast::Expr& expression) {
 
     const auto count = std::min(callable->parameterTypes.size(), expression.arguments.size());
     std::unordered_map<std::string, std::string> genericBindings;
+    bool genericInferenceValid = true;
     const std::unordered_set<std::string> genericNames(
         callable->genericParameters.begin(), callable->genericParameters.end());
     for (std::size_t index = 0; index < count; ++index) {
@@ -1187,16 +1188,22 @@ void SemanticAnalyzer::analyzeCall(const ast::Expr& expression) {
         if (!actual.empty() &&
             !bindGenericType(callable->parameterTypes[index], actual,
                              genericNames, genericBindings)) {
-            report("Generic parameters of '" + callable->name +
-                   "' are inferred inconsistently from the supplied arguments",
-                   expression.arguments[index]->location);
+            {
+                genericInferenceValid = false;
+                report("Generic parameters of '" + callable->name +
+                       "' are inferred inconsistently from the supplied arguments",
+                       expression.arguments[index]->location);
+            }
         }
     }
     for (const auto& generic : callable->genericParameters) {
         if (genericBindings.find(generic) == genericBindings.end()) {
-            report("Cannot infer generic parameter '" + generic + "' for call to '" +
-                   callable->name + "'; provide an argument whose type determines it",
-                   expression.location);
+            {
+                genericInferenceValid = false;
+                report("Cannot infer generic parameter '" + generic + "' for call to '" +
+                       callable->name + "'; provide an argument whose type determines it",
+                       expression.location);
+            }
         }
     }
     if (!callable->genericParameters.empty()) {
@@ -1215,6 +1222,11 @@ void SemanticAnalyzer::analyzeCall(const ast::Expr& expression) {
                 ? "Task<" + (callable->returnType.empty() ? std::string("void") : callable->returnType) + ">"
                 : callable->returnType,
             genericBindings);
+    }
+    if (!callable->genericParameters.empty() && genericInferenceValid) {
+        model_.genericInstantiations[&expression] = {
+            callable->id, genericBindings
+        };
     }
     else {
         for (std::size_t index = 0; index < count; ++index) {
