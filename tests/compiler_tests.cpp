@@ -18,6 +18,26 @@ int main() {
     assert(valid.statistics.topLevelStatementCount == 1);
     assert(valid.statistics.functionCount > 0);
 
+    const std::string genericSource =
+        "fn identity<T>(value T) -> T\n"
+        "    return value\n"
+        "fn main() -> int\n"
+        "    let number int = identity(42)\n"
+        "    let word String = identity(\\"swan\\")\n"
+        "    return number\n";
+    const basicc::CompilationResult genericResult =
+        compiler.compile(genericSource, "generic.swan");
+    assert(genericResult.ok());
+    std::size_t genericTemplates = 0;
+    std::size_t genericSpecializations = 0;
+    for (const auto& function : genericResult.module.functions) {
+        if (function.isGenericTemplate) ++genericTemplates;
+        if (function.genericSpecializationOf != basicc::ir::InvalidSymbol)
+            ++genericSpecializations;
+    }
+    assert(genericTemplates == 1);
+    assert(genericSpecializations == 2);
+
     const std::string lexicalError =
         "let value = \"unterminated\n";
 
