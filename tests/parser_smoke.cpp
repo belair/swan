@@ -437,12 +437,12 @@ int main() {
 
     {
         const auto parsed = parse(
-            "namespace Graphics\\n"
-            "    public fn draw()\\n"
-            "        pass\\n"
-            "    namespace Shapes\\n"
-            "        private struct Circle\\n"
-            "            radius float\\n");
+            "namespace Graphics\n"
+            "    public fn draw()\n"
+            "        pass\n"
+            "    namespace Shapes\n"
+            "        private struct Circle\n"
+            "            radius float\n");
         assert(parsed.ok());
         assert(parsed.program.statements.size() == 1);
         const auto& graphics = parsed.program.statements[0];
