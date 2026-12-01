@@ -655,6 +655,19 @@ int main() {
         "fn relay() -> int\n"
         "    rethrow\n");
     assert(!rethrowOutsideHandler.ok());
+    auto nestedFunctionDoesNotInheritCatch = analyze(
+        "fn relay(error Error) -> int\n"
+        "    try\n"
+        "        throw error\n"
+        "    catch Error\n"
+        "        fn nested() -> int\n"
+        "            rethrow\n"
+        "        return 0\n");
+    assert(!nestedFunctionDoesNotInheritCatch.ok());
+    auto tryWithoutCatch = analyze(
+        "try\n"
+        "    pass\n");
+    assert(!tryWithoutCatch.ok());
     auto rethrowWithValue = analyze(
         "fn relay(error Error) -> int\n"
         "    try\n"
