@@ -4,7 +4,7 @@ Swan is an indentation-based programming language with a compact, typed syntax. 
 
 ## Project status
 
-The repository contains a C++17 lexer, recursive-descent parser, semantic analyzer, Swan IR, IR verifier, optimizer, and end-to-end compiler orchestration. The implemented pipeline validates source and produces optimized IR. Native code generation, complete static type inference, ABI/runtime support, module linking, and a complete standard library are not implemented. Swan is not yet a native executable compiler.
+The repository contains a C++17 lexer, recursive-descent parser, semantic analyzer, Swan IR, IR verifier, optimizer, and a C code-generation backend. The `swanc` driver currently validates source and produces optimized IR; it does not yet invoke the C backend to produce an executable. ABI/runtime support, module linking, complete static type inference, and a complete standard library remain under development. Swan is not yet a production-ready native executable compiler.
 
 ## Compiler pipeline
 
@@ -16,7 +16,7 @@ The repository contains a C++17 lexer, recursive-descent parser, semantic analyz
     -> Swan IR
     -> IR verification
     -> IR optimization
-    -> native code generation [planned]
+    -> C code-generation backend [library available; driver integration pending]
 ```
 
 ## Language preview
@@ -71,7 +71,7 @@ struct Player
     public speed float
 
 fn create_player() -> Player
-    let player = new Player()
+    let player = Player()
     return player
 ```
 
@@ -122,7 +122,7 @@ The CMake project requires Clang for both C and C++.
 ./build/swan-lex examples/hello.bac
 ```
 
-bac-check runs lexing, parsing, semantic analysis, IR generation, verification, and optimization. bac-lex prints token positions, kinds, and lexemes.
+`swanc` runs lexing, parsing, semantic analysis, IR generation, verification, and optimization. `swan-lex` prints token positions, kinds, and lexemes.
 
 ## Documentation
 
