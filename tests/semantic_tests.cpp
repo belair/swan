@@ -418,6 +418,12 @@ int main() {
         "    let valid bool = value > 0\n"
         "    print(label)\n");
     assert(tuplePatternLoop.ok());
+    bool loopPatternKindsValid = false;
+    for (const auto& symbol : tuplePatternLoop.model.symbols) {
+        if (symbol.name == "value")
+            loopPatternKindsValid = symbol.kind == basicc::semantic::SymbolKind::LoopVariable;
+    }
+    assert(loopPatternKindsValid);
     auto nestedArrayPatternLoop = analyze(
         "for [left, right] in [[1, 2], [3, 4]]\n"
         "    let sum int = left + right\n");
