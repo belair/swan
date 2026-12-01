@@ -1277,6 +1277,58 @@ void SemanticAnalyzer::analyzeCall(const ast::Expr& expression) {
     }
 }
 
+void SemanticAnalyzer::bindPattern(
+    const ast::Expr& pattern, const std::string& valueType,
+    bool mutableBinding, SourceLocation declarationLocation
+) {
+    using E = ast::Expr::Kind;
+    if (pattern.kind == E::Identifier) {
+        if (pattern.value == "_") return;
+        if (pattern.value == "self") {
+            report("'self' cannot be introduced by a destructuring binding", pattern.location);
+            return;
+        }
+        if (!declare(pattern.value, "variable", pattern.location)) return;
+        auto& symbol = scopes_[currentScope_].symbols.at(pattern.value);
+        symbol.declaredType = valueType;
+        symbol.mutableBinding = mutableBinding;
+        model_.symbols[symbol.id].declaredType = valueType;
+        model_.symbols[symbol.id].isMutable = mutableBinding;
+        model_.symbols[symbol.id].isConstant = false;
+        model_.patternBindings[&pattern] = symbol.id;
+        return;
+    }
+    if (pattern.kind == E::Tuple) {
+        if (!isTupleType(valueType)) {
+            report("Tuple destructuring requires a tuple value, got " + valueType, pattern.location);
+            return;
+        }
+        const auto elements = tupleTypeElements(valueType);
+        if (elements.size() != pattern.arguments.size()) {
+            report("Tuple pattern expects " + std::to_string(pattern.arguments.size()) +
+                   " element(s), but value has " + std::to_string(elements.size()), pattern.location);
+            return;
+        }
+        for (std::size_t i = 0; i < elements.size(); ++i)
+            if (pattern.arguments[i])
+                bindPattern(*pattern.arguments[i], elements[i], mutableBinding, declarationLocation);
+        return;
+    }
+    if (pattern.kind == E::Array) {
+        const std::string canonical = canonicalType(valueType);
+        if (canonical.size() < 8 || canonical.compare(0, 6, "Array<") != 0 ||
+            canonical.back() != '>') {
+            report("Array destructuring requires an array value, got " + valueType, pattern.location);
+            return;
+        }
+        const std::string elementType = canonical.substr(6, canonical.size() - 7);
+        for (const auto& element : pattern.arguments)
+            if (element) bindPattern(*element, elementType, mutableBinding, declarationLocation);
+        return;
+    }
+    report("Unsupported destructuring pattern", pattern.location);
+}
+
 void SemanticAnalyzer::analyzeBlock(const std::vector<std::unique_ptr<ast::Stmt>>& body) {
     enterScope();
     analyzeStatements(body);
@@ -1374,9 +1426,23 @@ void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
     switch (statement.kind) {
     case K::Variable: {
         if (statement.pattern) {
-            report("Destructuring declarations are parsed but are not yet supported by semantic analysis",
-                   statement.location);
-            if (statement.expression) analyzeExpression(*statement.expression);
+            if (!statement.expression) {
+                report("Destructuring declarations require an initializer", statement.location);
+                break;
+            }
+            analyzeExpression(*statement.expression);
+            const std::string inferred = inferExpressionType(*statement.expression);
+            if (inferred.empty()) {
+                report("Cannot infer the value type for destructuring declaration",
+                       statement.expression->location);
+                break;
+            }
+            const std::size_t firstSymbol = model_.symbols.size();
+            bindPattern(*statement.pattern, inferred,
+                        statement.bindingKind == ast::Stmt::BindingKind::Var,
+                        statement.location);
+            if (model_.symbols.size() > firstSymbol)
+                model_.declarations[&statement] = static_cast<SymbolId>(firstSymbol);
             break;
         }
         const bool declared = declare(statement.name, "variable", statement.location);
