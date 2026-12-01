@@ -204,7 +204,8 @@ struct IRGenerator::FunctionBuilder {
         std::vector<ValueId> operands,
         const std::string& text,
         SourceLocation location,
-        SymbolId symbol = InvalidSymbol
+        SymbolId symbol = InvalidSymbol,
+        std::vector<std::pair<std::string, std::string>> genericTypeArguments = {}
     ) {
         if (isTerminated()) {
             return;
@@ -228,6 +229,7 @@ struct IRGenerator::FunctionBuilder {
         instruction.text = text;
         instruction.location = location;
         instruction.symbol = symbol;
+        instruction.genericTypeArguments = std::move(genericTypeArguments);
         block->instructions.push_back(std::move(instruction));
     }
 
@@ -237,7 +239,8 @@ struct IRGenerator::FunctionBuilder {
         std::vector<ValueId> operands,
         const std::string& text,
         SourceLocation location,
-        SymbolId symbol = InvalidSymbol
+        SymbolId symbol = InvalidSymbol,
+        std::vector<std::pair<std::string, std::string>> genericTypeArguments = {}
     ) {
         if (isTerminated()) {
             diagnostics.push_back({
@@ -436,6 +439,22 @@ struct IRGenerator::FunctionBuilder {
         }
 
         std::vector<ValueId> arguments;
+        std::vector<std::pair<std::string, std::string>> genericTypeArguments;
+        const auto genericInstantiation =
+            semanticModel.genericInstantiations.find(&expression);
+        if (genericInstantiation != semanticModel.genericInstantiations.end()) {
+            genericTypeArguments.assign(
+                genericInstantiation->second.typeArguments.begin(),
+                genericInstantiation->second.typeArguments.end()
+            );
+            std::sort(
+                genericTypeArguments.begin(),
+                genericTypeArguments.end(),
+                [](const auto& left, const auto& right) {
+                    return left.first < right.first;
+                }
+            );
+        }
 
         for (const auto& argument : expression.arguments) {
             if (argument) {
@@ -491,7 +510,8 @@ struct IRGenerator::FunctionBuilder {
                     std::move(arguments),
                     expression.left->value,
                     expression.location,
-                    symbol
+                    symbol,
+                    genericTypeArguments
                 );
                 return InvalidValue;
             }
@@ -502,7 +522,8 @@ struct IRGenerator::FunctionBuilder {
                 std::move(arguments),
                 expression.left->value,
                 expression.location,
-                symbol
+                symbol,
+                genericTypeArguments
             );
         }
 
@@ -1682,6 +1703,9 @@ GenerationResult IRGenerator::generate(
         );
 
         builder.function.symbol = functionSymbol->id;
+        builder.function.genericParameters = functionSymbol->genericParameters;
+        builder.function.isGenericTemplate =
+            !functionSymbol->genericParameters.empty();
 
         const std::vector<SymbolId> capturedSymbols = capturesForFunction(
             *declaration,
