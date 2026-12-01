@@ -451,21 +451,23 @@ std::unique_ptr<S> Parser::variableDeclaration(S::BindingKind bindingKind) {
     node->location = previous().location;
     node->bindingKind = bindingKind;
 
-    if (check(K::Identifier)) {
+    if (check(K::LeftParen) || check(K::LeftBracket)) {
+        node->pattern = pattern();
+    } else if (check(K::Identifier)) {
         node->name = advance().lexeme;
     } else {
-        consume(K::Identifier, "Expected variable name");
+        consume(K::Identifier, "Expected variable name or destructuring pattern");
     }
 
-    if (peek().kind == K::LeftParen ||
+    if (!node->pattern && (peek().kind == K::LeftParen ||
         (isTypeToken(peek().kind) &&
          (peek(1).kind == K::Equal ||
           peek(1).kind == K::Less ||
           peek(1).kind == K::Question ||
           peek(1).kind == K::LeftBracket ||
-          peek(1).kind == K::Dot))) {
+          peek(1).kind == K::Dot)))) {
         node->annotation = typeAnnotation();
-    } else if (match(K::QuestionQuestion)) {
+    } else if (!node->pattern && match(K::QuestionQuestion)) {
         node->annotation = "optional";
     }
 
@@ -1262,8 +1264,79 @@ std::unique_ptr<E> Parser::postfix() {
     return value;
 }
 
+std::unique_ptr<E> Parser::pattern() {
+    const T token = peek();
+    if (match(K::Identifier) || match(K::KwSelf)) {
+        auto identifier = std::make_unique<E>();
+        identifier->kind = E::Kind::Identifier;
+        identifier->location = token.location;
+        identifier->value = token.lexeme;
+        return identifier;
+    }
+
+    if (match(K::LeftParen) || match(K::LeftBracket)) {
+        const bool tuple = token.kind == K::LeftParen;
+        const K closing = tuple ? K::RightParen : K::RightBracket;
+        auto composite = std::make_unique<E>();
+        composite->kind = tuple ? E::Kind::Tuple : E::Kind::Array;
+        composite->location = token.location;
+        if (!check(closing)) {
+            do {
+                const std::size_t before = current_;
+                auto element = pattern();
+                if (element) composite->arguments.push_back(std::move(element));
+                if (current_ == before) {
+                    report("Expected binding in destructuring pattern");
+                    break;
+                }
+            } while (match(K::Comma) && !check(closing));
+        }
+        consume(closing, tuple ? "Expected ')' after tuple pattern" :
+                                 "Expected ']' after array pattern");
+        return composite;
+    }
+
+    report("Expected identifier, tuple, or array destructuring pattern");
+    return nullptr;
+}
+
+std::unique_ptr<E> Parser::lambdaExpression() {
+    const T start = consume(K::KwFn, "Expected 'fn' for lambda expression");
+    auto node = std::make_unique<E>();
+    node->kind = E::Kind::Lambda;
+    node->location = start.location;
+
+    consume(K::LeftParen, "Expected '(' after lambda 'fn'");
+    if (!check(K::RightParen)) {
+        do {
+            if (!check(K::Identifier)) {
+                report("Expected lambda parameter name");
+                break;
+            }
+            std::string parameter = advance().lexeme;
+            if (isTypeStart(peek().kind)) {
+                parameter += ":" + typeAnnotation();
+            }
+            node->parameters.push_back(std::move(parameter));
+        } while (match(K::Comma) && !check(K::RightParen));
+    }
+    consume(K::RightParen, "Expected ')' after lambda parameters");
+
+    if (match(K::Arrow)) {
+        node->value = typeAnnotation();
+    }
+
+    consume(K::FatArrow, "Expected '=>' before lambda expression body");
+    node->left = expression();
+    return node;
+}
+
 std::unique_ptr<E> Parser::primary() {
     const T token = peek();
+
+    if (check(K::KwFn)) {
+        return lambdaExpression();
+    }
 
     switch (token.kind) {
     case K::Identifier:
