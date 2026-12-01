@@ -124,4 +124,4 @@ The parser preserves these constructs in the AST, but their full semantic or bac
 - Namespace code generation and module/import loading remain incomplete. Basic namespace declaration, qualified lookup, and visibility checks are handled by semantic analysis.
 - Semantic meaning and enforcement for declaration modifiers, plus operator overload resolution and lowering. Operator declarations and the currently recognized modifiers are retained in the AST.
 
-The parser reports unsupported constructs when their syntax would otherwise be silently discarded. Adding syntax to the parser does not imply that semantic analysis, IR lowering, or code generation already implements its behavior.
+A successful parse guarantees syntactic recognition and AST preservation only. It does not imply that semantic analysis, IR lowering, runtime behavior, or code generation already implements every construct.
