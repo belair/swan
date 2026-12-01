@@ -1,6 +1,7 @@
 #pragma once
 
 #include "basicc/hir/HIR.hpp"
+#include "basicc/thir/THIR.hpp"
 #include "basicc/ir/IR.hpp"
 #include "basicc/ir/Optimizer.hpp"
 
@@ -16,6 +17,8 @@ enum class CompilationStage {
     HIRLowering,
     HIRVerification,
     SemanticAnalysis,
+    THIRLowering,
+    THIRVerification,
     TraitResolution,
     IRGeneration,
     Monomorphization,
@@ -39,6 +42,7 @@ struct CompilationStatistics {
     std::size_t tokenCount{0};
     std::size_t topLevelStatementCount{0};
     std::size_t hirNodeCount{0};
+    std::size_t thirNodeCount{0};
     std::size_t symbolCount{0};
     std::size_t functionCount{0};
     ir::OptimizationStatistics optimization;
@@ -46,6 +50,7 @@ struct CompilationStatistics {
 
 struct CompilationResult {
     hir::Module hirModule;
+    thir::Module thirModule;
     ir::Module module;
     std::vector<CompilerDiagnostic> diagnostics;
     CompilationStatistics statistics;
