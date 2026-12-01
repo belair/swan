@@ -60,6 +60,11 @@ struct SymbolInfo {
     std::vector<GenericParameterInfo> genericParameterDetails;
 };
 
+struct GenericInstantiationInfo {
+    SymbolId genericFunction{0};
+    std::unordered_map<std::string, std::string> typeArguments;
+};
+
 struct AggregateInfo {
     SymbolId symbol{0};
     bool isEnum{false};
@@ -80,6 +85,8 @@ struct SemanticModel {
     std::unordered_map<const ast::Stmt*, std::vector<SymbolId>> functionParameters;
     std::unordered_map<const ast::Stmt*, std::vector<SymbolId>> aggregateMembers;
     std::unordered_map<SymbolId, AggregateInfo> aggregates;
+    // Per-call substitutions consumed by the monomorphization stage.
+    std::unordered_map<const ast::Expr*, GenericInstantiationInfo> genericInstantiations;
     std::unordered_map<std::string, SymbolId> typeSymbols;
     std::unordered_map<SymbolId, SymbolId> functionValues;
     std::vector<SymbolId> exports;
