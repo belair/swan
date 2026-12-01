@@ -3,6 +3,7 @@
 #include "basicc/Lexer.hpp"
 #include "basicc/parser/Parser.hpp"
 #include "basicc/semantic/SemanticAnalyzer.hpp"
+#include "basicc/semantic/TraitResolution.hpp"
 #include "basicc/pipeline/Stages.hpp"
 
 #include <utility>
@@ -67,6 +68,20 @@ CompilationResult Compiler::compile(
             });
         }
 
+        return result;
+    }
+
+    const semantic::TraitResolutionResult traits =
+        semantic::TraitResolver::run(analyzed.model);
+    if (!traits.ok()) {
+        for (const auto& diagnostic : traits.diagnostics) {
+            result.diagnostics.push_back({
+                CompilationStage::TraitResolution,
+                filename,
+                diagnostic.message,
+                diagnostic.location
+            });
+        }
         return result;
     }
 
@@ -166,6 +181,8 @@ const char* compilationStageName(CompilationStage stage) noexcept {
         return "parsing";
     case CompilationStage::SemanticAnalysis:
         return "semantic analysis";
+    case CompilationStage::TraitResolution:
+        return "trait resolution";
     case CompilationStage::IRGeneration:
         return "IR generation";
     case CompilationStage::Monomorphization:
