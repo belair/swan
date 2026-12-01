@@ -3,6 +3,7 @@
 #include "basicc/Lexer.hpp"
 #include "basicc/parser/Parser.hpp"
 #include "basicc/semantic/SemanticAnalyzer.hpp"
+#include "basicc/pipeline/Stages.hpp"
 
 #include <utility>
 
@@ -90,6 +91,21 @@ CompilationResult Compiler::compile(
 
     result.module = std::move(generated.module);
 
+    const pipeline::StageResult monomorphized =
+        monomorphization::Specializer::run(result.module);
+    if (monomorphized.state != pipeline::StageState::Implemented) {
+        for (const std::string& diagnostic : monomorphized.diagnostics) {
+            result.diagnostics.push_back({
+                CompilationStage::Monomorphization,
+                filename,
+                diagnostic,
+                {}
+            });
+        }
+        result.module = ir::Module{};
+        return result;
+    }
+
     if (options_.verifyIR) {
         ir::Verifier verifier;
         const std::vector<ir::Diagnostic> verification =
@@ -152,6 +168,8 @@ const char* compilationStageName(CompilationStage stage) noexcept {
         return "semantic analysis";
     case CompilationStage::IRGeneration:
         return "IR generation";
+    case CompilationStage::Monomorphization:
+        return "monomorphization";
     case CompilationStage::IRVerification:
         return "IR verification";
     case CompilationStage::Optimization:
