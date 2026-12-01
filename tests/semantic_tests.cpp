@@ -828,5 +828,29 @@ int main() {
         "        return size\n"
         "let result int = Heap.alloc(8)\n");
     assert(!allocatorMember.ok());
+
+    // Optional chaining must not be silently typed as an ordinary access:
+    // the semantic type system has no payload-aware Optional<T> yet.
+    auto optionalMemberAccess = analyze(
+        "struct User\n"
+        "    name String\n"
+        "let user User = User(\"Ada\")\n"
+        "let name = user?.name\n");
+    assert(!optionalMemberAccess.ok());
+    bool sawOptionalMemberDiagnostic = false;
+    for (const auto& diagnostic : optionalMemberAccess.diagnostics)
+        sawOptionalMemberDiagnostic |= diagnostic.message.find(
+            "Optional member and index access are not supported") != std::string::npos;
+    assert(sawOptionalMemberDiagnostic);
+
+    auto optionalIndexAccess = analyze(
+        "let values = [1, 2]\n"
+        "let item = values?[0]\n");
+    assert(!optionalIndexAccess.ok());
+    bool sawOptionalIndexDiagnostic = false;
+    for (const auto& diagnostic : optionalIndexAccess.diagnostics)
+        sawOptionalIndexDiagnostic |= diagnostic.message.find(
+            "Optional member and index access are not supported") != std::string::npos;
+    assert(sawOptionalIndexDiagnostic);
     return 0;
 }
