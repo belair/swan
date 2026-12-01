@@ -1,6 +1,7 @@
 #include "basicc/semantic/SemanticAnalyzer.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <sstream>
 #include <unordered_map>
 #include <unordered_set>
@@ -71,6 +72,30 @@ bool isFunctionType(const std::string& type) {
     return !genericTypeArguments(type, "Function").empty();
 }
 
+std::string substituteGenericType(
+    const std::string& type,
+    const std::unordered_map<std::string, std::string>& bindings
+) {
+    std::string result;
+    for (std::size_t index = 0; index < type.size();) {
+        const unsigned char ch = static_cast<unsigned char>(type[index]);
+        if (std::isalpha(ch) || ch == '_') {
+            const std::size_t start = index++;
+            while (index < type.size()) {
+                const unsigned char next = static_cast<unsigned char>(type[index]);
+                if (!std::isalnum(next) && next != '_') break;
+                ++index;
+            }
+            const std::string token = type.substr(start, index - start);
+            const auto found = bindings.find(token);
+            result += found == bindings.end() ? token : found->second;
+        } else {
+            result += type[index++];
+        }
+    }
+    return result;
+}
+
 bool blockAlwaysReturns(
     const std::vector<std::unique_ptr<ast::Stmt>>& statements,
     const std::unordered_set<const ast::Stmt*>& exhaustiveMatches);
@@ -116,6 +141,7 @@ struct SemanticAnalyzer::Symbol {
     bool isAsync{false};
     bool isThread{false};
     std::vector<std::string> parameterTypes;
+    std::vector<std::string> genericParameters;
     std::string returnType;
     SymbolId id{0};
     SourceLocation location{};
@@ -262,6 +288,9 @@ void SemanticAnalyzer::predeclare(const ast::Stmt& statement) {
                 model_.symbols[symbol.id].parameterTypes = symbol.parameterTypes;
             }
             symbol.returnType = statement.annotation;
+            for (const auto& parameter : statement.genericParameters)
+                symbol.genericParameters.push_back(parameter.name);
+            model_.symbols[symbol.id].genericParameters = symbol.genericParameters;
             symbol.isAsync = statement.isAsync;
             symbol.isThread = statement.isThread;
             model_.symbols[symbol.id].arity = symbol.arity;
@@ -1099,14 +1128,51 @@ void SemanticAnalyzer::analyzeCall(const ast::Expr& expression) {
     }
 
     const auto count = std::min(callable->parameterTypes.size(), expression.arguments.size());
+    std::unordered_map<std::string, std::string> genericBindings;
     for (std::size_t index = 0; index < count; ++index) {
         if (callable->parameterTypes[index].empty() || !expression.arguments[index]) continue;
         const auto actual = inferExpressionType(*expression.arguments[index]);
-        if (!actual.empty() && !typesCompatible(callable->parameterTypes[index], actual)) {
+        const auto& expected = callable->parameterTypes[index];
+        const bool isGenericParameter = std::find(
+            callable->genericParameters.begin(), callable->genericParameters.end(),
+            expected) != callable->genericParameters.end();
+        if (isGenericParameter && !actual.empty()) {
+            const auto inserted = genericBindings.emplace(expected, actual);
+            if (!inserted.second && !typesCompatible(inserted.first->second, actual)) {
+                report("Generic parameter '" + expected + "' of '" + callable->name +
+                       "' is inferred as both " + inserted.first->second + " and " + actual,
+                       expression.arguments[index]->location);
+            }
+        } else if (!actual.empty() &&
+                   !typesCompatible(substituteGenericType(expected, genericBindings), actual)) {
             report("Argument " + std::to_string(index + 1) + " of '" + callable->name +
-                   "' expects " + callable->parameterTypes[index] + ", got " + actual,
+                   "' expects " + expected + ", got " + actual,
                    expression.arguments[index]->location);
         }
+    }
+    for (const auto& generic : callable->genericParameters) {
+        if (genericBindings.find(generic) == genericBindings.end()) {
+            report("Cannot infer generic parameter '" + generic + "' for call to '" +
+                   callable->name + "'; provide an argument whose type determines it",
+                   expression.location);
+        }
+    }
+    if (!callable->genericParameters.empty()) {
+        for (std::size_t index = 0; index < count; ++index) {
+            if (callable->parameterTypes[index].empty() || !expression.arguments[index]) continue;
+            const auto expected = substituteGenericType(
+                callable->parameterTypes[index], genericBindings);
+            const auto actual = inferExpressionType(*expression.arguments[index]);
+            if (!actual.empty() && !typesCompatible(expected, actual))
+                report("Argument " + std::to_string(index + 1) + " of generic function '" +
+                       callable->name + "' expects " + expected + ", got " + actual,
+                       expression.arguments[index]->location);
+        }
+        model_.expressionTypes[&expression] = substituteGenericType(
+            callable->isAsync
+                ? "Task<" + (callable->returnType.empty() ? std::string("void") : callable->returnType) + ">"
+                : callable->returnType,
+            genericBindings);
     }
 }
 
@@ -1152,6 +1218,13 @@ void SemanticAnalyzer::analyzeFunction(const ast::Stmt& statement) {
     ++functionDepth_;
     validateTypeName(statement.annotation, statement.location);
     enterScope();
+    for (const auto& generic : statement.genericParameters) {
+        if (declare(generic.name, "type", statement.location)) {
+            auto& typeParameter = scopes_[currentScope_].symbols.at(generic.name);
+            typeParameter.declaredType = generic.name;
+            model_.symbols[typeParameter.id].declaredType = generic.name;
+        }
+    }
     for (std::size_t index = 0; index < statement.parameters.size(); ++index) {
         const auto& parameter = statement.parameters[index];
         const auto separator = parameter.find(':');
