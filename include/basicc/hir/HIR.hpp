@@ -18,6 +18,11 @@ enum class NodeKind {
     Binary, Assignment, Call, Member, Index, Group, Lambda
 };
 
+struct GenericParameter {
+    std::string name;
+    std::vector<std::string> constraints;
+};
+
 struct Node {
     NodeId id{InvalidNode};
     NodeKind kind{NodeKind::Program};
@@ -26,11 +31,31 @@ struct Node {
     std::string value;
     std::string annotation;
     std::string operatorSymbol;
+    std::string bindingKind;
+    std::string visibility;
     std::vector<std::string> modifiers;
     std::vector<std::string> parameters;
+    std::vector<GenericParameter> genericParameters;
+
+    // Owning edges. Every node is reachable through exactly one of these lists.
     std::vector<NodeId> children;
     std::vector<NodeId> alternative;
+
+    // Typed, non-owning aliases into children/alternative. InvalidNode denotes
+    // an absent optional component; parameterDefaults preserves parameter order.
+    NodeId left{InvalidNode};
+    NodeId right{InvalidNode};
+    NodeId expression{InvalidNode};
+    NodeId condition{InvalidNode};
+    NodeId pattern{InvalidNode};
+    std::vector<NodeId> arguments;
+    std::vector<NodeId> body;
+    std::vector<NodeId> parameterDefaults;
+
     bool flag{false};
+    bool isExtern{false};
+    bool isThread{false};
+    bool isOperator{false};
 };
 
 struct Module {
