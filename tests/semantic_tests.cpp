@@ -595,6 +595,27 @@ int main() {
         "catch Error\n"
         "    pass\n");
     assert(tryExpression.ok());
+    auto exhaustiveTryReturns = analyze(
+        "fn guarded() -> int\n"
+        "    try\n"
+        "        return 1\n"
+        "    catch Error\n"
+        "        return 2\n");
+    assert(exhaustiveTryReturns.ok());
+    auto throwCatchReturns = analyze(
+        "fn guarded() -> int\n"
+        "    try\n"
+        "        throw \"failure\"\n"
+        "    catch Error\n"
+        "        return 0\n");
+    assert(throwCatchReturns.ok());
+    auto incompleteCatchReturn = analyze(
+        "fn guarded() -> int\n"
+        "    try\n"
+        "        return 1\n"
+        "    catch Error\n"
+        "        pass\n");
+    assert(!incompleteCatchReturn.ok());
     auto duplicateCatch = analyze(
         "try\n"
         "    pass\n"
