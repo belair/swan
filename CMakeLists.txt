@@ -129,24 +129,24 @@ add_test(NAME basicc_parser_smoke COMMAND basicc_parser_smoke)
 
 # Exercise the actual command-line programs, not only their underlying libraries.
 add_test(NAME swanc_valid_source
-    COMMAND swanc ${CMAKE_CURRENT_SOURCE_DIR}/examples/hello.bac
+    COMMAND swanc ${CMAKE_CURRENT_SOURCE_DIR}/examples/hello.swan
 )
 add_test(NAME swanc_multiple_sources
     COMMAND swanc
-        ${CMAKE_CURRENT_SOURCE_DIR}/examples/hello.bac
-        ${CMAKE_CURRENT_SOURCE_DIR}/examples/hello.bac
+        ${CMAKE_CURRENT_SOURCE_DIR}/examples/hello.swan
+        ${CMAKE_CURRENT_SOURCE_DIR}/examples/hello.swan
 )
 add_test(NAME swanc_invalid_source
     COMMAND ${CMAKE_COMMAND}
         -DPROGRAM=$<TARGET_FILE:swanc>
-        -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/invalid.bac
+        -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/invalid.swan
         -DEXPECTED_EXIT=1
         -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli_test.cmake
 )
 add_test(NAME swanc_missing_file
     COMMAND ${CMAKE_COMMAND}
         -DPROGRAM=$<TARGET_FILE:swanc>
-        -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/does-not-exist.bac
+        -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/does-not-exist.swan
         -DEXPECTED_EXIT=2
         -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli_test.cmake
 )
