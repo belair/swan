@@ -1279,6 +1279,11 @@ void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
         --loopDepth_;
         break;
     }
+    case K::Namespace:
+        report("Namespace declarations are parsed but are not yet supported by semantic analysis",
+               statement.location);
+        analyzeBlock(statement.body);
+        break;
     case K::Block:
         analyzeBlock(statement.body);
         break;
