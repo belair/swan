@@ -43,7 +43,7 @@ memory, and effect systems are still being developed.
 
 ## Memory-management contract
 
-Basic-C does not target a tracing garbage collector. The compiler is responsible
+Swan does not target a tracing garbage collector. The compiler is responsible
 for determining storage duration and emitting deterministic storage operations.
 
 The intended generated-program contract is:
@@ -89,7 +89,7 @@ if (!result.ok()) {
     }
 }
 
-// result.module contains verified, optimized Basic-C IR.
+// result.module contains verified, optimized Swan IR.
 ```
 
 ## Current boundary
