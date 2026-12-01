@@ -208,6 +208,16 @@ int main() {
         "    return value\n"
         "let result String = identity(42)\n");
     assert(!genericReturnMismatch.ok());
+    auto genericArray = analyze(
+        "fn echo<T>(value Array<T>) -> Array<T>\n"
+        "    return value\n"
+        "let numbers Array<int> = echo([1, 2, 3])\n");
+    assert(genericArray.ok());
+    auto genericArrayMismatch = analyze(
+        "fn combine<T>(left Array<T>, right Array<T>) -> Array<T>\n"
+        "    return left\n"
+        "let values Array<int> = combine([1, 2], [\\"wrong\\"])\n");
+    assert(!genericArrayMismatch.ok());
     auto asyncAwait = analyze(
         "async fn compute(value int) -> int\n"
         "    return value + 1\n"
