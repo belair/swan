@@ -2249,7 +2249,8 @@ AnalysisResult SemanticAnalyzer::analyze(const ast::Program& program) {
         "alloc", "allocate", "aligned_alloc", "new", "malloc", "calloc",
         "realloc", "reallocarray", "strdup", "free", "dealloc", "deallocate",
         "delete", "operator_new", "operator_delete", "retain", "release",
-        "autorelease", "mmap", "munmap"
+        "autorelease", "mmap", "munmap", "deinit", "destroy", "dispose",
+        "drop", "finalize"
     };
     const auto calledName = [](const auto& self, const ast::Expr& callee) -> std::string {
         using E = ast::Expr::Kind;
@@ -2288,6 +2289,14 @@ AnalysisResult SemanticAnalyzer::analyze(const ast::Program& program) {
     inspectStatements = [&](const std::vector<std::unique_ptr<ast::Stmt>>& statements) {
         for (const auto& statement : statements) {
             if (!statement) continue;
+            if ((statement->kind == ast::Stmt::Kind::Function ||
+                 statement->kind == ast::Stmt::Kind::Field) &&
+                forbiddenMemoryOperations.find(statement->name) !=
+                    forbiddenMemoryOperations.end()) {
+                report("CMM forbids explicit lifetime-control declaration '" +
+                       statement->name + "'; object lifetimes are compiler-managed",
+                       statement->location);
+            }
             if (statement->expression) inspectExpression(*statement->expression);
             if (statement->condition) inspectExpression(*statement->condition);
             if (statement->pattern) inspectExpression(*statement->pattern);
