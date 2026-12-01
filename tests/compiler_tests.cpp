@@ -23,7 +23,7 @@ int main() {
         "    return value\n"
         "fn main() -> int\n"
         "    let number int = identity(42)\n"
-        "    let word String = identity(\\"swan\\")\n"
+        "    let word String = identity(\"swan\")\n"
         "    return number\n";
     const basicc::CompilationResult genericResult =
         compiler.compile(genericSource, "generic.swan");
