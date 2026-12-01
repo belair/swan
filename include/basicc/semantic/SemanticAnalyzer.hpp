@@ -74,6 +74,7 @@ private:
     void leaveScope();
     bool declare(const std::string&, const std::string&, SourceLocation);
     const Symbol* lookup(const std::string&) const;
+    bool canAccess(const Symbol&) const;
     void report(const std::string&, SourceLocation);
     void validateTypeName(const std::string&, SourceLocation);
     void analyzeFunction(const ast::Stmt&);
