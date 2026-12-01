@@ -1,6 +1,7 @@
 #pragma once
 #include "basicc/pipeline/Stage.hpp"
-namespace basicc::frontend { class SourceManager { public: static pipeline::StageResult run(); }; class ModuleResolver { public: static pipeline::StageResult run(); }; }
+#include "basicc/frontend/SourceManager.hpp"
+namespace basicc::frontend { class ModuleResolver { public: static pipeline::StageResult run(); }; }
 namespace basicc::hir { class Lowering { public: static pipeline::StageResult run(); }; class Verifier { public: static pipeline::StageResult run(); }; }
 namespace basicc::thir { class Lowering { public: static pipeline::StageResult run(); }; class Verifier { public: static pipeline::StageResult run(); }; }
 namespace basicc::sil { class Generator { public: static pipeline::StageResult run(); }; class Verifier { public: static pipeline::StageResult run(); }; class DemandAnalysis { public: static pipeline::StageResult run(); }; class Optimizer { public: static pipeline::StageResult run(); }; }

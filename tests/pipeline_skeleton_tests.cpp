@@ -3,6 +3,7 @@
 #include <cassert>
 int main() {
     using namespace basicc;
+    assert(frontend::SourceManager::run().state == pipeline::StageState::Implemented);
     assert(hir::Lowering::run().state == pipeline::StageState::Scaffolded);
     assert(thir::Lowering::run().state == pipeline::StageState::Scaffolded);
     assert(sil::Generator::run().state == pipeline::StageState::Scaffolded);

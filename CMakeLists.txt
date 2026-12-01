@@ -220,6 +220,11 @@ target_include_directories(swan_pipeline_skeleton PUBLIC
 )
 target_compile_options(swan_pipeline_skeleton PRIVATE -Wall -Wextra -Wpedantic)
 
+add_executable(swan_source_manager_tests tests/source_manager_tests.cpp)
+target_link_libraries(swan_source_manager_tests PRIVATE swan_pipeline_skeleton)
+target_compile_options(swan_source_manager_tests PRIVATE -UNDEBUG)
+add_test(NAME swan_source_manager_tests COMMAND swan_source_manager_tests)
+
 add_executable(swan_pipeline_skeleton_tests tests/pipeline_skeleton_tests.cpp)
 target_link_libraries(swan_pipeline_skeleton_tests PRIVATE swan_pipeline_skeleton)
 target_compile_options(swan_pipeline_skeleton_tests PRIVATE -UNDEBUG)
