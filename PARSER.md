@@ -39,7 +39,7 @@ The parser handles the following syntax using indentation-delimited blocks and n
 - `match` / `case`, `switch` as a match alias, return, break, continue, pass, and nested blocks.
 - Qualified and nested generic type annotations, optional type suffixes, and array type suffixes.
 - Trailing commas in call arguments, function parameters, enum payloads, and array literals.
-- Default function parameter expressions and guarded `match` / `case` arms.
+- Default function parameter expressions (required parameters cannot follow defaults) and guarded `match` / `case` arms.
 - Range expressions and range match patterns, plus preserved `class` and `union` aggregate tags.
 - Array and tuple literals (including empty and singleton tuples), calls, member access, optional member access, indexing, optional indexing, grouping, unary and postfix operators, and assignment expressions.
 - Logical, bitwise, equality, comparison, shift, arithmetic, integer-division, remainder, and exponentiation operators.
@@ -107,7 +107,7 @@ Exponentiation binds more tightly than a leading unary sign, so `-2 ** 3` parses
 
 The AST is defined in `include/basicc/parser/AST.hpp`. Expressions and statements own their children. The parser preserves optional postfix-access information in the AST instead of encoding it into member names.
 
-The parser returns a `ParseResult` containing the program and diagnostics. A failed parse may contain a partial AST for diagnostic tooling, but semantic analysis must only consume a successful result. The preferred semantic analyzer entry point accepts the `ParseResult` directly.
+The parser returns a `ParseResult` containing the program and diagnostics. Default parameter expressions are retained in the AST; semantic analysis checks their types and permits calls to omit trailing defaulted arguments. A failed parse may contain a partial AST for diagnostic tooling, but semantic analysis must only consume a successful result. The preferred semantic analyzer entry point accepts the `ParseResult` directly.
 
 ## Explicit AST limitations
 
