@@ -444,7 +444,7 @@ int main() {
             "        pass\n"
             "    namespace Shapes\n"
             "        private struct Circle\n"
-            "            radius float\n");
+            "            protected radius float\n");
         assert(parsed.ok());
         assert(parsed.program.statements.size() == 1);
         const auto& graphics = parsed.program.statements[0];
@@ -461,7 +461,7 @@ int main() {
         assert(shapes->body[0]->kind == basicc::ast::Stmt::Kind::Struct);
         assert(shapes->body[0]->visibility == basicc::ast::Stmt::Visibility::Private);
         assert(shapes->body[0]->body[0]->visibility ==
-               basicc::ast::Stmt::Visibility::Default);
+               basicc::ast::Stmt::Visibility::Protected);
     }
 
     return 0;
