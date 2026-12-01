@@ -632,6 +632,7 @@ std::unique_ptr<S> Parser::functionDeclaration(bool isExtern) {
     consume(K::LeftParen, "Expected '(' after function name");
 
     if (!check(K::RightParen)) {
+        bool sawDefaultParameter = false;
         do {
             if (!check(K::Identifier)) {
                 report("Expected parameter name");
@@ -648,7 +649,10 @@ std::unique_ptr<S> Parser::functionDeclaration(bool isExtern) {
 
             std::unique_ptr<E> defaultValue;
             if (match(K::Equal)) {
+                sawDefaultParameter = true;
                 defaultValue = expression();
+            } else if (sawDefaultParameter) {
+                report("Required parameter cannot follow a default parameter");
             }
 
             node->parameters.push_back(std::move(parameter));
