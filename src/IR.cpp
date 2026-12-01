@@ -631,6 +631,13 @@ struct IRGenerator::FunctionBuilder {
                 expression.location
             );
 
+        case Kind::Tuple:
+            diagnostics.push_back({
+                "Tuple values are parsed and type-checked but are not yet supported by the IR backend",
+                expression.location
+            });
+            return InvalidValue;
+
         case Kind::Array: {
             std::vector<ValueId> elements;
             for (const auto& element : expression.arguments) {
