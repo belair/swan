@@ -577,6 +577,35 @@ int main() {
     assert(!invalidArithmetic.ok());
     auto invalidCast = analyze("let result int = 1 as String\n");
     assert(!invalidCast.ok());
+    auto operatorOverloadResolution = analyze(
+        "struct Vec\n"
+        "    x int\n"
+        "struct Point\n"
+        "    x int\n"
+        "operator +(left Vec, right Vec) -> Vec\n"
+        "    return left\n"
+        "operator +(left Point, right Point) -> Point\n"
+        "    return left\n"
+        "let first Vec = Vec(1)\n"
+        "let second Vec = Vec(2)\n"
+        "let vector Vec = first + second\n"
+        "let pointA Point = Point(3)\n"
+        "let pointB Point = Point(4)\n"
+        "let point Point = pointA + pointB\n");
+    assert(operatorOverloadResolution.ok());
+    assert(operatorOverloadResolution.model.operatorOverloads.at("+").size() == 2);
+    assert(operatorOverloadResolution.model.operatorResolutions.size() == 2);
+    auto missingOperatorOverload = analyze(
+        "struct Vec\n"
+        "    x int\n"
+        "let first Vec = Vec(1)\n"
+        "let result Vec = first + 1\n");
+    assert(!missingOperatorOverload.ok());
+    auto invalidOperatorArity = analyze(
+        "operator +(left int) -> int\n"
+        "    return left\n");
+    assert(!invalidOperatorArity.ok());
+
     auto typedCatchBinding = analyze(
         "try\n"
         "    throw \"failure\"\n"
