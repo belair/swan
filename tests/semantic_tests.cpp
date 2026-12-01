@@ -602,7 +602,7 @@ int main() {
         "let result Vec = first + 1\n");
     assert(!missingOperatorOverload.ok());
     auto invalidOperatorArity = analyze(
-        "operator +(left int) -> int\n"
+        "operator +(left int, middle int, right int) -> int\n"
         "    return left\n");
     assert(!invalidOperatorArity.ok());
 
