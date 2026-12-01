@@ -17,6 +17,7 @@ struct Expr {
         Boolean,
         Null,
         Array,
+        Tuple,
         Unary,
         Binary,
         Assignment,
