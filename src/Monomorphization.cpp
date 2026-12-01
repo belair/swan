@@ -29,7 +29,16 @@ std::string substitute(const std::string& input, const Substitutions& map) {
     return out;
 }
 ir::Type subType(ir::Type t,const Substitutions& map) {
+    const ir::TypeKind originalKind = t.kind;
     t.name=substitute(t.name,map);
+    if (originalKind == ir::TypeKind::Array) {
+        t.kind = ir::TypeKind::Array;
+        return t;
+    }
+    if (originalKind == ir::TypeKind::Task) {
+        t.kind = ir::TypeKind::Task;
+        return t;
+    }
     if(t.name=="void"||t.name=="Void")t.kind=ir::TypeKind::Void;
     else if(t.name=="bool"||t.name=="Bool"||t.name=="Boolean")t.kind=ir::TypeKind::Bool;
     else if(t.name=="int"||t.name=="Int"||t.name=="Integer"||t.name=="i64")t.kind=ir::TypeKind::Int;
