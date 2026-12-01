@@ -577,16 +577,42 @@ int main() {
     assert(!invalidArithmetic.ok());
     auto invalidCast = analyze("let result int = 1 as String\n");
     assert(!invalidCast.ok());
-    auto unsupportedTry = analyze(
+    auto typedCatchBinding = analyze(
         "try\n"
-        "    let value int = 1\n"
+        "    throw \"failure\"\n"
+        "catch error Error\n"
+        "    let captured Error = error\n");
+    assert(typedCatchBinding.ok());
+    auto throwTerminatesFunction = analyze(
+        "fn fail() -> int\n"
+        "    throw \"failure\"\n");
+    assert(throwTerminatesFunction.ok());
+    auto tryExpression = analyze(
+        "fn compute() -> int\n"
+        "    return 42\n"
+        "try\n"
+        "    let value int = try compute()\n"
         "catch Error\n"
         "    pass\n");
-    assert(!unsupportedTry.ok());
-    bool sawExceptionDiagnostic = false;
-    for (const auto& diagnostic : unsupportedTry.diagnostics)
-        sawExceptionDiagnostic |= diagnostic.message.find("Exception handling") != std::string::npos;
-    assert(sawExceptionDiagnostic);
+    assert(tryExpression.ok());
+    auto duplicateCatch = analyze(
+        "try\n"
+        "    pass\n"
+        "catch Error\n"
+        "    pass\n"
+        "catch Error\n"
+        "    pass\n");
+    assert(!duplicateCatch.ok());
+    auto catchAfterCatchAll = analyze(
+        "try\n"
+        "    pass\n"
+        "catch\n"
+        "    pass\n"
+        "catch Error\n"
+        "    pass\n");
+    assert(!catchAfterCatchAll.ok());
+    auto tryOutsideHandler = analyze("let value = try 1\n");
+    assert(!tryOutsideHandler.ok());
     auto unsupportedAllocation = analyze("let result = new User\n");
     assert(!unsupportedAllocation.ok());
     auto invalidLogical = analyze("let result bool = 1 and true\n");
