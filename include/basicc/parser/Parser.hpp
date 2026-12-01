@@ -76,6 +76,7 @@ private:
 
     std::unique_ptr<ast::Expr> expression();
     std::unique_ptr<ast::Expr> assignment();
+    std::unique_ptr<ast::Expr> logicalCoalesce();
     std::unique_ptr<ast::Expr> logicalOr();
     std::unique_ptr<ast::Expr> logicalXor();
     std::unique_ptr<ast::Expr> logicalAnd();
