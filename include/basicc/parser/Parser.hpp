@@ -56,6 +56,7 @@ private:
 
     std::string typeAnnotation();
     bool consumeTypeGreater();
+    void genericParameters(ast::Stmt& declaration);
 
     std::unique_ptr<ast::Stmt> ifStatement();
     std::unique_ptr<ast::Stmt> guardStatement();
