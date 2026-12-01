@@ -166,6 +166,8 @@ const std::unordered_map<std::string, TokenKind> keywords = {
     {"is", TokenKind::KwReserved},
     {"pass", TokenKind::KwReserved},
     {"try", TokenKind::KwReserved},
+    {"trait", TokenKind::KwReserved},
+    {"impl", TokenKind::KwReserved},
     {"init", TokenKind::KwReserved},
     {"throw", TokenKind::KwReserved},
     {"rethrow", TokenKind::KwReserved},
