@@ -154,6 +154,15 @@ bool statementAlwaysReturns(
         return !statement.alternative.empty() &&
                blockAlwaysReturns(statement.body, exhaustiveMatches) &&
                blockAlwaysReturns(statement.alternative, exhaustiveMatches);
+    if (statement.kind == K::Try) {
+        if (statement.alternative.empty() ||
+            !blockAlwaysReturns(statement.body, exhaustiveMatches)) return false;
+        for (const auto& handler : statement.alternative) {
+            if (!handler || !blockAlwaysReturns(handler->body, exhaustiveMatches))
+                return false;
+        }
+        return true;
+    }
     if (statement.kind == K::Match &&
         exhaustiveMatches.find(&statement) != exhaustiveMatches.end()) {
         if (statement.body.empty()) return false;
