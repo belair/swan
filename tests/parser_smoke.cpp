@@ -561,5 +561,20 @@ int main() {
         assert(comparison->value == "<");
     }
 
+    {
+        const auto duplicateParameters = parse(
+            "fn invalid(value int, value String)\n"
+            "    pass\n");
+        assert(!duplicateParameters.ok());
+
+        const auto emptyGeneric = parse(
+            "let values Array<> = []\n");
+        assert(!emptyGeneric.ok());
+
+        const auto duplicateLambdaParameters = parse(
+            "let callback = fn(value int, value int) => value\n");
+        assert(!duplicateLambdaParameters.ok());
+    }
+
     return 0;
 }
