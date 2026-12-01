@@ -78,6 +78,7 @@ private:
     void report(const std::string&, SourceLocation);
     void validateTypeName(const std::string&, SourceLocation);
     void analyzeFunction(const ast::Stmt&);
+    void analyzeLambda(const ast::Expr&);
     void analyzeBlock(const std::vector<std::unique_ptr<ast::Stmt>>&);
     void analyzeAggregate(const ast::Stmt&);
     void analyzeCall(const ast::Expr&);
