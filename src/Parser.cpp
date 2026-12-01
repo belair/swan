@@ -1366,7 +1366,9 @@ std::unique_ptr<E> Parser::unary() {
             keyword == "try" ||
             keyword == "cast" ||
             keyword == "throw" ||
-            keyword == "rethrow";
+            keyword == "rethrow" ||
+            keyword == "new" ||
+            keyword == "alloc";
 
         if (prefixOperator) {
             const T operation = advance();
