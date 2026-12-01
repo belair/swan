@@ -12,6 +12,32 @@ namespace {
 bool numericType(const std::string& type) {
     return type == "int" || type == "float" || type == "Int" || type == "Float";
 }
+std::vector<std::string> tupleTypeElements(const std::string& type) {
+    if (type.size() < 2 || type.front() != '(' || type.back() != ')') return {};
+    const std::string contents = type.substr(1, type.size() - 2);
+    if (contents.empty()) return {};
+    std::vector<std::string> elements;
+    std::size_t start = 0;
+    int parenDepth = 0;
+    int genericDepth = 0;
+    for (std::size_t i = 0; i < contents.size(); ++i) {
+        if (contents[i] == '(') ++parenDepth;
+        else if (contents[i] == ')') --parenDepth;
+        else if (contents[i] == '<') ++genericDepth;
+        else if (contents[i] == '>') --genericDepth;
+        else if (contents[i] == ',' && parenDepth == 0 && genericDepth == 0) {
+            elements.push_back(contents.substr(start, i - start));
+            start = i + 1;
+        }
+    }
+    elements.push_back(contents.substr(start));
+    return elements;
+}
+
+bool isTupleType(const std::string& type) {
+    return type.size() >= 2 && type.front() == '(' && type.back() == ')';
+}
+
 std::vector<std::string> genericTypeArguments(
     const std::string& type,
     const std::string& base
@@ -115,6 +141,11 @@ void SemanticAnalyzer::report(const std::string& message, SourceLocation locatio
 
 void SemanticAnalyzer::validateTypeName(const std::string& name, SourceLocation location) {
     if (name.empty()) return;
+    if (isTupleType(name)) {
+        for (const std::string& element : tupleTypeElements(name))
+            validateTypeName(element, location);
+        return;
+    }
     const auto functionArguments = genericTypeArguments(name, "Function");
     if (!functionArguments.empty()) {
         for (const std::string& argument : functionArguments)
@@ -333,6 +364,7 @@ void SemanticAnalyzer::analyzeExpression(const ast::Expr& expression) {
         analyzeCall(expression);
         break;
     case K::Array:
+    case K::Tuple:
         for (const auto& element : expression.arguments) {
             if (element) analyzeExpression(*element);
         }
@@ -404,6 +436,15 @@ std::string SemanticAnalyzer::canonicalType(const std::string& type) const {
         if (current == "String" || current == "Str" || current == "str") return "string";
         if (current == "Bool" || current == "Boolean") return "bool";
         if (current == "Void") return "void";
+        if (isTupleType(current)) {
+            const auto elements = tupleTypeElements(current);
+            std::string tuple = "(";
+            for (std::size_t i = 0; i < elements.size(); ++i) {
+                if (i) tuple += ",";
+                tuple += canonicalType(elements[i]);
+            }
+            return tuple + ")";
+        }
         if (current.size() > 7 && current.compare(0, 6, "Array<") == 0 &&
             current.back() == '>') {
             return "Array<" + canonicalType(current.substr(6, current.size() - 7)) + ">";
@@ -431,6 +472,15 @@ bool SemanticAnalyzer::typesCompatible(const std::string& expected, const std::s
         return value.size() > 7 && value.compare(0, 6, "Array<") == 0 &&
                value.back() == '>';
     };
+    if (isTupleType(expected) || isTupleType(actual)) {
+        if (!isTupleType(expected) || !isTupleType(actual)) return false;
+        const auto lhs = tupleTypeElements(expected);
+        const auto rhs = tupleTypeElements(actual);
+        if (lhs.size() != rhs.size()) return false;
+        for (std::size_t i = 0; i < lhs.size(); ++i)
+            if (!typesCompatible(lhs[i], rhs[i])) return false;
+        return true;
+    }
     const auto expectedFunction = genericTypeArguments(expected, "Function");
     const auto actualFunction = genericTypeArguments(actual, "Function");
     if (!expectedFunction.empty() || !actualFunction.empty()) {
@@ -492,6 +542,16 @@ std::string SemanticAnalyzer::inferExpressionType(const ast::Expr& expression) {
     case K::Null:
         result = "null";
         break;
+    case K::Tuple: {
+        std::string tuple = "(";
+        for (std::size_t i = 0; i < expression.arguments.size(); ++i) {
+            if (i) tuple += ",";
+            const auto& element = expression.arguments[i];
+            tuple += element ? canonicalType(inferExpressionType(*element)) : "unknown";
+        }
+        result = tuple + ")";
+        break;
+    }
     case K::Array: {
         std::string elementType;
         for (const auto& element : expression.arguments) {
