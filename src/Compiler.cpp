@@ -22,7 +22,6 @@ CompilationResult Compiler::compile(
     Lexer lexer(source, filename);
     LexResult lexed = lexer.tokenize();
     result.statistics.tokenCount = lexed.tokens.size();
-
     if (!lexed.ok()) {
         for (const LexError& error : lexed.errors) {
             result.diagnostics.push_back({
@@ -32,13 +31,11 @@ CompilationResult Compiler::compile(
                 error.location
             });
         }
-
         return result;
     }
 
     parser::Parser parser(std::move(lexed.tokens));
     parser::ParseResult parsed = parser.parse();
-
     if (!parsed.ok()) {
         for (const parser::Diagnostic& diagnostic : parsed.diagnostics) {
             result.diagnostics.push_back({
@@ -48,16 +45,44 @@ CompilationResult Compiler::compile(
                 diagnostic.location
             });
         }
-
         return result;
     }
 
-    result.statistics.topLevelStatementCount =
-        parsed.program.statements.size();
+    result.statistics.topLevelStatementCount = parsed.program.statements.size();
+
+    // Keep a validated, source-oriented HIR artifact for subsequent typed
+    // lowering passes while the existing backend continues consuming IR.
+    hir::LoweringResult lowered = hir::Lowering::run(parsed.program);
+    if (!lowered.ok()) {
+        for (const hir::Diagnostic& diagnostic : lowered.diagnostics) {
+            result.diagnostics.push_back({
+                CompilationStage::HIRLowering,
+                filename,
+                diagnostic.message,
+                diagnostic.location
+            });
+        }
+        return result;
+    }
+    result.hirModule = std::move(lowered.module);
+    result.statistics.hirNodeCount = result.hirModule.nodes.size();
+
+    const auto hirErrors = hir::Verifier::verify(result.hirModule);
+    if (!hirErrors.empty()) {
+        for (const hir::Diagnostic& diagnostic : hirErrors) {
+            result.diagnostics.push_back({
+                CompilationStage::HIRVerification,
+                filename,
+                diagnostic.message,
+                diagnostic.location
+            });
+        }
+        result.hirModule = hir::Module{};
+        return result;
+    }
 
     semantic::SemanticAnalyzer analyzer;
     semantic::AnalysisResult analyzed = analyzer.analyze(parsed);
-
     if (!analyzed.ok()) {
         for (const semantic::Diagnostic& diagnostic : analyzed.diagnostics) {
             result.diagnostics.push_back({
@@ -67,7 +92,6 @@ CompilationResult Compiler::compile(
                 diagnostic.location
             });
         }
-
         return result;
     }
 
@@ -86,11 +110,8 @@ CompilationResult Compiler::compile(
     }
 
     result.statistics.symbolCount = analyzed.model.symbols.size();
-
     ir::IRGenerator generator;
-    ir::GenerationResult generated =
-        generator.generate(parsed.program, analyzed);
-
+    ir::GenerationResult generated = generator.generate(parsed.program, analyzed);
     if (!generated.ok()) {
         for (const ir::Diagnostic& diagnostic : generated.diagnostics) {
             result.diagnostics.push_back({
@@ -100,12 +121,10 @@ CompilationResult Compiler::compile(
                 diagnostic.location
             });
         }
-
         return result;
     }
 
     result.module = std::move(generated.module);
-
     const pipeline::StageResult monomorphized =
         monomorphization::Specializer::run(result.module);
     if (monomorphized.state != pipeline::StageState::Implemented) {
@@ -123,9 +142,7 @@ CompilationResult Compiler::compile(
 
     if (options_.verifyIR) {
         ir::Verifier verifier;
-        const std::vector<ir::Diagnostic> verification =
-            verifier.verify(result.module);
-
+        const std::vector<ir::Diagnostic> verification = verifier.verify(result.module);
         if (!verification.empty()) {
             for (const ir::Diagnostic& diagnostic : verification) {
                 result.diagnostics.push_back({
@@ -135,25 +152,15 @@ CompilationResult Compiler::compile(
                     diagnostic.location
                 });
             }
-
             result.module = ir::Module{};
             return result;
         }
     }
 
     ir::Optimizer optimizer;
-    // The explicit pre-optimization verification above already validates
-    // this exact module. Do not pay for the optimizer's input verification a
-    // second time; retain optimizer-side verification when the pipeline check
-    // is disabled.
     ir::OptimizationResult optimized = optimizer.optimize(
-        result.module,
-        options_.optimizationLevel,
-        !options_.verifyIR
-    );
-
+        result.module, options_.optimizationLevel, !options_.verifyIR);
     result.statistics.optimization = optimized.statistics;
-
     if (!optimized.ok()) {
         for (const ir::Diagnostic& diagnostic : optimized.diagnostics) {
             result.diagnostics.push_back({
@@ -163,36 +170,27 @@ CompilationResult Compiler::compile(
                 diagnostic.location
             });
         }
-
         result.module = ir::Module{};
         return result;
     }
 
     result.statistics.functionCount = result.module.functions.size();
-
     return result;
 }
 
 const char* compilationStageName(CompilationStage stage) noexcept {
     switch (stage) {
-    case CompilationStage::Lexing:
-        return "lexing";
-    case CompilationStage::Parsing:
-        return "parsing";
-    case CompilationStage::SemanticAnalysis:
-        return "semantic analysis";
-    case CompilationStage::TraitResolution:
-        return "trait resolution";
-    case CompilationStage::IRGeneration:
-        return "IR generation";
-    case CompilationStage::Monomorphization:
-        return "monomorphization";
-    case CompilationStage::IRVerification:
-        return "IR verification";
-    case CompilationStage::Optimization:
-        return "optimization";
+    case CompilationStage::Lexing: return "lexing";
+    case CompilationStage::Parsing: return "parsing";
+    case CompilationStage::HIRLowering: return "HIR lowering";
+    case CompilationStage::HIRVerification: return "HIR verification";
+    case CompilationStage::SemanticAnalysis: return "semantic analysis";
+    case CompilationStage::TraitResolution: return "trait resolution";
+    case CompilationStage::IRGeneration: return "IR generation";
+    case CompilationStage::Monomorphization: return "monomorphization";
+    case CompilationStage::IRVerification: return "IR verification";
+    case CompilationStage::Optimization: return "optimization";
     }
-
     return "unknown";
 }
 
