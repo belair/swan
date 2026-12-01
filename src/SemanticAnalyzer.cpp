@@ -1202,6 +1202,10 @@ void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
         break;
     }
     case K::Function:
+        if (statement.isOperator) {
+            report("Operator declarations are parsed but operator resolution and lowering are not yet supported",
+                   statement.location);
+        }
         analyzeFunction(statement);
         break;
     case K::If:
@@ -1284,6 +1288,18 @@ void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
                statement.location);
         analyzeBlock(statement.body);
         break;
+    case K::Try:
+        report("Exception handling is parsed but is not yet supported by semantic analysis",
+               statement.location);
+        analyzeBlock(statement.body);
+        for (const auto& handler : statement.alternative) {
+            if (handler) analyzeBlock(handler->body);
+        }
+        break;
+    case K::Catch:
+        analyzeBlock(statement.body);
+        break;
+
     case K::Block:
         analyzeBlock(statement.body);
         break;
