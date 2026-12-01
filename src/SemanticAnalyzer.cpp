@@ -1276,7 +1276,8 @@ void SemanticAnalyzer::analyzeCall(const ast::Expr& expression) {
 }
 
 void SemanticAnalyzer::bindPattern(
-    const ast::Expr& pattern, const std::string& valueType, bool mutableBinding
+    const ast::Expr& pattern, const std::string& valueType,
+    bool mutableBinding, bool loopBinding
 ) {
     using E = ast::Expr::Kind;
     if (pattern.kind == E::Identifier) {
@@ -1285,7 +1286,7 @@ void SemanticAnalyzer::bindPattern(
             report("'self' cannot be introduced by a destructuring binding", pattern.location);
             return;
         }
-        if (!declare(pattern.value, "variable", pattern.location)) return;
+        if (!declare(pattern.value, loopBinding ? "loop variable" : "variable", pattern.location)) return;
         auto& symbol = scopes_[currentScope_].symbols.at(pattern.value);
         symbol.declaredType = valueType;
         symbol.mutableBinding = mutableBinding;
@@ -1308,7 +1309,7 @@ void SemanticAnalyzer::bindPattern(
         }
         for (std::size_t i = 0; i < elements.size(); ++i)
             if (pattern.arguments[i])
-                bindPattern(*pattern.arguments[i], elements[i], mutableBinding);
+                bindPattern(*pattern.arguments[i], elements[i], mutableBinding, loopBinding);
         return;
     }
     if (pattern.kind == E::Array) {
@@ -1320,7 +1321,7 @@ void SemanticAnalyzer::bindPattern(
         }
         const std::string elementType = canonical.substr(6, canonical.size() - 7);
         for (const auto& element : pattern.arguments)
-            if (element) bindPattern(*element, elementType, mutableBinding);
+            if (element) bindPattern(*element, elementType, mutableBinding, loopBinding);
         return;
     }
     report("Unsupported destructuring pattern", pattern.location);
@@ -1662,7 +1663,7 @@ void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
         enterScope();
         if (statement.pattern) {
             const std::size_t firstSymbol = model_.symbols.size();
-            bindPattern(*statement.pattern, elementType, false);
+            bindPattern(*statement.pattern, elementType, false, true);
             if (model_.symbols.size() > firstSymbol)
                 model_.declarations[&statement] = static_cast<SymbolId>(firstSymbol);
         } else if (declare(statement.name, "loop variable", statement.location)) {
