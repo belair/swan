@@ -118,8 +118,8 @@ The CMake project requires Clang for both C and C++.
 ## Command-line tools
 
 ```sh
-./build/bac-check examples/hello.bac
-./build/bac-lex examples/hello.bac
+./build/swanc examples/hello.bac
+./build/swan-lex examples/hello.bac
 ```
 
 bac-check runs lexing, parsing, semantic analysis, IR generation, verification, and optimization. bac-lex prints token positions, kinds, and lexemes.
