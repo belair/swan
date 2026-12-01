@@ -187,6 +187,27 @@ int main() {
         "    return apply(increment, 41)\n");
     assert(dynamicFunctionValue.ok());
 
+    auto genericIdentity = analyze(
+        "fn identity<T>(value T) -> T\n"
+        "    return value\n"
+        "let number int = identity(42)\n"
+        "let word String = identity(\\"swan\\")\n");
+    assert(genericIdentity.ok());
+    auto genericRepeatedType = analyze(
+        "fn same<T>(left T, right T) -> T\n"
+        "    return left\n"
+        "let result int = same(1, 2)\n");
+    assert(genericRepeatedType.ok());
+    auto genericRepeatedMismatch = analyze(
+        "fn same<T>(left T, right T) -> T\n"
+        "    return left\n"
+        "let result int = same(1, \\"two\\")\n");
+    assert(!genericRepeatedMismatch.ok());
+    auto genericReturnMismatch = analyze(
+        "fn identity<T>(value T) -> T\n"
+        "    return value\n"
+        "let result String = identity(42)\n");
+    assert(!genericReturnMismatch.ok());
     auto asyncAwait = analyze(
         "async fn compute(value int) -> int\n"
         "    return value + 1\n"
