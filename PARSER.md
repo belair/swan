@@ -28,6 +28,8 @@ if (!parsed.ok()) {
 
 The parser consumes `Newline`, `Indent`, and `Dedent` tokens. It guarantees forward progress during recovery, preserves enclosing `Dedent` tokens, and accumulates source-positioned diagnostics.
 
+The parser has a libFuzzer harness in `tests/parser_fuzz.cpp`. With Clang, configure using `-DBASIC_C_ENABLE_FUZZING=ON` and build `basicc_parser_fuzz`. The CI smoke test seeds it with representative declarations, generics, destructuring, and trait/implementation syntax.
+
 ## Grammar surface
 
 The parser handles the following syntax using indentation-delimited blocks and no braces or colon separators:
