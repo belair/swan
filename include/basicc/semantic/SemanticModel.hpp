@@ -77,6 +77,24 @@ struct AggregateInfo {
 // Immutable-by-convention semantic facts consumed by later compiler phases.
 // AST pointers are non-owning and are valid while the corresponding Program
 // remains alive. The model owns no AST nodes.
+struct TraitMethodInfo {
+    std::string name;
+    std::size_t arity{0};
+    std::vector<std::string> parameterTypes;
+    std::string returnType;
+};
+
+struct TraitDeclarationInfo {
+    std::string name;
+    std::vector<TraitMethodInfo> methods;
+};
+
+struct TraitImplementationInfo {
+    std::string traitName;
+    std::string typeName;
+    std::vector<TraitMethodInfo> methods;
+};
+
 struct SemanticModel {
     std::vector<SymbolInfo> symbols;
     std::unordered_map<const ast::Expr*, SymbolId> resolvedReferences;
@@ -85,6 +103,8 @@ struct SemanticModel {
     std::unordered_map<const ast::Stmt*, std::vector<SymbolId>> functionParameters;
     std::unordered_map<const ast::Stmt*, std::vector<SymbolId>> aggregateMembers;
     std::unordered_map<SymbolId, AggregateInfo> aggregates;
+    std::unordered_map<std::string, TraitDeclarationInfo> traits;
+    std::vector<TraitImplementationInfo> traitImplementations;
     // Per-call substitutions consumed by the monomorphization stage.
     std::unordered_map<const ast::Expr*, GenericInstantiationInfo> genericInstantiations;
     std::unordered_map<std::string, SymbolId> typeSymbols;
