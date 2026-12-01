@@ -72,6 +72,45 @@ bool isFunctionType(const std::string& type) {
     return !genericTypeArguments(type, "Function").empty();
 }
 
+bool bindGenericType(
+    const std::string& pattern,
+    const std::string& actual,
+    const std::unordered_set<std::string>& genericNames,
+    std::unordered_map<std::string, std::string>& bindings
+) {
+    if (genericNames.find(pattern) != genericNames.end()) {
+        const auto inserted = bindings.emplace(pattern, actual);
+        return inserted.second || inserted.first->second == actual;
+    }
+    if (isTupleType(pattern) || isTupleType(actual)) {
+        if (!isTupleType(pattern) || !isTupleType(actual)) return true;
+        const auto expectedElements = tupleTypeElements(pattern);
+        const auto actualElements = tupleTypeElements(actual);
+        if (expectedElements.size() != actualElements.size()) return true;
+        for (std::size_t index = 0; index < expectedElements.size(); ++index)
+            if (!bindGenericType(expectedElements[index], actualElements[index],
+                                 genericNames, bindings)) return false;
+        return true;
+    }
+    const auto expectedFunction = genericTypeArguments(pattern, "Function");
+    const auto actualFunction = genericTypeArguments(actual, "Function");
+    if (!expectedFunction.empty() || !actualFunction.empty()) {
+        if (expectedFunction.size() != actualFunction.size()) return true;
+        for (std::size_t index = 0; index < expectedFunction.size(); ++index)
+            if (!bindGenericType(expectedFunction[index], actualFunction[index],
+                                 genericNames, bindings)) return false;
+        return true;
+    }
+    const auto expectedArray = genericTypeArguments(pattern, "Array");
+    const auto actualArray = genericTypeArguments(actual, "Array");
+    if (!expectedArray.empty() || !actualArray.empty()) {
+        if (expectedArray.size() != 1 || actualArray.size() != 1) return true;
+        return bindGenericType(expectedArray.front(), actualArray.front(),
+                               genericNames, bindings);
+    }
+    return true;
+}
+
 std::string substituteGenericType(
     const std::string& type,
     const std::unordered_map<std::string, std::string>& bindings
@@ -1129,24 +1168,16 @@ void SemanticAnalyzer::analyzeCall(const ast::Expr& expression) {
 
     const auto count = std::min(callable->parameterTypes.size(), expression.arguments.size());
     std::unordered_map<std::string, std::string> genericBindings;
+    const std::unordered_set<std::string> genericNames(
+        callable->genericParameters.begin(), callable->genericParameters.end());
     for (std::size_t index = 0; index < count; ++index) {
         if (callable->parameterTypes[index].empty() || !expression.arguments[index]) continue;
         const auto actual = inferExpressionType(*expression.arguments[index]);
-        const auto& expected = callable->parameterTypes[index];
-        const bool isGenericParameter = std::find(
-            callable->genericParameters.begin(), callable->genericParameters.end(),
-            expected) != callable->genericParameters.end();
-        if (isGenericParameter && !actual.empty()) {
-            const auto inserted = genericBindings.emplace(expected, actual);
-            if (!inserted.second && !typesCompatible(inserted.first->second, actual)) {
-                report("Generic parameter '" + expected + "' of '" + callable->name +
-                       "' is inferred as both " + inserted.first->second + " and " + actual,
-                       expression.arguments[index]->location);
-            }
-        } else if (!actual.empty() &&
-                   !typesCompatible(substituteGenericType(expected, genericBindings), actual)) {
-            report("Argument " + std::to_string(index + 1) + " of '" + callable->name +
-                   "' expects " + expected + ", got " + actual,
+        if (!actual.empty() &&
+            !bindGenericType(callable->parameterTypes[index], actual,
+                             genericNames, genericBindings)) {
+            report("Generic parameters of '" + callable->name +
+                   "' are inferred inconsistently from the supplied arguments",
                    expression.arguments[index]->location);
         }
     }
