@@ -98,7 +98,7 @@ def main() -> None:
 
     report = {
         "benchmark": "Swan frontend compilation",
-        "method": "whole-process bac-check wall-clock; includes process startup and file I/O",
+        "method": "whole-process swanc wall-clock; includes process startup and file I/O",
         "compiler": compiler,
         "platform": platform.platform(),
         "python": sys.version,
