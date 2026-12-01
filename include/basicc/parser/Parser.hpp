@@ -61,11 +61,13 @@ private:
     std::unique_ptr<ast::Stmt> ifStatement();
     std::unique_ptr<ast::Stmt> guardStatement();
     std::unique_ptr<ast::Stmt> matchStatement();
+    std::unique_ptr<ast::Stmt> tryStatement();
+    std::unique_ptr<ast::Stmt> operatorDeclaration();
     std::unique_ptr<ast::Stmt> whileStatement();
     std::unique_ptr<ast::Stmt> loopStatement();
     std::unique_ptr<ast::Stmt> blockStatement();
     std::unique_ptr<ast::Stmt> forStatement();
-    std::unique_ptr<ast::Stmt> functionDeclaration(bool isExtern = false);
+    std::unique_ptr<ast::Stmt> functionDeclaration(bool isExtern = false, bool isOperator = false);
     std::unique_ptr<ast::Stmt> returnStatement();
     std::unique_ptr<ast::Stmt> simpleDeclaration(ast::Stmt::Kind kind);
 
