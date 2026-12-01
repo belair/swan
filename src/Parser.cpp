@@ -521,8 +521,7 @@ std::unique_ptr<S> Parser::matchStatement() {
 
         if (check(K::KwReserved) && peek().lexeme == "if") {
             advance();
-            report("Guarded match cases are not represented by the current AST");
-            expression();
+            arm->condition = expression();
         }
 
         skipSeparators();
@@ -620,12 +619,13 @@ std::unique_ptr<S> Parser::functionDeclaration(bool isExtern) {
                 report("Expected parameter type");
             }
 
+            std::unique_ptr<E> defaultValue;
             if (match(K::Equal)) {
-                report("Default parameter values are not represented by the current AST");
-                expression();
+                defaultValue = expression();
             }
 
             node->parameters.push_back(std::move(parameter));
+            node->parameterDefaults.push_back(std::move(defaultValue));
         } while (match(K::Comma) && !check(K::RightParen));
     }
 
