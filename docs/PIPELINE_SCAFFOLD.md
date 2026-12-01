@@ -1,6 +1,9 @@
 # Compiler pipeline scaffold
 
-This scaffold keeps each proposed pipeline implementation as a separate C++ file directly under `src/`, with shared public declarations under `include/basicc/`. It does not claim the new stages are complete.
+The modular pipeline keeps each subsystem in a separate C++ implementation file
+directly under `src/`, with public contracts under `include/basicc/`.
+Implemented passes are connected incrementally; placeholders remain explicitly
+marked as scaffolded and fail closed in the pass manager.
 
 ## Layout
 
@@ -8,7 +11,7 @@ This scaffold keeps each proposed pipeline implementation as a separate C++ file
 include/basicc/
   pipeline/           Shared stage state and result contracts
   frontend/           Source manager and module resolver
-  hir/                AST-to-HIR lowering and verifier
+  hir/                AST-to-HIR lowering and structural verifier
   thir/               Typed HIR lowering and verifier
   sil/                SIL generation, demand analysis, optimization, verifier
   mir/                MIR lowering, construction, dataflow, optimization
@@ -21,7 +24,7 @@ include/basicc/
 
 src/
   SourceManagerAndModuleResolver.cpp
-  HIR.cpp (AST lowering + structural verifier) / THIR.cpp / SIL.cpp / MIR.cpp
+  HIR.cpp / THIR.cpp / SIL.cpp / MIR.cpp
   CMMAnalysis.cpp / CMMStoragePlanner.cpp / CMMOperations.cpp / CMMVerifier.cpp
   Monomorphization.cpp / LLVMIR.cpp / LLVMBackend.cpp
   Linker.cpp / Emitter.cpp / PassManager.cpp / PipelineStage.cpp
@@ -29,30 +32,34 @@ src/
   IR.cpp / Optimizer.cpp / CodeGenerator.cpp
 ```
 
-All compiler implementation files are located directly in `src/`. Public
-headers remain organized under `include/basicc/`.
+## HIR implementation
 
-## Scaffold contract
+`hir::Lowering::run(const ast::Program&)` creates an arena-backed HIR module.
+It preserves source locations, expression operand roles, call arguments,
+statement conditions/patterns/bodies/alternatives, parameter defaults,
+generic parameter constraints, declaration modifiers, binding kind,
+visibility, async/extern/thread/operator flags, and optional member access.
+Typed edge aliases are verified against the module's owning child edges.
 
-New stage entry points currently return `StageState::Scaffolded` with an
-explicit diagnostic. The pass manager stops at the first stage that is not
-marked `Implemented`. This fail-closed behavior prevents placeholders from
-being treated as functioning compiler passes.
+`hir::Verifier::verify(const Module&)` validates the program root, arena IDs,
+child and alias references, unique reachability, and absence of unreachable
+nodes. The production `Compiler::compile` path now lowers and verifies HIR
+immediately after parsing, exposes the result as `CompilationResult::hirModule`,
+and reports HIR-specific diagnostics and node counts. The current legacy IR
+backend remains active after semantic analysis; this HIR integration is an
+additional validated representation, not yet the input to THIR/SIL/MIR.
 
-CMM is separated into:
-- analysis: ownership, lifetime, borrow, escape and initialization;
-- storage planning: register, stack, static, async, aggregate and ABI layout;
-- internal operations: compiler-generated initialization, destruction,
-  lifetime boundaries and storage release;
-- verification: enforce CMM invariants.
+## Remaining scaffold
+
+The pass manager still stops at the first stage that is not marked
+`Implemented`. THIR, SIL, MIR, CMM, LLVM, linking, and artifact emission
+remain scaffolded until their real input/output contracts and production
+integration are complete.
+
+CMM is separated into analysis (ownership, lifetime, borrow, escape and
+initialization), storage planning (register, stack, static, async, aggregate
+and ABI layout), internal compiler operations (initialization, destruction,
+lifetime boundaries and storage release), and verification.
 
 CMM operations are private compiler IR concepts, never Swan source keywords.
-No scaffold introduces heap allocation or garbage collection.
-
-## Current status
-
-The existing `swanc` driver still runs the existing lexer, parser, semantic
-analyzer and Swan IR pipeline. The new APIs are not connected to that driver.
-LLVM is not linked, native object emission is not implemented, and these
-stubs do not compile or execute Swan programs. Implement each subsystem,
-add focused tests, and connect it only after its input/output contract works.
+No scaffold introduces user-managed heap allocation or garbage collection.
