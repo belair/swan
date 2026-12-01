@@ -214,6 +214,12 @@ int main() {
         "    return left\n"
         "let number int = pair<int>(42, 1)\n");
     assert(!explicitGenericArity.ok());
+    auto explicitGenericUnknownType = analyze(
+        "fn identity<T>(value T) -> T\n"
+        "    return value\n"
+        "let number int = identity<MissingType>(42)\n");
+    assert(!explicitGenericUnknownType.ok());
+    assert(explicitGenericUnknownType.model.genericInstantiations.empty());
     bool preservedGenericConstraints = false;
     for (const auto& symbol : constrainedGeneric.model.symbols) {
         if (symbol.name != "constrained") continue;
