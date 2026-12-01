@@ -39,6 +39,7 @@ The parser handles the following syntax using indentation-delimited blocks and n
 - `match` / `case`, `switch` as a match alias, return, break, continue, pass, and nested blocks.
 - Qualified and nested generic type annotations, optional type suffixes, and array type suffixes.
 - Trailing commas in call arguments, function parameters, enum payloads, and array literals.
+- Default function parameter expressions and guarded `match` / `case` arms.
 - Range expressions and range match patterns, plus preserved `class` and `union` aggregate tags.
 - Array literals, calls, member access, optional member access, indexing, optional indexing, grouping, unary and postfix operators, and assignment expressions.
 - Logical, bitwise, equality, comparison, shift, arithmetic, integer-division, remainder, and exponentiation operators.
@@ -114,8 +115,6 @@ The current AST does not yet have dedicated representations for:
 
 - Closure and lambda expressions.
 - Destructuring patterns and tuple types.
-- Default parameter values and variadic parameter metadata.
-- Guarded match-arm conditions.
 - Exception-handler and catch clauses.
 - Generic declarations and generic constraints.
 - Access-control modifiers and member-level attributes.
