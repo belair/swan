@@ -389,5 +389,49 @@ int main() {
         assert(!parsed.ok());
     }
 
+
+    {
+        const auto parsed = parse(
+            "let (x, y) = point\\n"
+            "let [first, second] = values\\n"
+            "let (head, (middle, tail)) = nested\\n"
+            "let transform = fn(value int) -> int => value * 2\\n"
+            "let add = fn(left int, right int) => left + right\\n");
+        assert(parsed.ok());
+        assert(parsed.program.statements.size() == 5);
+
+        const auto& pair = parsed.program.statements[0];
+        assert(pair->kind == basicc::ast::Stmt::Kind::Variable);
+        assert(pair->pattern);
+        assert(pair->pattern->kind == basicc::ast::Expr::Kind::Tuple);
+        assert(pair->pattern->arguments.size() == 2);
+
+        const auto& array = parsed.program.statements[1];
+        assert(array->pattern);
+        assert(array->pattern->kind == basicc::ast::Expr::Kind::Array);
+
+        const auto& nested = parsed.program.statements[2];
+        assert(nested->pattern->arguments[1]->kind ==
+               basicc::ast::Expr::Kind::Tuple);
+
+        const auto& transform = parsed.program.statements[3]->expression;
+        assert(transform->kind == basicc::ast::Expr::Kind::Lambda);
+        assert(transform->parameters.size() == 1);
+        assert(transform->parameters[0] == "value:int");
+        assert(transform->value == "int");
+        assert(transform->left->kind == basicc::ast::Expr::Kind::Binary);
+
+        const auto& add = parsed.program.statements[4]->expression;
+        assert(add->kind == basicc::ast::Expr::Kind::Lambda);
+        assert(add->parameters.size() == 2);
+    }
+
+    {
+        const auto parsed = parse("let (x, [y, z]) = values\\n");
+        assert(parsed.ok());
+        assert(parsed.program.statements[0]->pattern->arguments[1]->kind ==
+               basicc::ast::Expr::Kind::Array);
+    }
+
     return 0;
 }
