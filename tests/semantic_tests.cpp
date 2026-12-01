@@ -586,15 +586,18 @@ int main() {
         "    return left\n"
         "operator +(left Point, right Point) -> Point\n"
         "    return left\n"
+        "operator -(value Vec) -> Vec\n"
+        "    return value\n"
         "let first Vec = Vec(1)\n"
         "let second Vec = Vec(2)\n"
         "let vector Vec = first + second\n"
+        "let negative Vec = -first\n"
         "let pointA Point = Point(3)\n"
         "let pointB Point = Point(4)\n"
         "let point Point = pointA + pointB\n");
     assert(operatorOverloadResolution.ok());
     assert(operatorOverloadResolution.model.operatorOverloads.at("+").size() == 2);
-    assert(operatorOverloadResolution.model.operatorResolutions.size() == 2);
+    assert(operatorOverloadResolution.model.operatorResolutions.size() == 3);
     auto missingOperatorOverload = analyze(
         "struct Vec\n"
         "    x int\n"
