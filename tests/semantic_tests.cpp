@@ -506,6 +506,26 @@ int main() {
         "        pass\n"
         "Graphics.erase()\n");
     assert(!unknownNamespaceMember.ok());
+    auto privateNamespaceAccess = analyze(
+        "namespace Graphics\n"
+        "    private fn helper() -> int\n"
+        "        return 1\n"
+        "Graphics.helper()\n");
+    assert(!privateNamespaceAccess.ok());
+    auto privateNamespaceInternalAccess = analyze(
+        "namespace Graphics\n"
+        "    private fn helper() -> int\n"
+        "        return 1\n"
+        "    fn draw() -> int\n"
+        "        return helper()\n"
+        "let result int = Graphics.draw()\n");
+    assert(privateNamespaceInternalAccess.ok());
+    auto publicNamespaceAccess = analyze(
+        "namespace Graphics\n"
+        "    public fn draw() -> int\n"
+        "        return 1\n"
+        "let result int = Graphics.draw()\n");
+    assert(publicNamespaceAccess.ok());
     auto namespaceIsolation = analyze(
         "namespace Graphics\n"
         "    let internalValue int = 1\n"
