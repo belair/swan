@@ -282,5 +282,32 @@ int main() {
         assert(!parsed.ok());
     }
 
+    {
+        const auto parsed = parse(
+            "fn configure(retries int = 3, label String = \"safe\") -> int\n"
+            "    return retries\n"
+            "match status\n"
+            "    case 1 if ready\n"
+            "        pass\n");
+        assert(parsed.ok());
+        const auto& function = parsed.program.statements[0];
+        assert(function->parameters.size() == 2);
+        assert(function->parameterDefaults.size() == 2);
+        assert(function->parameterDefaults[0]);
+        assert(function->parameterDefaults[0]->kind ==
+               basicc::ast::Expr::Kind::Integer);
+        assert(function->parameterDefaults[0]->value == "3");
+        assert(function->parameterDefaults[1]);
+        assert(function->parameterDefaults[1]->kind ==
+               basicc::ast::Expr::Kind::String);
+        const auto& match = parsed.program.statements[1];
+        assert(match->kind == basicc::ast::Stmt::Kind::Match);
+        assert(match->body.size() == 1);
+        assert(match->body[0]->condition);
+        assert(match->body[0]->condition->kind ==
+               basicc::ast::Expr::Kind::Identifier);
+        assert(match->body[0]->condition->value == "ready");
+    }
+
     return 0;
 }
