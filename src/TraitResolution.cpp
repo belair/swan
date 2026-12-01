@@ -1,4 +1,5 @@
 #include "basicc/semantic/TraitResolution.hpp"
+#include "basicc/parser/AST.hpp"
 
 #include <algorithm>
 #include <unordered_map>
