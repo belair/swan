@@ -40,6 +40,12 @@ bool isBlockStatement(const ast::Stmt& statement) {
         return true;
     case Kind::Function:
         return !statement.isExtern;
+    case Kind::Variable:
+        // A block-bodied lambda consumes its own indented body and therefore
+        // supplies the declaration's statement boundary.
+        return statement.expression &&
+               statement.expression->kind == ast::Expr::Kind::Lambda &&
+               !statement.expression->body.empty();
     default:
         return false;
     }
