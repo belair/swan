@@ -13,16 +13,10 @@ namespace basicc::frontend {
 
 using ModuleId = std::uint32_t;
 
-struct ModuleDependency {
-    ModuleId target{0};
-    SourceLocation importLocation{};
-};
-
 struct ResolvedModule {
     ModuleId id{0};
     std::string name;
     SourceFileId source;
-    std::vector<ModuleDependency> dependencies;
 };
 
 struct ModuleResolutionResult {
