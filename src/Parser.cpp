@@ -832,7 +832,7 @@ std::unique_ptr<S> Parser::functionDeclaration(bool isExtern, bool isOperator) {
         }
     }
 
-    if (!isExtern) {
+    if (!isExtern && aggregateMode_ != 3) {
         node->body = block();
     }
 
@@ -888,7 +888,8 @@ std::unique_ptr<S> Parser::simpleDeclaration(S::Kind kind) {
                kind == S::Kind::Trait) {
         const int oldMode = aggregateMode_;
         aggregateMode_ = kind == S::Kind::Struct ? 1 :
-                         kind == S::Kind::Enum ? 2 : 0;
+                         kind == S::Kind::Enum ? 2 :
+                         kind == S::Kind::Trait ? 3 : 0;
         node->body = block();
         aggregateMode_ = oldMode;
     }
