@@ -88,6 +88,8 @@ private:
     std::unique_ptr<ast::Expr> power();
     std::unique_ptr<ast::Expr> postfix();
     std::unique_ptr<ast::Expr> primary();
+    std::unique_ptr<ast::Expr> lambdaExpression();
+    std::unique_ptr<ast::Expr> pattern();
 
     std::unique_ptr<ast::Expr> binary(
         std::unique_ptr<ast::Expr> left,
