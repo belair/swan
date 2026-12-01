@@ -1,5 +1,6 @@
 #pragma once
 
+#include "basicc/Token.hpp"
 #include "basicc/pipeline/Stage.hpp"
 
 #include <cstdint>
