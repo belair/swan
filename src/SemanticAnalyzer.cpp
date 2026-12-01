@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <functional>
 #include <sstream>
 #include <unordered_map>
 #include <unordered_set>
@@ -2258,7 +2259,12 @@ AnalysisResult SemanticAnalyzer::analyze(const ast::Program& program) {
             return self(self, *callee.left);
         return {};
     };
-    const auto inspectExpression = [&](const auto& self, const ast::Expr& expression) -> void {
+    // Walk every AST-owned expression edge. In particular, block-bodied
+    // lambdas own statements and function parameters own default expressions;
+    // neither is reachable through Expr::left/right/arguments alone.
+    std::function<void(const ast::Expr&)> inspectExpression;
+    std::function<void(const std::vector<std::unique_ptr<ast::Stmt>>&)> inspectStatements;
+    inspectExpression = [&](const ast::Expr& expression) {
         using E = ast::Expr::Kind;
         if (expression.kind == E::Call && expression.left) {
             const auto operation = calledName(calledName, *expression.left);
@@ -2273,20 +2279,22 @@ AnalysisResult SemanticAnalyzer::analyze(const ast::Program& program) {
             report("CMM forbids explicit heap allocation; use ordinary values and let the compiler manage storage",
                    expression.location);
         }
-        if (expression.left) self(self, *expression.left);
-        if (expression.right) self(self, *expression.right);
+        if (expression.left) inspectExpression(*expression.left);
+        if (expression.right) inspectExpression(*expression.right);
         for (const auto& argument : expression.arguments)
-            if (argument) self(self, *argument);
+            if (argument) inspectExpression(*argument);
+        inspectStatements(expression.body);
     };
-    const auto inspectStatements = [&](const auto& self,
-        const std::vector<std::unique_ptr<ast::Stmt>>& statements) -> void {
+    inspectStatements = [&](const std::vector<std::unique_ptr<ast::Stmt>>& statements) {
         for (const auto& statement : statements) {
             if (!statement) continue;
-            if (statement->expression) inspectExpression(inspectExpression, *statement->expression);
-            if (statement->condition) inspectExpression(inspectExpression, *statement->condition);
-            if (statement->pattern) inspectExpression(inspectExpression, *statement->pattern);
-            self(self, statement->body);
-            self(self, statement->alternative);
+            if (statement->expression) inspectExpression(*statement->expression);
+            if (statement->condition) inspectExpression(*statement->condition);
+            if (statement->pattern) inspectExpression(*statement->pattern);
+            for (const auto& defaultValue : statement->parameterDefaults)
+                if (defaultValue) inspectExpression(*defaultValue);
+            inspectStatements(statement->body);
+            inspectStatements(statement->alternative);
         }
     };
     inspectStatements(inspectStatements, program.statements);
