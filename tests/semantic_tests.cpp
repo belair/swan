@@ -191,7 +191,7 @@ int main() {
         "fn identity<T>(value T) -> T\n"
         "    return value\n"
         "let number int = identity(42)\n"
-        "let word String = identity(\\"swan\\")\n");
+        "let word String = identity(\"swan\")\n");
     assert(genericIdentity.ok());
     auto genericRepeatedType = analyze(
         "fn same<T>(left T, right T) -> T\n"
@@ -201,7 +201,7 @@ int main() {
     auto genericRepeatedMismatch = analyze(
         "fn same<T>(left T, right T) -> T\n"
         "    return left\n"
-        "let result int = same(1, \\"two\\")\n");
+        "let result int = same(1, \"two\")\n");
     assert(!genericRepeatedMismatch.ok());
     auto genericReturnMismatch = analyze(
         "fn identity<T>(value T) -> T\n"
@@ -216,7 +216,7 @@ int main() {
     auto genericArrayMismatch = analyze(
         "fn combine<T>(left Array<T>, right Array<T>) -> Array<T>\n"
         "    return left\n"
-        "let values Array<int> = combine([1, 2], [\\"wrong\\"])\n");
+        "let values Array<int> = combine([1, 2], [\"wrong\"])\n");
     assert(!genericArrayMismatch.ok());
     auto asyncAwait = analyze(
         "async fn compute(value int) -> int\n"
