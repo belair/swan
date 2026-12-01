@@ -110,6 +110,36 @@ CompilationResult Compiler::compile(
     }
 
     result.statistics.symbolCount = analyzed.model.symbols.size();
+
+    thir::LoweringResult typed = thir::Lowering::run(parsed.program, analyzed.model);
+    if (!typed.ok()) {
+        for (const thir::Diagnostic& diagnostic : typed.diagnostics) {
+            result.diagnostics.push_back({
+                CompilationStage::THIRLowering,
+                filename,
+                diagnostic.message,
+                diagnostic.location
+            });
+        }
+        return result;
+    }
+    result.thirModule = std::move(typed.module);
+    result.statistics.thirNodeCount = result.thirModule.nodes.size();
+
+    const auto thirErrors = thir::Verifier::verify(result.thirModule, analyzed.model);
+    if (!thirErrors.empty()) {
+        for (const thir::Diagnostic& diagnostic : thirErrors) {
+            result.diagnostics.push_back({
+                CompilationStage::THIRVerification,
+                filename,
+                diagnostic.message,
+                diagnostic.location
+            });
+        }
+        result.thirModule = thir::Module{};
+        return result;
+    }
+
     ir::IRGenerator generator;
     ir::GenerationResult generated = generator.generate(parsed.program, analyzed);
     if (!generated.ok()) {
@@ -185,6 +215,8 @@ const char* compilationStageName(CompilationStage stage) noexcept {
     case CompilationStage::HIRLowering: return "HIR lowering";
     case CompilationStage::HIRVerification: return "HIR verification";
     case CompilationStage::SemanticAnalysis: return "semantic analysis";
+    case CompilationStage::THIRLowering: return "THIR lowering";
+    case CompilationStage::THIRVerification: return "THIR verification";
     case CompilationStage::TraitResolution: return "trait resolution";
     case CompilationStage::IRGeneration: return "IR generation";
     case CompilationStage::Monomorphization: return "monomorphization";
