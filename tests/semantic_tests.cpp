@@ -331,6 +331,19 @@ int main() {
         "    return 1\n");
     assert(!invalidGuard.ok());
 
+    auto tupleValues = analyze(
+        "let point (int, String) = (4, \"north\")\n"
+        "let origin (int, int) = (0, 0)\n"
+        "let nested (int, (String, bool)) = (1, (\"swan\", true))\n"
+        "let unit () = ()\n");
+    assert(tupleValues.ok());
+    auto tupleMismatch = analyze(
+        "let point (int, String) = (4, 5)\n");
+    assert(!tupleMismatch.ok());
+    auto tupleArityMismatch = analyze(
+        "let point (int, String) = (4, \"north\", true)\n");
+    assert(!tupleArityMismatch.ok());
+
     auto unknownType = analyze("let value MissingType = 1\n");
     assert(!unknownType.ok());
     auto unknown = analyze("let value = missing\n");
