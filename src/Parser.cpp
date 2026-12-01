@@ -613,6 +613,53 @@ std::unique_ptr<S> Parser::forStatement() {
     return node;
 }
 
+void Parser::genericParameters(ast::Stmt& declaration) {
+    if (!match(K::Less)) return;
+
+    if (check(K::Greater)) {
+        report("Generic parameter lists cannot be empty");
+        consumeTypeGreater();
+        return;
+    }
+
+    do {
+        if (!check(K::Identifier)) {
+            report("Expected generic parameter name");
+            break;
+        }
+
+        ast::Stmt::GenericParameter parameter;
+        parameter.name = advance().lexeme;
+
+        if (std::any_of(declaration.genericParameters.begin(),
+                        declaration.genericParameters.end(),
+                        [&](const auto& existing) { return existing.name == parameter.name; })) {
+            report("Duplicate generic parameter '" + parameter.name + "'");
+        }
+
+        // Example: fn compare<T is Comparable>(left T, right T)
+        if (check(K::KwReserved) && peek().lexeme == "is") {
+            advance();
+            if (!isTypeStart(peek().kind)) {
+                report("Expected a constraint name after 'is'");
+            } else {
+                parameter.constraints.push_back(typeAnnotation());
+            }
+            while (match(K::Ampersand)) {
+                if (!isTypeStart(peek().kind)) {
+                    report("Expected a constraint after '&'");
+                    break;
+                }
+                parameter.constraints.push_back(typeAnnotation());
+            }
+        }
+
+        declaration.genericParameters.push_back(std::move(parameter));
+    } while (match(K::Comma));
+
+    consumeTypeGreater();
+}
+
 std::unique_ptr<S> Parser::functionDeclaration(bool isExtern) {
     auto node = std::make_unique<S>();
     node->kind = S::Kind::Function;
@@ -628,6 +675,8 @@ std::unique_ptr<S> Parser::functionDeclaration(bool isExtern) {
     } else {
         consume(K::Identifier, "Expected function name");
     }
+
+    genericParameters(*node);
 
     consume(K::LeftParen, "Expected '(' after function name");
 
@@ -701,6 +750,10 @@ std::unique_ptr<S> Parser::simpleDeclaration(S::Kind kind) {
         node->name = advance().lexeme;
     } else {
         report("Expected declaration name");
+    }
+
+    if (kind == S::Kind::Struct || kind == S::Kind::Enum) {
+        genericParameters(*node);
     }
 
     if (kind == S::Kind::Type) {
