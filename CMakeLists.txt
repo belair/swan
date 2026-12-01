@@ -167,13 +167,14 @@ add_test(NAME swan_lex_unknown_option
 )
 
 
-option(BASIC_C_ENABLE_FUZZING "Build the libFuzzer lexer target" OFF)
+option(BASIC_C_ENABLE_FUZZING "Build the libFuzzer lexer and parser targets" OFF)
 if(BASIC_C_ENABLE_FUZZING)
     if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
         message(FATAL_ERROR "BASIC_C_ENABLE_FUZZING requires Clang with libFuzzer support.")
     endif()
 
     target_compile_options(basicc_lexer PRIVATE -fsanitize=fuzzer-no-link,address,undefined -fno-omit-frame-pointer)
+    target_compile_options(basicc_parser PRIVATE -fsanitize=fuzzer-no-link,address,undefined -fno-omit-frame-pointer)
 
     add_executable(basicc_lexer_fuzz tests/lexer_fuzz.cpp)
     target_link_libraries(basicc_lexer_fuzz PRIVATE basicc_lexer)
@@ -183,6 +184,17 @@ if(BASIC_C_ENABLE_FUZZING)
         -Wall -Wextra -Wpedantic
     )
     target_link_options(basicc_lexer_fuzz PRIVATE
+        -fsanitize=fuzzer,address,undefined
+    )
+
+    add_executable(basicc_parser_fuzz tests/parser_fuzz.cpp)
+    target_link_libraries(basicc_parser_fuzz PRIVATE basicc_parser basicc_lexer)
+    target_compile_options(basicc_parser_fuzz PRIVATE
+        -fsanitize=fuzzer,address,undefined
+        -fno-omit-frame-pointer
+        -Wall -Wextra -Wpedantic
+    )
+    target_link_options(basicc_parser_fuzz PRIVATE
         -fsanitize=fuzzer,address,undefined
     )
 endif()
