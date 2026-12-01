@@ -1,7 +1,7 @@
 # Compiler pipeline
 
-Swan is transitioning from its current language-specific IR pipeline to a native
-LLVM backend. The target architecture is documented in
+Swan is transitioning from its current language-specific IR pipeline to a
+native LLVM backend. The target architecture is documented in
 [LLVM backend design](LLVM_BACKEND_DESIGN.md).
 
 ## Target pipeline
@@ -10,8 +10,14 @@ LLVM backend. The target architecture is documented in
 Source.swan
     -> Lexer.cpp
     -> Parser.cpp
+    -> HIR.cpp
     -> Sema.cpp
+    -> TraitResolution.cpp
     -> Monomorphization.cpp
+    -> THIR.cpp
+    -> SIL.cpp
+    -> MIR.cpp
+    -> CMM
     -> LLVMIR.cpp
     -> LLVM.cpp
     -> Linker.cpp
@@ -32,28 +38,35 @@ build. LLD is a linker, not a compiler.
 
 ## Current implementation boundary
 
-The current implementation has:
+The current `swanc` driver has:
 
 1. Lexer and recursive-descent parser.
-2. Semantic analyzer.
-3. Built-in trait-constraint resolution and basic user-defined trait/implementation validation.
-4. Generic function collection and specialization, integrated into the current IR pipeline.
-5. Swan-specific IR generation, verification, and optimization.
-6. A legacy C code-generation library.
+2. Arena-backed AST-to-HIR lowering and structural verification, executed for
+   every successfully parsed source file and exposed in the compilation result.
+3. Semantic analyzer.
+4. Built-in trait-constraint resolution and basic user-defined trait/implementation validation.
+5. Generic function collection and specialization, integrated into the current IR pipeline.
+6. Swan-specific IR generation, verification, and optimization.
+7. A legacy C code-generation library.
 
-The current `swanc` driver stops after optimized Swan IR. It does not yet
-lower to LLVM IR, emit native object code, link an executable, or run a Swan
-program. The legacy C backend is transitional and will be removed after the
-LLVM backend reaches feature parity.
+The current `swanc` driver still uses the legacy Swan IR after semantic
+analysis. HIR is currently a verified side representation; THIR, SIL, MIR,
+CMM, LLVM lowering, native object emission, linking, and executable emission
+are not yet integrated. The legacy C backend is transitional and will be
+removed after the LLVM backend reaches feature parity.
 
 ## Target stage contracts
 
 - **Lexer.cpp:** source text to located tokens.
 - **Parser.cpp:** tokens to AST.
+- **HIR.cpp:** lossless AST-to-HIR lowering and structural verification. The
+  current implementation preserves expression roles, statement structure,
+  generic constraints, defaults, declaration metadata, and source locations.
 - **Sema.cpp:** AST to typed semantic model, ABI facts, and CMM storage/lifetime
   plans.
 - **TraitResolution.cpp:** validates each inferred generic substitution against its declared trait constraints before IR generation; rejects unknown traits and unsupported conformances. Built-in primitive/composite conformances and basic user-defined trait/`impl` contract validation are implemented. The current implementation checks required method names, arity, parameter and return type spellings, duplicate implementations, and unknown targets. Trait method dispatch, associated types, default methods, generic implementations, blanket implementations, and orphan/coherence rules are not implemented yet.
 - **Monomorphization.cpp:** collect concrete generic call-site substitutions, create one specialized function per unique type-argument set, remap cloned local symbols, and rewrite calls before backend lowering. Trait-conformance validation remains the responsibility of trait resolution.
+- **THIR.cpp / SIL.cpp / MIR.cpp / CMM:** typed lowering, demand-driven optimization, control/data-flow construction, and compiler-managed storage/lifetime analysis; these stages remain under implementation.
 - **LLVMIR.cpp:** typed semantic model to verified LLVM module.
 - **LLVM.cpp:** LLVM optimization and target-specific object/assembly emission.
 - **Linker.cpp:** LLD-based linking of object files, Swan runtime, and platform
