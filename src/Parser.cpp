@@ -915,12 +915,27 @@ std::unique_ptr<S> Parser::simpleDeclaration(S::Kind kind) {
 
     if (check(K::Identifier) || check(K::String)) {
         node->name = advance().lexeme;
+        if (kind == S::Kind::Import || kind == S::Kind::Export) {
+            while (match(K::Dot)) {
+                if (!check(K::Identifier)) {
+                    report("Expected name after '.' in import path");
+                    break;
+                }
+                node->name += "." + advance().lexeme;
+            }
+            if (kind == S::Kind::Import &&
+                check(K::KwReserved) && peek().lexeme == "as") {
+                advance();
+                if (check(K::Identifier)) node->annotation = advance().lexeme;
+                else report("Expected import alias after 'as'");
+            }
+        }
     } else {
         report("Expected declaration name");
     }
 
     if (kind == S::Kind::Struct || kind == S::Kind::Enum ||
-        kind == S::Kind::Trait) {
+        kind == S::Kind::Trait || kind == S::Kind::Type) {
         genericParameters(*node);
     }
 
@@ -933,7 +948,7 @@ std::unique_ptr<S> Parser::simpleDeclaration(S::Kind kind) {
         node->body = block();
     } else if (kind == S::Kind::Type) {
         if (match(K::Equal)) {
-            node->expression = expression();
+            node->annotation = typeAnnotation();
         } else {
             report("Expected '=' and aliased type");
         }
@@ -1332,9 +1347,7 @@ std::unique_ptr<E> Parser::unary() {
             keyword == "try" ||
             keyword == "cast" ||
             keyword == "throw" ||
-            keyword == "rethrow" ||
-            keyword == "new" ||
-            keyword == "alloc";
+            keyword == "rethrow";
 
         if (prefixOperator) {
             const T operation = advance();
