@@ -829,6 +829,24 @@ int main() {
         "let result int = Heap.alloc(8)\n");
     assert(!allocatorMember.ok());
 
+    auto allocatorInBlockLambda = analyze(
+        "let callback = fn()\n"
+        "    malloc(8)\n");
+    assert(!allocatorInBlockLambda.ok());
+    bool sawLambdaCmmDiagnostic = false;
+    for (const auto& diagnostic : allocatorInBlockLambda.diagnostics)
+        sawLambdaCmmDiagnostic |= diagnostic.message.find("CMM forbids") != std::string::npos;
+    assert(sawLambdaCmmDiagnostic);
+
+    auto allocatorInDefaultArgument = analyze(
+        "fn consume(value int = malloc(8)) -> int\n"
+        "    return value\n");
+    assert(!allocatorInDefaultArgument.ok());
+    bool sawDefaultCmmDiagnostic = false;
+    for (const auto& diagnostic : allocatorInDefaultArgument.diagnostics)
+        sawDefaultCmmDiagnostic |= diagnostic.message.find("CMM forbids") != std::string::npos;
+    assert(sawDefaultCmmDiagnostic);
+
     // Optional chaining must not be silently typed as an ordinary access:
     // the semantic type system has no payload-aware Optional<T> yet.
     auto optionalMemberAccess = analyze(
