@@ -308,6 +308,18 @@ void SemanticAnalyzer::predeclare(const ast::Stmt& statement) {
             currentScope_ = parentScope;
         }
         break;
+    case K::Namespace:
+        if (declare(statement.name, "module", statement.location)) {
+            const auto id = scopes_[currentScope_].symbols.at(statement.name).id;
+            model_.declarations[&statement] = id;
+            const auto parentScope = currentScope_;
+            enterScope();
+            namespaceScopeIndices_[id] = currentScope_;
+            for (const auto& member : statement.body)
+                if (member) predeclare(*member);
+            currentScope_ = parentScope;
+        }
+        break;
     case K::Type:
         if (declare(statement.name, "type", statement.location)) {
             auto& typeSymbol = scopes_[currentScope_].symbols.at(statement.name);
@@ -424,7 +436,30 @@ void SemanticAnalyzer::analyzeExpression(const ast::Expr& expression) {
         if (expression.right) analyzeExpression(*expression.right);
         break;
     case K::Binary:
-    case K::Member:
+    case K::Member: {
+        const Symbol* owner = nullptr;
+        if (expression.left && expression.left->kind == K::Identifier)
+            owner = lookup(expression.left->value);
+        if (owner && owner->kind == Symbol::Kind::Module) {
+            const auto scope = namespaceScopeIndices_.find(owner->id);
+            if (scope == namespaceScopeIndices_.end()) {
+                report("Module '" + owner->name + "' has no semantic namespace scope", expression.location);
+                break;
+            }
+            const auto member = scopes_[scope->second].symbols.find(expression.value);
+            if (member == scopes_[scope->second].symbols.end()) {
+                report("Namespace '" + owner->name + "' has no member '" + expression.value + "'", expression.location);
+                break;
+            }
+            model_.resolvedReferences[&expression] = member->second.id;
+            if (!member->second.declaredType.empty())
+                model_.expressionTypes[&expression] = member->second.declaredType;
+        } else {
+            if (expression.left) analyzeExpression(*expression.left);
+            if (expression.right) analyzeExpression(*expression.right);
+        }
+        break;
+    }
     case K::Index:
         if (expression.left) analyzeExpression(*expression.left);
         if (expression.right) analyzeExpression(*expression.right);
@@ -1283,11 +1318,18 @@ void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
         --loopDepth_;
         break;
     }
-    case K::Namespace:
-        report("Namespace declarations are parsed but are not yet supported by semantic analysis",
-               statement.location);
-        analyzeBlock(statement.body);
+    case K::Namespace: {
+        const auto declaration = model_.declarations.find(&statement);
+        if (declaration == model_.declarations.end()) break;
+        const auto scope = namespaceScopeIndices_.find(declaration->second);
+        if (scope == namespaceScopeIndices_.end()) break;
+        const auto parentScope = currentScope_;
+        currentScope_ = scope->second;
+        for (const auto& member : statement.body)
+            if (member) analyzeStatement(*member);
+        currentScope_ = parentScope;
         break;
+    }
     case K::Try:
         report("Exception handling is parsed but is not yet supported by semantic analysis",
                statement.location);
@@ -1553,6 +1595,7 @@ AnalysisResult SemanticAnalyzer::analyze(const ast::Program& program) {
     model_ = SemanticModel{};
     scopes_.clear();
     aggregateScopeIndices_.clear();
+    namespaceScopeIndices_.clear();
     currentScope_ = 0;
     loopDepth_ = 0;
     functionDepth_ = 0;
