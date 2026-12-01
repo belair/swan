@@ -25,7 +25,8 @@ src/
   CMMAnalysis.cpp / CMMStoragePlanner.cpp / CMMOperations.cpp / CMMVerifier.cpp
   Monomorphization.cpp / LLVMIR.cpp / LLVMBackend.cpp
   Linker.cpp / Emitter.cpp / PassManager.cpp / PipelineStage.cpp
-  (existing Compiler.cpp, Lexer.cpp, parser/, semantic/, ir/ and codegen/ remain)
+  Compiler.cpp / Lexer.cpp / Parser.cpp / SemanticAnalyzer.cpp
+  IR.cpp / Optimizer.cpp / CodeGenerator.cpp
 ```
 
 Existing lexer, parser, semantic analyzer and Swan IR stay in their current

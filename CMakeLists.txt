@@ -25,7 +25,7 @@ target_include_directories(basicc_lexer PUBLIC
 )
 target_compile_options(basicc_lexer PRIVATE -Wall -Wextra -Wpedantic)
 
-add_library(basicc_parser src/parser/Parser.cpp)
+add_library(basicc_parser src/Parser.cpp)
 target_include_directories(basicc_parser PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
@@ -33,7 +33,7 @@ target_include_directories(basicc_parser PUBLIC
 target_link_libraries(basicc_parser PUBLIC basicc_lexer)
 target_compile_options(basicc_parser PRIVATE -Wall -Wextra -Wpedantic)
 
-add_library(basicc_semantic src/semantic/SemanticAnalyzer.cpp)
+add_library(basicc_semantic src/SemanticAnalyzer.cpp)
 target_include_directories(basicc_semantic PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
@@ -42,7 +42,7 @@ target_link_libraries(basicc_semantic PUBLIC basicc_parser)
 target_compile_options(basicc_semantic PRIVATE -Wall -Wextra -Wpedantic)
 
 add_library(basicc_ir
-    src/ir/IR.cpp
+    src/IR.cpp
 )
 
 target_include_directories(basicc_ir PUBLIC
@@ -54,7 +54,7 @@ target_link_libraries(basicc_ir PUBLIC basicc_semantic)
 
 target_compile_options(basicc_ir PRIVATE -Wall -Wextra -Wpedantic)
 
-add_library(basicc_optimizer src/ir/Optimizer.cpp)
+add_library(basicc_optimizer src/Optimizer.cpp)
 target_include_directories(basicc_optimizer PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
@@ -62,7 +62,7 @@ target_include_directories(basicc_optimizer PUBLIC
 target_link_libraries(basicc_optimizer PUBLIC basicc_ir)
 target_compile_options(basicc_optimizer PRIVATE -Wall -Wextra -Wpedantic)
 
-add_library(basicc_codegen src/codegen/CodeGenerator.cpp)
+add_library(basicc_codegen src/CodeGenerator.cpp)
 target_include_directories(basicc_codegen PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
