@@ -157,7 +157,7 @@ int main() {
             typedNode.type.category == thir::TypeCategory::Function)
             lambdaHasFunctionType = true;
     }
-    assert(patternSymbols == 2);
+    assert(patternSymbols >= 4);
     assert(lambdaHasFunctionType);
 
     driver::PassManager manager;
