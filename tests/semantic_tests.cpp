@@ -216,6 +216,21 @@ int main() {
     auto genericArrayMismatch = analyze(
         "fn combine<T>(left Array<T>, right Array<T>) -> Array<T>\n"
         "    return left\n"
+        "let values Array<int> = combine([1, 2], [\\"wrong\\"])\n");
+    assert(!genericArrayMismatch.ok());
+    auto genericTuple = analyze(
+        "fn first<T>(value (T, int)) -> T\n"
+        "    return value.0\n"
+        "let number int = first((42, 1))\n");
+    assert(genericTuple.ok());
+    auto genericArray = analyze(
+        "fn echo<T>(value Array<T>) -> Array<T>\n"
+        "    return value\n"
+        "let numbers Array<int> = echo([1, 2, 3])\n");
+    assert(genericArray.ok());
+    auto genericArrayMismatch = analyze(
+        "fn combine<T>(left Array<T>, right Array<T>) -> Array<T>\n"
+        "    return left\n"
         "let values Array<int> = combine([1, 2], [\"wrong\"])\n");
     assert(!genericArrayMismatch.ok());
     auto asyncAwait = analyze(
