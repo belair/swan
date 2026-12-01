@@ -102,6 +102,8 @@ struct SemanticModel {
     std::unordered_map<const ast::Stmt*, SymbolId> declarations;
     // Identifier leaves in destructuring patterns resolve to individual symbols.
     std::unordered_map<const ast::Expr*, SymbolId> patternBindings;
+    std::unordered_map<const ast::Expr*, SymbolId> operatorResolutions;
+    std::unordered_map<std::string, std::vector<SymbolId>> operatorOverloads;
     std::unordered_map<const ast::Stmt*, std::vector<SymbolId>> functionParameters;
     std::unordered_map<const ast::Stmt*, std::vector<SymbolId>> aggregateMembers;
     std::unordered_map<SymbolId, AggregateInfo> aggregates;
