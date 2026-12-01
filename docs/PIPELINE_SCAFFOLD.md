@@ -21,7 +21,7 @@ include/basicc/
 
 src/
   SourceManagerAndModuleResolver.cpp
-  HIR.cpp / THIR.cpp / SIL.cpp / MIR.cpp
+  HIR.cpp (AST lowering + structural verifier) / THIR.cpp / SIL.cpp / MIR.cpp
   CMMAnalysis.cpp / CMMStoragePlanner.cpp / CMMOperations.cpp / CMMVerifier.cpp
   Monomorphization.cpp / LLVMIR.cpp / LLVMBackend.cpp
   Linker.cpp / Emitter.cpp / PassManager.cpp / PipelineStage.cpp
