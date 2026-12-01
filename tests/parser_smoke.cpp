@@ -339,5 +339,12 @@ int main() {
         assert(singleton->expression->arguments.size() == 1);
     }
 
+    {
+        const auto parsed = parse(
+            "fn invalid(first int = 1, required String)\n"
+            "    pass\n");
+        assert(!parsed.ok());
+    }
+
     return 0;
 }
