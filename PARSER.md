@@ -43,7 +43,7 @@ The parser handles the following syntax using indentation-delimited blocks and n
 - Trailing commas in call arguments, function parameters, enum payloads, and array literals.
 - Default function parameter expressions (required parameters cannot follow defaults), duplicate-parameter diagnostics, and guarded `match` / `case` arms.
 - Range expressions and range match patterns, plus preserved `class` and `union` aggregate tags.
-- Tuple and array destructuring declarations and `for` loop bindings, expression-bodied `fn(...) => expression` lambdas, array and tuple literals (including empty and singleton tuples), calls, member access, optional member access, indexing, optional indexing, grouping, unary and postfix operators, and assignment expressions.
+- Tuple and array destructuring declarations and `for` loop bindings, expression-bodied `fn(...) => expression` and block-bodied `fn(...)` lambdas, array and tuple literals (including empty and singleton tuples), calls, member access, optional member access, indexing, optional indexing, grouping, unary and postfix operators, and assignment expressions.
 - Logical, bitwise, equality, comparison, shift, arithmetic, integer-division, remainder, and exponentiation operators.
 
 Example:
@@ -118,7 +118,7 @@ The parser returns a `ParseResult` containing the program and diagnostics. Defau
 
 The current AST does not yet have dedicated representations for:
 
-- Block-bodied closures, closure capture analysis, and destructuring semantic/code-generation support. Expression-bodied lambdas and tuple/array destructuring syntax are represented in the parser AST.
+- Closure capture analysis and lambda semantic/code-generation support are not implemented. Both expression-bodied and block-bodied lambda syntax are preserved in the parser AST. Tuple/array destructuring syntax is parsed, but destructuring semantic/code generation support remains incomplete.
 - Exception-handler semantic analysis, exception propagation, and runtime lowering. `try` / `catch` syntax is represented in the AST.
 - Member-level attributes and access-control enforcement. Visibility modifiers are parsed and retained, but semantic access checks are not implemented.
 - Namespace name binding, qualified lookup, and code generation. Namespace blocks are parsed and their contents are represented in the AST; semantic analysis currently emits an explicit unsupported-feature diagnostic.
