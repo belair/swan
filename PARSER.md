@@ -33,11 +33,12 @@ The parser consumes `Newline`, `Indent`, and `Dedent` tokens. It guarantees forw
 The parser handles the following syntax using indentation-delimited blocks and no braces or colon separators:
 
 - `let`, `var`, and `const` declarations with inferred or explicit types and required initializers.
-- Functions, typed parameters, return annotations, `extern`, `async`, and `thread_fn`.
+- Functions, typed parameters, return annotations, `extern`, `async`, and `thread_fn`; operator overload declarations using `operator <symbol>(...)`.
 - Imports, exports, type aliases, namespaces, structs, classes, unions, root aggregates, enums, and enum payload declarations.
 - `public`, `internal`, `protected`, and `private` declaration modifiers are preserved as AST visibility metadata.
 - `if` / `else if` / `else`, `guard` / `else`, `while`, `loop`, `for` / `in`, and `for` / `upto`.
-- `match` / `case`, `switch` as a match alias, return, break, continue, pass, and nested blocks.
+- `match` / `case`, `switch` as a match alias, `try` / `catch` clauses (including typed bindings and catch-all clauses), return, break, continue, pass, and nested blocks.
+- `static`, `inline`, `final`, `pre`, and `post` declaration modifiers are retained as AST metadata.
 - Generic function, struct, and enum declarations; generic parameters may declare `is` constraints joined with `&`. Qualified and nested generic type annotations, optional type suffixes, and array type suffixes.
 - Trailing commas in call arguments, function parameters, enum payloads, and array literals.
 - Default function parameter expressions (required parameters cannot follow defaults) and guarded `match` / `case` arms.
@@ -117,9 +118,9 @@ The parser returns a `ParseResult` containing the program and diagnostics. Defau
 The current AST does not yet have dedicated representations for:
 
 - Block-bodied closures, closure capture analysis, and destructuring semantic/code-generation support. Expression-bodied lambdas and tuple/array destructuring syntax are represented in the parser AST.
-- Exception-handler and catch clauses.
+- Exception-handler semantic analysis, exception propagation, and runtime lowering. `try` / `catch` syntax is represented in the AST.
 - Member-level attributes and access-control enforcement. Visibility modifiers are parsed and retained, but semantic access checks are not implemented.
 - Namespace name binding, qualified lookup, and code generation. Namespace blocks are parsed and their contents are represented in the AST; semantic analysis currently emits an explicit unsupported-feature diagnostic.
-- Full declaration modifiers and operator declarations.
+- Semantic meaning and enforcement for declaration modifiers, plus operator overload resolution and lowering. Operator declarations and the currently recognized modifiers are retained in the AST.
 
 The parser reports unsupported constructs when their syntax would otherwise be silently discarded. Adding syntax to the parser does not imply that semantic analysis, IR lowering, or code generation already implements its behavior.
