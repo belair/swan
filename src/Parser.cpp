@@ -746,8 +746,10 @@ std::unique_ptr<S> Parser::forStatement() {
 
     if (check(K::Identifier)) {
         node->name = advance().lexeme;
+    } else if (check(K::LeftParen) || check(K::LeftBracket)) {
+        node->pattern = pattern();
     } else {
-        consume(K::Identifier, "Expected loop variable");
+        report("Expected loop variable or destructuring pattern");
     }
 
     if (match(K::KwIn)) {
