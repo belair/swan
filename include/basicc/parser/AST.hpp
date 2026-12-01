@@ -36,6 +36,8 @@ struct Expr {
     std::unique_ptr<Expr> left;
     std::unique_ptr<Expr> right;
     std::vector<std::unique_ptr<Expr>> arguments;
+    // Explicit generic arguments on a call, in source order.
+    std::vector<std::string> typeArguments;
     std::vector<std::string> parameters;
 };
 
