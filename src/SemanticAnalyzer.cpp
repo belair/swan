@@ -427,8 +427,11 @@ void SemanticAnalyzer::predeclare(const ast::Stmt& statement) {
         if (declare(statement.name, "type", statement.location)) {
             auto& typeSymbol = scopes_[currentScope_].symbols.at(statement.name);
             const auto id = typeSymbol.id;
-            if (statement.expression &&
-                statement.expression->kind == ast::Expr::Kind::Identifier) {
+            if (!statement.annotation.empty()) {
+                typeSymbol.declaredType = statement.annotation;
+                model_.symbols[id].declaredType = statement.annotation;
+            } else if (statement.expression &&
+                       statement.expression->kind == ast::Expr::Kind::Identifier) {
                 typeSymbol.declaredType = statement.expression->value;
                 model_.symbols[id].declaredType = typeSymbol.declaredType;
             }
@@ -436,10 +439,13 @@ void SemanticAnalyzer::predeclare(const ast::Stmt& statement) {
             model_.typeSymbols[statement.name] = id;
         }
         break;
-    case K::Import:
-        if (declare(statement.name, "module", statement.location))
-            model_.declarations[&statement] = scopes_[currentScope_].symbols.at(statement.name).id;
+    case K::Import: {
+        const std::string localName =
+            statement.annotation.empty() ? statement.name : statement.annotation;
+        if (declare(localName, "module", statement.location))
+            model_.declarations[&statement] = scopes_[currentScope_].symbols.at(localName).id;
         break;
+    }
     case K::Field:
         if (declare(statement.name, "field", statement.location)) {
             auto& symbol = scopes_[currentScope_].symbols.at(statement.name);
