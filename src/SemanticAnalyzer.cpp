@@ -352,6 +352,13 @@ void SemanticAnalyzer::predeclare(const ast::Stmt& statement) {
             model_.declarations[&statement] = symbol.id;
         }
         break;
+    case K::Impl:
+        for (const auto& member : statement.body)
+            if (member) predeclare(*member);
+        break;
+    case K::Trait:
+        // Trait members are contracts, not standalone function declarations.
+        break;
     case K::Struct:
     case K::Enum:
         if (declare(statement.name, "type", statement.location)) {
@@ -447,6 +454,14 @@ void SemanticAnalyzer::predeclare(const ast::Stmt& statement) {
     case K::Variant:
         if (declare(statement.name, "variant", statement.location))
             model_.declarations[&statement] = scopes_[currentScope_].symbols.at(statement.name).id;
+        break;
+    case K::Impl:
+        // Implementation methods are ordinary compiled functions whose
+        // declarations were hoisted by predeclare().
+        analyzeStatements(statement.body);
+        break;
+    case K::Trait:
+        // Signatures are validated by TraitResolver, not analyzed as bodies.
         break;
     case K::Export:
         // Exports are resolved after all declarations in the current scope
