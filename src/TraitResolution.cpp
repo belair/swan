@@ -79,11 +79,28 @@ TraitResolutionResult TraitResolver::run(const SemanticModel& model) {
     TraitResolutionResult result;
     std::unordered_map<std::string, std::unordered_set<std::string>> conformances;
     std::unordered_set<std::string> implementationKeys;
+
+    for (const auto& symbol : model.symbols) {
+        if (symbol.kind != SymbolKind::Function) continue;
+        for (const auto& parameter : symbol.genericParameterDetails) {
+            for (const auto& constraint : parameter.constraints) {
+                if (!knownTrait(constraint, model))
+                    result.diagnostics.push_back({"Unknown trait constraint '" +
+                        constraint + "' on type parameter '" + parameter.name + "'",
+                        symbol.declaration});
+            }
+        }
+    }
     for (const auto& implementation : model.traitImplementations) {
         const auto trait = model.traits.find(implementation.traitName);
         if (trait == model.traits.end()) {
             result.diagnostics.push_back({"Implementation references unknown trait '" +
                 implementation.traitName + "'", {}});
+            continue;
+        }
+        if (model.typeSymbols.find(implementation.typeName) == model.typeSymbols.end()) {
+            result.diagnostics.push_back({"Trait implementation targets unknown type '" +
+                implementation.typeName + "'", {}});
             continue;
         }
         const std::string key = implementation.typeName + "::" + implementation.traitName;
