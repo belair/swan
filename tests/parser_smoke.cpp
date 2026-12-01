@@ -346,5 +346,48 @@ int main() {
         assert(!parsed.ok());
     }
 
+
+    {
+        const auto parsed = parse(
+            "fn identity<T>(value T) -> T\\n"
+            "    return value\\n"
+            "fn compare<T is Comparable & Equatable>(left T, right T) -> bool\\n"
+            "    return left == right\\n"
+            "struct Box<T>\\n"
+            "    value T\\n"
+            "enum Outcome<T, E>\\n"
+            "    Success(value T)\\n"
+            "    Failure(error E)\\n");
+        assert(parsed.ok());
+        const auto& identity = parsed.program.statements[0];
+        assert(identity->genericParameters.size() == 1);
+        assert(identity->genericParameters[0].name == "T");
+        assert(identity->genericParameters[0].constraints.empty());
+
+        const auto& compare = parsed.program.statements[1];
+        assert(compare->genericParameters.size() == 1);
+        assert(compare->genericParameters[0].constraints.size() == 2);
+        assert(compare->genericParameters[0].constraints[0] == "Comparable");
+        assert(compare->genericParameters[0].constraints[1] == "Equatable");
+
+        const auto& box = parsed.program.statements[2];
+        assert(box->kind == basicc::ast::Stmt::Kind::Struct);
+        assert(box->genericParameters.size() == 1);
+        assert(box->genericParameters[0].name == "T");
+
+        const auto& outcome = parsed.program.statements[3];
+        assert(outcome->kind == basicc::ast::Stmt::Kind::Enum);
+        assert(outcome->genericParameters.size() == 2);
+        assert(outcome->genericParameters[0].name == "T");
+        assert(outcome->genericParameters[1].name == "E");
+    }
+
+    {
+        const auto parsed = parse(
+            "fn invalid<T, T>(value T) -> T\\n"
+            "    return value\\n");
+        assert(!parsed.ok());
+    }
+
     return 0;
 }
