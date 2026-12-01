@@ -633,5 +633,19 @@ int main() {
                basicc::ast::Expr::Kind::Array);
     }
 
+    {
+        const auto parsed = parse(
+            "let transform = fn(value int) -> int\n"
+            "    let doubled = value * 2\n"
+            "    return doubled\n");
+        assert(parsed.ok());
+        const auto& lambda = parsed.program.statements[0]->expression;
+        assert(lambda->kind == basicc::ast::Expr::Kind::Lambda);
+        assert(!lambda->left);
+        assert(lambda->body.size() == 2);
+        assert(lambda->body[0]->kind == basicc::ast::Stmt::Kind::Variable);
+        assert(lambda->body[1]->kind == basicc::ast::Stmt::Kind::Return);
+    }
+
     return 0;
 }
