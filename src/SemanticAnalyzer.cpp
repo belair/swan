@@ -1207,7 +1207,11 @@ void SemanticAnalyzer::analyzeCall(const ast::Expr& expression) {
         } else {
             for (std::size_t index = 0; index < expression.typeArguments.size(); ++index) {
                 const auto& typeArgument = expression.typeArguments[index];
+                const std::size_t diagnosticCount = diagnostics_.size();
                 validateTypeName(typeArgument, expression.location);
+                if (diagnostics_.size() != diagnosticCount) {
+                    genericInferenceValid = false;
+                }
                 genericBindings.emplace(callable->genericParameters[index], typeArgument);
             }
         }
