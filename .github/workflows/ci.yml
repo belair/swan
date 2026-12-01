@@ -1,4 +1,4 @@
-name: Basic-C CI
+name: Swan CI
 
 on:
   push:
@@ -34,7 +34,7 @@ jobs:
       - name: Benchmark Swan compilation
         run: >-
           python3 benchmarks/run_compilation.py
-          --compiler ./build/bac-check
+          --compiler ./build/swanc
           --workloads build/bench-workloads
           --output build/benchmark-results
           --warmups 1
