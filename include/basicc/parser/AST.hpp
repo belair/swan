@@ -79,17 +79,22 @@ struct Stmt {
         Variant,
         Match,
         MatchArm,
-        Namespace
+        Namespace,
+        Try,
+        Catch
     };
 
     Kind kind{Kind::Expression};
     SourceLocation location{};
     std::string name;
     std::string annotation;
+    std::string operatorSymbol;
+    std::vector<std::string> modifiers;
 
     bool isExtern{false};
     bool isAsync{false};
     bool isThread{false};
+    bool isOperator{false};
 
     BindingKind bindingKind{BindingKind::Let};
     Visibility visibility{Visibility::Default};
