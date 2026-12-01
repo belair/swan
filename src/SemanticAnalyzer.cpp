@@ -458,7 +458,8 @@ void SemanticAnalyzer::predeclare(const ast::Stmt& statement) {
     case K::Impl:
         // Implementation methods are ordinary compiled functions whose
         // declarations were hoisted by predeclare().
-        analyzeStatements(statement.body);
+        for (const auto& member : statement.body)
+            if (member) analyzeStatement(*member);
         break;
     case K::Trait:
         // Signatures are validated by TraitResolver, not analyzed as bodies.
