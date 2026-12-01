@@ -38,7 +38,7 @@ ir::Type subType(ir::Type t,const Substitutions& map) {
     else if(t.name=="null"||t.name=="Null")t.kind=ir::TypeKind::Null;
     else if(t.name.size()>7&&t.name.compare(0,6,"Array<")==0&&t.name.back()=='>'){t.kind=ir::TypeKind::Array;t.name=t.name.substr(6,t.name.size()-7);}
     else if(t.name.size()>6&&t.name.compare(0,5,"Task<")==0&&t.name.back()=='>'){t.kind=ir::TypeKind::Task;t.name=t.name.substr(5,t.name.size()-6);}
-    else if(t.kind==ir::TypeKind::Unknown||t.kind==ir::TypeKind::Aggregate)t.kind=ir::TypeKind::Aggregate;
+    else if(t.name=="unknown"||t.name.empty())t.kind=ir::TypeKind::Unknown;\n    else if(t.kind==ir::TypeKind::Unknown||t.kind==ir::TypeKind::Aggregate)t.kind=ir::TypeKind::Aggregate;
     return t;
 }
 const ir::Function* find(const ir::Module& m,ir::SymbolId id){for(const auto& f:m.functions)if(f.symbol==id)return &f;return nullptr;}
