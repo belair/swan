@@ -835,23 +835,29 @@ std::string SemanticAnalyzer::inferExpressionType(const ast::Expr& expression) {
         if (overloads != model_.operatorOverloads.end() &&
             (expression.value == "+" || expression.value == "-" ||
              expression.value == "~")) {
-            std::vector<SymbolId> matches;
+            int bestScore = -1;
+            std::vector<SymbolId> bestMatches;
             for (SymbolId id : overloads->second) {
                 const SymbolInfo* candidate = model_.find(id);
-                if (candidate && candidate->arity == 1 &&
-                    candidate->parameterTypes.size() == 1 &&
-                    !candidate->returnType.empty() &&
-                    !operand.empty() &&
-                    typesCompatible(candidate->parameterTypes.front(), operand))
-                    matches.push_back(id);
+                if (!candidate || candidate->arity != 1 ||
+                    candidate->parameterTypes.size() != 1 ||
+                    candidate->returnType.empty() || operand.empty() ||
+                    !typesCompatible(candidate->parameterTypes.front(), operand)) continue;
+                const int score = canonicalType(candidate->parameterTypes.front()) ==
+                    canonicalType(operand) ? 2 : 1;
+                if (score > bestScore) {
+                    bestScore = score;
+                    bestMatches.clear();
+                }
+                if (score == bestScore) bestMatches.push_back(id);
             }
-            if (matches.size() == 1) {
-                model_.operatorResolutions[&expression] = matches.front();
-                const SymbolInfo* candidate = model_.find(matches.front());
+            if (bestMatches.size() == 1) {
+                model_.operatorResolutions[&expression] = bestMatches.front();
+                const SymbolInfo* candidate = model_.find(bestMatches.front());
                 result = candidate ? candidate->returnType : std::string{};
                 break;
             }
-            if (matches.size() > 1) {
+            if (bestMatches.size() > 1) {
                 report("Ambiguous overload for unary operator '" + expression.value + "'",
                        expression.location);
                 break;
@@ -943,27 +949,34 @@ std::string SemanticAnalyzer::inferExpressionType(const ast::Expr& expression) {
 
         const auto overloads = model_.operatorOverloads.find(op);
         if (overloads != model_.operatorOverloads.end()) {
-            std::vector<SymbolId> matches;
+            int bestScore = -1;
+            std::vector<SymbolId> bestMatches;
             for (SymbolId id : overloads->second) {
                 const SymbolInfo* candidate = model_.find(id);
                 if (!candidate || candidate->arity != 2 ||
                     candidate->parameterTypes.size() != 2 ||
-                    candidate->returnType.empty()) continue;
-                if (!lhs.empty() && !rhs.empty() &&
-                    typesCompatible(candidate->parameterTypes[0], lhs) &&
-                    typesCompatible(candidate->parameterTypes[1], rhs))
-                    matches.push_back(id);
+                    candidate->returnType.empty() || lhs.empty() || rhs.empty()) continue;
+                if (!typesCompatible(candidate->parameterTypes[0], lhs) ||
+                    !typesCompatible(candidate->parameterTypes[1], rhs)) continue;
+                const int score =
+                    (canonicalType(candidate->parameterTypes[0]) == canonicalType(lhs) ? 2 : 1) +
+                    (canonicalType(candidate->parameterTypes[1]) == canonicalType(rhs) ? 2 : 1);
+                if (score > bestScore) {
+                    bestScore = score;
+                    bestMatches.clear();
+                }
+                if (score == bestScore) bestMatches.push_back(id);
             }
-            if (matches.size() == 1) {
-                model_.operatorResolutions[&expression] = matches.front();
-                const SymbolInfo* candidate = model_.find(matches.front());
+            if (bestMatches.size() == 1) {
+                model_.operatorResolutions[&expression] = bestMatches.front();
+                const SymbolInfo* candidate = model_.find(bestMatches.front());
                 result = candidate ? candidate->returnType : std::string{};
                 break;
             }
             const bool primitiveOperands = numeric(lhs) || numeric(rhs) ||
                 canonicalType(lhs) == "string" || canonicalType(rhs) == "string" ||
                 canonicalType(lhs) == "bool" || canonicalType(rhs) == "bool";
-            if (matches.size() > 1) {
+            if (bestMatches.size() > 1) {
                 report("Ambiguous overload for operator '" + op + "'", expression.location);
                 break;
             }
