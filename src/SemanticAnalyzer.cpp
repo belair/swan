@@ -1188,22 +1188,18 @@ void SemanticAnalyzer::analyzeCall(const ast::Expr& expression) {
         if (!actual.empty() &&
             !bindGenericType(callable->parameterTypes[index], actual,
                              genericNames, genericBindings)) {
-            {
-                genericInferenceValid = false;
-                report("Generic parameters of '" + callable->name +
-                       "' are inferred inconsistently from the supplied arguments",
-                       expression.arguments[index]->location);
-            }
+            genericInferenceValid = false;
+            report("Generic parameters of '" + callable->name +
+                   "' are inferred inconsistently from the supplied arguments",
+                   expression.arguments[index]->location);
         }
     }
     for (const auto& generic : callable->genericParameters) {
         if (genericBindings.find(generic) == genericBindings.end()) {
-            {
-                genericInferenceValid = false;
-                report("Cannot infer generic parameter '" + generic + "' for call to '" +
-                       callable->name + "'; provide an argument whose type determines it",
-                       expression.location);
-            }
+            genericInferenceValid = false;
+            report("Cannot infer generic parameter '" + generic + "' for call to '" +
+                   callable->name + "'; provide an argument whose type determines it",
+                   expression.location);
         }
     }
     if (!callable->genericParameters.empty()) {
@@ -1212,10 +1208,12 @@ void SemanticAnalyzer::analyzeCall(const ast::Expr& expression) {
             const auto expected = substituteGenericType(
                 callable->parameterTypes[index], genericBindings);
             const auto actual = inferExpressionType(*expression.arguments[index]);
-            if (!actual.empty() && !typesCompatible(expected, actual))
+            if (!actual.empty() && !typesCompatible(expected, actual)) {
+                genericInferenceValid = false;
                 report("Argument " + std::to_string(index + 1) + " of generic function '" +
                        callable->name + "' expects " + expected + ", got " + actual,
                        expression.arguments[index]->location);
+            }
         }
         model_.expressionTypes[&expression] = substituteGenericType(
             callable->isAsync
