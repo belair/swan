@@ -45,6 +45,14 @@ struct Stmt {
         std::vector<std::string> constraints;
     };
 
+    enum class Visibility {
+        Default,
+        Public,
+        Internal,
+        Protected,
+        Private
+    };
+
     enum class BindingKind {
         Let,
         Var,
@@ -70,7 +78,8 @@ struct Stmt {
         Field,
         Variant,
         Match,
-        MatchArm
+        MatchArm,
+        Namespace
     };
 
     Kind kind{Kind::Expression};
@@ -83,6 +92,7 @@ struct Stmt {
     bool isThread{false};
 
     BindingKind bindingKind{BindingKind::Let};
+    Visibility visibility{Visibility::Default};
 
     std::unique_ptr<Expr> expression;
     std::unique_ptr<Expr> condition;
