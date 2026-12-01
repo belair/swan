@@ -494,6 +494,24 @@ int main() {
         sawCmmDiagnostic |= diagnostic.message.find("CMM forbids") != std::string::npos;
     assert(sawCmmDiagnostic);
 
+    auto namespaceResolution = analyze(
+        "namespace Graphics\n"
+        "    fn draw() -> int\n"
+        "        return 7\n"
+        "let result int = Graphics.draw()\n");
+    assert(namespaceResolution.ok());
+    auto unknownNamespaceMember = analyze(
+        "namespace Graphics\n"
+        "    fn draw()\n"
+        "        pass\n"
+        "Graphics.erase()\n");
+    assert(!unknownNamespaceMember.ok());
+    auto namespaceIsolation = analyze(
+        "namespace Graphics\n"
+        "    let internalValue int = 1\n"
+        "let result = internalValue\n");
+    assert(!namespaceIsolation.ok());
+
     auto allocatorMember = analyze(
         "struct Heap\n"
         "    fn alloc(size int) -> int\n"
