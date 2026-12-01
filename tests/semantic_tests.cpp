@@ -405,6 +405,19 @@ int main() {
     auto invalidStringIndex = analyze(
         "let first String = \"abc\"[\"zero\"]\n");
     assert(!invalidStringIndex.ok());
+    auto tuplePatternLoop = analyze(
+        "for (value, label) in [(1, \\"one\\"), (2, \\"two\\")]\\n"
+        "    let valid bool = value > 0\\n"
+        "    print(label)\\n");
+    assert(tuplePatternLoop.ok());
+    auto nestedArrayPatternLoop = analyze(
+        "for [left, right] in [[1, 2], [3, 4]]\\n"
+        "    let sum int = left + right\\n");
+    assert(nestedArrayPatternLoop.ok());
+    auto invalidLoopPattern = analyze(
+        "for (left, right) in [1, 2]\\n"
+        "    pass\\n");
+    assert(!invalidLoopPattern.ok());
     auto numericRange = analyze(
         "for index in 0 upto 10\n"
         "    let value int = index\n");
