@@ -625,15 +625,49 @@ int main() {
     assert(!invalidOperatorArity.ok());
 
     auto typedCatchBinding = analyze(
-        "try\n"
-        "    throw \"failure\"\n"
-        "catch error Error\n"
-        "    let captured Error = error\n");
+        "fn raise(error Error) -> int\n"
+        "    try\n"
+        "        throw error\n"
+        "    catch error Error\n"
+        "        let captured Error = error\n"
+        "        return 0\n");
     assert(typedCatchBinding.ok());
     auto throwTerminatesFunction = analyze(
-        "fn fail() -> int\n"
-        "    throw \"failure\"\n");
+        "fn fail(error Error) -> int\n"
+        "    throw error\n");
     assert(throwTerminatesFunction.ok());
+    auto throwWrongType = analyze(
+        "fn fail(message String) -> int\n"
+        "    throw message\n");
+    assert(!throwWrongType.ok());
+    auto throwInteger = analyze(
+        "fn fail() -> int\n"
+        "    throw 42\n");
+    assert(!throwInteger.ok());
+    auto rethrowInsideHandler = analyze(
+        "fn relay(error Error) -> int\n"
+        "    try\n"
+        "        throw error\n"
+        "    catch Error\n"
+        "        rethrow\n");
+    assert(rethrowInsideHandler.ok());
+    auto rethrowOutsideHandler = analyze(
+        "fn relay() -> int\n"
+        "    rethrow\n");
+    assert(!rethrowOutsideHandler.ok());
+    auto rethrowWithValue = analyze(
+        "fn relay(error Error) -> int\n"
+        "    try\n"
+        "        throw error\n"
+        "    catch Error\n"
+        "        rethrow error\n");
+    assert(!rethrowWithValue.ok());
+    auto unsupportedTypedCatch = analyze(
+        "try\n"
+        "    pass\n"
+        "catch message String\n"
+        "    pass\n");
+    assert(!unsupportedTypedCatch.ok());
     auto tryExpression = analyze(
         "fn compute() -> int\n"
         "    return 42\n"
@@ -650,9 +684,9 @@ int main() {
         "        return 2\n");
     assert(exhaustiveTryReturns.ok());
     auto throwCatchReturns = analyze(
-        "fn guarded() -> int\n"
+        "fn guarded(error Error) -> int\n"
         "    try\n"
-        "        throw \"failure\"\n"
+        "        throw error\n"
         "    catch Error\n"
         "        return 0\n");
     assert(throwCatchReturns.ok());
