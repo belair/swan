@@ -1869,6 +1869,9 @@ void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
         ++tryDepth_;
         analyzeBlock(statement.body);
         --tryDepth_;
+        if (statement.alternative.empty())
+            report("A try statement requires at least one catch handler",
+                   statement.location);
         std::unordered_set<std::string> caughtTypes;
         bool hasCatchAll = false;
         for (const auto& handler : statement.alternative) {
