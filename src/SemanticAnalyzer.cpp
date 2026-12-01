@@ -1660,7 +1660,12 @@ void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
         }
         ++loopDepth_;
         enterScope();
-        if (declare(statement.name, "loop variable", statement.location)) {
+        if (statement.pattern) {
+            const std::size_t firstSymbol = model_.symbols.size();
+            bindPattern(*statement.pattern, elementType, false);
+            if (model_.symbols.size() > firstSymbol)
+                model_.declarations[&statement] = static_cast<SymbolId>(firstSymbol);
+        } else if (declare(statement.name, "loop variable", statement.location)) {
             auto& variable = scopes_[currentScope_].symbols.at(statement.name);
             variable.declaredType = elementType;
             model_.symbols[variable.id].declaredType = elementType;
