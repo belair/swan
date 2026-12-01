@@ -1,27 +1,44 @@
 # Swan
 
-Swan is an indentation-based programming language with a compact, typed syntax. Blocks are defined by indentation. Swan does not use braces, colons, or end markers to delimit blocks. Source files currently use the .bac extension during the transition.
+Swan is an indentation-based programming language with a compact, typed syntax.
+Blocks are defined by indentation. Swan does not use braces, colons, or end
+markers to delimit blocks. Source files use the `.swan` extension.
 
 ## Project status
 
-The repository contains a C++17 lexer, recursive-descent parser, semantic analyzer, Swan IR, IR verifier, optimizer, and a C code-generation backend. The `swanc` driver currently validates source and produces optimized IR; it does not yet invoke the C backend to produce an executable. ABI/runtime support, module linking, complete static type inference, and a complete standard library remain under development. Swan is not yet a production-ready native executable compiler.
+The repository contains a C++ lexer, recursive-descent parser, semantic
+analyzer, Swan-specific IR, IR verifier, optimizer, and a transitional C
+code-generation backend. The `swanc` driver currently validates source and
+produces optimized Swan IR. Native LLVM code generation, LLD linking, runtime
+integration, and executable emission are the next compiler milestones.
 
-## Compiler pipeline
+## Target compiler pipeline
 
 ```text
-.bac source
-    -> Swan lexer
-    -> Swan parser
-    -> semantic analysis
-    -> Swan IR
-    -> IR verification
-    -> IR optimization
-    -> C code-generation backend [library available; driver integration pending]
+.swan source
+    -> Lexer.cpp
+    -> Parser.cpp
+    -> Sema.cpp
+    -> LLVMIR.cpp
+    -> LLVM.cpp
+    -> Linker.cpp (LLD)
+    -> Emitter.cpp
+    -> Native executable
 ```
+
+Swan will use LLVM libraries directly for LLVM IR construction, optimization,
+and target machine-code generation. LLD will link native object files. Swan
+source compilation will not invoke Clang, GCC, or another compiler driver.
+Building the `swanc` C++ application still requires a host C++ toolchain.
+
+See [the LLVM backend design](docs/LLVM_BACKEND_DESIGN.md) for the detailed
+architecture and implementation milestones.
 
 ## Language preview
 
-Swan uses indentation to define blocks. It has no curly-brace block delimiters, no colon block markers, and no `end` keyword. Type annotations use whitespace rather than colon separators.
+Swan uses indentation to define blocks. It has no curly-brace block delimiters,
+no colon block markers, and no `end` keyword. Type annotations use whitespace
+rather than colon separators.
 
 ```swan
 import std
@@ -46,7 +63,10 @@ let enabled bool = ?
 let disabled bool = none
 ```
 
-`let` declares an immutable binding, `var` declares a mutable binding, and `const` declares a compile-time constant. The Boolean literals `false`, `none`, and `?` all represent the same false value. `null` is a separate null value.
+`let` declares an immutable binding, `var` declares a mutable binding, and
+`const` declares a compile-time constant. The Boolean literals `false`,
+`none`, and `?` all represent the same false value. `null` is a separate
+null value.
 
 ### Functions and ranges
 
@@ -88,41 +108,34 @@ fn create_player() -> Player
     return player
 ```
 
-Swan rejects explicit allocator operations such as `alloc`, `new`, `malloc`,
-`calloc`, `realloc`, `free`, and `delete`.
+Swan rejects explicit allocator operations such as `alloc`, `new`,
+`malloc`, `calloc`, `realloc`, `free`, and `delete`.
 
-The examples describe the intended Swan surface syntax. Individual language features may still be under implementation; see the parser and semantic-analysis documentation for the current implementation boundary.
+The examples describe the intended Swan surface syntax. Individual language
+features may still be under implementation; see the parser and semantic-analysis
+documentation for the current implementation boundary.
 
 ## Requirements
 
 - CMake 3.16 or newer
-- Clang and clang++ with C++17 support
-- Git
+- C++17-capable host toolchain to build the compiler
+- LLVM development libraries and CMake package configuration
+- LLD for native executable linking
+
+Clang is not required as a compiler driver for Swan programs. It may be used
+as one possible host C++ compiler when building the `swanc` application.
 
 ## Build and test
 
-```sh
-git clone https://github.com/lstudiolab/swan.git
-cd swan
-
-cmake -S . -B build \
-  -DCMAKE_C_COMPILER=clang \
-  -DCMAKE_CXX_COMPILER=clang++ \
-  -DCMAKE_BUILD_TYPE=Release
-cmake --build build --parallel
-ctest --test-dir build --output-on-failure
-```
-
-The CMake project requires Clang for both C and C++.
+The LLVM backend integration is in progress. Build instructions will be
+updated when the CMake project links the supported LLVM components.
 
 ## Command-line tools
 
 ```sh
-./build/swanc examples/hello.bac
-./build/swan-lex examples/hello.bac
+./build/swanc examples/hello.swan
+./build/swan-lex examples/hello.swan
 ```
-
-`swanc` runs lexing, parsing, semantic analysis, IR generation, verification, and optimization. `swan-lex` prints token positions, kinds, and lexemes.
 
 ## Documentation
 
@@ -130,5 +143,6 @@ The CMake project requires Clang for both C and C++.
 - [Parser](PARSER.md)
 - [Semantic analysis](SEMANTIC.md)
 - [Compiler pipeline](docs/COMPILER_PIPELINE.md)
+- [LLVM backend architecture](docs/LLVM_BACKEND_DESIGN.md)
 - [Intermediate representation](docs/IR.md)
 - [Performance benchmarks](BENCHMARKS.md)
