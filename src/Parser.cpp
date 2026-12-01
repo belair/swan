@@ -1403,9 +1403,11 @@ std::unique_ptr<E> Parser::postfix() {
         std::vector<std::string> explicitTypeArguments;
         if (check(K::Less) && looksLikeGenericCall()) {
             advance();
-            if (!check(K::Greater) && !check(K::ShiftRight) &&
-                !check(K::ShiftRightUnsigned) && !check(K::GreaterEqual) &&
-                !check(K::ShiftRightEqual)) {
+            if (check(K::Greater) || check(K::ShiftRight) ||
+                check(K::ShiftRightUnsigned) || check(K::GreaterEqual) ||
+                check(K::ShiftRightEqual)) {
+                report("Generic call argument lists cannot be empty");
+            } else {
                 do {
                     const std::size_t before = current_;
                     explicitTypeArguments.push_back(typeAnnotation());
