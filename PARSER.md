@@ -43,7 +43,7 @@ The parser handles the following syntax using indentation-delimited blocks and n
 - Trailing commas in call arguments, function parameters, enum payloads, and array literals.
 - Default function parameter expressions (required parameters cannot follow defaults), duplicate-parameter diagnostics, and guarded `match` / `case` arms.
 - Range expressions and range match patterns, plus preserved `class` and `union` aggregate tags.
-- Tuple and array destructuring declarations, expression-bodied `fn(...) => expression` lambdas, array and tuple literals (including empty and singleton tuples), calls, member access, optional member access, indexing, optional indexing, grouping, unary and postfix operators, and assignment expressions.
+- Tuple and array destructuring declarations and `for` loop bindings, expression-bodied `fn(...) => expression` lambdas, array and tuple literals (including empty and singleton tuples), calls, member access, optional member access, indexing, optional indexing, grouping, unary and postfix operators, and assignment expressions.
 - Logical, bitwise, equality, comparison, shift, arithmetic, integer-division, remainder, and exponentiation operators.
 
 Example:
