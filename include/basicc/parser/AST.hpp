@@ -83,6 +83,8 @@ struct Stmt {
     std::vector<std::unique_ptr<Stmt>> body;
     std::vector<std::unique_ptr<Stmt>> alternative;
     std::vector<std::string> parameters;
+    // Aligned with parameters; null entries mean no default was declared.
+    std::vector<std::unique_ptr<Expr>> parameterDefaults;
 };
 
 struct Program {
