@@ -2,8 +2,86 @@
 
 #include <algorithm>
 #include <functional>
+#include <limits>
 #include <unordered_set>
 #include <utility>
+
+#include <limits>
+#include <stdexcept>
+
+namespace basicc::frontend {
+
+SourceFileId SourceManager::addSource(
+    std::string name,
+    std::string contents
+) {
+    if (name.empty()) throw std::invalid_argument("source name must not be empty");
+    if (names_.find(name) != names_.end())
+        throw std::invalid_argument("source is already registered: " + name);
+    if (files_.size() >= std::numeric_limits<std::uint32_t>::max())
+        throw std::overflow_error("source file ID space is exhausted");
+
+    SourceFile file;
+    file.id.value = static_cast<std::uint32_t>(files_.size() + 1);
+    file.name = std::move(name);
+    file.contents = std::move(contents);
+    file.lineStarts.push_back(0);
+    for (std::size_t i = 0; i < file.contents.size(); ++i) {
+        if (file.contents[i] == '\\n') file.lineStarts.push_back(i + 1);
+    }
+
+    const SourceFileId id = file.id;
+    files_.push_back(std::move(file));
+    names_.emplace(files_.back().name, id);
+    return id;
+}
+
+const SourceFile* SourceManager::getSource(SourceFileId id) const noexcept {
+    if (!id.valid() || id.value > files_.size()) return nullptr;
+    return &files_[static_cast<std::size_t>(id.value - 1)];
+}
+
+const SourceFile* SourceManager::findSource(std::string_view name) const noexcept {
+    for (const SourceFile& file : files_) {
+        if (file.name == name) return &file;
+    }
+    return nullptr;
+}
+
+std::optional<SourceLocation> SourceManager::getLocation(
+    SourceFileId id,
+    std::size_t byteOffset
+) const noexcept {
+    const SourceFile* file = getSource(id);
+    if (file == nullptr || byteOffset > file->contents.size()) return std::nullopt;
+
+    const auto line = std::upper_bound(
+        file->lineStarts.begin(), file->lineStarts.end(), byteOffset
+    );
+    const std::size_t lineIndex =
+        static_cast<std::size_t>(line - file->lineStarts.begin() - 1);
+    SourceLocation location;
+    location.offset = byteOffset;
+    location.line = lineIndex + 1;
+    location.column = byteOffset - file->lineStarts[lineIndex] + 1;
+    return location;
+}
+
+std::optional<std::string_view> SourceManager::slice(SourceSpan span) const noexcept {
+    const SourceFile* file = getSource(span.file);
+    if (file == nullptr || span.begin > span.end ||
+        span.end > file->contents.size()) return std::nullopt;
+    return std::string_view(file->contents).substr(span.begin, span.end - span.begin);
+}
+
+pipeline::StageResult SourceManager::run() {
+    pipeline::StageResult result;
+    result.state = pipeline::StageState::Implemented;
+    result.stage = "source manager";
+    return result;
+}
+
+} // namespace basicc::frontend
 
 namespace basicc::frontend {
 
