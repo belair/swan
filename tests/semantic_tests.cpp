@@ -302,6 +302,24 @@ int main() {
         "    return await compute(41)\n");
     assert(asyncAwait.ok());
 
+    auto taskTypeAnnotation = analyze(
+        "async fn compute() -> int\n"
+        "    return 42\n"
+        "let task Task<int> = compute()\n");
+    assert(taskTypeAnnotation.ok());
+    auto genericTaskInference = analyze(
+        "async fn compute() -> int\n"
+        "    return 42\n"
+        "fn preserve<T>(task Task<T>) -> Task<T>\n"
+        "    return task\n"
+        "let task Task<int> = preserve(compute())\n");
+    assert(genericTaskInference.ok());
+    auto unknownTaskPayload = analyze(
+        "async fn compute() -> int\n"
+        "    return 42\n"
+        "let task Task<Missing> = compute()\n");
+    assert(!unknownTaskPayload.ok());
+
     auto nestedClosure = analyze(
         "fn outer(value int) -> int\n"
         "    var offset int = 5\n"
