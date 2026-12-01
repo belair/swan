@@ -1004,9 +1004,13 @@ void SemanticAnalyzer::analyzeCall(const ast::Expr& expression) {
         (expression.arguments.size() < callable->minArity ||
          expression.arguments.size() > callable->arity)) {
         std::ostringstream message;
-        message << "Function '" << callable->name << "' expects between "
-                << callable->minArity << " and " << callable->arity
-                << " argument(s), but " << expression.arguments.size() << " provided";
+        message << "Function '" << callable->name << "' expects ";
+        if (callable->minArity == callable->arity) {
+            message << callable->arity;
+        } else {
+            message << "between " << callable->minArity << " and " << callable->arity;
+        }
+        message << " argument(s), but " << expression.arguments.size() << " provided";
         report(message.str(), expression.location);
         return;
     }
