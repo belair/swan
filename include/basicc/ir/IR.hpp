@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace basicc::ir {
@@ -69,6 +70,7 @@ struct Instruction {
     std::string text;
     SourceLocation location{};
     SymbolId symbol{InvalidSymbol};
+    std::vector<std::pair<std::string, std::string>> genericTypeArguments;
 };
 
 struct Terminator {
@@ -108,6 +110,9 @@ struct Function {
     Type returnType{};
     bool external{false};
     bool isAsync{false};
+    bool isGenericTemplate{false};
+    SymbolId genericSpecializationOf{InvalidSymbol};
+    std::vector<std::string> genericParameters;
     std::vector<Parameter> parameters;
     std::vector<Parameter> captures;
     std::vector<BasicBlock> blocks;
