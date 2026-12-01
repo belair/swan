@@ -110,7 +110,7 @@ Exponentiation binds more tightly than a leading unary sign, so `-2 ** 3` parses
 
 The AST is defined in `include/basicc/parser/AST.hpp`. Expressions and statements own their children. The parser preserves optional postfix-access information in the AST instead of encoding it into member names.
 
-Generic declaration parameters and their `is` constraints are retained in `Stmt::genericParameters`. For example, `fn compare<T is Comparable & Equatable>(left T, right T)` and `struct Box<T>` are represented without losing constraint metadata. This is parser/AST support; generic name binding, constraint solving, specialization, and generic code generation are not yet implemented.
+Generic declaration parameters and their `is` constraints are retained in `Stmt::genericParameters`. For example, `fn compare<T is Comparable & Equatable>(left T, right T)` and `struct Box<T>` are represented without losing constraint metadata. Generic function parameters are bound during semantic analysis, call-site type arguments are inferred or accepted explicitly, trait constraints are resolved, and concrete generic functions are specialized before backend lowering. Generic type declaration instantiation remains limited.
 
 The parser returns a `ParseResult` containing the program and diagnostics. Default parameter expressions are retained in the AST; semantic analysis checks their types and permits calls to omit trailing defaulted arguments. A failed parse may contain a partial AST for diagnostic tooling, but semantic analysis must only consume a successful result. The preferred semantic analyzer entry point accepts the `ParseResult` directly.
 
