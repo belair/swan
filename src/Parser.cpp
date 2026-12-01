@@ -491,7 +491,11 @@ std::string Parser::typeAnnotation() {
     if (match(K::Less)) {
         std::vector<std::string> arguments;
 
-        if (!check(K::Greater)) {
+        if (check(K::Greater) || check(K::ShiftRight) ||
+            check(K::ShiftRightUnsigned) || check(K::GreaterEqual) ||
+            check(K::ShiftRightEqual)) {
+            report("Generic type argument lists cannot be empty");
+        } else {
             do {
                 const std::size_t before = current_;
                 arguments.push_back(typeAnnotation());
@@ -842,6 +846,16 @@ std::unique_ptr<S> Parser::functionDeclaration(bool isExtern, bool isOperator) {
             }
 
             std::string parameter = advance().lexeme;
+            const bool duplicateParameter = std::any_of(
+                node->parameters.begin(), node->parameters.end(),
+                [&](const std::string& existing) {
+                    const std::size_t separator = existing.find(':');
+                    return existing.substr(0, separator) == parameter;
+                }
+            );
+            if (duplicateParameter) {
+                report("Duplicate function parameter '" + parameter + "'");
+            }
 
             if (isTypeStart(peek().kind)) {
                 parameter += ":" + typeAnnotation();
@@ -1493,6 +1507,13 @@ std::unique_ptr<E> Parser::lambdaExpression() {
                 break;
             }
             std::string parameter = advance().lexeme;
+            if (std::any_of(node->parameters.begin(), node->parameters.end(),
+                [&](const std::string& existing) {
+                    const std::size_t separator = existing.find(':');
+                    return existing.substr(0, separator) == parameter;
+                })) {
+                report("Duplicate lambda parameter '" + parameter + "'");
+            }
             if (isTypeStart(peek().kind)) {
                 parameter += ":" + typeAnnotation();
             }
