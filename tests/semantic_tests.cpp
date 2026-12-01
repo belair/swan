@@ -187,6 +187,32 @@ int main() {
         "    return apply(increment, 41)\n");
     assert(dynamicFunctionValue.ok());
 
+    auto expressionLambda = analyze(
+        "let increment = fn(value:int) -> int => value + 1\\n"
+        "let result int = increment(41)\\n");
+    assert(expressionLambda.ok());
+    auto lambdaCapture = analyze(
+        "let offset int = 5\\n"
+        "let addOffset = fn(value:int) -> int => value + offset\\n"
+        "let result int = addOffset(37)\\n");
+    assert(lambdaCapture.ok());
+    auto blockLambda = analyze(
+        "let increment = fn(value:int) -> int\\n"
+        "    let next int = value + 1\\n"
+        "    return next\\n"
+        "let result int = increment(41)\\n");
+    assert(blockLambda.ok());
+    auto lambdaParameterMissingType = analyze(
+        "let callback = fn(value) => value\\n");
+    assert(!lambdaParameterMissingType.ok());
+    auto lambdaReturnMismatch = analyze(
+        "let callback = fn(value:int) -> String => value\\n");
+    assert(!lambdaReturnMismatch.ok());
+    auto lambdaCallArgumentMismatch = analyze(
+        "let increment = fn(value:int) -> int => value + 1\\n"
+        "increment(\\"wrong\\")\\n");
+    assert(!lambdaCallArgumentMismatch.ok());
+
     auto genericIdentity = analyze(
         "fn identity<T>(value T) -> T\n"
         "    return value\n"
