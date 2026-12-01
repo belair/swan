@@ -13,7 +13,7 @@ constexpr NodeId InvalidNode = 0;
 enum class NodeKind {
     Program, Variable, ExpressionStatement, If, Guard, While, Loop, Block,
     For, Function, Return, Import, Export, Type, Struct, Enum, Field, Variant,
-    Match, MatchArm, Namespace, Try, Catch,
+    Match, MatchArm, Namespace, Trait, Impl, Try, Catch,
     Identifier, Integer, Float, String, Boolean, Null, Array, Tuple, Unary,
     Binary, Assignment, Call, Member, Index, Group, Lambda
 };
