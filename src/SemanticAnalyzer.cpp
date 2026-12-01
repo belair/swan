@@ -193,6 +193,8 @@ struct SemanticAnalyzer::Symbol {
     bool compileTimeConstant{false};
     bool isAsync{false};
     bool isThread{false};
+    bool isOperator{false};
+    std::string operatorSymbol;
     std::vector<std::string> parameterTypes;
     std::vector<std::string> genericParameters;
     std::string returnType;
@@ -359,6 +361,10 @@ void SemanticAnalyzer::predeclare(const ast::Stmt& statement) {
             model_.symbols[symbol.id].genericParameters = symbol.genericParameters;
             symbol.isAsync = statement.isAsync;
             symbol.isThread = statement.isThread;
+            symbol.isOperator = statement.isOperator;
+            symbol.operatorSymbol = statement.operatorSymbol;
+            if (statement.isOperator)
+                model_.operatorOverloads[statement.operatorSymbol].push_back(symbol.id);
             model_.symbols[symbol.id].arity = symbol.arity;
             model_.symbols[symbol.id].minArity = symbol.minArity;
             model_.symbols[symbol.id].isExtern = statement.isExtern;
@@ -818,6 +824,38 @@ std::string SemanticAnalyzer::inferExpressionType(const ast::Expr& expression) {
     case K::Unary: {
         const auto operand = expression.right
             ? inferExpressionType(*expression.right) : std::string{};
+        const auto overloads = model_.operatorOverloads.find(expression.value);
+        if (overloads != model_.operatorOverloads.end() &&
+            (expression.value == "+" || expression.value == "-" ||
+             expression.value == "~")) {
+            std::vector<SymbolId> matches;
+            for (SymbolId id : overloads->second) {
+                const SymbolInfo* candidate = model_.find(id);
+                if (candidate && candidate->arity == 1 &&
+                    candidate->parameterTypes.size() == 1 &&
+                    !candidate->returnType.empty() &&
+                    typesCompatible(candidate->parameterTypes.front(), operand))
+                    matches.push_back(id);
+            }
+            if (matches.size() == 1) {
+                model_.operatorResolutions[&expression] = matches.front();
+                const SymbolInfo* candidate = model_.find(matches.front());
+                result = candidate ? candidate->returnType : std::string{};
+                break;
+            }
+            if (matches.size() > 1) {
+                report("Ambiguous overload for unary operator '" + expression.value + "'",
+                       expression.location);
+                break;
+            }
+            const std::string canonicalOperand = canonicalType(operand);
+            if (canonicalOperand != "int" && canonicalOperand != "float") {
+                report("No unary operator '" + expression.value +
+                       "' overload matches operand type " + operand,
+                       expression.location);
+                break;
+            }
+        }
         if (expression.value == "await") {
             if (asyncDepth_ == 0)
                 report("'await' is only valid inside an async function", expression.location);
@@ -894,6 +932,38 @@ std::string SemanticAnalyzer::inferExpressionType(const ast::Expr& expression) {
         const auto rhs = expression.right
             ? inferExpressionType(*expression.right) : std::string{};
         const auto& op = expression.value;
+
+        const auto overloads = model_.operatorOverloads.find(op);
+        if (overloads != model_.operatorOverloads.end()) {
+            std::vector<SymbolId> matches;
+            for (SymbolId id : overloads->second) {
+                const SymbolInfo* candidate = model_.find(id);
+                if (!candidate || candidate->arity != 2 ||
+                    candidate->parameterTypes.size() != 2 ||
+                    candidate->returnType.empty()) continue;
+                if (typesCompatible(candidate->parameterTypes[0], lhs) &&
+                    typesCompatible(candidate->parameterTypes[1], rhs))
+                    matches.push_back(id);
+            }
+            if (matches.size() == 1) {
+                model_.operatorResolutions[&expression] = matches.front();
+                const SymbolInfo* candidate = model_.find(matches.front());
+                result = candidate ? candidate->returnType : std::string{};
+                break;
+            }
+            const bool primitiveOperands = numeric(lhs) || numeric(rhs) ||
+                canonicalType(lhs) == "string" || canonicalType(rhs) == "string" ||
+                canonicalType(lhs) == "bool" || canonicalType(rhs) == "bool";
+            if (matches.size() > 1) {
+                report("Ambiguous overload for operator '" + op + "'", expression.location);
+                break;
+            }
+            if (!primitiveOperands) {
+                report("No operator '" + op + "' overload matches operand types " +
+                       lhs + " and " + rhs, expression.location);
+                break;
+            }
+        }
 
         if (op == "&&" || op == "||" || op == "and" || op == "or" || op == "^^") {
             if ((!lhs.empty() && canonicalType(lhs) != "bool") ||
@@ -1486,6 +1556,17 @@ void SemanticAnalyzer::analyzeFunction(const ast::Stmt& statement) {
     asyncDepth_ = statement.isAsync ? enclosingAsyncDepth + 1 : 0;
     tryDepth_ = 0;
     currentReturnType_ = statement.annotation;
+    if (statement.isOperator) {
+        const bool unaryOperator = statement.operatorSymbol == "+" ||
+            statement.operatorSymbol == "-" || statement.operatorSymbol == "~";
+        const std::size_t expectedArity = unaryOperator ? 1 : 2;
+        if (statement.parameters.size() != expectedArity) {
+            report("Operator '" + statement.operatorSymbol + "' requires " +
+                   std::to_string(expectedArity) + " parameter(s)", statement.location);
+        }
+        if (statement.annotation.empty())
+            report("Operator declarations require an explicit return type", statement.location);
+    }
     ++functionDepth_;
     enterScope();
     for (const auto& generic : statement.genericParameters) {
@@ -1636,10 +1717,6 @@ void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
         break;
     }
     case K::Function:
-        if (statement.isOperator) {
-            report("Operator declarations are parsed but operator resolution and lowering are not yet supported",
-                   statement.location);
-        }
         analyzeFunction(statement);
         break;
     case K::If:
