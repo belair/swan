@@ -592,5 +592,27 @@ int main() {
         assert(!alias->expression);
     }
 
+    {
+        const auto parsed = parse(
+            "let present = value is Array<Int>\n"
+            "let converted = value as Array<Int>\n"
+            "let found = item in items\n"
+            "let fallback = value ?? defaultValue\n");
+        assert(parsed.ok());
+        const auto& isTest = parsed.program.statements[0]->expression;
+        assert(isTest->kind == basicc::ast::Expr::Kind::Binary);
+        assert(isTest->value == "is");
+        assert(isTest->right->value == "Array<Int>");
+        const auto& cast = parsed.program.statements[1]->expression;
+        assert(cast->value == "as");
+        assert(cast->right->value == "Array<Int>");
+        const auto& membership = parsed.program.statements[2]->expression;
+        assert(membership->kind == basicc::ast::Expr::Kind::Binary);
+        assert(membership->value == "in");
+        const auto& coalesce = parsed.program.statements[3]->expression;
+        assert(coalesce->kind == basicc::ast::Expr::Kind::Binary);
+        assert(coalesce->value == "??");
+    }
+
     return 0;
 }
