@@ -1527,6 +1527,21 @@ void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
             }
         }
         break;
+    case K::Namespace: {
+        const auto declaration = model_.declarations.find(&statement);
+        if (declaration == model_.declarations.end()) break;
+        const auto scope = namespaceScopeIndices_.find(declaration->second);
+        if (scope == namespaceScopeIndices_.end()) {
+            report("Namespace '" + statement.name + "' has no semantic scope",
+                   statement.location);
+            break;
+        }
+        const auto enclosingScope = currentScope_;
+        currentScope_ = scope->second;
+        analyzeStatements(statement.body);
+        currentScope_ = enclosingScope;
+        break;
+    }
     case K::Struct:
     case K::Enum:
         analyzeAggregate(statement);
