@@ -457,12 +457,13 @@ std::unique_ptr<S> Parser::variableDeclaration(S::BindingKind bindingKind) {
         consume(K::Identifier, "Expected variable name");
     }
 
-    if (isTypeStart(peek().kind) &&
-        (peek(1).kind == K::Equal ||
-         peek(1).kind == K::Less ||
-         peek(1).kind == K::Question ||
-         peek(1).kind == K::LeftBracket ||
-         peek(1).kind == K::Dot)) {
+    if (peek().kind == K::LeftParen ||
+        (isTypeToken(peek().kind) &&
+         (peek(1).kind == K::Equal ||
+          peek(1).kind == K::Less ||
+          peek(1).kind == K::Question ||
+          peek(1).kind == K::LeftBracket ||
+          peek(1).kind == K::Dot))) {
         node->annotation = typeAnnotation();
     } else if (match(K::QuestionQuestion)) {
         node->annotation = "optional";
@@ -1260,7 +1261,14 @@ std::unique_ptr<E> Parser::primary() {
     case K::LeftParen: {
         advance();
 
-        auto first = check(K::RightParen) ? nullptr : expression();
+        if (match(K::RightParen)) {
+            auto emptyTuple = std::make_unique<E>();
+            emptyTuple->kind = E::Kind::Tuple;
+            emptyTuple->location = token.location;
+            return emptyTuple;
+        }
+
+        auto first = expression();
         if (match(K::Comma)) {
             auto tuple = std::make_unique<E>();
             tuple->kind = E::Kind::Tuple;
