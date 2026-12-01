@@ -220,6 +220,14 @@ void SemanticAnalyzer::validateTypeName(const std::string& name, SourceLocation 
             validateTypeName(argument, location);
         return;
     }
+    const auto arrayArguments = genericTypeArguments(name, "Array");
+    if (!arrayArguments.empty()) {
+        if (arrayArguments.size() != 1)
+            report("Array types require exactly one element type", location);
+        for (const std::string& argument : arrayArguments)
+            validateTypeName(argument, location);
+        return;
+    }
     const auto* symbol = lookup(name);
     const bool builtin = std::find(options_.builtinTypes.begin(), options_.builtinTypes.end(), name)
                          != options_.builtinTypes.end();
