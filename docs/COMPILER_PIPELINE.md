@@ -13,6 +13,7 @@ Source.swan
     -> HIR.cpp
     -> Sema.cpp
     -> TraitResolution.cpp
+    -> THIR.cpp
     -> Monomorphization.cpp
     -> THIR.cpp
     -> SIL.cpp
@@ -45,12 +46,15 @@ The current `swanc` driver has:
    every successfully parsed source file and exposed in the compilation result.
 3. Semantic analyzer.
 4. Built-in trait-constraint resolution and basic user-defined trait/implementation validation.
-5. Generic function collection and specialization, integrated into the current IR pipeline.
+5. THIR semantic annotation and verification, integrated into the production compiler.
+6. Generic function collection and specialization, integrated into the current IR pipeline.
 6. Swan-specific IR generation, verification, and optimization.
 7. A legacy C code-generation library.
 
 The current `swanc` driver still uses the legacy Swan IR after semantic
-analysis. HIR is currently a verified side representation; THIR, SIL, MIR,
+analysis. HIR and THIR are verified source/typed side representations; THIR
+attaches semantic expression types and resolved symbol identities to HIR nodes.
+SIL, MIR,
 CMM, LLVM lowering, native object emission, linking, and executable emission
 are not yet integrated. The legacy C backend is transitional and will be
 removed after the LLVM backend reaches feature parity.
@@ -66,7 +70,7 @@ removed after the LLVM backend reaches feature parity.
   plans.
 - **TraitResolution.cpp:** validates each inferred generic substitution against its declared trait constraints before IR generation; rejects unknown traits and unsupported conformances. Built-in primitive/composite conformances and basic user-defined trait/`impl` contract validation are implemented. The current implementation checks required method names, arity, parameter and return type spellings, duplicate implementations, and unknown targets. Trait method dispatch, associated types, default methods, generic implementations, blanket implementations, and orphan/coherence rules are not implemented yet.
 - **Monomorphization.cpp:** collect concrete generic call-site substitutions, create one specialized function per unique type-argument set, remap cloned local symbols, and rewrite calls before backend lowering. Trait-conformance validation remains the responsibility of trait resolution.
-- **THIR.cpp / SIL.cpp / MIR.cpp / CMM:** typed lowering, demand-driven optimization, control/data-flow construction, and compiler-managed storage/lifetime analysis; these stages remain under implementation.
+- **THIR.cpp:** attaches semantic expression types, declaration symbols, resolved references, and function parameter symbol IDs to HIR nodes. The THIR module and verifier run in the production compiler. SIL, MIR, and CMM remain under implementation.
 - **LLVMIR.cpp:** typed semantic model to verified LLVM module.
 - **LLVM.cpp:** LLVM optimization and target-specific object/assembly emission.
 - **Linker.cpp:** LLD-based linking of object files, Swan runtime, and platform
