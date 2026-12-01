@@ -39,9 +39,9 @@ The parser handles the following syntax using indentation-delimited blocks and n
 - `if` / `else if` / `else`, `guard` / `else`, `while`, `loop`, `for` / `in`, and `for` / `upto`.
 - `match` / `case`, `switch` as a match alias, `try` / `catch` clauses (including typed bindings and catch-all clauses), return, break, continue, pass, and nested blocks.
 - `static`, `inline`, `final`, `pre`, and `post` declaration modifiers are retained as AST metadata.
-- Generic function, struct, and enum declarations; generic parameters may declare `is` constraints joined with `&`. Qualified and nested generic type annotations, optional type suffixes, and array type suffixes.
+- Generic function, struct, and enum declarations; generic parameters may declare `is` constraints joined with `&`. Qualified and nested generic type annotations, explicit generic call arguments (including nested types), optional type suffixes, and array type suffixes.
 - Trailing commas in call arguments, function parameters, enum payloads, and array literals.
-- Default function parameter expressions (required parameters cannot follow defaults) and guarded `match` / `case` arms.
+- Default function parameter expressions (required parameters cannot follow defaults), duplicate-parameter diagnostics, and guarded `match` / `case` arms.
 - Range expressions and range match patterns, plus preserved `class` and `union` aggregate tags.
 - Tuple and array destructuring declarations, expression-bodied `fn(...) => expression` lambdas, array and tuple literals (including empty and singleton tuples), calls, member access, optional member access, indexing, optional indexing, grouping, unary and postfix operators, and assignment expressions.
 - Logical, bitwise, equality, comparison, shift, arithmetic, integer-division, remainder, and exponentiation operators.
