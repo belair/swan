@@ -1449,6 +1449,7 @@ void collectFunctions(
         if (statement->kind == ast::Stmt::Kind::Function) {
             functions.push_back(statement.get());
         }
+        if (statement->kind == ast::Stmt::Kind::Trait) continue;
 
         collectFunctions(statement->body, functions);
         collectFunctions(statement->alternative, functions);
