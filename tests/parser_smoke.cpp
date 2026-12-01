@@ -349,15 +349,15 @@ int main() {
 
     {
         const auto parsed = parse(
-            "fn identity<T>(value T) -> T\\n"
-            "    return value\\n"
-            "fn compare<T is Comparable & Equatable>(left T, right T) -> bool\\n"
-            "    return left == right\\n"
-            "struct Box<T>\\n"
-            "    value T\\n"
-            "enum Outcome<T, E>\\n"
-            "    Success(value T)\\n"
-            "    Failure(error E)\\n");
+            "fn identity<T>(value T) -> T\n"
+            "    return value\n"
+            "fn compare<T is Comparable & Equatable>(left T, right T) -> bool\n"
+            "    return left == right\n"
+            "struct Box<T>\n"
+            "    value T\n"
+            "enum Outcome<T, E>\n"
+            "    Success(value T)\n"
+            "    Failure(error E)\n");
         assert(parsed.ok());
         const auto& identity = parsed.program.statements[0];
         assert(identity->genericParameters.size() == 1);
@@ -384,19 +384,19 @@ int main() {
 
     {
         const auto parsed = parse(
-            "fn invalid<T, T>(value T) -> T\\n"
-            "    return value\\n");
+            "fn invalid<T, T>(value T) -> T\n"
+            "    return value\n");
         assert(!parsed.ok());
     }
 
 
     {
         const auto parsed = parse(
-            "let (x, y) = point\\n"
-            "let [first, second] = values\\n"
-            "let (head, (middle, tail)) = nested\\n"
-            "let transform = fn(value int) -> int => value * 2\\n"
-            "let add = fn(left int, right int) => left + right\\n");
+            "let (x, y) = point\n"
+            "let [first, second] = values\n"
+            "let (head, (middle, tail)) = nested\n"
+            "let transform = fn(value int) -> int => value * 2\n"
+            "let add = fn(left int, right int) => left + right\n");
         assert(parsed.ok());
         assert(parsed.program.statements.size() == 5);
 
@@ -427,7 +427,7 @@ int main() {
     }
 
     {
-        const auto parsed = parse("let (x, [y, z]) = values\\n");
+        const auto parsed = parse("let (x, [y, z]) = values\n");
         assert(parsed.ok());
         assert(parsed.program.statements[0]->pattern->arguments[1]->kind ==
                basicc::ast::Expr::Kind::Array);
