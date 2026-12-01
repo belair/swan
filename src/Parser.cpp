@@ -33,6 +33,7 @@ bool isBlockStatement(const ast::Stmt& statement) {
     case Kind::Struct:
     case Kind::Enum:
     case Kind::Match:
+    case Kind::Namespace:
         return true;
     case Kind::Function:
         return !statement.isExtern;
@@ -207,6 +208,20 @@ ParseResult Parser::parse() {
 }
 
 std::unique_ptr<S> Parser::declaration() {
+    if (check(K::KwReserved)) {
+        S::Visibility visibility = S::Visibility::Default;
+        if (peek().lexeme == "public") visibility = S::Visibility::Public;
+        else if (peek().lexeme == "internal") visibility = S::Visibility::Internal;
+        else if (peek().lexeme == "protected") visibility = S::Visibility::Protected;
+        else if (peek().lexeme == "private") visibility = S::Visibility::Private;
+        if (visibility != S::Visibility::Default) {
+            advance();
+            auto member = declaration();
+            if (member) member->visibility = visibility;
+            return member;
+        }
+    }
+
     if (match(K::KwExtern)) {
         if (!match(K::KwFn)) {
             report("'extern' must be followed by 'fn'");
@@ -291,10 +306,8 @@ std::unique_ptr<S> Parser::declaration() {
     }
 
     if (check(K::KwReserved) && peek().lexeme == "namespace") {
-        report("Namespace declarations are not represented by the current AST");
         advance();
-        synchronize();
-        return nullptr;
+        return simpleDeclaration(S::Kind::Namespace);
     }
 
     return statement();
@@ -765,7 +778,7 @@ std::unique_ptr<S> Parser::simpleDeclaration(S::Kind kind) {
             report("Expected '=' and aliased type");
         }
     } else if (kind == S::Kind::Struct || kind == S::Kind::Enum ||
-               kind == S::Kind::Block) {
+               kind == S::Kind::Block || kind == S::Kind::Namespace) {
         const int oldMode = aggregateMode_;
         aggregateMode_ = kind == S::Kind::Struct ? 1 :
                          kind == S::Kind::Enum ? 2 : 0;
@@ -834,12 +847,6 @@ std::vector<std::unique_ptr<S>> Parser::block() {
 }
 
 std::unique_ptr<S> Parser::statement() {
-    if (aggregateMode_ == 1 &&
-        check(K::KwReserved) &&
-        (peek().lexeme == "public" || peek().lexeme == "private")) {
-        advance();
-    }
-
     if (aggregateMode_ == 1 && check(K::Identifier)) {
         auto node = std::make_unique<S>();
         node->kind = S::Kind::Field;
