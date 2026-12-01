@@ -1667,6 +1667,32 @@ void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
             }
         }
         break;
+    case K::Trait: {
+        std::unordered_set<std::string> methods;
+        for (const auto& method : statement.body) {
+            if (!method || method->kind != K::Function) {
+                if (method)
+                    report("Trait bodies may contain only function signatures",
+                           method->location);
+                continue;
+            }
+            if (!methods.insert(method->name).second)
+                report("Duplicate method '" + method->name +
+                       "' in trait '" + statement.name + "'", method->location);
+            for (const auto& parameter : method->parameters) {
+                const auto separator = parameter.find(':');
+                if (separator != std::string::npos)
+                    validateTypeName(parameter.substr(separator + 1), method->location);
+            }
+            validateTypeName(method->annotation, method->location);
+        }
+        break;
+    }
+    case K::Impl:
+        for (const auto& method : statement.body)
+            if (method && method->kind == K::Function)
+                analyzeFunction(*method);
+        break;
     case K::Struct:
     case K::Enum:
         analyzeAggregate(statement);
@@ -1802,7 +1828,7 @@ AnalysisResult SemanticAnalyzer::analyze(const ast::Program& program) {
 
     // Collect trait contracts and implementations after declaration analysis so
     // their method signatures are fully available to trait resolution.
-    const collectTraits = [&](const auto& self,
+    const auto collectTraits = [&](const auto& self,
         const std::vector<std::unique_ptr<ast::Stmt>>& statements) -> void {
         for (const auto& statement : statements) {
             if (!statement) continue;
