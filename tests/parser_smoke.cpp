@@ -637,8 +637,10 @@ int main() {
         const auto parsed = parse(
             "let transform = fn(value int) -> int\n"
             "    let doubled = value * 2\n"
-            "    return doubled\n");
+            "    return doubled\n"
+            "let after int = transform(21)\n");
         assert(parsed.ok());
+        assert(parsed.program.statements.size() == 2);
         const auto& lambda = parsed.program.statements[0]->expression;
         assert(lambda->kind == basicc::ast::Expr::Kind::Lambda);
         assert(!lambda->left);
