@@ -309,5 +309,35 @@ int main() {
         assert(match->body[0]->condition->value == "ready");
     }
 
+    {
+        const auto parsed = parse(
+            "let point (int, String) = (4, \"north\")\n"
+            "fn origin() -> (int, int)\n"
+            "    return (0, 0)\n"
+            "let unit = ()\n"
+            "let singleton = (42,)\n");
+        assert(parsed.ok());
+        assert(parsed.program.statements.size() == 4);
+
+        const auto& point = parsed.program.statements[0];
+        assert(point->annotation == "(int,String)");
+        assert(point->expression->kind == basicc::ast::Expr::Kind::Tuple);
+        assert(point->expression->arguments.size() == 2);
+
+        const auto& origin = parsed.program.statements[1];
+        assert(origin->annotation == "(int,int)");
+        assert(origin->body[0]->expression->kind ==
+               basicc::ast::Expr::Kind::Tuple);
+
+        const auto& unit = parsed.program.statements[2];
+        assert(unit->expression->kind == basicc::ast::Expr::Kind::Tuple);
+        assert(unit->expression->arguments.empty());
+
+        const auto& singleton = parsed.program.statements[3];
+        assert(singleton->expression->kind ==
+               basicc::ast::Expr::Kind::Tuple);
+        assert(singleton->expression->arguments.size() == 1);
+    }
+
     return 0;
 }
