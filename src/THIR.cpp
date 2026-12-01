@@ -25,6 +25,7 @@ Type makeType(const std::string& spelling) {
     else if (spelling == "string" || spelling == "String" || spelling == "str" ||
              spelling == "Str") type.category = TypeCategory::String;
     else if (spelling == "null") type.category = TypeCategory::Null;
+    else if (spelling == "never") type.category = TypeCategory::Never;
     else if (spelling.find("Array<") == 0 || spelling.find("array<") == 0)
         type.category = TypeCategory::Array;
     else if (spelling.find("Task<") == 0 || spelling.find("Task") == 0)
