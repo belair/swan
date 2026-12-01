@@ -53,6 +53,8 @@ NodeKind statementKind(ast::Stmt::Kind kind) {
     case ast::Stmt::Kind::Match: return NodeKind::Match;
     case ast::Stmt::Kind::MatchArm: return NodeKind::MatchArm;
     case ast::Stmt::Kind::Namespace: return NodeKind::Namespace;
+    case ast::Stmt::Kind::Trait: return NodeKind::Trait;
+    case ast::Stmt::Kind::Impl: return NodeKind::Impl;
     case ast::Stmt::Kind::Try: return NodeKind::Try;
     case ast::Stmt::Kind::Catch: return NodeKind::Catch;
     }
