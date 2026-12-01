@@ -467,6 +467,28 @@ int main() {
 
     {
         const auto parsed = parse(
+            "trait Printable<T>\n"
+            "    fn display(value T) -> String\n"
+            "impl Printable for Player\n"
+            "    fn display(value Player) -> String\n"
+            "        return \"player\"\n");
+        assert(parsed.ok());
+        assert(parsed.program.statements.size() == 2);
+        const auto& trait = parsed.program.statements[0];
+        assert(trait->kind == basicc::ast::Stmt::Kind::Trait);
+        assert(trait->name == "Printable");
+        assert(trait->genericParameters.size() == 1);
+        assert(trait->body.size() == 1);
+        assert(trait->body[0]->kind == basicc::ast::Stmt::Kind::Function);
+        const auto& implementation = parsed.program.statements[1];
+        assert(implementation->kind == basicc::ast::Stmt::Kind::Impl);
+        assert(implementation->name == "Printable");
+        assert(implementation->annotation == "Player");
+        assert(implementation->body.size() == 1);
+    }
+
+    {
+        const auto parsed = parse(
             "fn load()\n"
             "    try\n"
             "        throw Failure()\n"
