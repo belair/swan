@@ -39,12 +39,12 @@ int main() {
     assert(genericSpecializations == 2);
 
     const std::string nestedGenericSource =
-        "fn inner<U>(value U) -> U\\n"
-        "    return value\\n"
-        "fn outer<T>(value T) -> T\\n"
-        "    return inner(value)\\n"
-        "fn main() -> int\\n"
-        "    return outer(42)\\n";
+        "fn inner<U>(value U) -> U\n"
+        "    return value\n"
+        "fn outer<T>(value T) -> T\n"
+        "    return inner(value)\n"
+        "fn main() -> int\n"
+        "    return outer(42)\n";
     const basicc::CompilationResult nestedGenericResult =
         compiler.compile(nestedGenericSource, "nested-generic.swan");
     assert(nestedGenericResult.ok());
