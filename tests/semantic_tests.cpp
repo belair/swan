@@ -598,6 +598,10 @@ int main() {
     assert(operatorOverloadResolution.ok());
     assert(operatorOverloadResolution.model.operatorOverloads.at("+").size() == 2);
     assert(operatorOverloadResolution.model.operatorResolutions.size() == 3);
+    auto genericOperatorUnsupported = analyze(
+        "operator +<T>(left T, right T) -> T\n"
+        "    return left\n");
+    assert(!genericOperatorUnsupported.ok());
     auto ambiguousOperatorOverload = analyze(
         "struct Vec\n"
         "    x int\n"
