@@ -194,6 +194,22 @@ int main() {
         "let word String = identity(\"swan\")\n");
     assert(genericIdentity.ok());
     assert(genericIdentity.model.genericInstantiations.size() == 2);
+    auto constrainedGeneric = analyze(
+        "fn constrained<T is Comparable & Hashable>(value T) -> T\n"
+        "    return value\n"
+        "let number int = constrained(7)\n");
+    assert(constrainedGeneric.ok());
+    bool preservedGenericConstraints = false;
+    for (const auto& symbol : constrainedGeneric.model.symbols) {
+        if (symbol.name != "constrained") continue;
+        assert(symbol.genericParameterDetails.size() == 1);
+        assert(symbol.genericParameterDetails[0].name == "T");
+        assert(symbol.genericParameterDetails[0].constraints.size() == 2);
+        assert(symbol.genericParameterDetails[0].constraints[0] == "Comparable");
+        assert(symbol.genericParameterDetails[0].constraints[1] == "Hashable");
+        preservedGenericConstraints = true;
+    }
+    assert(preservedGenericConstraints);
     auto genericRepeatedType = analyze(
         "fn same<T>(left T, right T) -> T\n"
         "    return left\n"
