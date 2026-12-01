@@ -53,6 +53,7 @@ private:
     std::vector<Diagnostic> diagnostics_;
     std::vector<Scope> scopes_;
     std::unordered_map<const ast::Stmt*, std::size_t> aggregateScopeIndices_;
+    std::unordered_map<SymbolId, std::size_t> namespaceScopeIndices_;
     std::size_t currentScope_{0};
     std::size_t loopDepth_{0};
     std::size_t functionDepth_{0};
