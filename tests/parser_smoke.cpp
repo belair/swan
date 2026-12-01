@@ -72,6 +72,8 @@ int main() {
         assert(player->body.size() == 2);
         assert(player->body[0]->kind == basicc::ast::Stmt::Kind::Field);
         assert(player->body[0]->annotation == "int");
+        assert(player->body[0]->visibility == basicc::ast::Stmt::Visibility::Public);
+        assert(player->body[1]->visibility == basicc::ast::Stmt::Visibility::Private);
         const auto& state = parsed.program.statements[1];
         assert(state->kind == basicc::ast::Stmt::Kind::Enum);
         assert(state->body.size() == 2);
@@ -431,6 +433,31 @@ int main() {
         assert(parsed.ok());
         assert(parsed.program.statements[0]->pattern->arguments[1]->kind ==
                basicc::ast::Expr::Kind::Array);
+    }
+
+    {
+        const auto parsed = parse(
+            "namespace Graphics\\n"
+            "    public fn draw()\\n"
+            "        pass\\n"
+            "    namespace Shapes\\n"
+            "        private struct Circle\\n"
+            "            radius float\\n");
+        assert(parsed.ok());
+        assert(parsed.program.statements.size() == 1);
+        const auto& graphics = parsed.program.statements[0];
+        assert(graphics->kind == basicc::ast::Stmt::Kind::Namespace);
+        assert(graphics->name == "Graphics");
+        assert(graphics->body.size() == 2);
+        assert(graphics->body[0]->kind == basicc::ast::Stmt::Kind::Function);
+        assert(graphics->body[0]->visibility == basicc::ast::Stmt::Visibility::Public);
+        const auto& shapes = graphics->body[1];
+        assert(shapes->kind == basicc::ast::Stmt::Kind::Namespace);
+        assert(shapes->name == "Shapes");
+        assert(shapes->body[0]->kind == basicc::ast::Stmt::Kind::Struct);
+        assert(shapes->body[0]->visibility == basicc::ast::Stmt::Visibility::Private);
+        assert(shapes->body[0]->body[0]->visibility ==
+               basicc::ast::Stmt::Visibility::Default);
     }
 
     return 0;
