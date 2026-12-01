@@ -2055,6 +2055,10 @@ void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
                     report("'" + statement.expression->value + "' is only valid inside a loop", statement.location);
             } else {
                 analyzeExpression(*statement.expression);
+                // Expression statements still require full type/semantic
+                // validation. Without this, standalone throws, operators, and
+                // other value expressions could bypass inference diagnostics.
+                inferExpressionType(*statement.expression);
             }
         }
         break;
