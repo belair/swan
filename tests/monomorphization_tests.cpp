@@ -92,6 +92,49 @@ int main() {
     assert(module.functions[1].blocks[0].instructions[0].symbol == module.functions[2].symbol);
     assert(module.functions[1].blocks[0].instructions[0].genericTypeArguments.empty());
 
+    semantic::SymbolInfo arrayFunctionSymbol;
+    arrayFunctionSymbol.id = 5;
+    arrayFunctionSymbol.kind = semantic::SymbolKind::Function;
+    arrayFunctionSymbol.name = "arrayIdentity";
+    arrayFunctionSymbol.returnType = "Array<T>";
+    arrayFunctionSymbol.arity = 1;
+    module.symbols.push_back(arrayFunctionSymbol);
+    semantic::SymbolInfo arrayParameterSymbol;
+    arrayParameterSymbol.id = 6;
+    arrayParameterSymbol.kind = semantic::SymbolKind::Parameter;
+    arrayParameterSymbol.name = "values";
+    arrayParameterSymbol.declaredType = "Array<T>";
+    module.symbols.push_back(arrayParameterSymbol);
+
+    ir::Function arrayTemplate;
+    arrayTemplate.symbol = 5;
+    arrayTemplate.name = "arrayIdentity";
+    arrayTemplate.returnType = {ir::TypeKind::Array, "T"};
+    arrayTemplate.isGenericTemplate = true;
+    arrayTemplate.genericParameters = {"T"};
+    ir::Parameter arrayParameter;
+    arrayParameter.value = 1;
+    arrayParameter.symbol = 6;
+    arrayParameter.name = "values";
+    arrayParameter.type = {ir::TypeKind::Array, "T"};
+    arrayTemplate.parameters.push_back(arrayParameter);
+    module.functions.push_back(arrayTemplate);
+
+    ir::Instruction arrayCall;
+    arrayCall.opcode = ir::Opcode::Call;
+    arrayCall.result = 2;
+    arrayCall.type = {ir::TypeKind::Array, "int"};
+    arrayCall.symbol = 5;
+    arrayCall.text = "arrayIdentity";
+    arrayCall.genericTypeArguments.push_back({"T", "int"});
+    module.functions[1].blocks[0].instructions.push_back(arrayCall);
+    assert(monomorphization::Specializer::run(module).state == pipeline::StageState::Implemented);
+    assert(module.functions.size() == 5);
+    assert(module.functions[4].returnType.kind == ir::TypeKind::Array);
+    assert(module.functions[4].returnType.name == "int");
+    assert(module.functions[4].parameters[0].type.kind == ir::TypeKind::Array);
+    assert(module.functions[4].parameters[0].type.name == "int");
+
     ir::Module invalid;
     ir::Function invalidCaller;
     invalidCaller.symbol = 0;
