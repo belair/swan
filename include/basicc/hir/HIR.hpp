@@ -1,6 +1,7 @@
 #pragma once
 
 #include "basicc/parser/AST.hpp"
+#include "basicc/pipeline/Stage.hpp"
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -52,10 +53,12 @@ struct LoweringResult {
 class Lowering {
 public:
     static LoweringResult run(const ast::Program& program);
+    static pipeline::StageResult run();
 };
 
 class Verifier {
 public:
     static std::vector<Diagnostic> verify(const Module& module);
+    static pipeline::StageResult run();
 };
 } // namespace basicc::hir
