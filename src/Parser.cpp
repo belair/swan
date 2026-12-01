@@ -1168,7 +1168,7 @@ std::unique_ptr<E> Parser::expression() {
 }
 
 std::unique_ptr<E> Parser::assignment() {
-    auto left = logicalOr();
+    auto left = logicalCoalesce();
 
     if (!isAssignmentOperator(peek().kind)) {
         return left;
@@ -1184,6 +1184,15 @@ std::unique_ptr<E> Parser::assignment() {
     node->left = std::move(left);
     node->right = std::move(right);
     return node;
+}
+
+std::unique_ptr<E> Parser::logicalCoalesce() {
+    auto value = logicalOr();
+    if (match(K::QuestionQuestion)) {
+        const T operation = previous();
+        value = binary(std::move(value), operation, logicalCoalesce());
+    }
+    return value;
 }
 
 std::unique_ptr<E> Parser::logicalOr() {
@@ -1278,11 +1287,21 @@ std::unique_ptr<E> Parser::comparison() {
            match(K::Range) ||
            match(K::RangeInclusive) ||
            match(K::RangeExclusive) ||
+           match(K::KwIn) ||
            (check(K::KwReserved) &&
             (peek().lexeme == "is" || peek().lexeme == "as") &&
             (advance(), true))) {
         const T operation = previous();
-        value = binary(std::move(value), operation, shift());
+        std::unique_ptr<E> right;
+        if (operation.lexeme == "is" || operation.lexeme == "as") {
+            right = std::make_unique<E>();
+            right->kind = E::Kind::Identifier;
+            right->location = peek().location;
+            right->value = typeAnnotation();
+        } else {
+            right = shift();
+        }
+        value = binary(std::move(value), operation, std::move(right));
     }
 
     return value;
