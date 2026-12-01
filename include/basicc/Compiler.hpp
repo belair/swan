@@ -13,6 +13,7 @@ enum class CompilationStage {
     Lexing,
     Parsing,
     SemanticAnalysis,
+    TraitResolution,
     IRGeneration,
     Monomorphization,
     IRVerification,
