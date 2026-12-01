@@ -23,7 +23,7 @@ int main() {
     auto lowered = hir::Lowering::run(astProgram);
     assert(lowered.ok());
     assert(lowered.module.root != hir::InvalidNode);
-    assert(lowered.module.nodes.size() == 3);
+    assert(lowered.module.nodes.size() == 4);
     assert(hir::Verifier::verify(lowered.module).empty());
     auto malformed = lowered.module;
     malformed.root = hir::InvalidNode;
