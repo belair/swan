@@ -506,6 +506,11 @@ int main() {
         "        pass\n"
         "Graphics.erase()\n");
     assert(!unknownNamespaceMember.ok());
+    auto namespaceBodyIsAnalyzed = analyze(
+        "namespace Graphics\n"
+        "    fn draw() -> int\n"
+        "        return missingValue\n");
+    assert(!namespaceBodyIsAnalyzed.ok());
     auto privateNamespaceAccess = analyze(
         "namespace Graphics\n"
         "    private fn helper() -> int\n"
