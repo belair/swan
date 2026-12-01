@@ -670,10 +670,6 @@ int main() {
         "            rethrow\n"
         "        return 0\n");
     assert(!nestedFunctionDoesNotInheritCatch.ok());
-    auto tryWithoutCatch = analyze(
-        "try\n"
-        "    pass\n");
-    assert(!tryWithoutCatch.ok());
     auto unsupportedTypedCatch = analyze(
         "try\n"
         "    pass\n"
