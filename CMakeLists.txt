@@ -219,6 +219,7 @@ target_include_directories(swan_pipeline_skeleton PUBLIC
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
 )
 target_compile_options(swan_pipeline_skeleton PRIVATE -Wall -Wextra -Wpedantic)
+target_link_libraries(basicc_compiler PUBLIC swan_pipeline_skeleton)
 
 add_executable(swan_source_manager_tests tests/source_manager_tests.cpp)
 target_link_libraries(swan_source_manager_tests PRIVATE swan_pipeline_skeleton)
