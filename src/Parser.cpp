@@ -408,6 +408,46 @@ bool Parser::consumeTypeGreater() {
     return true;
 }
 
+bool Parser::looksLikeGenericCall() const {
+    if (!check(K::Less)) return false;
+
+    int depth = 0;
+    for (std::size_t index = current_; index < tokens_.size(); ++index) {
+        const K kind = tokens_[index].kind;
+        switch (kind) {
+        case K::Less:
+            ++depth;
+            break;
+        case K::Greater:
+        case K::GreaterEqual:
+            --depth;
+            break;
+        case K::ShiftRight:
+        case K::ShiftRightEqual:
+            depth -= 2;
+            break;
+        case K::ShiftRightUnsigned:
+            depth -= 3;
+            break;
+        case K::Newline:
+        case K::Semicolon:
+        case K::Dedent:
+        case K::EndOfFile:
+            return false;
+        default:
+            break;
+        }
+
+        if (depth <= 0) {
+            // A generic argument list is only unambiguous as a call when the
+            // closing angle token is immediately followed by an argument list.
+            return index + 1 < tokens_.size() &&
+                   tokens_[index + 1].kind == K::LeftParen;
+        }
+    }
+    return false;
+}
+
 std::string Parser::typeAnnotation() {
     if (match(K::LeftParen)) {
         std::vector<std::string> elements;
@@ -1312,11 +1352,30 @@ std::unique_ptr<E> Parser::postfix() {
     auto value = primary();
 
     for (;;) {
+        std::vector<std::string> explicitTypeArguments;
+        if (check(K::Less) && looksLikeGenericCall()) {
+            advance();
+            if (!check(K::Greater) && !check(K::ShiftRight) &&
+                !check(K::ShiftRightUnsigned) && !check(K::GreaterEqual) &&
+                !check(K::ShiftRightEqual)) {
+                do {
+                    const std::size_t before = current_;
+                    explicitTypeArguments.push_back(typeAnnotation());
+                    if (current_ == before) {
+                        report("Expected explicit generic type argument");
+                        break;
+                    }
+                } while (match(K::Comma));
+            }
+            consumeTypeGreater();
+        }
+
         if (match(K::LeftParen)) {
             auto call = std::make_unique<E>();
             call->kind = E::Kind::Call;
             call->location = previous().location;
             call->left = std::move(value);
+            call->typeArguments = std::move(explicitTypeArguments);
 
             if (!check(K::RightParen)) {
                 do {
