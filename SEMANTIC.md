@@ -136,10 +136,15 @@ Nullability flow analysis and null-coalescing assignment remain unimplemented.
 The analyzer does support array and tuple literal inference, generic function
 inference, lambda signatures, and tuple/array destructuring. Closure
 capture/escape analysis remains a separate limitation because CMM must prove
-the lifetime of captured storage. The parser also recognizes `try`, `throw`,
-and `cast`; `cast` currently receives a deliberately restricted semantic
-model, and exception typing remains limited compared with a complete
-user-defined error hierarchy.
+the lifetime of captured storage. Exception semantics currently use the built-in `Error` type as the only
+throwable/catchable type: `throw` requires an `Error` value, typed catches must
+name `Error`, and catch bindings have type `Error`. A `try` statement requires
+at least one handler. `rethrow` is valid only inside a catch handler, cannot
+supply a replacement value, and terminates the current control-flow path.
+Nested functions and lambdas do not inherit the enclosing catch context.
+User-defined exception hierarchies, typed exception subtyping, and checked
+exception effect propagation are not implemented. The parser also recognizes
+`cast`, which currently receives a deliberately restricted semantic model.
 
 Namespace declarations create isolated lexical scopes and predeclare their
 members. Qualified references such as `Graphics.draw()` resolve through the
