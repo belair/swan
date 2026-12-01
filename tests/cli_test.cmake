@@ -17,7 +17,7 @@ if(NOT "${actual_exit}" STREQUAL "${EXPECTED_EXIT}")
     )
 endif()
 
-if("${EXPECTED_EXIT}" STREQUAL "1" AND NOT stderr MATCHES "invalid.bac:[0-9]+:[0-9]+: error:")
+if("${EXPECTED_EXIT}" STREQUAL "1" AND NOT stderr MATCHES "invalid.swan:[0-9]+:[0-9]+: error:")
     message(FATAL_ERROR "Expected a source-positioned diagnostic, got:\n${stderr}")
 endif()
 

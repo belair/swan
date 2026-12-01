@@ -1,6 +1,6 @@
 # Compiler pipeline scaffold
 
-This scaffold keeps each proposed pipeline implementation as a separate C++ file directly under `src/`, with shared public declarations under `include/basicc/`. It does not claim the new stages are complete. It does not claim the new stages are complete.
+This scaffold keeps each proposed pipeline implementation as a separate C++ file directly under `src/`, with shared public declarations under `include/basicc/`. It does not claim the new stages are complete.
 
 ## Layout
 
@@ -29,9 +29,8 @@ src/
   IR.cpp / Optimizer.cpp / CodeGenerator.cpp
 ```
 
-Existing lexer, parser, semantic analyzer and Swan IR stay in their current
-locations during migration. They will be moved only with their implementation
-and tests, not as a blind file shuffle.
+All compiler implementation files are located directly in `src/`. Public
+headers remain organized under `include/basicc/`.
 
 ## Scaffold contract
 
