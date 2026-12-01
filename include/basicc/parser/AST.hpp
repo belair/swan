@@ -80,6 +80,8 @@ struct Stmt {
         Match,
         MatchArm,
         Namespace,
+        Trait,
+        Impl,
         Try,
         Catch
     };
