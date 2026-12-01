@@ -841,6 +841,7 @@ std::string SemanticAnalyzer::inferExpressionType(const ast::Expr& expression) {
                 if (candidate && candidate->arity == 1 &&
                     candidate->parameterTypes.size() == 1 &&
                     !candidate->returnType.empty() &&
+                    !operand.empty() &&
                     typesCompatible(candidate->parameterTypes.front(), operand))
                     matches.push_back(id);
             }
@@ -948,7 +949,8 @@ std::string SemanticAnalyzer::inferExpressionType(const ast::Expr& expression) {
                 if (!candidate || candidate->arity != 2 ||
                     candidate->parameterTypes.size() != 2 ||
                     candidate->returnType.empty()) continue;
-                if (typesCompatible(candidate->parameterTypes[0], lhs) &&
+                if (!lhs.empty() && !rhs.empty() &&
+                    typesCompatible(candidate->parameterTypes[0], lhs) &&
                     typesCompatible(candidate->parameterTypes[1], rhs))
                     matches.push_back(id);
             }
