@@ -55,6 +55,34 @@ int main() {
     }
     assert(nestedSpecializations == 2);
 
+    const std::string validTraitSource =
+        "fn constrained<T is Comparable & Hashable>(value T) -> T\n"
+        "    return value\n"
+        "fn main() -> int\n"
+        "    return constrained(42)\n";
+    const auto validTraitResult = compiler.compile(validTraitSource, "valid-trait.swan");
+    assert(validTraitResult.ok());
+
+    const std::string invalidTraitSource =
+        "fn numeric<T is Numeric>(value T) -> T\n"
+        "    return value\n"
+        "fn main() -> String\n"
+        "    return numeric(\"not numeric\")\n";
+    const auto invalidTraitResult = compiler.compile(invalidTraitSource, "invalid-trait.swan");
+    assert(!invalidTraitResult.ok());
+    assert(invalidTraitResult.diagnostics.front().stage ==
+           basicc::CompilationStage::TraitResolution);
+
+    const std::string unknownTraitSource =
+        "fn custom<T is MadeUp>(value T) -> T\n"
+        "    return value\n"
+        "fn main() -> int\n"
+        "    return custom(1)\n";
+    const auto unknownTraitResult = compiler.compile(unknownTraitSource, "unknown-trait.swan");
+    assert(!unknownTraitResult.ok());
+    assert(unknownTraitResult.diagnostics.front().stage ==
+           basicc::CompilationStage::TraitResolution);
+
     const std::string lexicalError =
         "let value = \"unterminated\n";
 
