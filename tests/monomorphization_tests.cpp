@@ -19,6 +19,12 @@ int main() {
     parameterSymbol.name = "value";
     parameterSymbol.declaredType = "T";
     module.symbols.push_back(parameterSymbol);
+    semantic::SymbolInfo mainSymbol;
+    mainSymbol.id = 2;
+    mainSymbol.kind = semantic::SymbolKind::Function;
+    mainSymbol.name = "main";
+    mainSymbol.returnType = "void";
+    module.symbols.push_back(mainSymbol);
 
     ir::Function generic;
     generic.symbol = 0;
