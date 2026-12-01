@@ -617,5 +617,21 @@ int main() {
         assert(coalesce->value == "??");
     }
 
+    {
+        const auto parsed = parse(
+            "for (key, value) in entries\n"
+            "    pass\n"
+            "for [first, second] in rows\n"
+            "    pass\n");
+        assert(parsed.ok());
+        assert(parsed.program.statements.size() == 2);
+        assert(parsed.program.statements[0]->pattern);
+        assert(parsed.program.statements[0]->pattern->kind ==
+               basicc::ast::Expr::Kind::Tuple);
+        assert(parsed.program.statements[1]->pattern);
+        assert(parsed.program.statements[1]->pattern->kind ==
+               basicc::ast::Expr::Kind::Array);
+    }
+
     return 0;
 }
