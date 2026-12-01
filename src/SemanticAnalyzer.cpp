@@ -373,6 +373,11 @@ void SemanticAnalyzer::analyzeExpression(const ast::Expr& expression) {
         }
         analyzeCall(expression);
         break;
+    case K::Lambda:
+        if (expression.left) analyzeExpression(*expression.left);
+        report("Lambda expressions are parsed but are not yet supported by semantic analysis",
+               expression.location);
+        break;
     case K::Array:
     case K::Tuple:
         for (const auto& element : expression.arguments) {
@@ -612,6 +617,9 @@ std::string SemanticAnalyzer::inferExpressionType(const ast::Expr& expression) {
     }
     case K::Group:
         if (expression.left) result = inferExpressionType(*expression.left);
+        break;
+    case K::Lambda:
+        result.clear();
         break;
     case K::Unary: {
         const auto operand = expression.right
@@ -1115,6 +1123,12 @@ void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
     using K = ast::Stmt::Kind;
     switch (statement.kind) {
     case K::Variable: {
+        if (statement.pattern) {
+            report("Destructuring declarations are parsed but are not yet supported by semantic analysis",
+                   statement.location);
+            if (statement.expression) analyzeExpression(*statement.expression);
+            break;
+        }
         const bool declared = declare(statement.name, "variable", statement.location);
         if (declared) {
             auto& symbol = scopes_[currentScope_].symbols.at(statement.name);
