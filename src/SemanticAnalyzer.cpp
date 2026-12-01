@@ -455,15 +455,6 @@ void SemanticAnalyzer::predeclare(const ast::Stmt& statement) {
         if (declare(statement.name, "variant", statement.location))
             model_.declarations[&statement] = scopes_[currentScope_].symbols.at(statement.name).id;
         break;
-    case K::Impl:
-        // Implementation methods are ordinary compiled functions whose
-        // declarations were hoisted by predeclare().
-        for (const auto& member : statement.body)
-            if (member) analyzeStatement(*member);
-        break;
-    case K::Trait:
-        // Signatures are validated by TraitResolver, not analyzed as bodies.
-        break;
     case K::Export:
         // Exports are resolved after all declarations in the current scope
         // have been predeclared, so forward exports are deterministic.
