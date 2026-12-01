@@ -1465,14 +1465,17 @@ void SemanticAnalyzer::analyzeLambda(const ast::Expr& expression) {
     currentReturnType_ = enclosingReturnType;
     loopDepth_ = enclosingLoopDepth;
     asyncDepth_ = enclosingAsyncDepth;
+    tryDepth_ = enclosingTryDepth;
 }
 
 void SemanticAnalyzer::analyzeFunction(const ast::Stmt& statement) {
     const auto enclosingLoopDepth = loopDepth_;
     const auto enclosingReturnType = currentReturnType_;
     const auto enclosingAsyncDepth = asyncDepth_;
+    const auto enclosingTryDepth = tryDepth_;
     loopDepth_ = 0;
     asyncDepth_ = statement.isAsync ? enclosingAsyncDepth + 1 : 0;
+    tryDepth_ = 0;
     currentReturnType_ = statement.annotation;
     ++functionDepth_;
     enterScope();
