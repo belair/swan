@@ -80,7 +80,8 @@ def graph(size: int) -> str:
     parts = []
     for index in range(size):
         parts.append(
-            f"fn graph_walk_{index}(edges Array<int>) -> int\n"
+            f"fn graph_walk_{index}() -> int\n"
+            f"    let edges = [1, 2, 3, 4, 5, 6]\n"
             f"    var distance int = {index}\n"
             f"    for edge in edges\n"
             f"        if edge > 0\n"
