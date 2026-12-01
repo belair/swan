@@ -514,9 +514,7 @@ void SemanticAnalyzer::analyzeExpression(const ast::Expr& expression) {
         analyzeCall(expression);
         break;
     case K::Lambda:
-        if (expression.left) analyzeExpression(*expression.left);
-        report("Lambda expressions are parsed but are not yet supported by semantic analysis",
-               expression.location);
+        analyzeLambda(expression);
         break;
     case K::Array:
     case K::Tuple:
@@ -1358,6 +1356,82 @@ void SemanticAnalyzer::analyzeAggregate(const ast::Stmt& statement) {
     }
     currentScope_ = parentScope;
     currentAggregateType_ = enclosingAggregateType;
+}
+
+void SemanticAnalyzer::analyzeLambda(const ast::Expr& expression) {
+    const auto enclosingReturnType = currentReturnType_;
+    const auto enclosingLoopDepth = loopDepth_;
+    const auto enclosingAsyncDepth = asyncDepth_;
+    loopDepth_ = 0;
+    asyncDepth_ = 0;
+    currentReturnType_ = expression.value;
+    ++functionDepth_;
+    enterScope();
+
+    std::vector<std::string> parameterTypes;
+    parameterTypes.reserve(expression.parameters.size());
+    for (const std::string& parameter : expression.parameters) {
+        const std::size_t separator = parameter.find(':');
+        const std::string name = parameter.substr(0, separator);
+        const std::string type = separator == std::string::npos
+            ? std::string{} : parameter.substr(separator + 1);
+        if (type.empty()) {
+            report("Lambda parameter '" + name + "' requires an explicit type",
+                   expression.location);
+        } else {
+            validateTypeName(type, expression.location);
+        }
+        parameterTypes.push_back(type);
+        if (declare(name, "parameter", expression.location)) {
+            auto& symbol = scopes_[currentScope_].symbols.at(name);
+            symbol.declaredType = type;
+            model_.symbols[symbol.id].declaredType = type;
+        }
+    }
+
+    std::string returnType = expression.value;
+    if (expression.left) {
+        analyzeExpression(*expression.left);
+        const std::string inferred = inferExpressionType(*expression.left);
+        if (returnType.empty()) returnType = inferred.empty() ? "void" : inferred;
+        else if (!inferred.empty() && !typesCompatible(returnType, inferred))
+            report("Lambda body has type " + inferred + ", expected " + returnType,
+                   expression.left->location);
+    } else {
+        analyzeStatements(expression.body);
+        if (returnType.empty()) {
+            returnType = "void";
+            const auto containsValueReturn = [&](const auto& self,
+                const std::vector<std::unique_ptr<ast::Stmt>>& statements) -> bool {
+                for (const auto& statement : statements) {
+                    if (!statement) continue;
+                    if (statement->kind == ast::Stmt::Kind::Return &&
+                        statement->expression) return true;
+                    if (self(self, statement->body) || self(self, statement->alternative))
+                        return true;
+                }
+                return false;
+            };
+            if (containsValueReturn(containsValueReturn, expression.body))
+                report("A block-bodied lambda with value returns requires an explicit return type",
+                       expression.location);
+        }
+        if (canonicalType(returnType) != "void" &&
+            !blockAlwaysReturns(expression.body, model_.exhaustiveMatches))
+            report("Not all lambda control-flow paths return a value of type " + returnType,
+                   expression.location);
+    }
+
+    std::string signature = "Function<" + (returnType.empty() ? "void" : returnType);
+    for (const std::string& type : parameterTypes) signature += "," + type;
+    signature += ">";
+    model_.expressionTypes[&expression] = signature;
+
+    leaveScope();
+    --functionDepth_;
+    currentReturnType_ = enclosingReturnType;
+    loopDepth_ = enclosingLoopDepth;
+    asyncDepth_ = enclosingAsyncDepth;
 }
 
 void SemanticAnalyzer::analyzeFunction(const ast::Stmt& statement) {
