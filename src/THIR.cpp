@@ -96,6 +96,12 @@ private:
             if (binding != model_.patternBindings.end()) {
                 typed.symbol = binding->second;
                 typed.hasSymbol = true;
+            } else {
+                const auto overload = model_.operatorResolutions.find(expression);
+                if (overload != model_.operatorResolutions.end()) {
+                    typed.symbol = overload->second;
+                    typed.hasSymbol = true;
+                }
             }
         }
         expr(expression->left.get());
