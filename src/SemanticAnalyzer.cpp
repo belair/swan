@@ -109,6 +109,7 @@ struct SemanticAnalyzer::Symbol {
     Kind kind{Kind::Variable};
     std::string name;
     std::size_t arity{0};
+    std::size_t minArity{0};
     std::string declaredType;
     bool mutableBinding{false};
     bool compileTimeConstant{false};
@@ -230,6 +231,14 @@ void SemanticAnalyzer::predeclare(const ast::Stmt& statement) {
         if (declare(statement.name, "function", statement.location)) {
             auto& symbol = scopes_[currentScope_].symbols.at(statement.name);
             symbol.arity = statement.parameters.size();
+            symbol.minArity = statement.parameters.size();
+            for (std::size_t index = 0; index < statement.parameters.size(); ++index) {
+                if (index < statement.parameterDefaults.size() &&
+                    statement.parameterDefaults[index]) {
+                    symbol.minArity = index;
+                    break;
+                }
+            }
             for (const auto& parameter : statement.parameters) {
                 const auto separator = parameter.find(':');
                 symbol.parameterTypes.push_back(separator == std::string::npos ? std::string{} : parameter.substr(separator + 1));
@@ -991,9 +1000,11 @@ void SemanticAnalyzer::analyzeCall(const ast::Expr& expression) {
     }
 
     if (callable->arity != static_cast<std::size_t>(-1) &&
-        callable->arity != expression.arguments.size()) {
+        (expression.arguments.size() < callable->minArity ||
+         expression.arguments.size() > callable->arity)) {
         std::ostringstream message;
-        message << "Function '" << callable->name << "' expects " << callable->arity
+        message << "Function '" << callable->name << "' expects between "
+                << callable->minArity << " and " << callable->arity
                 << " argument(s), but " << expression.arguments.size() << " provided";
         report(message.str(), expression.location);
         return;
@@ -1053,7 +1064,8 @@ void SemanticAnalyzer::analyzeFunction(const ast::Stmt& statement) {
     ++functionDepth_;
     validateTypeName(statement.annotation, statement.location);
     enterScope();
-    for (const auto& parameter : statement.parameters) {
+    for (std::size_t index = 0; index < statement.parameters.size(); ++index) {
+        const auto& parameter = statement.parameters[index];
         const auto separator = parameter.find(':');
         const auto name = parameter.substr(0, separator);
         if (declare(name, "parameter", statement.location)) {
@@ -1065,6 +1077,19 @@ void SemanticAnalyzer::analyzeFunction(const ast::Stmt& statement) {
                 validateTypeName(parameterSymbol.declaredType, statement.location);
             }
             model_.functionParameters[&statement].push_back(parameterSymbol.id);
+
+            if (index < statement.parameterDefaults.size() &&
+                statement.parameterDefaults[index]) {
+                const auto& defaultValue = *statement.parameterDefaults[index];
+                analyzeExpression(defaultValue);
+                const auto actualType = inferExpressionType(defaultValue);
+                if (!parameterSymbol.declaredType.empty() && !actualType.empty() &&
+                    !typesCompatible(parameterSymbol.declaredType, actualType)) {
+                    report("Default value for parameter '" + name + "' has type " +
+                           actualType + ", expected " + parameterSymbol.declaredType,
+                           defaultValue.location);
+                }
+            }
         }
     }
     analyzeStatements(statement.body);
