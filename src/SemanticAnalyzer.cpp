@@ -1800,6 +1800,48 @@ AnalysisResult SemanticAnalyzer::analyze(const ast::Program& program) {
     }
     analyzeStatements(program.statements);
 
+    // Collect trait contracts and implementations after declaration analysis so
+    // their method signatures are fully available to trait resolution.
+    const collectTraits = [&](const auto& self,
+        const std::vector<std::unique_ptr<ast::Stmt>>& statements) -> void {
+        for (const auto& statement : statements) {
+            if (!statement) continue;
+            const auto methodInfo = [](const ast::Stmt& method) {
+                TraitMethodInfo info;
+                info.name = method.name;
+                info.arity = method.parameters.size();
+                info.returnType = method.annotation;
+                for (const auto& parameter : method.parameters) {
+                    const auto separator = parameter.find(':');
+                    info.parameterTypes.push_back(separator == std::string::npos
+                        ? std::string{} : parameter.substr(separator + 1));
+                }
+                return info;
+            };
+            if (statement->kind == ast::Stmt::Kind::Trait) {
+                TraitDeclarationInfo trait;
+                trait.name = statement->name;
+                for (const auto& member : statement->body)
+                    if (member && member->kind == ast::Stmt::Kind::Function)
+                        trait.methods.push_back(methodInfo(*member));
+                if (!model_.traits.emplace(trait.name, std::move(trait)).second)
+                    report("Duplicate trait declaration '" + statement->name + "'",
+                           statement->location);
+            } else if (statement->kind == ast::Stmt::Kind::Impl) {
+                TraitImplementationInfo implementation;
+                implementation.traitName = statement->name;
+                implementation.typeName = statement->annotation;
+                for (const auto& member : statement->body)
+                    if (member && member->kind == ast::Stmt::Kind::Function)
+                        implementation.methods.push_back(methodInfo(*member));
+                model_.traitImplementations.push_back(std::move(implementation));
+            }
+            self(self, statement->body);
+            self(self, statement->alternative);
+        }
+    };
+    collectTraits(collectTraits, program.statements);
+
     // CMM is the sole language memory model. Allocation and lifetime-control
     // APIs are forbidden even when a program declares a function with that name.
     static const std::unordered_set<std::string> forbiddenMemoryOperations = {
