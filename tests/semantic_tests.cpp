@@ -188,29 +188,29 @@ int main() {
     assert(dynamicFunctionValue.ok());
 
     auto expressionLambda = analyze(
-        "let increment = fn(value int) -> int => value + 1\\n"
-        "let result int = increment(41)\\n");
+        "let increment = fn(value int) -> int => value + 1\n"
+        "let result int = increment(41)\n");
     assert(expressionLambda.ok());
     auto lambdaCapture = analyze(
-        "let offset int = 5\\n"
-        "let addOffset = fn(value int) -> int => value + offset\\n"
-        "let result int = addOffset(37)\\n");
+        "let offset int = 5\n"
+        "let addOffset = fn(value int) -> int => value + offset\n"
+        "let result int = addOffset(37)\n");
     assert(lambdaCapture.ok());
     auto blockLambda = analyze(
-        "let increment = fn(value int) -> int\\n"
-        "    let next int = value + 1\\n"
-        "    return next\\n"
-        "let result int = increment(41)\\n");
+        "let increment = fn(value int) -> int\n"
+        "    let next int = value + 1\n"
+        "    return next\n"
+        "let result int = increment(41)\n");
     assert(blockLambda.ok());
     auto lambdaParameterMissingType = analyze(
-        "let callback = fn(value) => value\\n");
+        "let callback = fn(value) => value\n");
     assert(!lambdaParameterMissingType.ok());
     auto lambdaReturnMismatch = analyze(
-        "let callback = fn(value int) -> String => value\\n");
+        "let callback = fn(value int) -> String => value\n");
     assert(!lambdaReturnMismatch.ok());
     auto lambdaCallArgumentMismatch = analyze(
-        "let increment = fn(value int) -> int => value + 1\\n"
-        "increment(\\"wrong\\")\\n");
+        "let increment = fn(value int) -> int => value + 1\n"
+        "increment(\"wrong\")\n");
     assert(!lambdaCallArgumentMismatch.ok());
 
     auto genericIdentity = analyze(
@@ -438,31 +438,31 @@ int main() {
         "let unit () = ()\n");
     assert(tupleValues.ok());
     auto tupleDestructuring = analyze(
-        "let (x, y) = (4, 9)\\n"
-        "let sum int = x + y\\n");
+        "let (x, y) = (4, 9)\n"
+        "let sum int = x + y\n");
     assert(tupleDestructuring.ok());
     assert(tupleDestructuring.model.patternBindings.size() == 2);
     auto nestedTupleDestructuring = analyze(
-        "let (x, (label, enabled)) = (4, (\\"swan\\", true))\\n"
-        "let result bool = enabled\\n");
+        "let (x, (label, enabled)) = (4, (\"swan\", true))\n"
+        "let result bool = enabled\n");
     assert(nestedTupleDestructuring.ok());
-    auto tupleDestructuringArity = analyze("let (x, y) = (4, 9, 12)\\n");
+    auto tupleDestructuringArity = analyze("let (x, y) = (4, 9, 12)\n");
     assert(!tupleDestructuringArity.ok());
-    auto tupleDestructuringType = analyze("let (x, y) = [4, 9]\\n");
+    auto tupleDestructuringType = analyze("let (x, y) = [4, 9]\n");
     assert(!tupleDestructuringType.ok());
     auto arrayDestructuring = analyze(
-        "let [first, second, _] = [4, 9, 12]\\n"
-        "let sum int = first + second\\n");
+        "let [first, second, _] = [4, 9, 12]\n"
+        "let sum int = first + second\n");
     assert(arrayDestructuring.ok());
     auto mutableDestructuring = analyze(
-        "var (left, right) = (1, 2)\\n"
-        "left = 3\\n");
+        "var (left, right) = (1, 2)\n"
+        "left = 3\n");
     assert(mutableDestructuring.ok());
     auto immutableDestructuring = analyze(
-        "let (left, right) = (1, 2)\\n"
-        "left = 3\\n");
+        "let (left, right) = (1, 2)\n"
+        "left = 3\n");
     assert(!immutableDestructuring.ok());
-    auto duplicateDestructuring = analyze("let (value, value) = (1, 2)\\n");
+    auto duplicateDestructuring = analyze("let (value, value) = (1, 2)\n");
     assert(!duplicateDestructuring.ok());
     auto tupleMismatch = analyze(
         "let point (int, String) = (4, 5)\n");
