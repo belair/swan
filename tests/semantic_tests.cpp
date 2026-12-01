@@ -560,10 +560,10 @@ int main() {
     auto invalidCast = analyze("let result int = 1 as String\n");
     assert(!invalidCast.ok());
     auto unsupportedTry = analyze(
-        "try\\n"
-        "    let value int = 1\\n"
-        "catch Error\\n"
-        "    pass\\n");
+        "try\n"
+        "    let value int = 1\n"
+        "catch Error\n"
+        "    pass\n");
     assert(!unsupportedTry.ok());
     bool sawExceptionDiagnostic = false;
     for (const auto& diagnostic : unsupportedTry.diagnostics)
