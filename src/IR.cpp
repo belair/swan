@@ -263,7 +263,8 @@ struct IRGenerator::FunctionBuilder {
             std::move(operands),
             text,
             location,
-            symbol
+            symbol,
+            std::move(genericTypeArguments)
         );
 
         return result;
