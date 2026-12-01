@@ -1,12 +1,15 @@
 #include "basicc/hir/HIR.hpp"
 #include "basicc/pipeline/Stages.hpp"
 
+#include <algorithm>
+#include <limits>
 #include <unordered_set>
+#include <utility>
 
 namespace basicc::hir {
 const Node* Module::get(NodeId id) const noexcept {
-    if (id == InvalidNode || id > nodes.size()) return nullptr;
-    return &nodes[id - 1];
+    if (id == InvalidNode || static_cast<std::size_t>(id) > nodes.size()) return nullptr;
+    return &nodes[static_cast<std::size_t>(id) - 1];
 }
 
 namespace {
@@ -60,12 +63,32 @@ NodeKind statementKind(ast::Stmt::Kind kind) {
     }
     return NodeKind::Block;
 }
+const char* bindingName(ast::Stmt::BindingKind kind) {
+    switch (kind) {
+    case ast::Stmt::BindingKind::Let: return "let";
+    case ast::Stmt::BindingKind::Var: return "var";
+    case ast::Stmt::BindingKind::Const: return "const";
+    }
+    return "let";
+}
+const char* visibilityName(ast::Stmt::Visibility visibility) {
+    switch (visibility) {
+    case ast::Stmt::Visibility::Public: return "public";
+    case ast::Stmt::Visibility::Internal: return "internal";
+    case ast::Stmt::Visibility::Protected: return "protected";
+    case ast::Stmt::Visibility::Private: return "private";
+    case ast::Stmt::Visibility::Default: return "default";
+    }
+    return "default";
+}
 
 class Builder {
 public:
     LoweringResult result;
+
     NodeId add(Node node) {
-        if (result.module.nodes.size() >= UINT32_MAX - 1) {
+        if (result.module.nodes.size() >=
+            static_cast<std::size_t>(std::numeric_limits<NodeId>::max() - 1)) {
             result.diagnostics.push_back({"HIR node limit exceeded", node.location});
             return InvalidNode;
         }
@@ -73,6 +96,7 @@ public:
         result.module.nodes.push_back(std::move(node));
         return result.module.nodes.back().id;
     }
+
     NodeId expr(const ast::Expr* source) {
         if (!source) return InvalidNode;
         Node node;
@@ -82,13 +106,24 @@ public:
         node.flag = source->isOptionalAccess;
         node.parameters = source->parameters;
         const NodeId id = add(std::move(node));
-        std::vector<NodeId> children;
-        if (source->left) children.push_back(expr(source->left.get()));
-        if (source->right) children.push_back(expr(source->right.get()));
-        for (const auto& arg : source->arguments) children.push_back(expr(arg.get()));
-        result.module.nodes[id - 1].children = std::move(children);
+        if (!id) return InvalidNode;
+
+        const NodeId left = expr(source->left.get());
+        const NodeId right = expr(source->right.get());
+        std::vector<NodeId> arguments;
+        for (const auto& argument : source->arguments)
+            arguments.push_back(expr(argument.get()));
+
+        Node& target = result.module.nodes[static_cast<std::size_t>(id) - 1];
+        target.left = left;
+        target.right = right;
+        target.arguments = std::move(arguments);
+        if (left) target.children.push_back(left);
+        if (right) target.children.push_back(right);
+        for (NodeId child : target.arguments) if (child) target.children.push_back(child);
         return id;
     }
+
     NodeId stmt(const ast::Stmt* source) {
         if (!source) return InvalidNode;
         Node node;
@@ -99,17 +134,41 @@ public:
         node.operatorSymbol = source->operatorSymbol;
         node.modifiers = source->modifiers;
         node.parameters = source->parameters;
+        node.genericParameters.reserve(source->genericParameters.size());
+        for (const auto& parameter : source->genericParameters)
+            node.genericParameters.push_back({parameter.name, parameter.constraints});
         node.flag = source->isAsync;
+        node.isExtern = source->isExtern;
+        node.isThread = source->isThread;
+        node.isOperator = source->isOperator;
+        node.bindingKind = bindingName(source->bindingKind);
+        node.visibility = visibilityName(source->visibility);
         const NodeId id = add(std::move(node));
-        std::vector<NodeId> children;
+        if (!id) return InvalidNode;
+
+        const NodeId expression = expr(source->expression.get());
+        const NodeId condition = expr(source->condition.get());
+        const NodeId pattern = expr(source->pattern.get());
+        std::vector<NodeId> body;
         std::vector<NodeId> alternative;
-        if (source->expression) children.push_back(expr(source->expression.get()));
-        if (source->condition) children.push_back(expr(source->condition.get()));
-        if (source->pattern) children.push_back(expr(source->pattern.get()));
-        for (const auto& child : source->body) children.push_back(stmt(child.get()));
+        std::vector<NodeId> defaults;
+        for (const auto& child : source->body) body.push_back(stmt(child.get()));
         for (const auto& child : source->alternative) alternative.push_back(stmt(child.get()));
-        result.module.nodes[id - 1].children = std::move(children);
-        result.module.nodes[id - 1].alternative = std::move(alternative);
+        for (const auto& value : source->parameterDefaults) defaults.push_back(expr(value.get()));
+
+        Node& target = result.module.nodes[static_cast<std::size_t>(id) - 1];
+        target.expression = expression;
+        target.condition = condition;
+        target.pattern = pattern;
+        target.body = body;
+        target.parameterDefaults = std::move(defaults);
+        if (expression) target.children.push_back(expression);
+        if (condition) target.children.push_back(condition);
+        if (pattern) target.children.push_back(pattern);
+        for (NodeId child : body) if (child) target.children.push_back(child);
+        for (NodeId child : target.parameterDefaults)
+            if (child) target.children.push_back(child);
+        target.alternative = std::move(alternative);
         return id;
     }
 };
@@ -137,12 +196,15 @@ std::vector<Diagnostic> Verifier::verify(const Module& module) {
         errors.push_back({"HIR module has no valid root node", {}});
         return errors;
     }
-    if (module.get(module.root)->kind != NodeKind::Program)
-        errors.push_back({"HIR root must be a Program node", module.get(module.root)->location});
+    const Node* root = module.get(module.root);
+    if (root->kind != NodeKind::Program)
+        errors.push_back({"HIR root must be a Program node", root->location});
+
     std::unordered_set<NodeId> reachable;
     std::vector<NodeId> work{module.root};
     while (!work.empty()) {
-        const NodeId id = work.back(); work.pop_back();
+        const NodeId id = work.back();
+        work.pop_back();
         const Node* node = module.get(id);
         if (!node) {
             errors.push_back({"HIR contains an invalid child node reference", {}});
@@ -154,6 +216,25 @@ std::vector<Diagnostic> Verifier::verify(const Module& module) {
         }
         if (node->id != id)
             errors.push_back({"HIR node ID does not match its arena position", node->location});
+
+        auto validateAlias = [&](NodeId alias, const char* label) {
+            if (alias == InvalidNode) return;
+            if (!module.get(alias)) {
+                errors.push_back({std::string("HIR ") + label + " references an invalid node", node->location});
+                return;
+            }
+            if (std::find(node->children.begin(), node->children.end(), alias) == node->children.end() &&
+                std::find(node->alternative.begin(), node->alternative.end(), alias) == node->alternative.end())
+                errors.push_back({std::string("HIR ") + label + " is not an owning child", node->location});
+        };
+        validateAlias(node->left, "left operand");
+        validateAlias(node->right, "right operand");
+        validateAlias(node->expression, "expression");
+        validateAlias(node->condition, "condition");
+        validateAlias(node->pattern, "pattern");
+        for (NodeId child : node->arguments) validateAlias(child, "argument");
+        for (NodeId child : node->body) validateAlias(child, "body");
+        for (NodeId child : node->parameterDefaults) validateAlias(child, "parameter default");
         for (NodeId child : node->children) work.push_back(child);
         for (NodeId child : node->alternative) work.push_back(child);
     }
