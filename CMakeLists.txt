@@ -225,6 +225,11 @@ target_link_libraries(swan_source_manager_tests PRIVATE swan_pipeline_skeleton)
 target_compile_options(swan_source_manager_tests PRIVATE -UNDEBUG)
 add_test(NAME swan_source_manager_tests COMMAND swan_source_manager_tests)
 
+add_executable(swan_module_resolver_tests tests/module_resolver_tests.cpp)
+target_link_libraries(swan_module_resolver_tests PRIVATE swan_pipeline_skeleton)
+target_compile_options(swan_module_resolver_tests PRIVATE -UNDEBUG)
+add_test(NAME swan_module_resolver_tests COMMAND swan_module_resolver_tests)
+
 add_executable(swan_pipeline_skeleton_tests tests/pipeline_skeleton_tests.cpp)
 target_link_libraries(swan_pipeline_skeleton_tests PRIVATE swan_pipeline_skeleton)
 target_compile_options(swan_pipeline_skeleton_tests PRIVATE -UNDEBUG)
