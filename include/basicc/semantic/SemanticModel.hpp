@@ -40,6 +40,7 @@ struct SymbolInfo {
     std::string declaredType;
     std::string returnType;
     std::size_t arity{0};
+    std::size_t minArity{0};
     SourceLocation declaration{};
     bool isExtern{false};
     bool isAsync{false};
