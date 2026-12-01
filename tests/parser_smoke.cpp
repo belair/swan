@@ -544,5 +544,22 @@ int main() {
     }
 
 
+    {
+        const auto parsed = parse(
+            "fn identity<T>(value T) -> T\n"
+            "    return value\n"
+            "let result = identity<Map<String, Array<Int>>>(input)\n"
+            "let comparison = left < right(1)\n");
+        assert(parsed.ok());
+        const auto& call = parsed.program.statements[1]->expression;
+        assert(call->kind == basicc::ast::Expr::Kind::Call);
+        assert(call->typeArguments.size() == 1);
+        assert(call->typeArguments[0] == "Map<String,Array<Int>>");
+        assert(call->arguments.size() == 1);
+        const auto& comparison = parsed.program.statements[2]->expression;
+        assert(comparison->kind == basicc::ast::Expr::Kind::Binary);
+        assert(comparison->value == "<");
+    }
+
     return 0;
 }
