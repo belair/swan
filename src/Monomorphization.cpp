@@ -114,18 +114,51 @@ pipeline::StageResult Collector::run(const ir::Module& module){
     auto r=ok("monomorphization collection");r.diagnostics.push_back("collected "+std::to_string(count)+" generic call site(s)");return r;
 }
 pipeline::StageResult Specializer::run(ir::Module& module){
-    auto collected=Collector::run(module);if(collected.state!=pipeline::StageState::Implemented)return collected;
-    std::size_t callCount=0;for(const auto& f:module.functions)for(const auto& b:f.blocks)for(const auto& i:b.instructions)if(i.opcode==ir::Opcode::Call&&!i.genericTypeArguments.empty())++callCount;
-    module.functions.reserve(module.functions.size()+callCount);
-    ir::SymbolId next=static_cast<ir::SymbolId>(module.symbols.size());std::unordered_map<std::string,ir::SymbolId> cache;
-    const std::size_t count=module.functions.size();
-    for(std::size_t fi=0;fi<count;++fi)for(auto& b:module.functions[fi].blocks)for(auto& i:b.instructions){
-        if(i.opcode!=ir::Opcode::Call||i.genericTypeArguments.empty())continue;
-        const ir::Function* target=find(module,i.symbol);if(!target||!target->isGenericTemplate)return fail("monomorphization","generic function template not found");
-        ir::SymbolId replacement=ir::InvalidSymbol;std::string error;
-        if(!specialize(module,*target,i.genericTypeArguments,next,cache,replacement,error))return fail("monomorphization",error);
-        Substitutions map;for(const auto& a:i.genericTypeArguments)map[a.first]=a.second;
-        i.symbol=replacement;const auto* concrete=find(module,replacement);i.text=concrete?concrete->name:i.text;i.type=subType(i.type,map);i.genericTypeArguments.clear();
+    auto collected=Collector::run(module);
+    if(collected.state!=pipeline::StageState::Implemented)return collected;
+
+    std::size_t initialCalls=0;
+    for(const auto& f:module.functions)for(const auto& b:f.blocks)for(const auto& i:b.instructions)
+        if(i.opcode==ir::Opcode::Call&&!i.genericTypeArguments.empty())++initialCalls;
+    module.functions.reserve(module.functions.size()+initialCalls);
+
+    ir::SymbolId next=static_cast<ir::SymbolId>(module.symbols.size());
+    std::unordered_map<std::string,ir::SymbolId> cache;
+
+    // Process concrete callers and newly-created specializations. Generic
+    // templates are skipped until a concrete outer specialization exists.
+    for(std::size_t fi=0;fi<module.functions.size();++fi){
+        if(module.functions[fi].isGenericTemplate)continue;
+        for(std::size_t bi=0;bi<module.functions[fi].blocks.size();++bi){
+            for(std::size_t ii=0;ii<module.functions[fi].blocks[bi].instructions.size();++ii){
+                const auto& current=module.functions[fi].blocks[bi].instructions[ii];
+                if(current.opcode!=ir::Opcode::Call||current.genericTypeArguments.empty())continue;
+
+                const ir::SymbolId genericId=current.symbol;
+                const auto arguments=current.genericTypeArguments;
+                const ir::Function* target=find(module,genericId);
+                if(!target||!target->isGenericTemplate)
+                    return fail("monomorphization","generic function template not found");
+
+                ir::SymbolId replacement=ir::InvalidSymbol;
+                std::string error;
+                if(cache.size()>=4096)
+                    return fail("monomorphization","generic specialization limit (4096) exceeded; possible unbounded recursive type expansion");
+                if(!specialize(module,*target,arguments,next,cache,replacement,error))
+                    return fail("monomorphization",error);
+
+                Substitutions map;
+                for(const auto& a:arguments)map[a.first]=a.second;
+                // Appending a specialization can reallocate module.functions,
+                // so reacquire the call instruction by stable vector indices.
+                auto& call=module.functions[fi].blocks[bi].instructions[ii];
+                call.symbol=replacement;
+                const auto* concrete=find(module,replacement);
+                call.text=concrete?concrete->name:call.text;
+                call.type=subType(call.type,map);
+                call.genericTypeArguments.clear();
+            }
+        }
     }
     return ok("monomorphization");
 }
