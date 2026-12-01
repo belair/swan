@@ -14,6 +14,8 @@ the semantic model produced by the existing semantic analyzer.
     -> SemanticAnalyzer
     -> SemanticModel
     -> IRGenerator
+    -> Monomorphization
+    -> IRVerifier
     -> Basic-C IR
     -> future C emitter
     -> Clang
@@ -107,7 +109,17 @@ or produce observable effects. Optimization statistics report visited
 functions, removed blocks, removed instructions, and executed passes.
 
 The integrated `basicc::Compiler` pipeline runs lexing, parsing, semantic
-analysis, IR generation, verification, and optimization in order. Each
+analysis, IR generation, generic function collection and specialization,
+verification, and optimization in order. Generic call sites carry inferred
+type substitutions into IR. Monomorphization clones each referenced generic
+function once per unique substitution set, substitutes return/parameter/local
+and instruction types, remaps local symbol IDs so specializations do not share
+storage identities, and rewrites direct calls to the concrete function symbol.
+Generic templates remain available in the IR for analysis but are excluded from
+legacy C declarations and function bodies. Generic external functions are
+rejected until a generic external ABI is defined. Trait constraints are retained
+by semantic analysis; conformance checking belongs to the separate trait
+resolution stage. Each
 diagnostic records the stage and source location; compilation stops at the
 first failing stage.
 
