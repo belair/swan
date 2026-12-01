@@ -576,5 +576,21 @@ int main() {
         assert(!duplicateLambdaParameters.ok());
     }
 
+    {
+        const auto parsed = parse(
+            "import std.io as io\n"
+            "type IntList = Array<Int>\n");
+        assert(parsed.ok());
+        const auto& imported = parsed.program.statements[0];
+        assert(imported->kind == basicc::ast::Stmt::Kind::Import);
+        assert(imported->name == "std.io");
+        assert(imported->annotation == "io");
+        const auto& alias = parsed.program.statements[1];
+        assert(alias->kind == basicc::ast::Stmt::Kind::Type);
+        assert(alias->name == "IntList");
+        assert(alias->annotation == "Array<Int>");
+        assert(!alias->expression);
+    }
+
     return 0;
 }
