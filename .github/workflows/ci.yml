@@ -70,4 +70,4 @@ jobs:
         run: ./build-fuzz/basicc_lexer_fuzz -runs=1000 -max_len=2048
 
       - name: Smoke-test parser fuzz target
-        run: ./build-fuzz/basicc_parser_fuzz -runs=1000 -max_len=2048
+        run: ./build-fuzz/basicc_parser_fuzz -runs=1000 -max_len=2048 tests/parser_fuzz_corpus
