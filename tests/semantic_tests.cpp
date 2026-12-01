@@ -14,8 +14,9 @@ static basicc::semantic::AnalysisResult analyze(const std::string& source) {
     basicc::parser::Parser parser(std::move(lexed.tokens));
     auto parsed = parser.parse();
     if (!parsed.ok()) {
+        std::fprintf(stderr, "source under test:\n%s\n", source.c_str());
         for (const auto& diagnostic : parsed.diagnostics)
-            std::fprintf(stderr, "parse error at %zu:%zu: %s\\n",
+            std::fprintf(stderr, "parse error at %zu:%zu: %s\n",
                          diagnostic.location.line, diagnostic.location.column,
                          diagnostic.message.c_str());
     }
