@@ -1564,12 +1564,15 @@ void SemanticAnalyzer::analyzeFunction(const ast::Stmt& statement) {
     tryDepth_ = 0;
     currentReturnType_ = statement.annotation;
     if (statement.isOperator) {
-        const bool unaryOperator = statement.operatorSymbol == "+" ||
-            statement.operatorSymbol == "-" || statement.operatorSymbol == "~";
-        const std::size_t expectedArity = unaryOperator ? 1 : 2;
-        if (statement.parameters.size() != expectedArity) {
-            report("Operator '" + statement.operatorSymbol + "' requires " +
-                   std::to_string(expectedArity) + " parameter(s)", statement.location);
+        const std::size_t arity = statement.parameters.size();
+        const bool validArity = statement.operatorSymbol == "+" ||
+            statement.operatorSymbol == "-"
+            ? (arity == 1 || arity == 2)
+            : statement.operatorSymbol == "~" ? arity == 1 : arity == 2;
+        if (!validArity) {
+            report("Operator '" + statement.operatorSymbol +
+                   "' requires a unary or binary signature with the supported arity",
+                   statement.location);
         }
         if (statement.annotation.empty())
             report("Operator declarations require an explicit return type", statement.location);
