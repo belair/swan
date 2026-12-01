@@ -1,7 +1,6 @@
 #include "basicc/Compiler.hpp"
 
 #include <cassert>
-#include <iostream>
 #include <string>
 
 int main() {
@@ -85,9 +84,8 @@ int main() {
         "fn preserve<T is Printable>(value T) -> T\n"
         "    return value\n"
         "fn main() -> Player\n"
-        "    return preserve(Player())\n";
+        "    return preserve(Player(0))\n";
     const auto userTraitResult = compiler.compile(userTraitSource, "user-trait.swan");
-    if (!userTraitResult.ok()) { for (const auto& diagnostic : userTraitResult.diagnostics) std::cerr << diagnostic.message << "\\n"; }
     assert(userTraitResult.ok());
 
     const std::string incompleteTraitSource =
