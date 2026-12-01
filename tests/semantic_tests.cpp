@@ -847,6 +847,17 @@ int main() {
         sawDefaultCmmDiagnostic |= diagnostic.message.find("CMM forbids") != std::string::npos;
     assert(sawDefaultCmmDiagnostic);
 
+    auto explicitDeinitializer = analyze(
+        "struct Resource\n"
+        "    fn deinit() -> void\n"
+        "        pass\n");
+    assert(!explicitDeinitializer.ok());
+    bool sawDeinitializerDiagnostic = false;
+    for (const auto& diagnostic : explicitDeinitializer.diagnostics)
+        sawDeinitializerDiagnostic |= diagnostic.message.find(
+            "CMM forbids explicit lifetime-control declaration") != std::string::npos;
+    assert(sawDeinitializerDiagnostic);
+
     // Optional chaining must not be silently typed as an ordinary access:
     // the semantic type system has no payload-aware Optional<T> yet.
     auto optionalMemberAccess = analyze(
