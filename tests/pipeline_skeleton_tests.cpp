@@ -1,5 +1,7 @@
 #include "basicc/pipeline/Stages.hpp"
 #include "basicc/hir/HIR.hpp"
+#include "basicc/semantic/SemanticAnalyzer.hpp"
+#include "basicc/thir/THIR.hpp"
 #include <cassert>
 #include <memory>
 #include <string>
@@ -109,6 +111,55 @@ int main() {
     assert(cmm::Verifier::run().state == pipeline::StageState::Scaffolded);
     assert(llvm_backend::Generator::run().state == pipeline::StageState::Scaffolded);
     assert(llvm_backend::Optimizer::run().state == pipeline::StageState::Scaffolded);
+    ast::Program semanticProgram;
+    auto destructured = std::make_unique<ast::Stmt>();
+    destructured->kind = ast::Stmt::Kind::Variable;
+    destructured->pattern = std::make_unique<ast::Expr>();
+    destructured->pattern->kind = ast::Expr::Kind::Tuple;
+    for (const std::string name : {"left", "right"}) {
+        auto leaf = std::make_unique<ast::Expr>();
+        leaf->kind = ast::Expr::Kind::Identifier;
+        leaf->value = name;
+        destructured->pattern->arguments.push_back(std::move(leaf));
+    }
+    destructured->expression = std::make_unique<ast::Expr>();
+    destructured->expression->kind = ast::Expr::Kind::Tuple;
+    for (const std::string value : {"1", "2"}) {
+        auto item = std::make_unique<ast::Expr>();
+        item->kind = ast::Expr::Kind::Integer;
+        item->value = value;
+        destructured->expression->arguments.push_back(std::move(item));
+    }
+    semanticProgram.statements.push_back(std::move(destructured));
+
+    auto callback = std::make_unique<ast::Stmt>();
+    callback->kind = ast::Stmt::Kind::Variable;
+    callback->name = "callback";
+    callback->expression = std::make_unique<ast::Expr>();
+    callback->expression->kind = ast::Expr::Kind::Lambda;
+    callback->expression->parameters.push_back("value:int");
+    callback->expression->value = "int";
+    callback->expression->left = std::make_unique<ast::Expr>();
+    callback->expression->left->kind = ast::Expr::Kind::Identifier;
+    callback->expression->left->value = "value";
+    semanticProgram.statements.push_back(std::move(callback));
+
+    semantic::SemanticAnalyzer semanticAnalyzer;
+    auto semanticResult = semanticAnalyzer.analyze(semanticProgram);
+    assert(semanticResult.ok());
+    auto typedResult = thir::Lowering::run(semanticProgram, semanticResult.model);
+    assert(typedResult.ok());
+    std::size_t patternSymbols = 0;
+    bool lambdaHasFunctionType = false;
+    for (const auto& typedNode : typedResult.module.nodes) {
+        if (typedNode.hasSymbol) ++patternSymbols;
+        if (typedNode.hasType &&
+            typedNode.type.category == thir::TypeCategory::Function)
+            lambdaHasFunctionType = true;
+    }
+    assert(patternSymbols == 2);
+    assert(lambdaHasFunctionType);
+
     driver::PassManager manager;
     manager.add(&hir::Lowering::run);
     assert(manager.run().state == pipeline::StageState::Scaffolded);
