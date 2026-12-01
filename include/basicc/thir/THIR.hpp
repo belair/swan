@@ -11,7 +11,7 @@ namespace basicc::thir {
 
 enum class TypeCategory {
     Void, Boolean, Integer, Floating, String, Array, Tuple, Function,
-    Aggregate, Enum, Pointer, Task, Iterator, Null, Unknown
+    Aggregate, Enum, Pointer, Task, Iterator, Null, Never, Unknown
 };
 
 struct Type {
