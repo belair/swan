@@ -1,10 +1,5 @@
-#include "basicc/cmm/Stages.hpp"
+#include "basicc/pipeline/Stages.hpp"
 #include "basicc/driver/PassManager.hpp"
-#include "basicc/hir/Stages.hpp"
-#include "basicc/llvm/Stages.hpp"
-#include "basicc/mir/Stages.hpp"
-#include "basicc/sil/Stages.hpp"
-#include "basicc/thir/Stages.hpp"
 #include <cassert>
 int main() {
     using namespace basicc;
