@@ -1754,6 +1754,10 @@ GenerationResult IRGenerator::generate(
                 if (separator != std::string::npos) {
                     parameterType = parameterText.substr(separator + 1);
                 }
+                if (parameterType.empty() &&
+                    index < functionSymbol->parameterTypes.size()) {
+                    parameterType = functionSymbol->parameterTypes[index];
+                }
 
                 SymbolId parameterSymbol = InvalidSymbol;
 
