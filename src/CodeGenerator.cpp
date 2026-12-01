@@ -1221,7 +1221,7 @@ Result CBackend::generate(const ir::Module& module) const {
     out << "\n";
 
     for (const ir::Function& function : module.functions) {
-        if (function.external || function.captures.empty()) continue;
+        if (function.isGenericTemplate || function.external || function.captures.empty()) continue;
         out << "struct swan_env_" << function.symbol << " {\n";
         for (std::size_t index = 0; index < function.captures.size(); ++index) {
             out << "    " << cType(function.captures[index].type) << " *capture_"
@@ -1251,7 +1251,7 @@ Result CBackend::generate(const ir::Module& module) const {
 
     const ir::Function* mainFunction = nullptr;
     for (const ir::Function& function : module.functions) {
-        if (function.name == "main") { mainFunction = &function; break; }
+        if (!function.isGenericTemplate && function.name == "main") { mainFunction = &function; break; }
     }
     if (mainFunction) {
         out << "int main(void) {\n";
