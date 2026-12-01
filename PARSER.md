@@ -41,7 +41,7 @@ The parser handles the following syntax using indentation-delimited blocks and n
 - Trailing commas in call arguments, function parameters, enum payloads, and array literals.
 - Default function parameter expressions and guarded `match` / `case` arms.
 - Range expressions and range match patterns, plus preserved `class` and `union` aggregate tags.
-- Array literals, calls, member access, optional member access, indexing, optional indexing, grouping, unary and postfix operators, and assignment expressions.
+- Array and tuple literals (including empty and singleton tuples), calls, member access, optional member access, indexing, optional indexing, grouping, unary and postfix operators, and assignment expressions.
 - Logical, bitwise, equality, comparison, shift, arithmetic, integer-division, remainder, and exponentiation operators.
 
 Example:
@@ -114,7 +114,7 @@ The parser returns a `ParseResult` containing the program and diagnostics. A fai
 The current AST does not yet have dedicated representations for:
 
 - Closure and lambda expressions.
-- Destructuring patterns and tuple types.
+- Destructuring patterns.
 - Exception-handler and catch clauses.
 - Generic declarations and generic constraints.
 - Access-control modifiers and member-level attributes.
