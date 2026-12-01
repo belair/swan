@@ -88,20 +88,21 @@ fn main()
 Expressions use a layered precedence parser. From lower to higher precedence:
 
 1. Assignment (right associative).
-2. Logical OR.
-3. Logical XOR.
-4. Logical AND.
-5. Bitwise OR.
-6. Bitwise XOR.
-7. Bitwise AND.
-8. Equality.
-9. Comparison and type tests/casts.
-10. Shifts.
-11. Addition and subtraction.
-12. Multiplication, division, remainder, and integer division.
-13. Prefix unary operators.
-14. Exponentiation (right associative).
-15. Calls, member access, indexing, and postfix operators.
+2. Null coalescing (right associative).
+3. Logical OR.
+4. Logical XOR.
+5. Logical AND.
+6. Bitwise OR.
+7. Bitwise XOR.
+8. Bitwise AND.
+9. Equality.
+10. Comparison, membership, ranges, and type tests/casts.
+11. Shifts.
+12. Addition and subtraction.
+13. Multiplication, division, remainder, and integer division.
+14. Prefix unary operators.
+15. Exponentiation (right associative).
+16. Calls, member access, indexing, and postfix operators.
 
 Exponentiation binds more tightly than a leading unary sign, so `-2 ** 3` parses as `-(2 ** 3)`.
 
