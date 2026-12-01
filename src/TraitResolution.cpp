@@ -32,7 +32,7 @@ std::vector<std::string> splitTypes(const std::string& value) {
     return result;
 }
 
-bool conforms(const std::string& type, const std::string& trait) {
+bool builtinConforms(const std::string& type, const std::string& trait) {
     const auto primitive = [&](const std::string& name) {
         if (name == "int" || name == "Int" || name == "Integer")
             return trait == "Copy" || trait == "Equatable" || trait == "Comparable" ||
@@ -54,13 +54,13 @@ bool conforms(const std::string& type, const std::string& trait) {
     if (primitive(type)) return true;
     if (type.size() > 7 && type.compare(0, 6, "Array<") == 0 && type.back() == '>') {
         if (trait != "Equatable" && trait != "Displayable") return false;
-        return conforms(type.substr(6, type.size() - 7), trait);
+        return builtinConforms(type.substr(6, type.size() - 7), trait);
     }
     if (type.size() >= 2 && type.front() == '(' && type.back() == ')') {
         if (trait != "Copy" && trait != "Equatable" && trait != "Hashable" &&
             trait != "Displayable") return false;
         for (const auto& element : splitTypes(type.substr(1, type.size() - 2)))
-            if (!conforms(element, trait)) return false;
+            if (!builtinConforms(element, trait)) return false;
         return true;
     }
     return false;
@@ -77,6 +77,57 @@ bool knownTrait(const std::string& trait) {
 
 TraitResolutionResult TraitResolver::run(const SemanticModel& model) {
     TraitResolutionResult result;
+    std::unordered_map<std::string, std::unordered_set<std::string>> conformances;
+    std::unordered_set<std::string> implementationKeys;
+    for (const auto& implementation : model.traitImplementations) {
+        const auto trait = model.traits.find(implementation.traitName);
+        if (trait == model.traits.end()) {
+            result.diagnostics.push_back({"Implementation references unknown trait '" +
+                implementation.traitName + "'", {}});
+            continue;
+        }
+        const std::string key = implementation.typeName + "::" + implementation.traitName;
+        if (!implementationKeys.insert(key).second) {
+            result.diagnostics.push_back({"Duplicate implementation of trait '" +
+                implementation.traitName + "' for type '" + implementation.typeName + "'", {}});
+            continue;
+        }
+        std::unordered_map<std::string, const TraitMethodInfo*> supplied;
+        for (const auto& method : implementation.methods) {
+            if (!supplied.emplace(method.name, &method).second)
+                result.diagnostics.push_back({"Duplicate trait method implementation '" +
+                    method.name + "'", {}});
+        }
+        bool complete = true;
+        for (const auto& required : trait->second.methods) {
+            const auto actual = supplied.find(required.name);
+            if (actual == supplied.end()) {
+                result.diagnostics.push_back({"Trait implementation for '" +
+                    implementation.typeName + "' is missing method '" + required.name + "'", {}});
+                complete = false;
+                continue;
+            }
+            const auto& method = *actual->second;
+            if (method.arity != required.arity ||
+                method.parameterTypes != required.parameterTypes ||
+                method.returnType != required.returnType) {
+                result.diagnostics.push_back({"Method '" + required.name +
+                    "' does not match the signature required by trait '" +
+                    implementation.traitName + "'", {}});
+                complete = false;
+            }
+        }
+        for (const auto& method : implementation.methods) {
+            const auto required = std::find_if(trait->second.methods.begin(),
+                trait->second.methods.end(), [&](const TraitMethodInfo& item) {
+                    return item.name == method.name;
+                });
+            if (required == trait->second.methods.end())
+                result.diagnostics.push_back({"Method '" + method.name +
+                    "' is not declared by trait '" + implementation.traitName + "'", {}});
+        }
+        if (complete) conformances[implementation.typeName].insert(implementation.traitName);
+    }
     std::unordered_map<SymbolId, const SymbolInfo*> functions;
     for (const auto& symbol : model.symbols)
         if (symbol.kind == SymbolKind::Function) functions.emplace(symbol.id, &symbol);
@@ -97,7 +148,8 @@ TraitResolutionResult TraitResolver::run(const SemanticModel& model) {
                         "Unknown trait constraint '" + trait + "' on type parameter '" +
                         parameter.name + "'", call.first->location
                     });
-                } else if (!conforms(actual->second, trait)) {
+                } else if (!builtinConforms(actual->second, trait) &&
+                           conformances[actual->second].count(trait) == 0) {
                     result.diagnostics.push_back({
                         "Type '" + actual->second + "' does not conform to trait '" +
                         trait + "' required by type parameter '" + parameter.name + "'",
