@@ -73,6 +73,38 @@ int main() {
     assert(invalidTraitResult.diagnostics.front().stage ==
            basicc::CompilationStage::TraitResolution);
 
+    const std::string userTraitSource =
+        "trait Printable\n"
+        "    fn display(value Player) -> String\n"
+        "struct Player\n"
+        "    health int\n"
+        "impl Printable for Player\n"
+        "    fn display(value Player) -> String\n"
+        "        return \"player\"\n"
+        "fn preserve<T is Printable>(value T) -> T\n"
+        "    return value\n"
+        "fn main() -> Player\n"
+        "    return preserve(Player())\n";
+    const auto userTraitResult = compiler.compile(userTraitSource, "user-trait.swan");
+    assert(userTraitResult.ok());
+
+    const std::string incompleteTraitSource =
+        "trait Printable\n"
+        "    fn display(value Player) -> String\n"
+        "struct Player\n"
+        "    health int\n"
+        "impl Printable for Player\n"
+        "    pass\n"
+        "fn preserve<T is Printable>(value T) -> T\n"
+        "    return value\n"
+        "fn main() -> Player\n"
+        "    return preserve(Player())\n";
+    const auto incompleteTraitResult =
+        compiler.compile(incompleteTraitSource, "incomplete-trait.swan");
+    assert(!incompleteTraitResult.ok());
+    assert(incompleteTraitResult.diagnostics.front().stage ==
+           basicc::CompilationStage::TraitResolution);
+
     const std::string unknownTraitSource =
         "fn custom<T is MadeUp>(value T) -> T\n"
         "    return value\n"
