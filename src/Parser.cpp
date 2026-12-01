@@ -547,8 +547,7 @@ std::unique_ptr<S> Parser::matchStatement() {
         arm->location = advance().location;
         arm->pattern = expression();
 
-        if (check(K::KwReserved) && peek().lexeme == "if") {
-            advance();
+        if (match(K::KwIf)) {
             arm->condition = expression();
         }
 
