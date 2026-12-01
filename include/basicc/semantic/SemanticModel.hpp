@@ -51,6 +51,7 @@ struct SymbolInfo {
     bool isConstant{false};
     SemanticVisibility visibility{SemanticVisibility::Default};
     std::vector<std::string> parameterTypes;
+    std::vector<std::string> genericParameters;
 };
 
 struct AggregateInfo {
