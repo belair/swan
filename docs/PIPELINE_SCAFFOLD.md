@@ -12,7 +12,7 @@ include/basicc/
   pipeline/           Shared stage state and result contracts
   frontend/           Source manager and module resolver
   hir/                AST-to-HIR lowering and structural verifier
-  thir/               Typed HIR lowering and verifier
+  thir/               Semantic annotation of HIR and typed-node verifier
   sil/                SIL generation, demand analysis, optimization, verifier
   mir/                MIR lowering, construction, dataflow, optimization
   cmm/                Analysis, storage planning, internal operations, verifier
@@ -46,13 +46,20 @@ child and alias references, unique reachability, and absence of unreachable
 nodes. The production `Compiler::compile` path now lowers and verifies HIR
 immediately after parsing, exposes the result as `CompilationResult::hirModule`,
 and reports HIR-specific diagnostics and node counts. The current legacy IR
-backend remains active after semantic analysis; this HIR integration is an
-additional validated representation, not yet the input to THIR/SIL/MIR.
+backend remains active after semantic analysis. THIR consumes the parsed AST
+and completed semantic model, rebuilding its HIR source and attaching resolved
+symbol IDs, function parameter symbol IDs, and expression/declaration type
+facts to corresponding stable node IDs. THIR verification checks source-HIR
+structure, node identity/count, semantic symbol references, and parameter
+references. The compiler exposes this typed module as
+`CompilationResult::thirModule`. THIR executes in production, but SIL/MIR do
+not yet consume HIR or THIR; the legacy IR backend remains the active
+downstream path.
 
 ## Remaining scaffold
 
 The pass manager still stops at the first stage that is not marked
-`Implemented`. THIR, SIL, MIR, CMM, LLVM, linking, and artifact emission
+`Implemented`. SIL, MIR, CMM, LLVM, linking, and artifact emission
 remain scaffolded until their real input/output contracts and production
 integration are complete.
 
