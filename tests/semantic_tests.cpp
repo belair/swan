@@ -411,6 +411,33 @@ int main() {
         "let nested (int, (String, bool)) = (1, (\"swan\", true))\n"
         "let unit () = ()\n");
     assert(tupleValues.ok());
+    auto tupleDestructuring = analyze(
+        "let (x, y) = (4, 9)\\n"
+        "let sum int = x + y\\n");
+    assert(tupleDestructuring.ok());
+    assert(tupleDestructuring.model.patternBindings.size() == 2);
+    auto nestedTupleDestructuring = analyze(
+        "let (x, (label, enabled)) = (4, (\\"swan\\", true))\\n"
+        "let result bool = enabled\\n");
+    assert(nestedTupleDestructuring.ok());
+    auto tupleDestructuringArity = analyze("let (x, y) = (4, 9, 12)\\n");
+    assert(!tupleDestructuringArity.ok());
+    auto tupleDestructuringType = analyze("let (x, y) = [4, 9]\\n");
+    assert(!tupleDestructuringType.ok());
+    auto arrayDestructuring = analyze(
+        "let [first, second, _] = [4, 9, 12]\\n"
+        "let sum int = first + second\\n");
+    assert(arrayDestructuring.ok());
+    auto mutableDestructuring = analyze(
+        "var (left, right) = (1, 2)\\n"
+        "left = 3\\n");
+    assert(mutableDestructuring.ok());
+    auto immutableDestructuring = analyze(
+        "let (left, right) = (1, 2)\\n"
+        "left = 3\\n");
+    assert(!immutableDestructuring.ok());
+    auto duplicateDestructuring = analyze("let (value, value) = (1, 2)\\n");
+    assert(!duplicateDestructuring.ok());
     auto tupleMismatch = analyze(
         "let point (int, String) = (4, 5)\n");
     assert(!tupleMismatch.ok());
