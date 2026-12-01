@@ -6,7 +6,6 @@
 #include <unordered_set>
 #include <utility>
 
-#include <limits>
 #include <stdexcept>
 
 namespace basicc::frontend {
@@ -27,7 +26,7 @@ SourceFileId SourceManager::addSource(
     file.contents = std::move(contents);
     file.lineStarts.push_back(0);
     for (std::size_t i = 0; i < file.contents.size(); ++i) {
-        if (file.contents[i] == '\\n') file.lineStarts.push_back(i + 1);
+        if (file.contents[i] == '\n') file.lineStarts.push_back(i + 1);
     }
 
     const SourceFileId id = file.id;
