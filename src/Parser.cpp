@@ -1564,8 +1564,14 @@ std::unique_ptr<E> Parser::lambdaExpression() {
         node->value = typeAnnotation();
     }
 
-    consume(K::FatArrow, "Expected '=>' before lambda expression body");
-    node->left = expression();
+    if (match(K::FatArrow)) {
+        node->left = expression();
+    } else {
+        node->body = block();
+        if (node->body.empty()) {
+            report("A block-bodied lambda must contain at least one statement");
+        }
+    }
     return node;
 }
 
