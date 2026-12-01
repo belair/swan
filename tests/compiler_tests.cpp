@@ -38,6 +38,23 @@ int main() {
     assert(genericTemplates == 1);
     assert(genericSpecializations == 2);
 
+    const std::string nestedGenericSource =
+        "fn inner<U>(value U) -> U\\n"
+        "    return value\\n"
+        "fn outer<T>(value T) -> T\\n"
+        "    return inner(value)\\n"
+        "fn main() -> int\\n"
+        "    return outer(42)\\n";
+    const basicc::CompilationResult nestedGenericResult =
+        compiler.compile(nestedGenericSource, "nested-generic.swan");
+    assert(nestedGenericResult.ok());
+    std::size_t nestedSpecializations = 0;
+    for (const auto& function : nestedGenericResult.module.functions) {
+        if (function.genericSpecializationOf != basicc::ir::InvalidSymbol)
+            ++nestedSpecializations;
+    }
+    assert(nestedSpecializations == 2);
+
     const std::string lexicalError =
         "let value = \"unterminated\n";
 
