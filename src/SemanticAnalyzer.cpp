@@ -518,6 +518,13 @@ void SemanticAnalyzer::predeclare(const ast::Stmt& statement) {
 
 void SemanticAnalyzer::analyzeExpression(const ast::Expr& expression) {
     using K = ast::Expr::Kind;
+    // The AST records optional member/index syntax, but the current type model
+    // has no Optional<T> payload representation. Reject it rather than silently
+    // treating a potentially absent value as an ordinary member/index result.
+    if (expression.isOptionalAccess) {
+        report("Optional member and index access are not supported until optional payload types are defined",
+               expression.location);
+    }
     switch (expression.kind) {
     case K::Identifier: {
         const auto* symbol = lookup(expression.value);
