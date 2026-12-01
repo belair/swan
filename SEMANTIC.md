@@ -122,21 +122,24 @@ heap allocation, deallocation, ownership, borrowing, retain/release, or
 destructor-control operations. Allocator calls such as `alloc`, `new`,
 `malloc`, `calloc`, `realloc`, `free`, and `delete` are rejected by
 semantic analysis, including calls to user-declared functions with those names.
-The lexer treats `alloc`, `new`, and `deinit` as ordinary identifiers, not
-language keywords. The current parser/AST does not yet represent array literals, generic type
-arguments, optional payload types, closures, destructuring patterns, or
-ownership/borrow declarations. The parser can recognize additional prefix forms such as `try`, `throw`, and
-`cast`; their error and conversion models are not fully defined yet. The
-analyzer diagnoses unsupported forms rather than assigning guessed types. The current `??` annotation has no payload type and therefore accepts only
-`null`; payload-aware optional values and null-coalescing assignment await
-explicit optional-type representation in the AST. Optional member (`?.`) and
-index (`?[...]`) access are parsed and preserved in the AST, but semantic analysis
-rejects them explicitly rather than treating potentially absent results as
-ordinary values. Optional/nullability flow analysis therefore remains
-unimplemented. The analyzer does support array and tuple literal inference,
-generic function inference, lambda signatures, and tuple/array destructuring;
-closure capture/escape analysis remains a separate limitation because CMM must
-prove the lifetime of captured storage.
+The CMM validation walk covers nested lambda bodies and parameter default
+expressions as well as ordinary statement expressions. Explicit lifetime hooks
+such as `deinit`, `destroy`, `dispose`, `drop`, and `finalize` are rejected
+as declarations or calls. The lexer treats `alloc`, `new`, and `deinit` as
+ordinary identifiers, not language keywords.
+
+The current type model does not yet represent payload-aware optional values.
+The `??` annotation therefore accepts only `null`; optional member (`?.`)
+and index (`?[...]`) access are parsed but explicitly rejected by semantic
+analysis rather than being assigned unsafe non-optional result types.
+Nullability flow analysis and null-coalescing assignment remain unimplemented.
+The analyzer does support array and tuple literal inference, generic function
+inference, lambda signatures, and tuple/array destructuring. Closure
+capture/escape analysis remains a separate limitation because CMM must prove
+the lifetime of captured storage. The parser also recognizes `try`, `throw`,
+and `cast`; `cast` currently receives a deliberately restricted semantic
+model, and exception typing remains limited compared with a complete
+user-defined error hierarchy.
 
 Namespace declarations create isolated lexical scopes and predeclare their
 members. Qualified references such as `Graphics.draw()` resolve through the
