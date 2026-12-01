@@ -1591,6 +1591,8 @@ void SemanticAnalyzer::analyzeFunction(const ast::Stmt& statement) {
         }
         if (statement.annotation.empty())
             report("Operator declarations require an explicit return type", statement.location);
+        if (!statement.genericParameters.empty())
+            report("Generic operator overloads are not yet supported", statement.location);
     }
     ++functionDepth_;
     enterScope();
