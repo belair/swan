@@ -134,10 +134,14 @@ general collections, generic constraint checking, optional/nullability flow
 analysis, closure capture analysis, or destructuring binding analysis yet. These require language syntax and AST design before
 they can be implemented correctly.
 
-The current AST also does not retain access modifiers on aggregate members, so
-private-member visibility cannot be enforced. Import declarations are recorded
-as module symbols, but module discovery and cross-module name resolution are
-not yet implemented. Match exhaustiveness is proven for Boolean and enum subjects; arbitrary
+Namespace declarations create isolated lexical scopes and predeclare their
+members. Qualified references such as `Graphics.draw()` resolve through the
+namespace symbol and are recorded in `SemanticModel::resolvedReferences`.
+Private and protected declarations are restricted to their owning lexical scope
+and descendants; public and internal declarations are accessible throughout the
+current compilation module. Protected access currently has the same boundary as
+private because the AST does not yet model inheritance. Cross-file module
+loading and import resolution remain the responsibility of the module resolver. Match exhaustiveness is proven for Boolean and enum subjects; arbitrary
 user-defined algebraic data types are not represented. Definite assignment beyond declaration initialization and
 simple lexical scope rules is not yet a separate data-flow pass.
 
