@@ -34,6 +34,7 @@ bool isBlockStatement(const ast::Stmt& statement) {
     case Kind::Enum:
     case Kind::Match:
     case Kind::Namespace:
+    case Kind::Try:
         return true;
     case Kind::Function:
         return !statement.isExtern;
@@ -209,6 +210,17 @@ ParseResult Parser::parse() {
 
 std::unique_ptr<S> Parser::declaration() {
     if (check(K::KwReserved)) {
+        const std::string modifier = peek().lexeme;
+        if (modifier == "static" || modifier == "inline" ||
+            modifier == "final" || modifier == "pre" || modifier == "post") {
+            advance();
+            auto target = declaration();
+            if (target) target->modifiers.push_back(modifier);
+            return target;
+        }
+    }
+
+    if (check(K::KwReserved)) {
         S::Visibility visibility = S::Visibility::Default;
         if (peek().lexeme == "public") visibility = S::Visibility::Public;
         else if (peek().lexeme == "internal") visibility = S::Visibility::Internal;
@@ -308,6 +320,11 @@ std::unique_ptr<S> Parser::declaration() {
     if (check(K::KwReserved) && peek().lexeme == "namespace") {
         advance();
         return simpleDeclaration(S::Kind::Namespace);
+    }
+
+    if (check(K::KwReserved) && peek().lexeme == "operator") {
+        advance();
+        return operatorDeclaration();
     }
 
     return statement();
@@ -576,6 +593,71 @@ std::unique_ptr<S> Parser::matchStatement() {
     return node;
 }
 
+std::unique_ptr<S> Parser::tryStatement() {
+    auto node = std::make_unique<S>();
+    node->kind = S::Kind::Try;
+    node->location = previous().location;
+    node->body = block();
+
+    skipSeparators();
+    while (check(K::KwReserved) && peek().lexeme == "catch") {
+        auto handler = std::make_unique<S>();
+        handler->kind = S::Kind::Catch;
+        handler->location = advance().location;
+
+        if (!check(K::Newline) && !check(K::Indent) &&
+            !check(K::Dedent) && !atEnd()) {
+            if (isTypeStart(peek().kind)) {
+                const std::size_t before = current_;
+                const std::string first = typeAnnotation();
+                if (isTypeStart(peek().kind) &&
+                    (peek().kind == K::Identifier || peek().kind == K::KwReserved)) {
+                    handler->name = first;
+                    handler->annotation = typeAnnotation();
+                } else {
+                    handler->annotation = first;
+                }
+                if (current_ == before) report("Expected catch type or binding");
+            }
+        }
+
+        handler->body = block();
+        node->alternative.push_back(std::move(handler));
+        skipSeparators();
+    }
+
+    if (node->alternative.empty()) {
+        report("A try block must be followed by at least one catch clause");
+    }
+    return node;
+}
+
+std::unique_ptr<S> Parser::operatorDeclaration() {
+    static const auto isOperatorToken = [](K kind) {
+        switch (kind) {
+        case K::Plus: case K::Minus: case K::Star: case K::Slash:
+        case K::Percent: case K::Power: case K::IntegerDivide:
+        case K::EqualEqual: case K::BangEqual: case K::Less:
+        case K::LessEqual: case K::Greater: case K::GreaterEqual:
+        case K::Spaceship: case K::Ampersand: case K::Pipe:
+        case K::Caret: case K::Tilde: case K::ShiftLeft:
+        case K::ShiftRight: case K::ShiftRightUnsigned:
+        case K::AndAnd: case K::OrOr: case K::LogicalXor:
+        case K::Range: case K::RangeInclusive: case K::RangeExclusive:
+        case K::CustomOperator:
+            return true;
+        default:
+            return false;
+        }
+    };
+    if (!isOperatorToken(peek().kind)) {
+        report("Expected an operator symbol after 'operator'");
+        synchronize();
+        return nullptr;
+    }
+    return functionDeclaration(false, true);
+}
+
 std::unique_ptr<S> Parser::whileStatement() {
     auto node = std::make_unique<S>();
     node->kind = S::Kind::While;
@@ -675,13 +757,17 @@ void Parser::genericParameters(ast::Stmt& declaration) {
     consumeTypeGreater();
 }
 
-std::unique_ptr<S> Parser::functionDeclaration(bool isExtern) {
+std::unique_ptr<S> Parser::functionDeclaration(bool isExtern, bool isOperator) {
     auto node = std::make_unique<S>();
     node->kind = S::Kind::Function;
     node->location = previous().location;
     node->isExtern = isExtern;
+    node->isOperator = isOperator;
 
-    if (check(K::Identifier) ||
+    if (isOperator) {
+        node->operatorSymbol = advance().lexeme;
+        node->name = "operator" + node->operatorSymbol;
+    } else if (check(K::Identifier) ||
         (check(K::KwReserved) &&
          (peek().lexeme == "init" ||
           peek().lexeme == "deinit" ||
@@ -916,6 +1002,11 @@ std::unique_ptr<S> Parser::statement() {
 
     if (match(K::KwMatch)) {
         return matchStatement();
+    }
+
+    if (check(K::KwReserved) && peek().lexeme == "try") {
+        advance();
+        return tryStatement();
     }
 
     if (match(K::KwWhile)) {
