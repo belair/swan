@@ -1213,6 +1213,20 @@ void SemanticAnalyzer::analyzeCall(const ast::Expr& expression) {
                 : callable->returnType,
             genericBindings);
     }
+    else {
+        for (std::size_t index = 0; index < count; ++index) {
+            if (callable->parameterTypes[index].empty() || !expression.arguments[index]) continue;
+            const auto actual = inferExpressionType(*expression.arguments[index]);
+            if (!actual.empty() && !typesCompatible(callable->parameterTypes[index], actual)) {
+                report("Argument " + std::to_string(index + 1) + " of '" +
+                       callable->name + "' expects " + callable->parameterTypes[index] +
+                       ", got " + actual, expression.arguments[index]->location);
+            }
+        }
+        model_.expressionTypes[&expression] = callable->isAsync
+            ? "Task<" + (callable->returnType.empty() ? std::string("void") : callable->returnType) + ">"
+            : callable->returnType;
+    }
 }
 
 void SemanticAnalyzer::analyzeBlock(const std::vector<std::unique_ptr<ast::Stmt>>& body) {
