@@ -8,6 +8,8 @@
 
 namespace basicc::ast {
 
+struct Stmt;
+
 struct Expr {
     enum class Kind {
         Identifier,
@@ -36,6 +38,7 @@ struct Expr {
     std::unique_ptr<Expr> left;
     std::unique_ptr<Expr> right;
     std::vector<std::unique_ptr<Expr>> arguments;
+    std::vector<std::unique_ptr<Stmt>> body;
     // Explicit generic arguments on a call, in source order.
     std::vector<std::string> typeArguments;
     std::vector<std::string> parameters;
