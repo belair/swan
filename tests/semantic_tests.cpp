@@ -344,6 +344,23 @@ int main() {
         "let point (int, String) = (4, \"north\", true)\n");
     assert(!tupleArityMismatch.ok());
 
+    auto defaultParameters = analyze(
+        "fn repeat(count int = 2, label String = \"swan\") -> int\n"
+        "    return count\n"
+        "let one int = repeat()\n"
+        "let three int = repeat(3)\n"
+        "let named int = repeat(4, \"bird\")\n");
+    assert(defaultParameters.ok());
+    auto invalidDefaultParameter = analyze(
+        "fn repeat(count int = \"many\") -> int\n"
+        "    return count\n");
+    assert(!invalidDefaultParameter.ok());
+    auto tooFewRequiredParameters = analyze(
+        "fn join(prefix String, count int = 1) -> String\n"
+        "    return prefix\n"
+        "let value String = join()\n");
+    assert(!tooFewRequiredParameters.ok());
+
     auto unknownType = analyze("let value MissingType = 1\n");
     assert(!unknownType.ok());
     auto unknown = analyze("let value = missing\n");
