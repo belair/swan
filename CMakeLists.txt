@@ -193,3 +193,34 @@ install(TARGETS basicc_lexer basicc_parser basicc_semantic basicc_ir basicc_opti
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
 )
 install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+
+# Modular compiler pipeline scaffold. These stage APIs intentionally report
+# Scaffolded until each subsystem is implemented and verified.
+add_library(swan_pipeline_skeleton
+    src/pipeline/Stage.cpp
+    src/frontend/Stages.cpp
+    src/hir/HIR.cpp
+    src/thir/THIR.cpp
+    src/sil/SIL.cpp
+    src/mir/MIR.cpp
+    src/cmm/Analysis.cpp
+    src/cmm/StoragePlanner.cpp
+    src/cmm/Operations.cpp
+    src/cmm/Verifier.cpp
+    src/monomorphization/Monomorphization.cpp
+    src/llvm/LLVMIR.cpp
+    src/llvm/LLVMBackend.cpp
+    src/linker/Linker.cpp
+    src/emitter/Emitter.cpp
+    src/driver/PassManager.cpp
+)
+target_include_directories(swan_pipeline_skeleton PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+    $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+)
+target_compile_options(swan_pipeline_skeleton PRIVATE -Wall -Wextra -Wpedantic)
+
+add_executable(swan_pipeline_skeleton_tests tests/pipeline_skeleton_tests.cpp)
+target_link_libraries(swan_pipeline_skeleton_tests PRIVATE swan_pipeline_skeleton)
+target_compile_options(swan_pipeline_skeleton_tests PRIVATE -UNDEBUG)
+add_test(NAME swan_pipeline_skeleton_tests COMMAND swan_pipeline_skeleton_tests)
