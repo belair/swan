@@ -32,7 +32,7 @@ Type makeType(const std::string& spelling) {
     else if (spelling.find("Iterator<") == 0) type.category = TypeCategory::Iterator;
     else if (spelling.find("Tuple<") == 0 || (!spelling.empty() && spelling.front() == '('))
         type.category = TypeCategory::Tuple;
-    else if (spelling.find("->") != std::string::npos)
+    else if (spelling.find("Function<") == 0 || spelling.find("->") != std::string::npos)
         type.category = TypeCategory::Function;
     else if (!spelling.empty() && spelling.back() == '*')
         type.category = TypeCategory::Pointer;
@@ -90,6 +90,12 @@ private:
         if (const semantic::SymbolInfo* symbol = model_.resolve(*expression)) {
             typed.symbol = symbol->id;
             typed.hasSymbol = true;
+        } else {
+            const auto binding = model_.patternBindings.find(expression);
+            if (binding != model_.patternBindings.end()) {
+                typed.symbol = binding->second;
+                typed.hasSymbol = true;
+            }
         }
         expr(expression->left.get());
         expr(expression->right.get());
