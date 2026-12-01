@@ -1195,6 +1195,24 @@ void SemanticAnalyzer::analyzeCall(const ast::Expr& expression) {
     bool genericInferenceValid = true;
     const std::unordered_set<std::string> genericNames(
         callable->genericParameters.begin(), callable->genericParameters.end());
+
+    if (!expression.typeArguments.empty()) {
+        if (expression.typeArguments.size() != callable->genericParameters.size()) {
+            genericInferenceValid = false;
+            report("Generic function '" + callable->name + "' expects " +
+                   std::to_string(callable->genericParameters.size()) +
+                   " explicit type argument(s), but " +
+                   std::to_string(expression.typeArguments.size()) + " provided",
+                   expression.location);
+        } else {
+            for (std::size_t index = 0; index < expression.typeArguments.size(); ++index) {
+                const auto& typeArgument = expression.typeArguments[index];
+                validateTypeName(typeArgument, expression.location);
+                genericBindings.emplace(callable->genericParameters[index], typeArgument);
+            }
+        }
+    }
+
     for (std::size_t index = 0; index < count; ++index) {
         if (callable->parameterTypes[index].empty() || !expression.arguments[index]) continue;
         const auto actual = inferExpressionType(*expression.arguments[index]);
