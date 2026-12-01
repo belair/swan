@@ -28,9 +28,6 @@ jobs:
       - name: Build
         run: cmake --build build --parallel 2
 
-      - name: Run tests
-        run: ctest --test-dir build --output-on-failure
-
       - name: Generate Goose-shaped Swan workloads
         run: python3 benchmarks/generate_workloads.py --output build/bench-workloads
 
@@ -51,6 +48,9 @@ jobs:
             build/benchmark-results/results.json
             build/benchmark-results/results.csv
           if-no-files-found: error
+
+      - name: Run tests
+        run: ctest --test-dir build --output-on-failure
 
       - name: Configure lexer fuzz target
         run: >-
