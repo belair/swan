@@ -464,5 +464,63 @@ int main() {
                basicc::ast::Stmt::Visibility::Protected);
     }
 
+
+    {
+        const auto parsed = parse(
+            "fn load()\n"
+            "    try\n"
+            "        throw Failure()\n"
+            "    catch error Failure\n"
+            "        recover(error)\n"
+            "    catch\n"
+            "        fallback()\n");
+        assert(parsed.ok());
+        const auto& load = parsed.program.statements[0];
+        assert(load->body.size() == 1);
+        const auto& attempt = load->body[0];
+        assert(attempt->kind == basicc::ast::Stmt::Kind::Try);
+        assert(attempt->body.size() == 1);
+        assert(attempt->alternative.size() == 2);
+        assert(attempt->alternative[0]->kind == basicc::ast::Stmt::Kind::Catch);
+        assert(attempt->alternative[0]->name == "error");
+        assert(attempt->alternative[0]->annotation == "Failure");
+        assert(attempt->alternative[1]->name.empty());
+        assert(attempt->alternative[1]->annotation.empty());
+    }
+
+    {
+        const auto parsed = parse(
+            "operator +(left int, right int) -> int\n"
+            "    return left + right\n"
+            "static inline fn helper(value int) -> int\n"
+            "    return value\n"
+            "final struct Immutable\n"
+            "    value int\n"
+            "pre fn validate()\n"
+            "    pass\n"
+            "post fn finalize()\n"
+            "    pass\n");
+        assert(parsed.ok());
+        assert(parsed.program.statements.size() == 5);
+        const auto& addition = parsed.program.statements[0];
+        assert(addition->kind == basicc::ast::Stmt::Kind::Function);
+        assert(addition->isOperator);
+        assert(addition->operatorSymbol == "+");
+        assert(addition->parameters.size() == 2);
+
+        const auto& helper = parsed.program.statements[1];
+        assert(helper->kind == basicc::ast::Stmt::Kind::Function);
+        assert(helper->modifiers.size() == 2);
+
+        const auto& immutable = parsed.program.statements[2];
+        assert(immutable->kind == basicc::ast::Stmt::Kind::Struct);
+        assert(immutable->modifiers.size() == 1);
+        assert(immutable->modifiers[0] == "final");
+
+        assert(parsed.program.statements[3]->modifiers[0] == "pre");
+        assert(parsed.program.statements[4]->modifiers[0] == "post");
+    }
+
+
     return 0;
 }
