@@ -145,6 +145,9 @@ bool statementAlwaysReturns(
     const std::unordered_set<const ast::Stmt*>& exhaustiveMatches) {
     using K = ast::Stmt::Kind;
     if (statement.kind == K::Return) return true;
+    if (statement.kind == K::Expression && statement.expression &&
+        statement.expression->kind == ast::Expr::Kind::Unary &&
+        statement.expression->value == "throw") return true;
     if (statement.kind == K::Block)
         return blockAlwaysReturns(statement.body, exhaustiveMatches);
     if (statement.kind == K::If)
@@ -828,8 +831,16 @@ std::string SemanticAnalyzer::inferExpressionType(const ast::Expr& expression) {
             if (!operand.empty() && !numeric(operand))
                 report("Numeric negation requires a number, got " + operand, expression.location);
             result = operand;
-        } else if (expression.value == "try" || expression.value == "throw" ||
-                   expression.value == "new" || expression.value == "alloc" ||
+        } else if (expression.value == "try") {
+            if (tryDepth_ == 0)
+                report("'try' expressions must appear inside a try/catch statement",
+                       expression.location);
+            result = operand;
+        } else if (expression.value == "throw") {
+            if (!expression.right)
+                report("'throw' requires an error value", expression.location);
+            result = "never";
+        } else if (expression.value == "new" || expression.value == "alloc" ||
                    expression.value == "cast") {
             report("Operator '" + expression.value +
                    "' does not yet have a defined semantic type in Swan", expression.location);
@@ -1708,14 +1719,40 @@ void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
         currentScope_ = parentScope;
         break;
     }
-    case K::Try:
-        report("Exception handling is parsed but is not yet supported by semantic analysis",
-               statement.location);
+    case K::Try: {
+        ++tryDepth_;
         analyzeBlock(statement.body);
+        --tryDepth_;
+        std::unordered_set<std::string> caughtTypes;
+        bool hasCatchAll = false;
         for (const auto& handler : statement.alternative) {
-            if (handler) analyzeBlock(handler->body);
+            if (!handler) continue;
+            const std::string caughtType = handler->annotation.empty()
+                ? std::string("Error") : handler->annotation;
+            if (hasCatchAll)
+                report("Unreachable catch clause after an untyped catch-all",
+                       handler->location);
+            if (handler->annotation.empty()) hasCatchAll = true;
+            else {
+                validateTypeName(handler->annotation, handler->location);
+                if (!caughtTypes.insert(canonicalType(handler->annotation)).second)
+                    report("Duplicate catch clause for type '" + handler->annotation + "'",
+                           handler->location);
+            }
+            enterScope();
+            if (!handler->name.empty()) {
+                if (declare(handler->name, "variable", handler->location)) {
+                    auto& binding = scopes_[currentScope_].symbols.at(handler->name);
+                    binding.declaredType = caughtType;
+                    model_.symbols[binding.id].declaredType = caughtType;
+                    model_.declarations[handler.get()] = binding.id;
+                }
+            }
+            analyzeStatements(handler->body);
+            leaveScope();
         }
         break;
+    }
     case K::Catch:
         analyzeBlock(statement.body);
         break;
@@ -2016,6 +2053,7 @@ AnalysisResult SemanticAnalyzer::analyze(const ast::Program& program) {
     loopDepth_ = 0;
     functionDepth_ = 0;
     asyncDepth_ = 0;
+    tryDepth_ = 0;
     currentReturnType_.clear();
     currentAggregateType_.clear();
     symbolsDeclared_ = 0;
