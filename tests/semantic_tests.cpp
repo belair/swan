@@ -598,6 +598,17 @@ int main() {
     assert(operatorOverloadResolution.ok());
     assert(operatorOverloadResolution.model.operatorOverloads.at("+").size() == 2);
     assert(operatorOverloadResolution.model.operatorResolutions.size() == 3);
+    auto ambiguousOperatorOverload = analyze(
+        "struct Vec\n"
+        "    x int\n"
+        "operator +(left Vec, right Vec) -> Vec\n"
+        "    return left\n"
+        "operator +(left Vec, right Vec) -> Vec\n"
+        "    return right\n"
+        "let first Vec = Vec(1)\n"
+        "let second Vec = Vec(2)\n"
+        "let result Vec = first + second\n");
+    assert(!ambiguousOperatorOverload.ok());
     auto missingOperatorOverload = analyze(
         "struct Vec\n"
         "    x int\n"
