@@ -129,10 +129,14 @@ ownership/borrow declarations. The parser can recognize additional prefix forms 
 `cast`; their error and conversion models are not fully defined yet. The
 analyzer diagnoses unsupported forms rather than assigning guessed types. The current `??` annotation has no payload type and therefore accepts only
 `null`; payload-aware optional values and null-coalescing assignment await
-explicit optional-type representation in the AST. Consequently, semantic analysis cannot provide element-type inference for
-general collections, generic constraint checking, optional/nullability flow
-analysis, closure capture analysis, or destructuring binding analysis yet. These require language syntax and AST design before
-they can be implemented correctly.
+explicit optional-type representation in the AST. Optional member (`?.`) and
+index (`?[...]`) access are parsed and preserved in the AST, but semantic analysis
+rejects them explicitly rather than treating potentially absent results as
+ordinary values. Optional/nullability flow analysis therefore remains
+unimplemented. The analyzer does support array and tuple literal inference,
+generic function inference, lambda signatures, and tuple/array destructuring;
+closure capture/escape analysis remains a separate limitation because CMM must
+prove the lifetime of captured storage.
 
 Namespace declarations create isolated lexical scopes and predeclare their
 members. Qualified references such as `Graphics.draw()` resolve through the
