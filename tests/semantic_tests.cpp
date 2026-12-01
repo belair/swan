@@ -217,7 +217,7 @@ int main() {
     auto genericArrayMismatch = analyze(
         "fn combine<T>(left Array<T>, right Array<T>) -> Array<T>\n"
         "    return left\n"
-        "let values Array<int> = combine([1, 2], [\\"wrong\\"])\n");
+        "let values Array<int> = combine([1, 2], [\"wrong\"])\n");
     assert(!genericArrayMismatch.ok());
     auto genericTuple = analyze(
         "fn echoTuple<T>(value (T, int)) -> (T, int)\n"
