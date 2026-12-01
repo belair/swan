@@ -16,6 +16,9 @@ int main() {
     assert(valid.ok());
     assert(valid.statistics.tokenCount > 0);
     assert(valid.statistics.topLevelStatementCount == 1);
+    assert(valid.statistics.hirNodeCount == valid.hirModule.nodes.size());
+    assert(valid.hirModule.root != basicc::hir::InvalidNode);
+    assert(basicc::hir::Verifier::verify(valid.hirModule).empty());
     assert(valid.statistics.functionCount > 0);
 
     const std::string genericSource =
@@ -28,6 +31,14 @@ int main() {
     const basicc::CompilationResult genericResult =
         compiler.compile(genericSource, "generic.swan");
     assert(genericResult.ok());
+    assert(genericResult.hirModule.root != basicc::hir::InvalidNode);
+    bool hirHasGenericDeclaration = false;
+    for (const auto& node : genericResult.hirModule.nodes) {
+        if (node.kind == basicc::hir::NodeKind::Function &&
+            node.name == "identity" && node.genericParameters.size() == 1)
+            hirHasGenericDeclaration = true;
+    }
+    assert(hirHasGenericDeclaration);
     std::size_t genericTemplates = 0;
     std::size_t genericSpecializations = 0;
     for (const auto& function : genericResult.module.functions) {
@@ -87,6 +98,13 @@ int main() {
         "    return preserve(Player(0))\n";
     const auto userTraitResult = compiler.compile(userTraitSource, "user-trait.swan");
     assert(userTraitResult.ok());
+    bool hirHasTrait = false;
+    bool hirHasImplementation = false;
+    for (const auto& node : userTraitResult.hirModule.nodes) {
+        hirHasTrait = hirHasTrait || node.kind == basicc::hir::NodeKind::Trait;
+        hirHasImplementation = hirHasImplementation || node.kind == basicc::hir::NodeKind::Impl;
+    }
+    assert(hirHasTrait && hirHasImplementation);
 
     const std::string incompleteTraitSource =
         "trait Printable\n"
