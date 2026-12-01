@@ -14,6 +14,7 @@ enum class CompilationStage {
     Parsing,
     SemanticAnalysis,
     IRGeneration,
+    Monomorphization,
     IRVerification,
     Optimization
 };
