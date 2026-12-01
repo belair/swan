@@ -199,6 +199,21 @@ int main() {
         "    return value\n"
         "let number int = constrained(7)\n");
     assert(constrainedGeneric.ok());
+    auto explicitGeneric = analyze(
+        "fn identity<T>(value T) -> T\n"
+        "    return value\n"
+        "let number int = identity<int>(42)\n");
+    assert(explicitGeneric.ok());
+    auto explicitGenericMismatch = analyze(
+        "fn identity<T>(value T) -> T\n"
+        "    return value\n"
+        "let number int = identity<String>(42)\n");
+    assert(!explicitGenericMismatch.ok());
+    auto explicitGenericArity = analyze(
+        "fn pair<T, U>(left T, right U) -> T\n"
+        "    return left\n"
+        "let number int = pair<int>(42, 1)\n");
+    assert(!explicitGenericArity.ok());
     bool preservedGenericConstraints = false;
     for (const auto& symbol : constrainedGeneric.model.symbols) {
         if (symbol.name != "constrained") continue;
