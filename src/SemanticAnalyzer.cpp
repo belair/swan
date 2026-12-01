@@ -83,10 +83,10 @@ bool bindGenericType(
         return inserted.second || inserted.first->second == actual;
     }
     if (isTupleType(pattern) || isTupleType(actual)) {
-        if (!isTupleType(pattern) || !isTupleType(actual)) return true;
+        if (!isTupleType(pattern) || !isTupleType(actual)) return false;
         const auto expectedElements = tupleTypeElements(pattern);
         const auto actualElements = tupleTypeElements(actual);
-        if (expectedElements.size() != actualElements.size()) return true;
+        if (expectedElements.size() != actualElements.size()) return false;
         for (std::size_t index = 0; index < expectedElements.size(); ++index)
             if (!bindGenericType(expectedElements[index], actualElements[index],
                                  genericNames, bindings)) return false;
@@ -95,7 +95,7 @@ bool bindGenericType(
     const auto expectedFunction = genericTypeArguments(pattern, "Function");
     const auto actualFunction = genericTypeArguments(actual, "Function");
     if (!expectedFunction.empty() || !actualFunction.empty()) {
-        if (expectedFunction.size() != actualFunction.size()) return true;
+        if (expectedFunction.size() != actualFunction.size()) return false;
         for (std::size_t index = 0; index < expectedFunction.size(); ++index)
             if (!bindGenericType(expectedFunction[index], actualFunction[index],
                                  genericNames, bindings)) return false;
@@ -104,7 +104,7 @@ bool bindGenericType(
     const auto expectedArray = genericTypeArguments(pattern, "Array");
     const auto actualArray = genericTypeArguments(actual, "Array");
     if (!expectedArray.empty() || !actualArray.empty()) {
-        if (expectedArray.size() != 1 || actualArray.size() != 1) return true;
+        if (expectedArray.size() != 1 || actualArray.size() != 1) return false;
         return bindGenericType(expectedArray.front(), actualArray.front(),
                                genericNames, bindings);
     }
@@ -335,8 +335,11 @@ void SemanticAnalyzer::predeclare(const ast::Stmt& statement) {
                 model_.symbols[symbol.id].parameterTypes = symbol.parameterTypes;
             }
             symbol.returnType = statement.annotation;
-            for (const auto& parameter : statement.genericParameters)
+            for (const auto& parameter : statement.genericParameters) {
                 symbol.genericParameters.push_back(parameter.name);
+                model_.symbols[symbol.id].genericParameterDetails.push_back(
+                    {parameter.name, parameter.constraints});
+            }
             model_.symbols[symbol.id].genericParameters = symbol.genericParameters;
             symbol.isAsync = statement.isAsync;
             symbol.isThread = statement.isThread;
@@ -1269,7 +1272,6 @@ void SemanticAnalyzer::analyzeFunction(const ast::Stmt& statement) {
     asyncDepth_ = statement.isAsync ? enclosingAsyncDepth + 1 : 0;
     currentReturnType_ = statement.annotation;
     ++functionDepth_;
-    validateTypeName(statement.annotation, statement.location);
     enterScope();
     for (const auto& generic : statement.genericParameters) {
         if (declare(generic.name, "type", statement.location)) {
@@ -1278,6 +1280,8 @@ void SemanticAnalyzer::analyzeFunction(const ast::Stmt& statement) {
             model_.symbols[typeParameter.id].declaredType = generic.name;
         }
     }
+    // Generic parameters are in scope for both parameter and return annotations.
+    validateTypeName(statement.annotation, statement.location);
     for (std::size_t index = 0; index < statement.parameters.size(); ++index) {
         const auto& parameter = statement.parameters[index];
         const auto separator = parameter.find(':');
