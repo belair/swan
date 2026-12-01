@@ -34,6 +34,8 @@ bool isBlockStatement(const ast::Stmt& statement) {
     case Kind::Enum:
     case Kind::Match:
     case Kind::Namespace:
+    case Kind::Trait:
+    case Kind::Impl:
     case Kind::Try:
         return true;
     case Kind::Function:
@@ -320,6 +322,16 @@ std::unique_ptr<S> Parser::declaration() {
     if (check(K::KwReserved) && peek().lexeme == "namespace") {
         advance();
         return simpleDeclaration(S::Kind::Namespace);
+    }
+
+    if (check(K::KwReserved) && peek().lexeme == "trait") {
+        advance();
+        return simpleDeclaration(S::Kind::Trait);
+    }
+
+    if (check(K::KwReserved) && peek().lexeme == "impl") {
+        advance();
+        return simpleDeclaration(S::Kind::Impl);
     }
 
     if (check(K::KwReserved) && peek().lexeme == "operator") {
@@ -853,18 +865,27 @@ std::unique_ptr<S> Parser::simpleDeclaration(S::Kind kind) {
         report("Expected declaration name");
     }
 
-    if (kind == S::Kind::Struct || kind == S::Kind::Enum) {
+    if (kind == S::Kind::Struct || kind == S::Kind::Enum ||
+        kind == S::Kind::Trait) {
         genericParameters(*node);
     }
 
-    if (kind == S::Kind::Type) {
+    if (kind == S::Kind::Impl) {
+        if (!match(K::KwFor)) {
+            report("Expected 'for' between trait and implementing type");
+        } else {
+            node->annotation = typeAnnotation();
+        }
+        node->body = block();
+    } else if (kind == S::Kind::Type) {
         if (match(K::Equal)) {
             node->expression = expression();
         } else {
             report("Expected '=' and aliased type");
         }
     } else if (kind == S::Kind::Struct || kind == S::Kind::Enum ||
-               kind == S::Kind::Block || kind == S::Kind::Namespace) {
+               kind == S::Kind::Block || kind == S::Kind::Namespace ||
+               kind == S::Kind::Trait) {
         const int oldMode = aggregateMode_;
         aggregateMode_ = kind == S::Kind::Struct ? 1 :
                          kind == S::Kind::Enum ? 2 : 0;
