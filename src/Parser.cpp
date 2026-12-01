@@ -16,6 +16,10 @@ bool isTypeToken(K kind) {
     return kind == K::Identifier || kind == K::KwReserved;
 }
 
+bool isTypeStart(K kind) {
+    return isTypeToken(kind) || kind == K::LeftParen;
+}
+
 bool isBlockStatement(const ast::Stmt& statement) {
     using Kind = ast::Stmt::Kind;
 
@@ -363,6 +367,29 @@ bool Parser::consumeTypeGreater() {
 }
 
 std::string Parser::typeAnnotation() {
+    if (match(K::LeftParen)) {
+        std::vector<std::string> elements;
+        if (!check(K::RightParen)) {
+            do {
+                const std::size_t before = current_;
+                elements.push_back(typeAnnotation());
+                if (current_ == before) {
+                    report("Expected tuple type element");
+                    break;
+                }
+            } while (match(K::Comma) && !check(K::RightParen));
+        }
+        consume(K::RightParen, "Expected ')' after tuple type");
+        std::string tuple = "(";
+        for (std::size_t i = 0; i < elements.size(); ++i) {
+            if (i) tuple += ",";
+            tuple += elements[i];
+        }
+        tuple += ")";
+        if (match(K::Question)) tuple += "?";
+        return tuple;
+    }
+
     if (!isTypeToken(peek().kind)) {
         report("Expected type name");
         return {};
@@ -430,7 +457,7 @@ std::unique_ptr<S> Parser::variableDeclaration(S::BindingKind bindingKind) {
         consume(K::Identifier, "Expected variable name");
     }
 
-    if (isTypeToken(peek().kind) &&
+    if (isTypeStart(peek().kind) &&
         (peek(1).kind == K::Equal ||
          peek(1).kind == K::Less ||
          peek(1).kind == K::Question ||
@@ -613,7 +640,7 @@ std::unique_ptr<S> Parser::functionDeclaration(bool isExtern) {
 
             std::string parameter = advance().lexeme;
 
-            if (isTypeToken(peek().kind)) {
+            if (isTypeStart(peek().kind)) {
                 parameter += ":" + typeAnnotation();
             } else {
                 report("Expected parameter type");
@@ -632,7 +659,7 @@ std::unique_ptr<S> Parser::functionDeclaration(bool isExtern) {
     consume(K::RightParen, "Expected ')' after parameters");
 
     if (match(K::Arrow)) {
-        if (isTypeToken(peek().kind)) {
+        if (isTypeStart(peek().kind)) {
             node->annotation = typeAnnotation();
         } else {
             report("Expected return type after '->'");
@@ -760,7 +787,7 @@ std::unique_ptr<S> Parser::statement() {
         node->location = peek().location;
         node->name = advance().lexeme;
 
-        if (isTypeToken(peek().kind)) {
+        if (isTypeStart(peek().kind)) {
             node->annotation = typeAnnotation();
         } else {
             report("Expected field type");
@@ -1233,13 +1260,28 @@ std::unique_ptr<E> Parser::primary() {
     case K::LeftParen: {
         advance();
 
-        auto node = std::make_unique<E>();
-        node->kind = E::Kind::Group;
-        node->location = token.location;
-        node->left = expression();
+        auto first = check(K::RightParen) ? nullptr : expression();
+        if (match(K::Comma)) {
+            auto tuple = std::make_unique<E>();
+            tuple->kind = E::Kind::Tuple;
+            tuple->location = token.location;
+            if (first) tuple->arguments.push_back(std::move(first));
+            while (!check(K::RightParen) && !atEnd()) {
+                const std::size_t before = current_;
+                tuple->arguments.push_back(expression());
+                if (current_ == before) break;
+                if (!match(K::Comma)) break;
+            }
+            consume(K::RightParen, "Expected ')' after tuple expression");
+            return tuple;
+        }
 
+        auto group = std::make_unique<E>();
+        group->kind = E::Kind::Group;
+        group->location = token.location;
+        group->left = std::move(first);
         consume(K::RightParen, "Expected ')' after grouped expression");
-        return node;
+        return group;
     }
 
     case K::LeftBracket: {
