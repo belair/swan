@@ -1192,6 +1192,7 @@ Result CBackend::generate(const ir::Module& module) const {
     for (const semantic::SymbolInfo& symbol : module.symbols)
         addTaskType(symbolType(module, symbol.id));
     for (const ir::Function& function : module.functions) {
+        if (function.isGenericTemplate) continue;
         addTaskType(function.returnType);
         for (const ir::Parameter& parameter : function.parameters)
             addTaskType(parameter.type);
@@ -1232,6 +1233,7 @@ Result CBackend::generate(const ir::Module& module) const {
     out << "\n";
 
     for (const ir::Function& function : module.functions) {
+        if (function.isGenericTemplate) continue;
         out << cType(effectiveReturnType(function)) << " " << fnName(function.symbol) << "(";
         if (!function.external) out << "void *environment";
         if (function.parameters.empty() && function.external) out << "void";
@@ -1244,7 +1246,7 @@ Result CBackend::generate(const ir::Module& module) const {
     }
     out << "\n";
     for (const ir::Function& function : module.functions) {
-        if (function.external) continue;
+        if (function.isGenericTemplate || function.external) continue;
         FunctionEmitter emitter(module, function, result.diagnostics);
         out << emitter.emit() << "\n";
     }
