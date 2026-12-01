@@ -66,12 +66,12 @@ bool builtinConforms(const std::string& type, const std::string& trait) {
     return false;
 }
 
-bool knownTrait(const std::string& trait) {
+bool knownTrait(const std::string& trait, const SemanticModel& model) {
     static const std::unordered_set<std::string> traits = {
         "Copy", "Equatable", "Comparable", "Hashable", "Numeric",
         "Signed", "Integral", "Floating", "Displayable"
     };
-    return traits.count(trait) != 0;
+    return traits.count(trait) != 0 || model.traits.count(trait) != 0;
 }
 } // namespace
 
@@ -143,7 +143,7 @@ TraitResolutionResult TraitResolver::run(const SemanticModel& model) {
             const auto actual = call.second.typeArguments.find(parameter.name);
             if (actual == call.second.typeArguments.end()) continue;
             for (const auto& trait : parameter.constraints) {
-                if (!knownTrait(trait)) {
+                if (!knownTrait(trait, model)) {
                     result.diagnostics.push_back({
                         "Unknown trait constraint '" + trait + "' on type parameter '" +
                         parameter.name + "'", call.first->location
