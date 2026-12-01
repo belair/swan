@@ -105,6 +105,7 @@ public:
         node.value = source->value;
         node.flag = source->isOptionalAccess;
         node.parameters = source->parameters;
+        node.typeArguments = source->typeArguments;
         const NodeId id = add(std::move(node));
         if (!id) return InvalidNode;
 
