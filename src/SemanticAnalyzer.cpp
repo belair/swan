@@ -248,6 +248,7 @@ void SemanticAnalyzer::predeclare(const ast::Stmt& statement) {
             symbol.isAsync = statement.isAsync;
             symbol.isThread = statement.isThread;
             model_.symbols[symbol.id].arity = symbol.arity;
+            model_.symbols[symbol.id].minArity = symbol.minArity;
             model_.symbols[symbol.id].isExtern = statement.isExtern;
             model_.symbols[symbol.id].isAsync = statement.isAsync;
             model_.symbols[symbol.id].isThread = statement.isThread;
