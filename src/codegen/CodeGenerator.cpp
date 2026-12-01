@@ -57,6 +57,11 @@ std::string cIdentifier(const std::string& value) {
     return result;
 }
 
+std::string taskTypeIdentifier(const std::string& valueTypeName) {
+    const std::string prefixedName = cIdentifier("swan_task_" + valueTypeName);
+    return prefixedName.substr(std::string("swan_task_").size());
+}
+
 Type symbolTypeFromName(const std::string& name) {
     if (name == "void" || name == "Void")
         return {TypeKind::Void, "void"};
@@ -96,7 +101,7 @@ std::string cType(const Type& type) {
     case TypeKind::String: return "const char *";
     case TypeKind::Array: return "struct swan_array";
     case TypeKind::Iterator: return "struct swan_iterator *";
-    case TypeKind::Task: return "struct swan_task_" + cIdentifier(type.name);
+    case TypeKind::Task: return "struct swan_task_" + taskTypeIdentifier(type.name);
     case TypeKind::Null: return "void *";
     case TypeKind::Pointer:
         return isFunctionTypeName(type.name) ? "struct swan_closure" : "void *";
@@ -511,7 +516,7 @@ private:
                 return;
             }
             out << "    " << result << " = (struct swan_task_"
-                << cIdentifier(in.type.name) << "){ .completed = true";
+                << taskTypeIdentifier(in.type.name) << "){ .completed = true";
             if (symbolTypeFromName(in.type.name).kind != TypeKind::Void) {
                 out << ", .result = ";
                 if (in.operands.empty()) out << "0";
@@ -1207,7 +1212,7 @@ Result CBackend::generate(const ir::Module& module) const {
                     : Type{TypeKind::Enum, taskValueName};
             }
         }
-        out << "struct swan_task_" << cIdentifier(taskValueName) << " { bool completed;";
+        out << "struct swan_task_" << taskTypeIdentifier(taskValueName) << " { bool completed;";
         if (taskValueType.kind != TypeKind::Void) {
             out << " " << cType(taskValueType) << " result;";
         }
