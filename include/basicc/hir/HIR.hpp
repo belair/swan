@@ -35,6 +35,7 @@ struct Node {
     std::string visibility;
     std::vector<std::string> modifiers;
     std::vector<std::string> parameters;
+    std::vector<std::string> typeArguments;
     std::vector<GenericParameter> genericParameters;
 
     // Owning edges. Every node is reachable through exactly one of these lists.
