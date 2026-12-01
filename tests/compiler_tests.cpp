@@ -76,7 +76,6 @@ int main() {
     const std::string userTraitSource =
         "trait Printable\n"
         "    fn display(value Player) -> String\n"
-        "        pass\n"
         "struct Player\n"
         "    health int\n"
         "impl Printable for Player\n"
