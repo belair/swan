@@ -631,12 +631,6 @@ int main() {
         "    catch error Error\n"
         "        let captured Error = error\n"
         "        return 0\n");
-    if (!typedCatchBinding.ok()) {
-        for (const auto& diagnostic : typedCatchBinding.diagnostics)
-            std::fprintf(stderr, "typed catch diagnostic: %s at %zu:%zu\n",
-                         diagnostic.message.c_str(), diagnostic.location.line,
-                         diagnostic.location.column);
-    }
     assert(typedCatchBinding.ok());
     auto throwTerminatesFunction = analyze(
         "fn fail(error Error) -> int\n"
