@@ -112,16 +112,21 @@ public:
         const NodeId left = expr(source->left.get());
         const NodeId right = expr(source->right.get());
         std::vector<NodeId> arguments;
+        std::vector<NodeId> body;
         for (const auto& argument : source->arguments)
             arguments.push_back(expr(argument.get()));
+        for (const auto& statement : source->body)
+            body.push_back(stmt(statement.get()));
 
         Node& target = result.module.nodes[static_cast<std::size_t>(id) - 1];
         target.left = left;
         target.right = right;
         target.arguments = std::move(arguments);
+        target.body = std::move(body);
         if (left) target.children.push_back(left);
         if (right) target.children.push_back(right);
         for (NodeId child : target.arguments) if (child) target.children.push_back(child);
+        for (NodeId child : target.body) if (child) target.children.push_back(child);
         return id;
     }
 
