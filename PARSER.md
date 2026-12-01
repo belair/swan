@@ -37,7 +37,7 @@ The parser handles the following syntax using indentation-delimited blocks and n
 - Imports, exports, type aliases, structs, classes, unions, root aggregates, enums, and enum payload declarations.
 - `if` / `else if` / `else`, `guard` / `else`, `while`, `loop`, `for` / `in`, and `for` / `upto`.
 - `match` / `case`, `switch` as a match alias, return, break, continue, pass, and nested blocks.
-- Qualified and nested generic type annotations, optional type suffixes, and array type suffixes.
+- Generic function, struct, and enum declarations; generic parameters may declare `is` constraints joined with `&`. Qualified and nested generic type annotations, optional type suffixes, and array type suffixes.
 - Trailing commas in call arguments, function parameters, enum payloads, and array literals.
 - Default function parameter expressions (required parameters cannot follow defaults) and guarded `match` / `case` arms.
 - Range expressions and range match patterns, plus preserved `class` and `union` aggregate tags.
@@ -107,6 +107,8 @@ Exponentiation binds more tightly than a leading unary sign, so `-2 ** 3` parses
 
 The AST is defined in `include/basicc/parser/AST.hpp`. Expressions and statements own their children. The parser preserves optional postfix-access information in the AST instead of encoding it into member names.
 
+Generic declaration parameters and their `is` constraints are retained in `Stmt::genericParameters`. For example, `fn compare<T is Comparable & Equatable>(left T, right T)` and `struct Box<T>` are represented without losing constraint metadata. This is parser/AST support; generic name binding, constraint solving, specialization, and generic code generation are not yet implemented.
+
 The parser returns a `ParseResult` containing the program and diagnostics. Default parameter expressions are retained in the AST; semantic analysis checks their types and permits calls to omit trailing defaulted arguments. A failed parse may contain a partial AST for diagnostic tooling, but semantic analysis must only consume a successful result. The preferred semantic analyzer entry point accepts the `ParseResult` directly.
 
 ## Explicit AST limitations
@@ -116,7 +118,6 @@ The current AST does not yet have dedicated representations for:
 - Closure and lambda expressions.
 - Destructuring patterns.
 - Exception-handler and catch clauses.
-- Generic declarations and generic constraints.
 - Access-control modifiers and member-level attributes.
 - Namespace declarations.
 - Full declaration modifiers and operator declarations.
