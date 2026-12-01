@@ -131,3 +131,4 @@ bac-check runs lexing, parsing, semantic analysis, IR generation, verification, 
 - [Semantic analysis](SEMANTIC.md)
 - [Compiler pipeline](docs/COMPILER_PIPELINE.md)
 - [Intermediate representation](docs/IR.md)
+- [Performance benchmarks](BENCHMARKS.md)
