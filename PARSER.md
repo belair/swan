@@ -114,14 +114,14 @@ Generic declaration parameters and their `is` constraints are retained in `Stmt:
 
 The parser returns a `ParseResult` containing the program and diagnostics. Default parameter expressions are retained in the AST; semantic analysis checks their types and permits calls to omit trailing defaulted arguments. A failed parse may contain a partial AST for diagnostic tooling, but semantic analysis must only consume a successful result. The preferred semantic analyzer entry point accepts the `ParseResult` directly.
 
-## Explicit AST limitations
+## Parsed features with downstream limitations
 
-The current AST does not yet have dedicated representations for:
+The parser preserves these constructs in the AST, but their full semantic or backend behavior is not yet complete:
 
 - Closure capture analysis and lambda semantic/code-generation support are not implemented. Both expression-bodied and block-bodied lambda syntax are preserved in the parser AST. Tuple/array destructuring syntax is parsed, but destructuring semantic/code generation support remains incomplete.
 - Exception-handler semantic analysis, exception propagation, and runtime lowering. `try` / `catch` syntax is represented in the AST.
 - Member-level attributes and access-control enforcement. Visibility modifiers are parsed and retained, but semantic access checks are not implemented.
-- Namespace name binding, qualified lookup, and code generation. Namespace blocks are parsed and their contents are represented in the AST; semantic analysis currently emits an explicit unsupported-feature diagnostic.
+- Namespace code generation and module/import loading remain incomplete. Basic namespace declaration, qualified lookup, and visibility checks are handled by semantic analysis.
 - Semantic meaning and enforcement for declaration modifiers, plus operator overload resolution and lowering. Operator declarations and the currently recognized modifiers are retained in the AST.
 
 The parser reports unsupported constructs when their syntax would otherwise be silently discarded. Adding syntax to the parser does not imply that semantic analysis, IR lowering, or code generation already implements its behavior.
