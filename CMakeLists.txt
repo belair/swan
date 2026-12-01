@@ -197,22 +197,22 @@ install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 # Modular compiler pipeline scaffold. These stage APIs intentionally report
 # Scaffolded until each subsystem is implemented and verified.
 add_library(swan_pipeline_skeleton
-    src/pipeline/Stage.cpp
-    src/frontend/Stages.cpp
-    src/hir/HIR.cpp
-    src/thir/THIR.cpp
-    src/sil/SIL.cpp
-    src/mir/MIR.cpp
-    src/cmm/Analysis.cpp
-    src/cmm/StoragePlanner.cpp
-    src/cmm/Operations.cpp
-    src/cmm/Verifier.cpp
-    src/monomorphization/Monomorphization.cpp
-    src/llvm/LLVMIR.cpp
-    src/llvm/LLVMBackend.cpp
-    src/linker/Linker.cpp
-    src/emitter/Emitter.cpp
-    src/driver/PassManager.cpp
+    src/PipelineStage.cpp
+    src/SourceManagerAndModuleResolver.cpp
+    src/HIR.cpp
+    src/THIR.cpp
+    src/SIL.cpp
+    src/MIR.cpp
+    src/CMMAnalysis.cpp
+    src/CMMStoragePlanner.cpp
+    src/CMMOperations.cpp
+    src/CMMVerifier.cpp
+    src/Monomorphization.cpp
+    src/LLVMIR.cpp
+    src/LLVMBackend.cpp
+    src/Linker.cpp
+    src/Emitter.cpp
+    src/PassManager.cpp
 )
 target_include_directories(swan_pipeline_skeleton PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>

@@ -1,7 +1,6 @@
 # Compiler pipeline scaffold
 
-This commit establishes separate folders and minimal compileable APIs for the
-proposed compiler architecture. It does not claim the new stages are complete.
+This scaffold keeps each proposed pipeline implementation as a separate C++ file directly under `src/`, with shared public declarations under `include/basicc/`. It does not claim the new stages are complete. It does not claim the new stages are complete.
 
 ## Layout
 
@@ -21,8 +20,12 @@ include/basicc/
   driver/             Pass manager
 
 src/
-  frontend/ hir/ thir/ sil/ mir/ cmm/
-  monomorphization/ llvm/ linker/ emitter/ driver/ pipeline/
+  SourceManagerAndModuleResolver.cpp
+  HIR.cpp / THIR.cpp / SIL.cpp / MIR.cpp
+  CMMAnalysis.cpp / CMMStoragePlanner.cpp / CMMOperations.cpp / CMMVerifier.cpp
+  Monomorphization.cpp / LLVMIR.cpp / LLVMBackend.cpp
+  Linker.cpp / Emitter.cpp / PassManager.cpp / PipelineStage.cpp
+  (existing Compiler.cpp, Lexer.cpp, parser/, semantic/, ir/ and codegen/ remain)
 ```
 
 Existing lexer, parser, semantic analyzer and Swan IR stay in their current
