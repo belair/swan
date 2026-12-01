@@ -24,7 +24,8 @@ struct Expr {
         Call,
         Member,
         Index,
-        Group
+        Group,
+        Lambda
     };
 
     Kind kind{Kind::Null};
@@ -35,6 +36,7 @@ struct Expr {
     std::unique_ptr<Expr> left;
     std::unique_ptr<Expr> right;
     std::vector<std::unique_ptr<Expr>> arguments;
+    std::vector<std::string> parameters;
 };
 
 struct Stmt {
