@@ -98,7 +98,7 @@ int main() {
         "fn preserve<T is Printable>(value T) -> T\n"
         "    return value\n"
         "fn main() -> Player\n"
-        "    return preserve(Player())\n";
+        "    return preserve(Player(0))\n";
     const auto incompleteTraitResult =
         compiler.compile(incompleteTraitSource, "incomplete-trait.swan");
     assert(!incompleteTraitResult.ok());
