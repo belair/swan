@@ -101,12 +101,14 @@ bool bindGenericType(
                                  genericNames, bindings)) return false;
         return true;
     }
-    const auto expectedArray = genericTypeArguments(pattern, "Array");
-    const auto actualArray = genericTypeArguments(actual, "Array");
-    if (!expectedArray.empty() || !actualArray.empty()) {
-        if (expectedArray.size() != 1 || actualArray.size() != 1) return false;
-        return bindGenericType(expectedArray.front(), actualArray.front(),
-                               genericNames, bindings);
+    for (const std::string& container : {"Array", "Task", "Iterator"}) {
+        const auto expectedArguments = genericTypeArguments(pattern, container);
+        const auto actualArguments = genericTypeArguments(actual, container);
+        if (!expectedArguments.empty() || !actualArguments.empty()) {
+            if (expectedArguments.size() != 1 || actualArguments.size() != 1) return false;
+            return bindGenericType(expectedArguments.front(), actualArguments.front(),
+                                   genericNames, bindings);
+        }
     }
     return true;
 }
@@ -220,13 +222,15 @@ void SemanticAnalyzer::validateTypeName(const std::string& name, SourceLocation 
             validateTypeName(argument, location);
         return;
     }
-    const auto arrayArguments = genericTypeArguments(name, "Array");
-    if (!arrayArguments.empty()) {
-        if (arrayArguments.size() != 1)
-            report("Array types require exactly one element type", location);
-        for (const std::string& argument : arrayArguments)
-            validateTypeName(argument, location);
-        return;
+    for (const std::string& container : {"Array", "Task", "Iterator"}) {
+        const auto arguments = genericTypeArguments(name, container);
+        if (!arguments.empty()) {
+            if (arguments.size() != 1)
+                report(container + " types require exactly one type argument", location);
+            for (const std::string& argument : arguments)
+                validateTypeName(argument, location);
+            return;
+        }
     }
     const auto* symbol = lookup(name);
     const bool builtin = std::find(options_.builtinTypes.begin(), options_.builtinTypes.end(), name)
@@ -623,9 +627,16 @@ std::string SemanticAnalyzer::canonicalType(const std::string& type) const {
             }
             return tuple + ")";
         }
-        if (current.size() > 7 && current.compare(0, 6, "Array<") == 0 &&
-            current.back() == '>') {
-            return "Array<" + canonicalType(current.substr(6, current.size() - 7)) + ">";
+        for (const std::string& container : {"Array", "Task", "Iterator"}) {
+            const auto arguments = genericTypeArguments(current, container);
+            if (!arguments.empty()) {
+                std::string normalized = container + "<";
+                for (std::size_t index = 0; index < arguments.size(); ++index) {
+                    if (index) normalized += ",";
+                    normalized += canonicalType(arguments[index]);
+                }
+                return normalized + ">";
+            }
         }
         const auto functionArguments = genericTypeArguments(current, "Function");
         if (!functionArguments.empty()) {
@@ -676,6 +687,14 @@ bool SemanticAnalyzer::typesCompatible(const std::string& expected, const std::s
             expected.substr(6, expected.size() - 7),
             actual.substr(6, actual.size() - 7)
         );
+    }
+    for (const std::string& container : {"Task", "Iterator"}) {
+        const auto expectedArguments = genericTypeArguments(expected, container);
+        const auto actualArguments = genericTypeArguments(actual, container);
+        if (!expectedArguments.empty() || !actualArguments.empty()) {
+            return expectedArguments.size() == 1 && actualArguments.size() == 1 &&
+                   typesCompatible(expectedArguments.front(), actualArguments.front());
+        }
     }
     // The current AST has no optional payload type. Until it does, optional
     // values can only be initialized or assigned with null, never arbitrary T.
