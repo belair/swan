@@ -94,6 +94,7 @@ private:
         expr(expression->left.get());
         expr(expression->right.get());
         for (const auto& argument : expression->arguments) expr(argument.get());
+        for (const auto& statement : expression->body) stmt(statement.get());
     }
 
     void stmt(const ast::Stmt* statement) {
