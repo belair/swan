@@ -571,6 +571,9 @@ int main() {
             "let values Array<> = []\n");
         assert(!emptyGeneric.ok());
 
+        const auto emptyGenericCall = parse("let value = identity<>()\n");
+        assert(!emptyGenericCall.ok());
+
         const auto duplicateLambdaParameters = parse(
             "let callback = fn(value int, value int) => value\n");
         assert(!duplicateLambdaParameters.ok());
