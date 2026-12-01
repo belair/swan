@@ -1,18 +1,18 @@
 cmake_minimum_required(VERSION 3.16)
-project(BasicC VERSION 0.1.0 LANGUAGES C CXX)
+project(Swan VERSION 0.1.0 LANGUAGES C CXX)
 
-# Basic-C's frontend is C++; Clang is the required native compiler backend.
+# Swan's frontend is C++; Clang is the required native compiler backend.
 # Configure with -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++.
 if(NOT CMAKE_C_COMPILER_ID MATCHES "Clang")
-    message(FATAL_ERROR "Basic-C requires Clang for C output. Configure with -DCMAKE_C_COMPILER=clang.")
+    message(FATAL_ERROR "Swan requires Clang for C output. Configure with -DCMAKE_C_COMPILER=clang.")
 endif()
 if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-    message(FATAL_ERROR "Basic-C requires clang++ for its C++ frontend. Configure with -DCMAKE_CXX_COMPILER=clang++.")
+    message(FATAL_ERROR "Swan requires clang++ for its C++ frontend. Configure with -DCMAKE_CXX_COMPILER=clang++.")
 endif()
 
-message(STATUS "Basic-C version: ${PROJECT_VERSION}")
-message(STATUS "Basic-C C compiler: ${CMAKE_C_COMPILER}")
-message(STATUS "Basic-C C++ compiler: ${CMAKE_CXX_COMPILER}")
+message(STATUS "Swan version: ${PROJECT_VERSION}")
+message(STATUS "Swan C compiler: ${CMAKE_C_COMPILER}")
+message(STATUS "Swan C++ compiler: ${CMAKE_CXX_COMPILER}")
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -97,13 +97,13 @@ target_include_directories(basicc_compiler PUBLIC
 target_link_libraries(basicc_compiler PUBLIC basicc_optimizer)
 target_compile_options(basicc_compiler PRIVATE -Wall -Wextra -Wpedantic)
 
-add_executable(bac-lex tools/bac-lex.cpp)
-target_link_libraries(bac-lex PRIVATE basicc_lexer)
-target_compile_definitions(bac-lex PRIVATE BASIC_C_VERSION="${PROJECT_VERSION}")
+add_executable(swan-lex tools/swan-lex.cpp)
+target_link_libraries(swan-lex PRIVATE basicc_lexer)
+target_compile_definitions(swan-lex PRIVATE SWAN_VERSION="${PROJECT_VERSION}")
 
-add_executable(bac-check tools/bac-check.cpp)
-target_link_libraries(bac-check PRIVATE basicc_compiler)
-target_compile_definitions(bac-check PRIVATE BASIC_C_VERSION="${PROJECT_VERSION}")
+add_executable(swanc tools/swanc.cpp)
+target_link_libraries(swanc PRIVATE basicc_compiler)
+target_compile_definitions(swanc PRIVATE SWAN_VERSION="${PROJECT_VERSION}")
 
 add_executable(basicc_compiler_tests tests/compiler_tests.cpp)
 target_link_libraries(basicc_compiler_tests PRIVATE basicc_compiler)
@@ -134,39 +134,39 @@ target_compile_options(basicc_parser_smoke PRIVATE -UNDEBUG)
 add_test(NAME basicc_parser_smoke COMMAND basicc_parser_smoke)
 
 # Exercise the actual command-line programs, not only their underlying libraries.
-add_test(NAME bac_check_valid_source
-    COMMAND bac-check ${CMAKE_CURRENT_SOURCE_DIR}/examples/hello.bac
+add_test(NAME swanc_valid_source
+    COMMAND swanc ${CMAKE_CURRENT_SOURCE_DIR}/examples/hello.bac
 )
-add_test(NAME bac_check_multiple_sources
-    COMMAND bac-check
+add_test(NAME swanc_multiple_sources
+    COMMAND swanc
         ${CMAKE_CURRENT_SOURCE_DIR}/examples/hello.bac
         ${CMAKE_CURRENT_SOURCE_DIR}/examples/hello.bac
 )
-add_test(NAME bac_check_invalid_source
+add_test(NAME swanc_invalid_source
     COMMAND ${CMAKE_COMMAND}
-        -DPROGRAM=$<TARGET_FILE:bac-check>
+        -DPROGRAM=$<TARGET_FILE:swanc>
         -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/invalid.bac
         -DEXPECTED_EXIT=1
         -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli_test.cmake
 )
-add_test(NAME bac_check_missing_file
+add_test(NAME swanc_missing_file
     COMMAND ${CMAKE_COMMAND}
-        -DPROGRAM=$<TARGET_FILE:bac-check>
+        -DPROGRAM=$<TARGET_FILE:swanc>
         -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/does-not-exist.bac
         -DEXPECTED_EXIT=2
         -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli_test.cmake
 )
-add_test(NAME bac_check_version COMMAND bac-check --version)
-set_tests_properties(bac_check_version PROPERTIES PASS_REGULAR_EXPRESSION "bac-check ${PROJECT_VERSION}")
-add_test(NAME bac_check_help COMMAND bac-check --help)
-set_tests_properties(bac_check_help PROPERTIES PASS_REGULAR_EXPRESSION "Usage: bac-check")
-add_test(NAME bac_lex_version COMMAND bac-lex --version)
-set_tests_properties(bac_lex_version PROPERTIES PASS_REGULAR_EXPRESSION "bac-lex ${PROJECT_VERSION}")
-add_test(NAME bac_lex_help COMMAND bac-lex --help)
-set_tests_properties(bac_lex_help PROPERTIES PASS_REGULAR_EXPRESSION "Usage: bac-lex")
-add_test(NAME bac_lex_unknown_option
+add_test(NAME swanc_version COMMAND swanc --version)
+set_tests_properties(swanc_version PROPERTIES PASS_REGULAR_EXPRESSION "swanc ${PROJECT_VERSION}")
+add_test(NAME swanc_help COMMAND swanc --help)
+set_tests_properties(swanc_help PROPERTIES PASS_REGULAR_EXPRESSION "Usage: swanc")
+add_test(NAME swan_lex_version COMMAND swan-lex --version)
+set_tests_properties(swan_lex_version PROPERTIES PASS_REGULAR_EXPRESSION "swan-lex ${PROJECT_VERSION}")
+add_test(NAME swan_lex_help COMMAND swan-lex --help)
+set_tests_properties(swan_lex_help PROPERTIES PASS_REGULAR_EXPRESSION "Usage: swan-lex")
+add_test(NAME swan_lex_unknown_option
     COMMAND ${CMAKE_COMMAND}
-        -DPROGRAM=$<TARGET_FILE:bac-lex>
+        -DPROGRAM=$<TARGET_FILE:swan-lex>
         -DSOURCE=--unknown
         -DEXPECTED_EXIT=2
         -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/cli_test.cmake
@@ -193,7 +193,7 @@ if(BASIC_C_ENABLE_FUZZING)
     )
 endif()
 
-install(TARGETS basicc_lexer basicc_parser basicc_semantic basicc_ir basicc_optimizer basicc_codegen basicc_compiler bac-lex bac-check
+install(TARGETS basicc_lexer basicc_parser basicc_semantic basicc_ir basicc_optimizer basicc_codegen basicc_compiler swan-lex swanc
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
