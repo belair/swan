@@ -33,7 +33,7 @@ target_include_directories(basicc_parser PUBLIC
 target_link_libraries(basicc_parser PUBLIC basicc_lexer)
 target_compile_options(basicc_parser PRIVATE -Wall -Wextra -Wpedantic)
 
-add_library(basicc_semantic src/SemanticAnalyzer.cpp)
+add_library(basicc_semantic src/SemanticAnalyzer.cpp src/TraitResolution.cpp)
 target_include_directories(basicc_semantic PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
