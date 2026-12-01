@@ -119,6 +119,8 @@ struct SemanticAnalyzer::Symbol {
     std::string returnType;
     SymbolId id{0};
     SourceLocation location{};
+    ast::Stmt::Visibility visibility{ast::Stmt::Visibility::Default};
+    std::size_t ownerScope{0};
 };
 
 struct SemanticAnalyzer::Scope {
@@ -212,6 +214,21 @@ bool SemanticAnalyzer::declare(const std::string& name, const std::string& kind,
     symbols.emplace(name, std::move(symbol));
     ++symbolsDeclared_;
     return true;
+}
+
+bool SemanticAnalyzer::canAccess(const Symbol& symbol) const {
+    if (symbol.visibility == ast::Stmt::Visibility::Public ||
+        symbol.visibility == ast::Stmt::Visibility::Internal ||
+        symbol.visibility == ast::Stmt::Visibility::Default) return true;
+    if (symbol.visibility == ast::Stmt::Visibility::Protected ||
+        symbol.visibility == ast::Stmt::Visibility::Private) {
+        auto scope = currentScope_;
+        while (scope != static_cast<std::size_t>(-1)) {
+            if (scope == symbol.ownerScope) return true;
+            scope = scopes_[scope].parent;
+        }
+    }
+    return false;
 }
 
 const SemanticAnalyzer::Symbol* SemanticAnalyzer::lookup(const std::string& name) const {
@@ -359,6 +376,23 @@ void SemanticAnalyzer::predeclare(const ast::Stmt& statement) {
     default:
         break;
     }
+    const auto declaration = model_.declarations.find(&statement);
+    if (declaration != model_.declarations.end()) {
+        auto& symbols = scopes_[currentScope_].symbols;
+        const auto found = symbols.find(statement.name);
+        if (found != symbols.end() && found->second.id == declaration->second) {
+            found->second.visibility = statement.visibility;
+            found->second.ownerScope = currentScope_;
+            auto& info = model_.symbols[declaration->second];
+            switch (statement.visibility) {
+            case ast::Stmt::Visibility::Public: info.visibility = SemanticVisibility::Public; break;
+            case ast::Stmt::Visibility::Internal: info.visibility = SemanticVisibility::Internal; break;
+            case ast::Stmt::Visibility::Protected: info.visibility = SemanticVisibility::Protected; break;
+            case ast::Stmt::Visibility::Private: info.visibility = SemanticVisibility::Private; break;
+            default: info.visibility = SemanticVisibility::Default; break;
+            }
+        }
+    }
 }
 
 void SemanticAnalyzer::analyzeExpression(const ast::Expr& expression) {
@@ -367,6 +401,8 @@ void SemanticAnalyzer::analyzeExpression(const ast::Expr& expression) {
     case K::Identifier: {
         const auto* symbol = lookup(expression.value);
         if (symbol) {
+            if (!canAccess(*symbol))
+                report("Access to '" + symbol->name + "' is not permitted by its visibility", expression.location);
             model_.resolvedReferences[&expression] = symbol->id;
         } else if (expression.value == "self" && !currentAggregateType_.empty()) {
             const auto* aggregate = lookup(currentAggregateType_);
@@ -451,6 +487,8 @@ void SemanticAnalyzer::analyzeExpression(const ast::Expr& expression) {
                 report("Namespace '" + owner->name + "' has no member '" + expression.value + "'", expression.location);
                 break;
             }
+            if (!canAccess(member->second))
+                report("Access to '" + member->second.name + "' is not permitted by its visibility", expression.location);
             model_.resolvedReferences[&expression] = member->second.id;
             if (!member->second.declaredType.empty())
                 model_.expressionTypes[&expression] = member->second.declaredType;
@@ -931,6 +969,8 @@ void SemanticAnalyzer::analyzeCall(const ast::Expr& expression) {
         const auto* symbol = lookup(callee.value);
         const bool builtin = std::find(options_.builtins.begin(), options_.builtins.end(),
                                        callee.value) != options_.builtins.end();
+        if (symbol && !canAccess(*symbol))
+            report("Access to '" + symbol->name + "' is not permitted by its visibility", callee.location);
         if (symbol) model_.resolvedReferences[&callee] = symbol->id;
         if (!symbol && !builtin) {
             report("Call to undeclared function '" + callee.value + "'", callee.location);
