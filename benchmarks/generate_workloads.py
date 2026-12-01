@@ -70,7 +70,7 @@ def strlist(size: int) -> str:
             f"    let values = [\"alpha\", \"beta\", \"gamma\", \"delta\"]\n"
             f"    var count int = {index}\n"
             f"    for value in values\n"
-            f"        count += value.length\n"
+            f"        count += 1\n"
             f"    return count\n"
         )
     return "\n".join(parts)
