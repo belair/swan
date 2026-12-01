@@ -36,9 +36,10 @@ The current implementation has:
 
 1. Lexer and recursive-descent parser.
 2. Semantic analyzer.
-3. Generic trait-constraint resolution for built-in primitive and composite conformances.\n4. Generic function collection and specialization, integrated into the current IR pipeline.
-4. Swan-specific IR generation, verification, and optimization.
-5. A legacy C code-generation library.
+3. Built-in trait-constraint resolution and basic user-defined trait/implementation validation.
+4. Generic function collection and specialization, integrated into the current IR pipeline.
+5. Swan-specific IR generation, verification, and optimization.
+6. A legacy C code-generation library.
 
 The current `swanc` driver stops after optimized Swan IR. It does not yet
 lower to LLVM IR, emit native object code, link an executable, or run a Swan
@@ -51,7 +52,8 @@ LLVM backend reaches feature parity.
 - **Parser.cpp:** tokens to AST.
 - **Sema.cpp:** AST to typed semantic model, ABI facts, and CMM storage/lifetime
   plans.
-- **TraitResolution.cpp:** validates each inferred generic substitution against its declared trait constraints before IR generation; rejects unknown traits and unsupported conformances. Built-in primitive/composite conformances are implemented; user-defined trait and `impl` declarations are not yet part of the AST.\n- **Monomorphization.cpp:** collect concrete generic call-site substitutions, create one specialized function per unique type-argument set, remap cloned local symbols, and rewrite calls before backend lowering. Trait-conformance validation remains the responsibility of trait resolution.
+- **TraitResolution.cpp:** validates each inferred generic substitution against its declared trait constraints before IR generation; rejects unknown traits and unsupported conformances. Built-in primitive/composite conformances and basic user-defined trait/`impl` contract validation are implemented. The current implementation checks required method names, arity, parameter and return type spellings, duplicate implementations, and unknown targets. Trait method dispatch, associated types, default methods, generic implementations, blanket implementations, and orphan/coherence rules are not implemented yet.
+- **Monomorphization.cpp:** collect concrete generic call-site substitutions, create one specialized function per unique type-argument set, remap cloned local symbols, and rewrite calls before backend lowering. Trait-conformance validation remains the responsibility of trait resolution.
 - **LLVMIR.cpp:** typed semantic model to verified LLVM module.
 - **LLVM.cpp:** LLVM optimization and target-specific object/assembly emission.
 - **Linker.cpp:** LLD-based linking of object files, Swan runtime, and platform
