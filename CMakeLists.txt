@@ -1,18 +1,12 @@
 cmake_minimum_required(VERSION 3.16)
 project(Swan VERSION 0.1.0 LANGUAGES C CXX)
 
-# Swan's frontend is C++; Clang is the required native compiler backend.
-# Configure with -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++.
-if(NOT CMAKE_C_COMPILER_ID MATCHES "Clang")
-    message(FATAL_ERROR "Swan requires Clang for C output. Configure with -DCMAKE_C_COMPILER=clang.")
-endif()
-if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-    message(FATAL_ERROR "Swan requires clang++ for its C++ frontend. Configure with -DCMAKE_CXX_COMPILER=clang++.")
-endif()
+# The compiler implementation is C++17. Use the host toolchain to build swanc;
+# Swan source compilation will use LLVM APIs directly, not a compiler driver.
 
 message(STATUS "Swan version: ${PROJECT_VERSION}")
-message(STATUS "Swan C compiler: ${CMAKE_C_COMPILER}")
-message(STATUS "Swan C++ compiler: ${CMAKE_CXX_COMPILER}")
+message(STATUS "Swan host C compiler: ${CMAKE_C_COMPILER}")
+message(STATUS "Swan host C++ compiler: ${CMAKE_CXX_COMPILER}")
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
