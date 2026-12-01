@@ -2306,7 +2306,7 @@ AnalysisResult SemanticAnalyzer::analyze(const ast::Program& program) {
             inspectStatements(statement->alternative);
         }
     };
-    inspectStatements(inspectStatements, program.statements);
+    inspectStatements(program.statements);
 
     return {diagnostics_, symbolsDeclared_, scopes_.size(), std::move(model_)};
 }
