@@ -1278,8 +1278,7 @@ void SemanticAnalyzer::analyzeCall(const ast::Expr& expression) {
 }
 
 void SemanticAnalyzer::bindPattern(
-    const ast::Expr& pattern, const std::string& valueType,
-    bool mutableBinding, SourceLocation declarationLocation
+    const ast::Expr& pattern, const std::string& valueType, bool mutableBinding
 ) {
     using E = ast::Expr::Kind;
     if (pattern.kind == E::Identifier) {
@@ -1311,7 +1310,7 @@ void SemanticAnalyzer::bindPattern(
         }
         for (std::size_t i = 0; i < elements.size(); ++i)
             if (pattern.arguments[i])
-                bindPattern(*pattern.arguments[i], elements[i], mutableBinding, declarationLocation);
+                bindPattern(*pattern.arguments[i], elements[i], mutableBinding);
         return;
     }
     if (pattern.kind == E::Array) {
@@ -1323,7 +1322,7 @@ void SemanticAnalyzer::bindPattern(
         }
         const std::string elementType = canonical.substr(6, canonical.size() - 7);
         for (const auto& element : pattern.arguments)
-            if (element) bindPattern(*element, elementType, mutableBinding, declarationLocation);
+            if (element) bindPattern(*element, elementType, mutableBinding);
         return;
     }
     report("Unsupported destructuring pattern", pattern.location);
@@ -1439,8 +1438,7 @@ void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
             }
             const std::size_t firstSymbol = model_.symbols.size();
             bindPattern(*statement.pattern, inferred,
-                        statement.bindingKind == ast::Stmt::BindingKind::Var,
-                        statement.location);
+                        statement.bindingKind == ast::Stmt::BindingKind::Var);
             if (model_.symbols.size() > firstSymbol)
                 model_.declarations[&statement] = static_cast<SymbolId>(firstSymbol);
             break;
