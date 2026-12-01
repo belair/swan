@@ -1,5 +1,6 @@
 #pragma once
 
+#include "basicc/hir/HIR.hpp"
 #include "basicc/ir/IR.hpp"
 #include "basicc/ir/Optimizer.hpp"
 
@@ -12,6 +13,8 @@ namespace basicc {
 enum class CompilationStage {
     Lexing,
     Parsing,
+    HIRLowering,
+    HIRVerification,
     SemanticAnalysis,
     TraitResolution,
     IRGeneration,
@@ -35,25 +38,24 @@ struct CompilerOptions {
 struct CompilationStatistics {
     std::size_t tokenCount{0};
     std::size_t topLevelStatementCount{0};
+    std::size_t hirNodeCount{0};
     std::size_t symbolCount{0};
     std::size_t functionCount{0};
     ir::OptimizationStatistics optimization;
 };
 
 struct CompilationResult {
+    hir::Module hirModule;
     ir::Module module;
     std::vector<CompilerDiagnostic> diagnostics;
     CompilationStatistics statistics;
 
-    bool ok() const noexcept {
-        return diagnostics.empty();
-    }
+    bool ok() const noexcept { return diagnostics.empty(); }
 };
 
 class Compiler {
 public:
     explicit Compiler(CompilerOptions options = {});
-
     CompilationResult compile(
         const std::string& source,
         const std::string& filename = "<memory>"
