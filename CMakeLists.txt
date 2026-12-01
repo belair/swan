@@ -249,6 +249,6 @@ target_compile_options(swan_monomorphization_tests PRIVATE -UNDEBUG)
 add_test(NAME swan_monomorphization_tests COMMAND swan_monomorphization_tests)
 
 add_executable(swan_pipeline_skeleton_tests tests/pipeline_skeleton_tests.cpp)
-target_link_libraries(swan_pipeline_skeleton_tests PRIVATE swan_pipeline_skeleton)
+target_link_libraries(swan_pipeline_skeleton_tests PRIVATE swan_pipeline_skeleton basicc_semantic)
 target_compile_options(swan_pipeline_skeleton_tests PRIVATE -UNDEBUG)
 add_test(NAME swan_pipeline_skeleton_tests COMMAND swan_pipeline_skeleton_tests)
