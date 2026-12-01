@@ -34,7 +34,7 @@ The parser handles the following syntax using indentation-delimited blocks and n
 
 - `let`, `var`, and `const` declarations with inferred or explicit types and required initializers.
 - Functions, typed parameters, return annotations, `extern`, `async`, and `thread_fn`; operator overload declarations using `operator <symbol>(...)`.
-- Imports, exports, type aliases, namespaces, structs, classes, unions, root aggregates, enums, and enum payload declarations.
+- Dotted imports with optional aliases, exports, type aliases (including nested generic RHS types), namespaces, structs, classes, unions, root aggregates, enums, and enum payload declarations.
 - `public`, `internal`, `protected`, and `private` declaration modifiers are preserved as AST visibility metadata.
 - `if` / `else if` / `else`, `guard` / `else`, `while`, `loop`, `for` / `in`, and `for` / `upto`.
 - `match` / `case`, `switch` as a match alias, `try` / `catch` clauses (including typed bindings and catch-all clauses), return, break, continue, pass, and nested blocks.
