@@ -647,5 +647,21 @@ int main() {
         assert(lambda->body[1]->kind == basicc::ast::Stmt::Kind::Return);
     }
 
+    {
+        const auto recovered = parse(
+            "let broken int =\n"
+            "let valid int = 42\n"
+            "fn after_error()\n"
+            "    return valid\n");
+        assert(!recovered.ok());
+        assert(recovered.program.statements.size() == 3);
+        assert(recovered.program.statements[1]->kind ==
+               basicc::ast::Stmt::Kind::Variable);
+        assert(recovered.program.statements[1]->name == "valid");
+        assert(recovered.program.statements[2]->kind ==
+               basicc::ast::Stmt::Kind::Function);
+        assert(recovered.program.statements[2]->body.size() == 1);
+    }
+
     return 0;
 }
