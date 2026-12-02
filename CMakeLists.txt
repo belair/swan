@@ -268,7 +268,7 @@ add_test(NAME swan_llvm_ir_tests COMMAND swan_llvm_ir_tests)
 
 
 add_executable(swan_macro_expansion_tests tests/macro_expansion_tests.cpp)
-target_link_libraries(swan_macro_expansion_tests PRIVATE swan_macro_expansion)
+target_link_libraries(swan_macro_expansion_tests PRIVATE swan_macro_expansion basicc_parser)
 target_compile_options(swan_macro_expansion_tests PRIVATE -UNDEBUG)
 add_test(NAME swan_macro_expansion_tests COMMAND swan_macro_expansion_tests)
 
