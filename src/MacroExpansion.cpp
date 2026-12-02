@@ -1,0 +1,295 @@
+#include "basicc/semantic/MacroExpansion.hpp"
+
+#include <algorithm>
+#include <unordered_set>
+#include <utility>
+
+namespace basicc::macro {
+namespace {
+
+using MacroMap = std::unordered_map<std::string, struct MacroDefinition>;
+
+struct MacroDefinition {
+    std::vector<std::string> parameters;
+    std::vector<Token> body;
+    SourceLocation location{};
+};
+
+bool isName(const Token& token, const char* name) {
+    return token.kind == TokenKind::Identifier && token.lexeme == name;
+}
+
+bool isSeparator(const Token& token) {
+    return token.kind == TokenKind::Newline || token.kind == TokenKind::Semicolon;
+}
+
+bool matchingClose(TokenKind open, TokenKind close) {
+    return (open == TokenKind::LeftParen && close == TokenKind::RightParen) ||
+           (open == TokenKind::LeftBracket && close == TokenKind::RightBracket) ||
+           (open == TokenKind::LeftBrace && close == TokenKind::RightBrace);
+}
+
+bool findMatching(const std::vector<Token>& tokens, std::size_t open,
+                  std::size_t end, std::size_t& close) {
+    if (open >= end) return false;
+    std::vector<TokenKind> stack;
+    const TokenKind first = tokens[open].kind;
+    if (first != TokenKind::LeftParen && first != TokenKind::LeftBracket &&
+        first != TokenKind::LeftBrace) return false;
+    stack.push_back(first);
+    for (std::size_t i = open + 1; i < end; ++i) {
+        const auto kind = tokens[i].kind;
+        if (kind == TokenKind::LeftParen || kind == TokenKind::LeftBracket ||
+            kind == TokenKind::LeftBrace) {
+            stack.push_back(kind);
+        } else if (kind == TokenKind::RightParen || kind == TokenKind::RightBracket ||
+                   kind == TokenKind::RightBrace) {
+            if (stack.empty() || !matchingClose(stack.back(), kind)) return false;
+            stack.pop_back();
+            if (stack.empty()) {
+                close = i;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+void report(std::vector<Diagnostic>& diagnostics, const std::string& message,
+            SourceLocation location) {
+    diagnostics.push_back({message, location});
+}
+
+bool collectDefinitions(const std::vector<Token>& input, MacroMap& macros,
+                        std::vector<bool>& removed,
+                        std::vector<Diagnostic>& diagnostics) {
+    bool valid = true;
+    for (std::size_t i = 0; i < input.size();) {
+        if (!isName(input[i], "macro")) {
+            ++i;
+            continue;
+        }
+        const SourceLocation location = input[i].location;
+        std::size_t cursor = i + 1;
+        if (cursor >= input.size() || input[cursor].kind != TokenKind::Identifier) {
+            report(diagnostics, "Expected macro name after 'macro'", location);
+            valid = false;
+            ++i;
+            continue;
+        }
+        const std::string name = input[cursor++].lexeme;
+        if (cursor >= input.size() || input[cursor].kind != TokenKind::LeftParen) {
+            report(diagnostics, "Expected '(' after macro name '" + name + "'", location);
+            valid = false;
+            ++i;
+            continue;
+        }
+        ++cursor;
+        std::vector<std::string> parameters;
+        std::unordered_set<std::string> unique;
+        bool parameterListValid = true;
+        while (cursor < input.size() && input[cursor].kind != TokenKind::RightParen) {
+            if (input[cursor].kind != TokenKind::Dollar || cursor + 1 >= input.size() ||
+                input[cursor + 1].kind != TokenKind::Identifier) {
+                report(diagnostics, "Macro parameters must use the form '$name'", input[cursor].location);
+                parameterListValid = false;
+                break;
+            }
+            const std::string parameter = input[cursor + 1].lexeme;
+            if (!unique.insert(parameter).second) {
+                report(diagnostics, "Duplicate macro parameter '$" + parameter + "'", input[cursor].location);
+                parameterListValid = false;
+            }
+            parameters.push_back(parameter);
+            cursor += 2;
+            if (cursor < input.size() && input[cursor].kind == TokenKind::Comma) {
+                ++cursor;
+                if (cursor < input.size() && input[cursor].kind == TokenKind::RightParen) break;
+            } else if (cursor < input.size() && input[cursor].kind != TokenKind::RightParen) {
+                report(diagnostics, "Expected ',' or ')' in macro parameter list", input[cursor].location);
+                parameterListValid = false;
+                break;
+            }
+        }
+        if (cursor >= input.size() || input[cursor].kind != TokenKind::RightParen) {
+            report(diagnostics, "Unterminated parameter list for macro '" + name + "'", location);
+            valid = false;
+            ++i;
+            continue;
+        }
+        ++cursor;
+        while (cursor < input.size() && input[cursor].kind == TokenKind::Newline) ++cursor;
+        if (cursor >= input.size() || input[cursor].kind != TokenKind::LeftBrace) {
+            report(diagnostics, "Expected '{' before body of macro '" + name + "'", location);
+            valid = false;
+            ++i;
+            continue;
+        }
+        std::size_t bodyEnd = 0;
+        if (!findMatching(input, cursor, input.size(), bodyEnd)) {
+            report(diagnostics, "Unterminated body of macro '" + name + "'", location);
+            valid = false;
+            break;
+        }
+        if (macros.find(name) != macros.end()) {
+            report(diagnostics, "Duplicate macro definition '" + name + "'", location);
+            valid = false;
+        } else if (parameterListValid) {
+            MacroDefinition definition;
+            definition.parameters = std::move(parameters);
+            definition.body.assign(input.begin() + static_cast<std::ptrdiff_t>(cursor + 1),
+                                   input.begin() + static_cast<std::ptrdiff_t>(bodyEnd));
+            definition.location = location;
+            macros.emplace(name, std::move(definition));
+        }
+        for (std::size_t n = i; n <= bodyEnd; ++n) removed[n] = true;
+        i = bodyEnd + 1;
+        while (i < input.size() && isSeparator(input[i])) {
+            removed[i] = true;
+            ++i;
+        }
+    }
+    return valid;
+}
+
+bool parseArguments(const std::vector<Token>& tokens, std::size_t open,
+                    std::size_t close, std::vector<std::vector<Token>>& arguments) {
+    if (open + 1 == close) return true;
+    std::size_t start = open + 1;
+    std::vector<TokenKind> stack;
+    for (std::size_t i = start; i < close; ++i) {
+        const auto kind = tokens[i].kind;
+        if (kind == TokenKind::LeftParen || kind == TokenKind::LeftBracket ||
+            kind == TokenKind::LeftBrace) {
+            stack.push_back(kind);
+        } else if (kind == TokenKind::RightParen || kind == TokenKind::RightBracket ||
+                   kind == TokenKind::RightBrace) {
+            if (!stack.empty() && matchingClose(stack.back(), kind)) stack.pop_back();
+        } else if (kind == TokenKind::Comma && stack.empty()) {
+            arguments.emplace_back(tokens.begin() + static_cast<std::ptrdiff_t>(start),
+                                   tokens.begin() + static_cast<std::ptrdiff_t>(i));
+            start = i + 1;
+        }
+    }
+    arguments.emplace_back(tokens.begin() + static_cast<std::ptrdiff_t>(start),
+                           tokens.begin() + static_cast<std::ptrdiff_t>(close));
+    return true;
+}
+
+bool expandTokens(const std::vector<Token>& input, const MacroMap& macros,
+                  const ExpansionLimits& limits, std::size_t depth,
+                  std::vector<std::string>& expansionStack,
+                  std::size_t& emitted, std::vector<Token>& output,
+                  std::vector<Diagnostic>& diagnostics) {
+    if (depth > limits.maxDepth) {
+        report(diagnostics, "Macro expansion exceeded maximum recursion depth", 
+               input.empty() ? SourceLocation{} : input.front().location);
+        return false;
+    }
+    for (std::size_t i = 0; i < input.size();) {
+        if (input[i].kind == TokenKind::EndOfFile) {
+            ++i;
+            continue;
+        }
+        if (input[i].kind == TokenKind::Identifier && i + 2 < input.size() &&
+            input[i + 1].kind == TokenKind::Bang &&
+            input[i + 2].kind == TokenKind::LeftParen) {
+            const auto found = macros.find(input[i].lexeme);
+            if (found != macros.end()) {
+                std::size_t close = 0;
+                if (!findMatching(input, i + 2, input.size(), close)) {
+                    report(diagnostics, "Unterminated invocation of macro '" + input[i].lexeme + "'",
+                           input[i].location);
+                    return false;
+                }
+                const std::string name = input[i].lexeme;
+                if (std::find(expansionStack.begin(), expansionStack.end(), name) != expansionStack.end()) {
+                    report(diagnostics, "Recursive macro expansion detected for '" + name + "'",
+                           input[i].location);
+                    return false;
+                }
+                std::vector<std::vector<Token>> arguments;
+                parseArguments(input, i + 2, close, arguments);
+                const auto& definition = found->second;
+                if (arguments.size() != definition.parameters.size()) {
+                    report(diagnostics, "Macro '" + name + "' expects " +
+                           std::to_string(definition.parameters.size()) + " argument(s), but " +
+                           std::to_string(arguments.size()) + " provided", input[i].location);
+                    return false;
+                }
+                std::unordered_map<std::string, const std::vector<Token>*> substitutions;
+                for (std::size_t p = 0; p < definition.parameters.size(); ++p)
+                    substitutions.emplace(definition.parameters[p], &arguments[p]);
+
+                std::vector<Token> replacement;
+                for (std::size_t t = 0; t < definition.body.size(); ++t) {
+                    const Token& token = definition.body[t];
+                    if (token.kind == TokenKind::Dollar && t + 1 < definition.body.size() &&
+                        definition.body[t + 1].kind == TokenKind::Identifier) {
+                        const auto parameter = substitutions.find(definition.body[t + 1].lexeme);
+                        if (parameter == substitutions.end()) {
+                            report(diagnostics, "Unknown macro parameter '$" +
+                                   definition.body[t + 1].lexeme + "'", token.location);
+                            return false;
+                        }
+                        replacement.insert(replacement.end(), parameter->second->begin(),
+                                           parameter->second->end());
+                        ++t;
+                    } else {
+                        Token generated = token;
+                        generated.location = input[i].location;
+                        generated.endLocation = input[i].location;
+                        replacement.push_back(std::move(generated));
+                    }
+                }
+                expansionStack.push_back(name);
+                const bool ok = expandTokens(replacement, macros, limits, depth + 1,
+                                             expansionStack, emitted, output, diagnostics);
+                expansionStack.pop_back();
+                if (!ok) return false;
+                i = close + 1;
+                continue;
+            }
+        }
+        if (++emitted > limits.maxExpandedTokens) {
+            report(diagnostics, "Macro expansion exceeded maximum output token count", input[i].location);
+            return false;
+        }
+        output.push_back(input[i]);
+        ++i;
+    }
+    return true;
+}
+
+} // namespace
+
+Expander::Expander(ExpansionLimits limits) : limits_(limits) {}
+
+ExpansionResult Expander::expand(const std::vector<Token>& input) const {
+    ExpansionResult result;
+    std::vector<bool> removed(input.size(), false);
+    MacroMap macros;
+    collectDefinitions(input, macros, removed, result.diagnostics);
+    if (!result.diagnostics.empty()) return result;
+
+    std::vector<Token> filtered;
+    filtered.reserve(input.size());
+    for (std::size_t i = 0; i < input.size(); ++i) {
+        if (!removed[i] && input[i].kind != TokenKind::EndOfFile)
+            filtered.push_back(input[i]);
+    }
+    std::vector<std::string> stack;
+    std::size_t emitted = 0;
+    if (!expandTokens(filtered, macros, limits_, 0, stack, emitted,
+                      result.tokens, result.diagnostics)) {
+        result.tokens.clear();
+        return result;
+    }
+    SourceLocation endLocation = input.empty() ? SourceLocation{} : input.back().location;
+    if (!input.empty() && input.back().kind == TokenKind::EndOfFile)
+        endLocation = input.back().location;
+    result.tokens.push_back({TokenKind::EndOfFile, "", endLocation, endLocation});
+    return result;
+}
+
+} // namespace basicc::macro
