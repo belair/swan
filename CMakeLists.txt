@@ -1,6 +1,9 @@
 cmake_minimum_required(VERSION 3.16)
 project(Swan VERSION 0.1.0 LANGUAGES C CXX)
-\nfind_package(LLVM CONFIG REQUIRED)\nadd_definitions(${LLVM_DEFINITIONS})\nllvm_map_components_to_libnames(SWAN_LLVM_LIBS Core Support Analysis)
+
+find_package(LLVM CONFIG REQUIRED)
+add_definitions(${LLVM_DEFINITIONS})
+llvm_map_components_to_libnames(SWAN_LLVM_LIBS Core Support Analysis)
 
 # The compiler implementation is C++17. Use the host toolchain to build swanc;
 # Swan source compilation will use LLVM APIs directly, not a compiler driver.
@@ -232,7 +235,10 @@ target_include_directories(swan_pipeline_skeleton PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
 )
-target_include_directories(swan_pipeline_skeleton SYSTEM PUBLIC ${LLVM_INCLUDE_DIRS})\ntarget_compile_options(swan_pipeline_skeleton PRIVATE -Wall -Wextra -Wpedantic)\ntarget_compile_definitions(swan_pipeline_skeleton PRIVATE SWAN_HAS_LLVM=1)\ntarget_link_libraries(swan_pipeline_skeleton PUBLIC ${SWAN_LLVM_LIBS})
+target_include_directories(swan_pipeline_skeleton SYSTEM PUBLIC ${LLVM_INCLUDE_DIRS})
+target_compile_options(swan_pipeline_skeleton PRIVATE -Wall -Wextra -Wpedantic)
+target_compile_definitions(swan_pipeline_skeleton PRIVATE SWAN_HAS_LLVM=1)
+target_link_libraries(swan_pipeline_skeleton PUBLIC ${SWAN_LLVM_LIBS})
 target_link_libraries(basicc_compiler PUBLIC swan_pipeline_skeleton)
 
 add_executable(swan_llvm_ir_tests tests/llvm_ir_tests.cpp)
