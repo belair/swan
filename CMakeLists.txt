@@ -210,6 +210,7 @@ install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 # Scaffolded until each subsystem is implemented and verified.
 add_library(swan_pipeline_skeleton
     src/PipelineStage.cpp
+    src/MacroExpansion.cpp
     src/SourceManagerAndModuleResolver.cpp
     src/HIR.cpp
     src/THIR.cpp
@@ -232,6 +233,11 @@ target_include_directories(swan_pipeline_skeleton PUBLIC
 )
 target_compile_options(swan_pipeline_skeleton PRIVATE -Wall -Wextra -Wpedantic)
 target_link_libraries(basicc_compiler PUBLIC swan_pipeline_skeleton)
+
+add_executable(swan_macro_expansion_tests tests/macro_expansion_tests.cpp)
+target_link_libraries(swan_macro_expansion_tests PRIVATE swan_pipeline_skeleton basicc_lexer)
+target_compile_options(swan_macro_expansion_tests PRIVATE -UNDEBUG)
+add_test(NAME swan_macro_expansion_tests COMMAND swan_macro_expansion_tests)
 
 add_executable(swan_source_manager_tests tests/source_manager_tests.cpp)
 target_link_libraries(swan_source_manager_tests PRIVATE swan_pipeline_skeleton)
