@@ -4,7 +4,8 @@
 #include "basicc/frontend/ModuleResolver.hpp"
 #include "basicc/ir/IR.hpp"
 #include "basicc/hir/HIR.hpp"
-#include "basicc/thir/THIR.hpp"\n#include "basicc/sil/SIL.hpp"
+#include "basicc/thir/THIR.hpp"
+#include "basicc/sil/SIL.hpp"
 
 namespace basicc::mir { class Lowering { public: static pipeline::StageResult run(); }; class Construction { public: static pipeline::StageResult run(); }; class DataflowAnalysis { public: static pipeline::StageResult run(); }; class Verifier { public: static pipeline::StageResult run(); }; class Optimizer { public: static pipeline::StageResult run(); }; }
 namespace basicc::cmm {
