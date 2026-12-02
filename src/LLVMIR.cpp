@@ -14,6 +14,19 @@ namespace {
 using VM=std::unordered_map<ir::ValueId,llvm::Value*>;
 using BM=std::unordered_map<ir::BlockId,llvm::BasicBlock*>;
 void fail(std::vector<ir::Diagnostic>& d,const std::string& s,SourceLocation l={}){d.push_back({s,l});}
+ir::Type namedType(const std::string& n){
+ ir::Type t;
+ if(n=="Void"||n=="void")t.kind=ir::TypeKind::Void;
+ else if(n=="Bool"||n=="Boolean"||n=="bool")t.kind=ir::TypeKind::Bool;
+ else if(n=="Int"||n=="Integer"||n=="int"||n=="i64")t.kind=ir::TypeKind::Int;
+ else if(n=="Float"||n=="Double"||n=="float"||n=="f64")t.kind=ir::TypeKind::Float;
+ else if(n=="String"||n=="Str"||n=="string"||n=="str")t.kind=ir::TypeKind::String;
+ else if(n=="Null"||n=="null")t.kind=ir::TypeKind::Null;
+ else if(n.rfind("Array<",0)==0)t.kind=ir::TypeKind::Array;
+ else if(n.rfind("Task<",0)==0)t.kind=ir::TypeKind::Task;
+ else t.kind=ir::TypeKind::Pointer;
+ t.name=n;return t;
+}
 llvm::Type* ty(llvm::LLVMContext& c,const ir::Type& t){
  switch(t.kind){
  case ir::TypeKind::Void:return llvm::Type::getVoidTy(c);
@@ -81,8 +94,8 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
     llvm::Value* v=nullptr;
     switch(i.opcode){
     case ir::Opcode::Constant:v=constant(b,c,i,r.diagnostics);break;
-    case ir::Opcode::Allocate:{ir::Type t; if(i.symbol<src.symbols.size()){auto& n=src.symbols[i.symbol].declaredType;if(n=="Int"||n=="Integer"||n=="int")t.kind=ir::TypeKind::Int;else if(n=="Float"||n=="Double"||n=="float")t.kind=ir::TypeKind::Float;else if(n=="Bool"||n=="Boolean"||n=="bool")t.kind=ir::TypeKind::Bool;else if(n=="String"||n=="Str"||n=="string")t.kind=ir::TypeKind::String;else t.kind=ir::TypeKind::Pointer;}auto* at=ty(c,t);if(!at)fail(r.diagnostics,"Cannot determine stack slot type for '"+i.text+"'",i.location);else v=b.CreateAlloca(at,nullptr,i.text);break;}
-    case ir::Opcode::Load:{auto* p=op(0);auto* t=ty(c,i.type);if(!p||!p->getType()->isPointerTy()||!t||t->isVoidTy())fail(r.diagnostics,"Invalid load",i.location);else v=b.CreateLoad(t,p);break;}
+    case ir::Opcode::Allocate:{ir::Type t;if(i.symbol<src.symbols.size())t=namedType(src.symbols[i.symbol].declaredType);auto* at=ty(c,t);if(!at||at->isVoidTy())fail(r.diagnostics,"Cannot determine stack slot type for '"+i.text+"'",i.location);else v=b.CreateAlloca(at,nullptr,i.text);break;}
+    case ir::Opcode::Load:{auto* p=op(0);ir::Type loadType=i.type;if(loadType.kind==ir::TypeKind::Unknown&&i.symbol<src.symbols.size())loadType=namedType(src.symbols[i.symbol].declaredType);auto* t=ty(c,loadType);if(!p||!p->getType()->isPointerTy()||!t||t->isVoidTy())fail(r.diagnostics,"Invalid load or unresolved loaded type",i.location);else v=b.CreateLoad(t,p);break;}
     case ir::Opcode::Store:{auto* p=op(0);auto* x=op(1);if(!p||!x||!p->getType()->isPointerTy())fail(r.diagnostics,"Invalid store",i.location);else b.CreateStore(x,p);break;}
     case ir::Opcode::Unary:{auto* x=op(0);if(!x)fail(r.diagnostics,"Missing unary operand",i.location);else if(i.text=="-")v=x->getType()->isFloatingPointTy()?b.CreateFNeg(x):b.CreateNeg(x);else if(i.text=="!")v=b.CreateNot(x);else fail(r.diagnostics,"Unsupported unary operator '"+i.text+"'",i.location);break;}
     case ir::Opcode::Binary:v=bin(b,i.text,op(0),op(1),r.diagnostics,i.location);break;
