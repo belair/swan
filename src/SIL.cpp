@@ -54,6 +54,53 @@ bool fold(const Instruction&i,const Defs&d,std::string&out){
  }else return false;out=std::to_string(z);return true;
 }
 }
+bool repairPhiNodes(Function& function, OptimizationStatistics& statistics) {
+ std::unordered_map<BlockId,std::unordered_set<BlockId>> predecessors;
+ std::unordered_set<BlockId> blockIds;
+ for(const auto& block:function.blocks) blockIds.insert(block.id);
+ for(const auto& block:function.blocks){
+  const auto& term=block.terminator;
+  if(term.kind==Terminator::Kind::Branch&&blockIds.count(term.first))
+   predecessors[term.first].insert(block.id);
+  else if(term.kind==Terminator::Kind::Conditional){
+   if(blockIds.count(term.first))predecessors[term.first].insert(block.id);
+   if(blockIds.count(term.second))predecessors[term.second].insert(block.id);
+  }
+ }
+ bool changed=false;
+ for(auto& block:function.blocks){
+  for(auto it=block.instructions.begin();it!=block.instructions.end();){
+   if(it->opcode!=Opcode::Phi){++it;continue;}
+   std::vector<ValueId> values;
+   std::vector<BlockId> incoming;
+   for(std::size_t i=0;i<it->incomingBlocks.size()&&i<it->operands.size();++i){
+    if(predecessors[block.id].count(it->incomingBlocks[i])){
+     incoming.push_back(it->incomingBlocks[i]);
+     values.push_back(it->operands[i]);
+    }
+   }
+   if(incoming.size()!=it->incomingBlocks.size()||values.size()!=it->operands.size()){
+    it->incomingBlocks=std::move(incoming);
+    it->operands=std::move(values);
+    changed=true;
+   }
+   if(it->operands.size()==1&&it->operands[0]!=it->result){
+    const ValueId from=it->result,to=it->operands[0];
+    for(auto& owner:function.blocks){
+     for(auto& instruction:owner.instructions)
+      for(auto& operand:instruction.operands)if(operand==from)operand=to;
+     if(owner.terminator.condition==from)owner.terminator.condition=to;
+     if(owner.terminator.value==from)owner.terminator.value=to;
+    }
+    it=block.instructions.erase(it);
+    ++statistics.instructionsRemoved;
+    ++statistics.phiNodesSimplified;
+    changed=true;
+   }else ++it;
+  }
+ }
+ return changed;
+}
 VerificationResult Verifier::verify(const Module&m){
  VerificationResult r;
  auto err=[&](std::string s,const Function&f,BlockId b=0,ValueId v=0){r.diagnostics.push_back({std::move(s),f.name,b,v});};
