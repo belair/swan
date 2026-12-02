@@ -190,6 +190,12 @@ pipeline::StageResult Verifier::runStage(const Module& module) {
  return result;
 }
 pipeline::StageResult DemandAnalysis::run() { return pipeline::scaffolded("SIL demand analysis requires a SIL function"); }
+pipeline::StageResult DemandAnalysis::runStage(const Function& function) {
+ auto analysis=run(function); (void)analysis; pipeline::StageResult result;
+ result.stage="SIL demand analysis"; result.state=function.blocks.empty()?pipeline::StageState::Failed:pipeline::StageState::Implemented;
+ if(function.blocks.empty()) result.diagnostics.push_back("cannot analyze a function without an entry block");
+ return result;
+}
 pipeline::StageResult Optimizer::run() { return pipeline::scaffolded("SIL optimizer requires a SIL module"); }
 pipeline::StageResult Optimizer::runStage(Module& module, bool verifyInput) {
  auto optimized=run(module,verifyInput); pipeline::StageResult result;
