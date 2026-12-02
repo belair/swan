@@ -717,7 +717,8 @@ void Lexer::scanPunctuation(){
     }
     switch (ch) {
         case '@': enqueue(TokenKind::At, "@", start); break;
-        case '            enqueueError("':' is not part of Swan syntax", start, ":");
+        case 0x24: enqueue(TokenKind::Dollar, std::string(1, static_cast<char>(0x24)), start); break;
+        case ':': enqueueError("':' is not part of Swan syntax", start, ":");
             break;
         case ',':
             enqueue(TokenKind::Comma, ",", start);
