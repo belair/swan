@@ -1,5 +1,6 @@
 #include "basicc/semantic/MacroExpansion.hpp"
 #include "basicc/Lexer.hpp"
+
 #include <cassert>
 #include <string>
 
@@ -14,7 +15,8 @@ int main() {
 
     macro::Expander expander;
     auto expanded = expander.expand(lex(
-        "macro twice($x) { $x + $x }\n"
+        "macro twice($x)\n"
+        "    $x + $x\n"
         "let value = twice!(21)\n"));
     assert(expanded.ok());
     assert(expanded.tokens.size() == 8);
@@ -26,8 +28,10 @@ int main() {
     assert(expanded.tokens.back().kind == TokenKind::EndOfFile);
 
     auto nested = expander.expand(lex(
-        "macro add($a, $b) { $a + $b }\n"
-        "macro inc($x) { add!($x, 1) }\n"
+        "macro add($a, $b)\n"
+        "    $a + $b\n"
+        "macro inc($x)\n"
+        "    add!($x, 1)\n"
         "let value = inc!(4)\n"));
     assert(nested.ok());
     assert(nested.tokens.size() == 8);
@@ -35,49 +39,65 @@ int main() {
     assert(nested.tokens[5].lexeme == "1");
 
     auto nestedSameMacro = expander.expand(lex(
-        "macro identity($x) { $x }\\n"
-        "let value = identity!(identity!(7))\\n"));
+        "macro identity($x)\n"
+        "    $x\n"
+        "let value = identity!(identity!(7))\n"));
     assert(nestedSameMacro.ok());
     assert(nestedSameMacro.tokens[3].lexeme == "7");
 
     auto trailingComma = expander.expand(lex(
-        "macro pair($a, $b) { ($a, $b) }\\n"
-        "let value = pair!(1, 2,)\\n"));
+        "macro pair($a, $b)\n"
+        "    ($a, $b)\n"
+        "let value = pair!(1, 2,)\n"));
     assert(trailingComma.ok());
 
     auto wrongArity = expander.expand(lex(
-        "macro one($x) { $x }\none!(1, 2)\n"));
+        "macro one($x)\n"
+        "    $x\n"
+        "one!(1, 2)\n"));
     assert(!wrongArity.ok());
 
     auto recursive = expander.expand(lex(
-        "macro loop($x) { loop!($x) }\nloop!(1)\n"));
+        "macro loop($x)\n"
+        "    loop!($x)\n"
+        "loop!(1)\n"));
     assert(!recursive.ok());
 
     auto duplicate = expander.expand(lex(
-        "macro m($x) { $x }\nmacro m($y) { $y }\n"));
+        "macro m($x)\n"
+        "    $x\n"
+        "macro m($y)\n"
+        "    $y\n"));
     assert(!duplicate.ok());
 
     auto unknownPlaceholder = expander.expand(lex(
-        "macro bad($x) { $missing }\\n"));
+        "macro bad($x)\n"
+        "    $missing\n"));
     assert(!unknownPlaceholder.ok());
 
     macro::ExpansionLimits tinyOutput;
     tinyOutput.maxExpandedTokens = 1;
     auto oversized = macro::Expander(tinyOutput).expand(lex(
-        "macro duplicate($x) { $x $x }\\nduplicate!(1)\\n"));
+        "macro duplicate($x)\n"
+        "    $x $x\n"
+        "duplicate!(1)\n"));
     assert(!oversized.ok());
 
     macro::ExpansionLimits shallow;
     shallow.maxDepth = 1;
     auto tooDeep = macro::Expander(shallow).expand(lex(
-        "macro first($x) { second!($x) }\\n"
-        "macro second($x) { third!($x) }\\n"
-        "macro third($x) { $x }\\n"
-        "first!(1)\\n"));
+        "macro first($x)\n"
+        "    second!($x)\n"
+        "macro second($x)\n"
+        "    third!($x)\n"
+        "macro third($x)\n"
+        "    $x\n"
+        "first!(1)\n"));
     assert(!tooDeep.ok());
 
     auto ordinaryIdentifier = expander.expand(lex(
-        "fn macro()\\n    return 1\\n"));
+        "fn macro()\n"
+        "    return 1\n"));
     assert(ordinaryIdentifier.ok());
     assert(ordinaryIdentifier.tokens.front().kind == TokenKind::KwFn);
 
