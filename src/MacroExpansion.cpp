@@ -29,6 +29,23 @@ bool matchingClose(TokenKind open, TokenKind close) {
            (open == TokenKind::LeftBrace && close == TokenKind::RightBrace);
 }
 
+bool findIndentEnd(const std::vector<Token>& tokens, std::size_t indent,
+                   std::size_t end, std::size_t& dedent) {
+    if (indent >= end || tokens[indent].kind != TokenKind::Indent) return false;
+    std::size_t depth = 1;
+    for (std::size_t i = indent + 1; i < end; ++i) {
+        if (tokens[i].kind == TokenKind::Indent) {
+            ++depth;
+        } else if (tokens[i].kind == TokenKind::Dedent) {
+            if (--depth == 0) {
+                dedent = i;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 bool findMatching(const std::vector<Token>& tokens, std::size_t open,
                   std::size_t end, std::size_t& close) {
     if (open >= end) return false;
@@ -136,21 +153,22 @@ bool collectDefinitions(const std::vector<Token>& input, MacroMap& macros,
         }
         ++cursor;
         while (cursor < input.size() && input[cursor].kind == TokenKind::Newline) ++cursor;
-        if (cursor >= input.size() || input[cursor].kind != TokenKind::LeftBrace) {
-            report(diagnostics, "Expected '{' before body of macro '" + name + "'", location);
+        if (cursor >= input.size() || input[cursor].kind != TokenKind::Indent) {
+            report(diagnostics, "Expected an indented body for macro '" + name + "'", location);
             valid = false;
             ++i;
             continue;
         }
         std::size_t bodyEnd = 0;
-        if (!findMatching(input, cursor, input.size(), bodyEnd)) {
-            report(diagnostics, "Unterminated body of macro '" + name + "'", location);
+        if (!findIndentEnd(input, cursor, input.size(), bodyEnd)) {
+            report(diagnostics, "Unterminated indented body of macro '" + name + "'", location);
             valid = false;
             break;
         }
         std::vector<Token> body(
             input.begin() + static_cast<std::ptrdiff_t>(cursor + 1),
             input.begin() + static_cast<std::ptrdiff_t>(bodyEnd));
+        while (!body.empty() && isSeparator(body.back())) body.pop_back();
         for (std::size_t tokenIndex = 0; tokenIndex < body.size(); ++tokenIndex) {
             if (body[tokenIndex].kind != TokenKind::Dollar) continue;
             if (tokenIndex + 1 >= body.size() ||
