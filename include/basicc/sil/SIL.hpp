@@ -1,6 +1,7 @@
 #pragma once
 
 #include "basicc/pipeline/Stage.hpp"
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
