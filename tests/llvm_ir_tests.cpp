@@ -110,6 +110,32 @@ int main() {
     const auto rejectedType = llvm_backend::IRGenerator{}.generate(invalidOperator);
     assert(!rejectedType.ok());
 
+    ir::Module invalidLogicalOperands = source;
+    invalidLogicalOperands.functions.front().blocks.front().instructions.back().text = "&&";
+    invalidLogicalOperands.functions.front().blocks.front().instructions.back().type =
+        {ir::TypeKind::Bool, "bool"};
+    const auto rejectedIntegerLogical = llvm_backend::IRGenerator{}.generate(invalidLogicalOperands);
+    assert(!rejectedIntegerLogical.ok());
+
+    ir::Module invalidBooleanArithmetic = source;
+    auto& booleanConstant = invalidBooleanArithmetic.functions.front().blocks.front().instructions.front();
+    booleanConstant.type = {ir::TypeKind::Bool, "bool"};
+    booleanConstant.text = "true";
+    auto& booleanSum = invalidBooleanArithmetic.functions.front().blocks.front().instructions.back();
+    booleanSum.operands = {2, 2};
+    booleanSum.type = {ir::TypeKind::Bool, "bool"};
+    const auto rejectedBooleanArithmetic = llvm_backend::IRGenerator{}.generate(invalidBooleanArithmetic);
+    assert(!rejectedBooleanArithmetic.ok());
+
+    ir::Module invalidIntegerNot = source;
+    auto& integerNot = invalidIntegerNot.functions.front().blocks.front().instructions.back();
+    integerNot.opcode = ir::Opcode::Unary;
+    integerNot.text = "!";
+    integerNot.operands = {1};
+    integerNot.type = {ir::TypeKind::Int, "i64"};
+    const auto rejectedIntegerNot = llvm_backend::IRGenerator{}.generate(invalidIntegerNot);
+    assert(!rejectedIntegerNot.ok());
+
     ir::Module duplicateFunction = source;
     duplicateFunction.functions.push_back(duplicateFunction.functions.back());
     const auto rejectedDuplicate = llvm_backend::IRGenerator{}.generate(duplicateFunction);
