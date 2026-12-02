@@ -17,9 +17,9 @@ bool removable(const Instruction& i) {
 }
 bool integer(const std::string&s,long long&v){if(s.empty())return false;char*e=nullptr;errno=0;v=std::strtoll(s.c_str(),&e,10);return errno!=ERANGE&&e==s.c_str()+s.size();}
 bool fold(const Instruction&i,const Defs&d,std::string&out){
- if(i.opcode!=Opcode::Binary||i.operands.size()!=2)return false;
+ if(i.opcode!=Opcode::Binary||i.mayTrap||i.operands.size()!=2||i.type.kind!=TypeKind::Int)return false;
  auto a=d.find(i.operands[0]),b=d.find(i.operands[1]);
- if(a==d.end()||b==d.end()||a->second->opcode!=Opcode::Constant||b->second->opcode!=Opcode::Constant)return false;
+ if(a==d.end()||b==d.end()||a->second->opcode!=Opcode::Constant||b->second->opcode!=Opcode::Constant||a->second->type.kind!=TypeKind::Int||b->second->type.kind!=TypeKind::Int)return false;
  long long x,y,z;if(!integer(a->second->literal,x)||!integer(b->second->literal,y))return false;
  if(i.operation=="+"){if(__builtin_add_overflow(x,y,&z))return false;}
  else if(i.operation=="-"){if(__builtin_sub_overflow(x,y,&z))return false;}
