@@ -1,7 +1,20 @@
 cmake_minimum_required(VERSION 3.16)
 project(Swan VERSION 0.1.0 LANGUAGES C CXX)
 
-find_package(LLVM CONFIG REQUIRED)
+find_program(LLVM_CONFIG_EXECUTABLE NAMES llvm-config llvm-config-20 llvm-config-19 llvm-config-18 llvm-config-17 llvm-config-16 llvm-config-15 llvm-config-14)
+if(NOT LLVM_CONFIG_EXECUTABLE)
+    message(FATAL_ERROR "LLVM development tools are required (install llvm-dev).")
+endif()
+execute_process(
+    COMMAND ${LLVM_CONFIG_EXECUTABLE} --cmakedir
+    OUTPUT_VARIABLE LLVM_CMAKE_DIR
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+    RESULT_VARIABLE LLVM_CONFIG_RESULT
+)
+if(NOT LLVM_CONFIG_RESULT EQUAL 0)
+    message(FATAL_ERROR "Could not locate LLVM CMake package using llvm-config.")
+endif()
+find_package(LLVM CONFIG REQUIRED PATHS "${LLVM_CMAKE_DIR}" NO_DEFAULT_PATH)
 add_definitions(${LLVM_DEFINITIONS})
 llvm_map_components_to_libnames(SWAN_LLVM_LIBS Core Support Analysis)
 
