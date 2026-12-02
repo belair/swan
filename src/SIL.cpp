@@ -111,7 +111,14 @@ VerificationResult Verifier::verify(const Module&m){
       if(k<instruction.operands.size()){
        auto predBlock=blocks.find(pred);
        if(predBlock==blocks.end())err("phi references unknown predecessor",f,b.id,instruction.result);
-       else checkUse(instruction.operands[k],pred,predBlock->second->instructions.size());
+       else {
+        checkUse(instruction.operands[k],pred,predBlock->second->instructions.size());
+        auto definition=defs.find(instruction.operands[k]);
+        if(definition!=defs.end() &&
+           (definition->second->type.kind!=instruction.type.kind ||
+            definition->second->type.name!=instruction.type.name))
+         err("phi incoming value type does not match phi result type",f,b.id,instruction.result);
+       }
       }
      }
      if(incoming!=predecessors[b.id])err("phi incoming blocks do not match CFG predecessors",f,b.id,instruction.result);
