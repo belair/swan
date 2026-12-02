@@ -88,6 +88,21 @@ llvm::Value* constant(llvm::IRBuilder<>& b,llvm::LLVMContext& c,const ir::Instru
 LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
  LLVMModuleResult r;r.context=std::make_unique<llvm::LLVMContext>();r.module=std::make_unique<llvm::Module>(src.name,*r.context);
  auto& c=*r.context;auto& m=*r.module;
+ auto lowerType=[&](const ir::Type& sourceType)->llvm::Type* {
+  ir::Type resolved=sourceType;
+  if(resolved.kind==ir::TypeKind::Pointer||resolved.kind==ir::TypeKind::Aggregate) {
+   for(const auto& declaration:src.types) {
+    if(declaration.name!=resolved.name)continue;
+    if(declaration.kind=="enum") {
+     const bool hasPayload=std::any_of(declaration.members.begin(),declaration.members.end(),
+      [](const ir::TypeMember& member){return !member.payloadTypes.empty();});
+     resolved.kind=hasPayload?ir::TypeKind::Aggregate:ir::TypeKind::Enum;
+    } else resolved.kind=ir::TypeKind::Aggregate;
+    break;
+   }
+  }
+  return ty(c,resolved);
+ };
  m.setTargetTriple(llvm::Triple(llvm::sys::getDefaultTargetTriple()));
  auto ve=ir::Verifier{}.verify(src);if(!ve.empty()){r.diagnostics=ve;r.module.reset();return r;}
  std::unordered_map<ir::SymbolId,llvm::Function*> fs;
@@ -96,8 +111,8 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
   if(!f.captures.empty()){fail(r.diagnostics,"Closure capture lowering is not implemented for function '"+f.name+"'");continue;}
   if(f.isAsync){fail(r.diagnostics,"Async task ABI lowering is not implemented for function '"+f.name+"'");continue;}
   llvm::SmallVector<llvm::Type*,8> ps;bool valid=true;
-  for(const auto& p:f.parameters){auto* t=ty(c,p.type);if(!t||t->isVoidTy()){valid=false;break;}ps.push_back(t);}
-  auto* ret=ty(c,f.returnType);if(!valid||!ret){fail(r.diagnostics,"Unsupported signature for '"+f.name+"'");continue;}
+  for(const auto& p:f.parameters){auto* t=lowerType(p.type);if(!t||t->isVoidTy()){valid=false;break;}ps.push_back(t);}
+  auto* ret=lowerType(f.returnType);if(!valid||!ret){fail(r.diagnostics,"Unsupported signature for '"+f.name+"'");continue;}
   const bool exported=std::find(src.exports.begin(),src.exports.end(),f.name)!=src.exports.end();
   const auto linkage=(f.external||f.name=="main"||exported)?llvm::GlobalValue::ExternalLinkage:llvm::GlobalValue::InternalLinkage;
   if(m.getFunction(f.name)){fail(r.diagnostics,"Duplicate LLVM function symbol '"+f.name+"' (overload mangling must run before LLVM lowering)");continue;}
@@ -120,8 +135,8 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
     llvm::Value* v=nullptr;
     switch(i.opcode){
     case ir::Opcode::Constant:v=constant(b,c,i,r.diagnostics);break;
-    case ir::Opcode::Allocate:{const auto* info=symbolInfo(i.symbol);ir::Type t=info?namedType(info->declaredType):ir::Type{};auto* at=ty(c,t);if(!info||!at||at->isVoidTy())fail(r.diagnostics,"Cannot determine declared storage type for '"+i.text+"'",i.location);else {v=b.CreateAlloca(at,nullptr,i.text);storageTypes[v]=at;}break;}
-    case ir::Opcode::Load:{auto* p=op(0);ir::Type loadType=i.type;if(loadType.kind==ir::TypeKind::Unknown){const auto* info=symbolInfo(i.symbol);if(info)loadType=namedType(info->declaredType);}auto* t=ty(c,loadType);if(!p||!p->getType()->isPointerTy()||!t||t->isVoidTy())fail(r.diagnostics,"Invalid load or unresolved loaded type",i.location);else if(storageTypes.count(p)&&storageTypes[p]!=t)fail(r.diagnostics,"Load type does not match allocated storage type",i.location);else v=b.CreateLoad(t,p);break;}
+    case ir::Opcode::Allocate:{const auto* info=symbolInfo(i.symbol);ir::Type t=info?namedType(info->declaredType):ir::Type{};auto* at=lowerType(t);if(!info||!at||at->isVoidTy())fail(r.diagnostics,"Cannot determine declared storage type for '"+i.text+"'",i.location);else {v=b.CreateAlloca(at,nullptr,i.text);storageTypes[v]=at;}break;}
+    case ir::Opcode::Load:{auto* p=op(0);ir::Type loadType=i.type;if(loadType.kind==ir::TypeKind::Unknown){const auto* info=symbolInfo(i.symbol);if(info)loadType=namedType(info->declaredType);}auto* t=lowerType(loadType);if(!p||!p->getType()->isPointerTy()||!t||t->isVoidTy())fail(r.diagnostics,"Invalid load or unresolved loaded type",i.location);else if(storageTypes.count(p)&&storageTypes[p]!=t)fail(r.diagnostics,"Load type does not match allocated storage type",i.location);else v=b.CreateLoad(t,p);break;}
     case ir::Opcode::Store:{auto* p=op(0);auto* x=op(1);if(!p||!x||!p->getType()->isPointerTy())fail(r.diagnostics,"Invalid store",i.location);else if(storageTypes.count(p)&&storageTypes[p]!=x->getType())fail(r.diagnostics,"Stored value type does not match allocated storage type",i.location);else b.CreateStore(x,p);break;}
     case ir::Opcode::Unary:{auto* x=op(0);if(!x)fail(r.diagnostics,"Missing unary operand",i.location);else if(i.text=="-"&&(x->getType()->isFloatingPointTy()||x->getType()->isIntegerTy()))v=x->getType()->isFloatingPointTy()?b.CreateFNeg(x):b.CreateNeg(x);else if(i.text=="!"&&x->getType()->isIntegerTy(1))v=b.CreateNot(x);else fail(r.diagnostics,"Unsupported unary operator '"+i.text+"'",i.location);break;}
     case ir::Opcode::Binary:v=bin(b,i.text,op(0),op(1),r.diagnostics,i.location);break;
@@ -135,7 +150,7 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
     default:fail(r.diagnostics,std::string("Opcode requires aggregate/runtime lowering: ")+ir::opcodeName(i.opcode),i.location);break;
     }
     if(i.result!=ir::InvalidValue&&v){
-     auto* expected=ty(c,i.type);
+     auto* expected=lowerType(i.type);
      const bool pointerCompatible=expected&&expected->isPointerTy()&&v->getType()->isPointerTy();
      if(expected&&expected!=v->getType()&&!pointerCompatible)fail(r.diagnostics,"Lowered instruction result type does not match its declared IR type",i.location);
      else vals[i.result]=v;
