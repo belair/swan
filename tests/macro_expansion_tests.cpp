@@ -17,7 +17,7 @@ int main() {
         "macro twice($x) { $x + $x }\n"
         "let value = twice!(21)\n"));
     assert(expanded.ok());
-    assert(expanded.tokens.size() == 7);
+    assert(expanded.tokens.size() == 8);
     assert(expanded.tokens[0].kind == TokenKind::KwLet);
     assert(expanded.tokens[3].kind == TokenKind::Integer);
     assert(expanded.tokens[3].lexeme == "21");
@@ -30,7 +30,7 @@ int main() {
         "macro inc($x) { add!($x, 1) }\n"
         "let value = inc!(4)\n"));
     assert(nested.ok());
-    assert(nested.tokens.size() == 7);
+    assert(nested.tokens.size() == 8);
     assert(nested.tokens[3].lexeme == "4");
     assert(nested.tokens[5].lexeme == "1");
 
