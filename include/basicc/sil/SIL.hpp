@@ -64,7 +64,7 @@ struct OptimizationResult {
 };
 
 class Verifier {
-public: static VerificationResult verify(const Module& module); static pipeline::StageResult run();
+public: static VerificationResult verify(const Module& module); static pipeline::StageResult run(); static pipeline::StageResult runStage(const Module& module);
 };
 class DemandAnalysis {
 public:
@@ -73,7 +73,7 @@ public:
 };
 class Optimizer {
 public:
-    static OptimizationResult run(Module& module, bool verifyInput = true); static pipeline::StageResult run();
+    static OptimizationResult run(Module& module, bool verifyInput = true); static pipeline::StageResult run(); static pipeline::StageResult runStage(Module& module, bool verifyInput = true);
 };
 class Generator {
 public: static pipeline::StageResult run();
