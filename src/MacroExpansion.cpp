@@ -148,14 +148,30 @@ bool collectDefinitions(const std::vector<Token>& input, MacroMap& macros,
             valid = false;
             break;
         }
+        std::vector<Token> body(
+            input.begin() + static_cast<std::ptrdiff_t>(cursor + 1),
+            input.begin() + static_cast<std::ptrdiff_t>(bodyEnd));
+        for (std::size_t tokenIndex = 0; tokenIndex < body.size(); ++tokenIndex) {
+            if (body[tokenIndex].kind != TokenKind::Dollar) continue;
+            if (tokenIndex + 1 >= body.size() ||
+                body[tokenIndex + 1].kind != TokenKind::Identifier ||
+                unique.find(body[tokenIndex + 1].lexeme) == unique.end()) {
+                const std::string placeholder =
+                    tokenIndex + 1 < body.size() ? body[tokenIndex + 1].lexeme : std::string{};
+                report(diagnostics, "Unknown or malformed macro parameter '$" +
+                       placeholder + "'", body[tokenIndex].location);
+                parameterListValid = false;
+            } else {
+                ++tokenIndex;
+            }
+        }
         if (macros.find(name) != macros.end()) {
             report(diagnostics, "Duplicate macro definition '" + name + "'", location);
             valid = false;
         } else if (parameterListValid) {
             MacroDefinition definition;
             definition.parameters = std::move(parameters);
-            definition.body.assign(input.begin() + static_cast<std::ptrdiff_t>(cursor + 1),
-                                   input.begin() + static_cast<std::ptrdiff_t>(bodyEnd));
+            definition.body = std::move(body);
             definition.location = location;
             macros.emplace(name, std::move(definition));
         }
