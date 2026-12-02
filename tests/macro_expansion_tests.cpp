@@ -46,5 +46,29 @@ int main() {
         "macro m($x) { $x }\nmacro m($y) { $y }\n"));
     assert(!duplicate.ok());
 
+    auto unknownPlaceholder = expander.expand(lex(
+        "macro bad($x) { $missing }\\n"));
+    assert(!unknownPlaceholder.ok());
+
+    macro::ExpansionLimits tinyOutput;
+    tinyOutput.maxExpandedTokens = 1;
+    auto oversized = macro::Expander(tinyOutput).expand(lex(
+        "macro duplicate($x) { $x $x }\\nduplicate!(1)\\n"));
+    assert(!oversized.ok());
+
+    macro::ExpansionLimits shallow;
+    shallow.maxDepth = 1;
+    auto tooDeep = macro::Expander(shallow).expand(lex(
+        "macro first($x) { second!($x) }\\n"
+        "macro second($x) { third!($x) }\\n"
+        "macro third($x) { $x }\\n"
+        "first!(1)\\n"));
+    assert(!tooDeep.ok());
+
+    auto ordinaryIdentifier = expander.expand(lex(
+        "fn macro()\\n    return 1\\n"));
+    assert(ordinaryIdentifier.ok());
+    assert(ordinaryIdentifier.tokens.front().kind == TokenKind::KwFn);
+
     return 0;
 }
