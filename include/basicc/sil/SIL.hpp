@@ -24,6 +24,7 @@ struct Instruction {
     ValueId result{InvalidValue};
     Type type{};
     std::vector<ValueId> operands;
+    std::vector<BlockId> incomingBlocks;
     std::string operation;
     std::string literal;
     bool sideEffect{false};
