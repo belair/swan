@@ -1,0 +1,81 @@
+#pragma once
+
+#include "basicc/pipeline/Stage.hpp"
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace basicc::sil {
+using ValueId = std::uint32_t;
+using BlockId = std::uint32_t;
+constexpr ValueId InvalidValue = 0;
+constexpr BlockId InvalidBlock = 0;
+
+enum class TypeKind { Void, Bool, Int, Float, String, Aggregate, Pointer, Unknown };
+struct Type { TypeKind kind{TypeKind::Unknown}; std::string name; };
+
+enum class Opcode {
+    Constant, Parameter, Undef, Unary, Binary, Cast, Phi, Call,
+    Load, Store, Allocate, GetField, SetField, GetIndex, SetIndex,
+    Array, Tuple, ReturnValue
+};
+struct Instruction {
+    Opcode opcode{Opcode::Undef};
+    ValueId result{InvalidValue};
+    Type type{};
+    std::vector<ValueId> operands;
+    std::string operation;
+    std::string literal;
+    bool sideEffect{false};
+    bool mayTrap{false};
+};
+struct Terminator {
+    enum class Kind { None, Branch, Conditional, Return, Unreachable };
+    Kind kind{Kind::None};
+    ValueId condition{InvalidValue};
+    ValueId value{InvalidValue};
+    BlockId first{InvalidBlock}, second{InvalidBlock};
+};
+struct BasicBlock {
+    BlockId id{InvalidBlock};
+    std::string name;
+    std::vector<Instruction> instructions;
+    Terminator terminator;
+};
+struct Function {
+    std::string name;
+    Type returnType{};
+    std::vector<BasicBlock> blocks;
+    ValueId nextValue{1};
+};
+struct Module { std::string name{"swan.sil"}; std::vector<Function> functions; };
+struct Diagnostic { std::string message; std::string function; BlockId block{InvalidBlock}; ValueId value{InvalidValue}; };
+struct VerificationResult {
+    std::vector<Diagnostic> diagnostics;
+    bool ok() const noexcept { return diagnostics.empty(); }
+};
+struct OptimizationStatistics {
+    std::size_t blocksRemoved{0}, instructionsRemoved{0}, constantsFolded{0}, branchesFolded{0}, passesExecuted{0};
+};
+struct OptimizationResult {
+    OptimizationStatistics statistics;
+    std::vector<Diagnostic> diagnostics;
+    bool ok() const noexcept { return diagnostics.empty(); }
+};
+
+class Verifier {
+public: static VerificationResult verify(const Module& module);
+};
+class DemandAnalysis {
+public:
+    struct Result { std::vector<ValueId> demandedValues; std::vector<BlockId> reachableBlocks; };
+    static Result run(const Function& function);
+};
+class Optimizer {
+public:
+    static OptimizationResult run(Module& module, bool verifyInput = true);
+};
+class Generator {
+public: static pipeline::StageResult run();
+};
+} // namespace basicc::sil
