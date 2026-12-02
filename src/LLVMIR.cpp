@@ -124,7 +124,12 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
       fail(r.diagnostics,std::string("LLVM lowering does not yet implement opcode '")+ir::opcodeName(i.opcode)+"'",i.location);break;
     default:fail(r.diagnostics,std::string("Opcode requires aggregate/runtime lowering: ")+ir::opcodeName(i.opcode),i.location);break;
     }
-    if(i.result!=ir::InvalidValue&&v)vals[i.result]=v;
+    if(i.result!=ir::InvalidValue&&v){
+     auto* expected=ty(c,i.type);
+     const bool pointerCompatible=expected&&expected->isPointerTy()&&v->getType()->isPointerTy();
+     if(expected&&expected!=v->getType()&&!pointerCompatible)fail(r.diagnostics,"Lowered instruction result type does not match its declared IR type",i.location);
+     else vals[i.result]=v;
+    }
    }
    const auto& t=bb.terminator;
    switch(t.kind){
