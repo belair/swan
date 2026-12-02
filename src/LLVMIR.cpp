@@ -38,7 +38,7 @@ llvm::Type* ty(llvm::LLVMContext& c,const ir::Type& t){
  case ir::TypeKind::Enum:return llvm::Type::getInt32Ty(c);
  case ir::TypeKind::String:case ir::TypeKind::Pointer:case ir::TypeKind::Array:
  case ir::TypeKind::Null:case ir::TypeKind::Iterator:case ir::TypeKind::Task:
- case ir::TypeKind::Aggregate:return llvm::Type::getInt8PtrTy(c);
+ case ir::TypeKind::Aggregate:return llvm::PointerType::getUnqual(c);
  case ir::TypeKind::Unknown:return nullptr;
  } return nullptr;
 }
