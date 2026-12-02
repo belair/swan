@@ -69,11 +69,11 @@ public: static VerificationResult verify(const Module& module);
 class DemandAnalysis {
 public:
     struct Result { std::vector<ValueId> demandedValues; std::vector<BlockId> reachableBlocks; };
-    static Result run(const Function& function);
+    static Result run(const Function& function); static pipeline::StageResult run();
 };
 class Optimizer {
 public:
-    static OptimizationResult run(Module& module, bool verifyInput = true);
+    static OptimizationResult run(Module& module, bool verifyInput = true); static pipeline::StageResult run();
 };
 class Generator {
 public: static pipeline::StageResult run();
