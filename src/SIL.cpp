@@ -129,8 +129,27 @@ VerificationResult Verifier::verify(const Module&m){
     }
    }
    const auto&t=b.terminator;
-   if(t.condition)checkUse(t.condition,b.id,b.instructions.size());
+   if(t.condition){
+    checkUse(t.condition,b.id,b.instructions.size());
+    if(t.kind==Terminator::Kind::Conditional){
+     auto condition=defs.find(t.condition);
+     if(condition!=defs.end()&&condition->second->type.kind!=TypeKind::Bool)
+      err("conditional branch condition is not boolean",f,b.id,t.condition);
+    }
+   }
    if(t.value)checkUse(t.value,b.id,b.instructions.size());
+   if(t.kind==Terminator::Kind::Return){
+    if(f.returnType.kind==TypeKind::Void&&t.value)
+     err("void function returns a value",f,b.id,t.value);
+    else if(f.returnType.kind!=TypeKind::Void&&f.returnType.kind!=TypeKind::Unknown&&!t.value)
+     err("non-void function returns no value",f,b.id);
+    else if(t.value&&f.returnType.kind!=TypeKind::Unknown){
+     auto returned=defs.find(t.value);
+     if(returned!=defs.end()&&(returned->second->type.kind!=f.returnType.kind||
+        returned->second->type.name!=f.returnType.name))
+      err("return value type does not match function return type",f,b.id,t.value);
+    }
+   }
   }
  }
  return r;
