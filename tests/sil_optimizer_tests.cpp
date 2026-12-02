@@ -162,6 +162,33 @@ static void branchAndTypeOptimization() {
     assert(!Verifier::verify(invalid).ok());
 }
 
+
+static void unaryConstantFolding() {
+    Module module; Function f; f.name = "unary"; f.returnType = i64();
+    BasicBlock b; b.id = 1;
+    Instruction constant; constant.opcode = Opcode::Constant; constant.result = 1;
+    constant.type = i64(); constant.literal = "8";
+    Instruction negate; negate.opcode = Opcode::Unary; negate.result = 2;
+    negate.type = i64(); negate.operation = "-"; negate.operands = {1};
+    b.instructions = {constant, negate}; b.terminator.kind = Terminator::Kind::Return;
+    b.terminator.value = 2; f.blocks = {b}; module.functions = {f};
+    auto result = Optimizer::run(module);
+    assert(result.ok() && result.statistics.constantsFolded == 1);
+    assert(module.functions[0].blocks[0].instructions.size() == 1);
+    assert(module.functions[0].blocks[0].instructions[0].literal == "-8");
+
+    Module booleanModule; Function bf; bf.name = "not"; bf.returnType = boolean();
+    BasicBlock bb; bb.id = 1;
+    Instruction yes; yes.opcode = Opcode::Constant; yes.result = 1; yes.type = boolean(); yes.literal = "true";
+    Instruction invert; invert.opcode = Opcode::Unary; invert.result = 2; invert.type = boolean();
+    invert.operation = "!"; invert.operands = {1};
+    bb.instructions = {yes, invert}; bb.terminator.kind = Terminator::Kind::Return; bb.terminator.value = 2;
+    bf.blocks = {bb}; booleanModule.functions = {bf};
+    auto boolResult = Optimizer::run(booleanModule);
+    assert(boolResult.ok() && boolResult.statistics.constantsFolded == 1);
+    assert(booleanModule.functions[0].blocks[0].instructions[0].literal == "false");
+}
+
 static void deadCodeChains() {
     Module module; Function f; f.name = "dead_chain"; BasicBlock b; b.id = 1;
     Instruction a; a.opcode = Opcode::Constant; a.result = 1; a.type = i64(); a.literal = "4";
@@ -183,4 +210,5 @@ int main() {
     phiValidation();
     branchAndTypeOptimization();
     deadCodeChains();
+    unaryConstantFolding();
 }
