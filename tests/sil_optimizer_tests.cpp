@@ -20,6 +20,27 @@ static Function arithmetic(){
  phiModule.functions[0].blocks[3].instructions[0].incomingBlocks={2};
  assert(!Verifier::verify(phiModule).ok());
 
+
+ // Branch simplification uses boolean constants and then prunes the dead edge.
+ Module branchModule;Function branchFunction;branchFunction.name="branch";
+ BasicBlock be;be.id=1;Instruction truth;truth.opcode=Opcode::Constant;truth.result=1;truth.type={TypeKind::Bool,"bool"};truth.literal="true";be.instructions={truth};be.terminator.kind=Terminator::Kind::Conditional;be.terminator.condition=1;be.terminator.first=2;be.terminator.second=3;
+ BasicBlock bt;bt.id=2;bt.terminator.kind=Terminator::Kind::Return;
+ BasicBlock bfallback;bfallback.id=3;bfallback.terminator.kind=Terminator::Kind::Return;
+ branchFunction.blocks={be,bt,bfallback};branchModule.functions={branchFunction};
+ auto branchResult=Optimizer::run(branchModule);assert(branchResult.ok());
+ assert(branchResult.statistics.branchesFolded==1&&branchResult.statistics.blocksRemoved==1);
+ assert(branchModule.functions[0].blocks[0].terminator.kind==Terminator::Kind::Branch);
+
+ // The verifier rejects non-boolean branch conditions and mismatched returns.
+ Module typedBad;Function typedFunction;typedFunction.name="typed";
+ typedFunction.returnType=i64();BasicBlock typedBlock;typedBlock.id=1;
+ Instruction integerCondition;integerCondition.opcode=Opcode::Constant;integerCondition.result=1;integerCondition.type=i64();integerCondition.literal="1";
+ typedBlock.instructions={integerCondition};typedBlock.terminator.kind=Terminator::Kind::Conditional;typedBlock.terminator.condition=1;typedBlock.terminator.first=2;typedBlock.terminator.second=3;
+ BasicBlock retA;retA.id=2;retA.terminator.kind=Terminator::Kind::Return;
+ BasicBlock retB;retB.id=3;retB.terminator.kind=Terminator::Kind::Return;
+ typedFunction.blocks={typedBlock,retA,retB};typedBad.functions={typedFunction};
+ assert(!Verifier::verify(typedBad).ok());
+
 }
 int main(){
  Module m;m.functions.push_back(arithmetic());
