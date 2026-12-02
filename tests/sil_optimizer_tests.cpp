@@ -9,6 +9,17 @@ static Function arithmetic(){
  Instruction c;c.opcode=Opcode::Constant;c.result=2;c.type=i64();c.literal="22";
  Instruction add;add.opcode=Opcode::Binary;add.result=3;add.type=i64();add.operation="+";add.operands={1,2};
  b.instructions={a,c,add};b.terminator.kind=Terminator::Kind::Return;b.terminator.value=3;f.blocks={b};f.nextValue=4;return f;
+
+ // Phi inputs are attached to predecessor edges and must cover the CFG exactly.
+ Module phiModule;Function pf;pf.name="phi";
+ BasicBlock pe;pe.id=1;Instruction pc;pc.opcode=Opcode::Constant;pc.result=1;pc.type={TypeKind::Bool,"bool"};pc.literal="true";pe.instructions={pc};pe.terminator.kind=Terminator::Kind::Conditional;pe.terminator.condition=1;pe.terminator.first=2;pe.terminator.second=3;
+ BasicBlock pleft;pleft.id=2;Instruction plv;plv.opcode=Opcode::Constant;plv.result=2;plv.type=i64();plv.literal="10";pleft.instructions={plv};pleft.terminator.kind=Terminator::Kind::Branch;pleft.terminator.first=4;
+ BasicBlock pright;pright.id=3;Instruction prv;prv.opcode=Opcode::Constant;prv.result=3;prv.type=i64();prv.literal="20";pright.instructions={prv};pright.terminator.kind=Terminator::Kind::Branch;pright.terminator.first=4;
+ BasicBlock pmerge;pmerge.id=4;Instruction phi;phi.opcode=Opcode::Phi;phi.result=4;phi.type=i64();phi.operands={2,3};phi.incomingBlocks={2,3};pmerge.instructions={phi};pmerge.terminator.kind=Terminator::Kind::Return;pmerge.terminator.value=4;
+ pf.blocks={pe,pleft,pright,pmerge};phiModule.functions={pf};assert(Verifier::verify(phiModule).ok());
+ phiModule.functions[0].blocks[3].instructions[0].incomingBlocks={2};
+ assert(!Verifier::verify(phiModule).ok());
+
 }
 int main(){
  Module m;m.functions.push_back(arithmetic());
