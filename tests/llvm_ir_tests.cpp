@@ -36,11 +36,31 @@ int main() {
     main.blocks.push_back(entry);
     source.functions.push_back(main);
 
+    ir::Function helper;
+    helper.symbol = 42;
+    helper.name = "helper";
+    helper.returnType = {ir::TypeKind::Int, "i64"};
+    ir::BasicBlock helperEntry;
+    helperEntry.id = 2;
+    helperEntry.name = "entry";
+    ir::Instruction seven;
+    seven.opcode = ir::Opcode::Constant;
+    seven.result = 4;
+    seven.type = {ir::TypeKind::Int, "i64"};
+    seven.text = "7";
+    helperEntry.instructions.push_back(seven);
+    helperEntry.terminator.kind = ir::Terminator::Kind::Return;
+    helperEntry.terminator.value = 4;
+    helper.blocks.push_back(helperEntry);
+    source.functions.push_back(helper);
+
     auto generated = llvm_backend::IRGenerator{}.generate(source);
     assert(generated.ok());
     assert(generated.module);
     assert(generated.module->getFunction("main"));
     assert(generated.module->getFunction("main")->getEntryBlock().getTerminator());
+    assert(generated.module->getFunction("helper"));
+    assert(generated.module->getFunction("helper")->hasInternalLinkage());
 
     llvm_backend::LLVMModuleResult staged;
     const auto generationStage = llvm_backend::Generator::run(source, staged);
