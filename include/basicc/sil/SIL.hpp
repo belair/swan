@@ -70,7 +70,7 @@ public: static VerificationResult verify(const Module& module); static pipeline:
 class DemandAnalysis {
 public:
     struct Result { std::vector<ValueId> demandedValues; std::vector<BlockId> reachableBlocks; };
-    static Result run(const Function& function); static pipeline::StageResult run();
+    static Result run(const Function& function); static pipeline::StageResult run(); static pipeline::StageResult runStage(const Function& function);
 };
 class Optimizer {
 public:
