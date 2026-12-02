@@ -44,6 +44,13 @@ llvm::Type* ty(llvm::LLVMContext& c,const ir::Type& t){
 llvm::Value* bin(llvm::IRBuilder<>& b,const std::string& op,llvm::Value* x,llvm::Value* y,std::vector<ir::Diagnostic>& d,SourceLocation l){
  if(!x||!y||x->getType()!=y->getType()){fail(d,"LLVM binary operands have incompatible types",l);return nullptr;}
  bool f=x->getType()->isFloatingPointTy();
+ bool integer=x->getType()->isIntegerTy();
+ const bool arithmetic=op=="+"||op=="-"||op=="*"||op=="/"||op=="%";
+ const bool logical=op=="&&"||op=="and"||op=="||"||op=="or"||op=="^^";
+ const bool comparison=op=="=="||op=="!="||op=="<"||op=="<="||op==">"||op==">=";
+ if((arithmetic&&! (f||integer))||(logical&&!integer)||(comparison&&!(f||integer))){
+  fail(d,"LLVM operator '"+op+"' is invalid for this operand type",l);return nullptr;
+ }
  if(op=="+")return f?b.CreateFAdd(x,y):b.CreateAdd(x,y);
  if(op=="-")return f?b.CreateFSub(x,y):b.CreateSub(x,y);
  if(op=="*")return f?b.CreateFMul(x,y):b.CreateMul(x,y);
@@ -98,7 +105,7 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
     case ir::Opcode::Allocate:{ir::Type t;if(i.symbol<src.symbols.size())t=namedType(src.symbols[i.symbol].declaredType);auto* at=ty(c,t);if(!at||at->isVoidTy())fail(r.diagnostics,"Cannot determine stack slot type for '"+i.text+"'",i.location);else v=b.CreateAlloca(at,nullptr,i.text);break;}
     case ir::Opcode::Load:{auto* p=op(0);ir::Type loadType=i.type;if(loadType.kind==ir::TypeKind::Unknown&&i.symbol<src.symbols.size())loadType=namedType(src.symbols[i.symbol].declaredType);auto* t=ty(c,loadType);if(!p||!p->getType()->isPointerTy()||!t||t->isVoidTy())fail(r.diagnostics,"Invalid load or unresolved loaded type",i.location);else v=b.CreateLoad(t,p);break;}
     case ir::Opcode::Store:{auto* p=op(0);auto* x=op(1);if(!p||!x||!p->getType()->isPointerTy())fail(r.diagnostics,"Invalid store",i.location);else b.CreateStore(x,p);break;}
-    case ir::Opcode::Unary:{auto* x=op(0);if(!x)fail(r.diagnostics,"Missing unary operand",i.location);else if(i.text=="-")v=x->getType()->isFloatingPointTy()?b.CreateFNeg(x):b.CreateNeg(x);else if(i.text=="!")v=b.CreateNot(x);else fail(r.diagnostics,"Unsupported unary operator '"+i.text+"'",i.location);break;}
+    case ir::Opcode::Unary:{auto* x=op(0);if(!x)fail(r.diagnostics,"Missing unary operand",i.location);else if(i.text=="-")v=x->getType()->isFloatingPointTy()?b.CreateFNeg(x):b.CreateNeg(x);else if(i.text=="!"&&x->getType()->isIntegerTy())v=b.CreateNot(x);else fail(r.diagnostics,"Unsupported unary operator '"+i.text+"'",i.location);break;}
     case ir::Opcode::Binary:v=bin(b,i.text,op(0),op(1),r.diagnostics,i.location);break;
     case ir::Opcode::Call:{auto ftarget=fs.find(i.symbol);if(ftarget==fs.end()){fail(r.diagnostics,"Unresolved function call '"+i.text+"'",i.location);break;}llvm::SmallVector<llvm::Value*,8> as;for(std::size_t n=0;n<i.operands.size();++n){auto* x=op(n);if(!x)fail(r.diagnostics,"Undefined call argument",i.location);else as.push_back(x);}if(as.size()==i.operands.size())v=b.CreateCall(ftarget->second,as,ftarget->second->getReturnType()->isVoidTy()?"":"call");break;}
     case ir::Opcode::FunctionReference:{auto ftarget=fs.find(i.symbol);if(ftarget==fs.end())fail(r.diagnostics,"Unresolved function reference",i.location);else v=ftarget->second;break;}
@@ -109,8 +116,8 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
    const auto& t=bb.terminator;
    switch(t.kind){
    case ir::Terminator::Kind::Branch:if(blocks.count(t.first))b.CreateBr(blocks[t.first]);else fail(r.diagnostics,"Missing branch target",t.location);break;
-   case ir::Terminator::Kind::ConditionalBranch:if(vals.count(t.condition)&&blocks.count(t.first)&&blocks.count(t.second))b.CreateCondBr(vals[t.condition],blocks[t.first],blocks[t.second]);else fail(r.diagnostics,"Malformed conditional branch",t.location);break;
-   case ir::Terminator::Kind::Return:if(t.value==ir::InvalidValue)b.CreateRetVoid();else if(vals.count(t.value))b.CreateRet(vals[t.value]);else fail(r.diagnostics,"Undefined return value",t.location);break;
+   case ir::Terminator::Kind::ConditionalBranch:if(vals.count(t.condition)&&blocks.count(t.first)&&blocks.count(t.second)&&vals[t.condition]->getType()->isIntegerTy(1))b.CreateCondBr(vals[t.condition],blocks[t.first],blocks[t.second]);else fail(r.diagnostics,"Malformed conditional branch (condition must be bool and targets must exist)",t.location);break;
+   case ir::Terminator::Kind::Return:if(t.value==ir::InvalidValue){if(!fi->getReturnType()->isVoidTy())fail(r.diagnostics,"Void return in non-void function",t.location);else b.CreateRetVoid();}else if(vals.count(t.value)){if(fi->getReturnType()!=vals[t.value]->getType())fail(r.diagnostics,"Return value type does not match function signature",t.location);else b.CreateRet(vals[t.value]);}else fail(r.diagnostics,"Undefined return value",t.location);break;
    case ir::Terminator::Kind::Unreachable:b.CreateUnreachable();break;
    case ir::Terminator::Kind::None:fail(r.diagnostics,"Unterminated block '"+bb.name+"'");break;
    }
