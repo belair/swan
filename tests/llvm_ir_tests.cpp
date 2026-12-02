@@ -49,8 +49,37 @@ int main() {
     seven.type = {ir::TypeKind::Int, "i64"};
     seven.text = "7";
     helperEntry.instructions.push_back(seven);
+
+    semantic::SymbolInfo local;
+    local.id = 77;
+    local.kind = semantic::SymbolKind::Variable;
+    local.name = "local";
+    local.declaredType = "Int";
+    source.symbols.push_back(local);
+
+    ir::Instruction allocation;
+    allocation.opcode = ir::Opcode::Allocate;
+    allocation.result = 5;
+    allocation.type = {ir::TypeKind::Pointer, "ptr"};
+    allocation.text = "local";
+    allocation.symbol = 77;
+    helperEntry.instructions.push_back(allocation);
+
+    ir::Instruction store;
+    store.opcode = ir::Opcode::Store;
+    store.operands = {5, 4};
+    helperEntry.instructions.push_back(store);
+
+    ir::Instruction load;
+    load.opcode = ir::Opcode::Load;
+    load.result = 6;
+    load.type = {ir::TypeKind::Int, "i64"};
+    load.operands = {5};
+    load.symbol = 77;
+    helperEntry.instructions.push_back(load);
+
     helperEntry.terminator.kind = ir::Terminator::Kind::Return;
-    helperEntry.terminator.value = 4;
+    helperEntry.terminator.value = 6;
     helper.blocks.push_back(helperEntry);
     source.functions.push_back(helper);
 
