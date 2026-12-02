@@ -42,6 +42,14 @@ target_include_directories(basicc_lexer PUBLIC
 )
 target_compile_options(basicc_lexer PRIVATE -Wall -Wextra -Wpedantic)
 
+add_library(swan_macro_expansion src/MacroExpansion.cpp)
+target_include_directories(swan_macro_expansion PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+    $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+)
+target_link_libraries(swan_macro_expansion PUBLIC basicc_lexer)
+target_compile_options(swan_macro_expansion PRIVATE -Wall -Wextra -Wpedantic)
+
 add_library(basicc_parser src/Parser.cpp)
 target_include_directories(basicc_parser PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
@@ -105,7 +113,7 @@ target_include_directories(basicc_compiler PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
 )
-target_link_libraries(basicc_compiler PUBLIC basicc_optimizer)
+target_link_libraries(basicc_compiler PUBLIC basicc_optimizer swan_macro_expansion)
 target_compile_options(basicc_compiler PRIVATE -Wall -Wextra -Wpedantic)
 
 add_executable(swan-lex tools/swan-lex.cpp)
@@ -216,7 +224,7 @@ if(BASIC_C_ENABLE_FUZZING)
     )
 endif()
 
-install(TARGETS basicc_lexer basicc_parser basicc_semantic basicc_ir basicc_optimizer basicc_codegen basicc_compiler swan-lex swanc
+install(TARGETS basicc_lexer swan_macro_expansion basicc_parser basicc_semantic basicc_ir basicc_optimizer basicc_codegen basicc_compiler swan-lex swanc
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
@@ -227,7 +235,6 @@ install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 # Scaffolded until each subsystem is implemented and verified.
 add_library(swan_pipeline_skeleton
     src/PipelineStage.cpp
-    src/MacroExpansion.cpp
     src/SourceManagerAndModuleResolver.cpp
     src/HIR.cpp
     src/THIR.cpp
@@ -261,7 +268,7 @@ add_test(NAME swan_llvm_ir_tests COMMAND swan_llvm_ir_tests)
 
 
 add_executable(swan_macro_expansion_tests tests/macro_expansion_tests.cpp)
-target_link_libraries(swan_macro_expansion_tests PRIVATE swan_pipeline_skeleton basicc_lexer)
+target_link_libraries(swan_macro_expansion_tests PRIVATE swan_macro_expansion)
 target_compile_options(swan_macro_expansion_tests PRIVATE -UNDEBUG)
 add_test(NAME swan_macro_expansion_tests COMMAND swan_macro_expansion_tests)
 
