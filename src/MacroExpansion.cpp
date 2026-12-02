@@ -250,9 +250,21 @@ bool expandTokens(const std::vector<Token>& input, const MacroMap& macros,
                            std::to_string(arguments.size()) + " provided", input[i].location);
                     return false;
                 }
+                // Expand argument token trees before entering the current macro's
+                // recursion frame. A finite nested call such as m!(m!(x)) is not
+                // recursive expansion of the template itself.
+                std::vector<std::vector<Token>> expandedArguments(arguments.size());
+                std::size_t argumentExpansionTokens = 0;
+                for (std::size_t p = 0; p < arguments.size(); ++p) {
+                    if (!expandTokens(arguments[p], macros, limits, depth + 1,
+                                      expansionStack, argumentExpansionTokens,
+                                      expandedArguments[p], diagnostics))
+                        return false;
+                }
+
                 std::unordered_map<std::string, const std::vector<Token>*> substitutions;
                 for (std::size_t p = 0; p < definition.parameters.size(); ++p)
-                    substitutions.emplace(definition.parameters[p], &arguments[p]);
+                    substitutions.emplace(definition.parameters[p], &expandedArguments[p]);
 
                 std::vector<Token> replacement;
                 for (std::size_t t = 0; t < definition.body.size(); ++t) {
