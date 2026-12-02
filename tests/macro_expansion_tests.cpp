@@ -1,5 +1,6 @@
 #include "basicc/semantic/MacroExpansion.hpp"
 #include "basicc/Lexer.hpp"
+#include "basicc/parser/Parser.hpp"
 
 #include <cassert>
 #include <string>
@@ -26,6 +27,10 @@ int main() {
     assert(expanded.tokens[4].kind == TokenKind::Plus);
     assert(expanded.tokens[5].lexeme == "21");
     assert(expanded.tokens.back().kind == TokenKind::EndOfFile);
+    parser::Parser expandedParser(expanded.tokens);
+    const auto parsedExpansion = expandedParser.parse();
+    assert(parsedExpansion.ok());
+    assert(parsedExpansion.program.statements.size() == 1);
 
     auto nested = expander.expand(lex(
         "macro add($a, $b)\n"
