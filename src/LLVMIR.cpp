@@ -120,6 +120,19 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
  std::string message;llvm::raw_string_ostream os(message);if(llvm::verifyModule(m,&os)){os.flush();fail(r.diagnostics,"LLVM verification failed: "+message);r.module.reset();}
  return r;
 }
-pipeline::StageResult Generator::run(){return pipeline::scaffolded("Use IRGenerator::generate with verified Swan IR");}
-pipeline::StageResult Verifier::run(){return pipeline::scaffolded("LLVM verifier runs during IRGenerator::generate");}
+pipeline::StageResult Generator::run(){return pipeline::scaffolded("LLVM IR generation requires an input Swan IR module");}
+pipeline::StageResult Generator::run(const ir::Module& source, LLVMModuleResult& output){
+ output=IRGenerator{}.generate(source);
+ pipeline::StageResult stage;stage.stage="LLVM IR generation";
+ if(!output.ok()){stage.state=pipeline::StageState::Failed;for(const auto& d:output.diagnostics)stage.diagnostics.push_back(d.message);return stage;}
+ stage.state=pipeline::StageState::Implemented;return stage;
+}
+pipeline::StageResult Verifier::run(){return pipeline::scaffolded("LLVM verification requires a generated LLVM module");}
+pipeline::StageResult Verifier::run(const LLVMModuleResult& result){
+ pipeline::StageResult stage;stage.stage="LLVM IR verification";
+ if(!result.context||!result.module){stage.state=pipeline::StageState::Failed;stage.diagnostics.push_back("LLVM module or context is missing");return stage;}
+ std::string message;llvm::raw_string_ostream stream(message);
+ if(llvm::verifyModule(*result.module,&stream)){stream.flush();stage.state=pipeline::StageState::Failed;stage.diagnostics.push_back(message);return stage;}
+ stage.state=pipeline::StageState::Implemented;return stage;
+}
 } // namespace basicc::llvm_backend
