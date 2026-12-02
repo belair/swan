@@ -17,6 +17,20 @@ namespace basicc::monomorphization {
 class Collector { public: static pipeline::StageResult run(const ir::Module& module); };
 class Specializer { public: static pipeline::StageResult run(ir::Module& module); };
 }
-namespace basicc::llvm_backend { class Generator { public: static pipeline::StageResult run(); }; class Verifier { public: static pipeline::StageResult run(); }; class Optimizer { public: static pipeline::StageResult run(); }; class TargetCodeGenerator { public: static pipeline::StageResult run(); }; }
+namespace basicc::llvm_backend {
+struct LLVMModuleResult;
+class Generator {
+public:
+    static pipeline::StageResult run();
+    static pipeline::StageResult run(const ir::Module& source, LLVMModuleResult& output);
+};
+class Verifier {
+public:
+    static pipeline::StageResult run();
+    static pipeline::StageResult run(const LLVMModuleResult& module);
+};
+class Optimizer { public: static pipeline::StageResult run(); };
+class TargetCodeGenerator { public: static pipeline::StageResult run(); };
+}
 namespace basicc::linker { class RuntimeResolver { public: static pipeline::StageResult run(); }; class Linker { public: static pipeline::StageResult run(); }; }
 namespace basicc::emitter { class Emitter { public: static pipeline::StageResult run(); }; }
