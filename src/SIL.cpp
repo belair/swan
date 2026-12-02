@@ -171,6 +171,7 @@ VerificationResult Verifier::verify(const Module&m){
    for(std::size_t n=0;n<b.instructions.size();++n){
     const auto& instruction=b.instructions[n];
     if(instruction.opcode==Opcode::Phi){
+     if(instruction.incomingBlocks.empty())err("phi has no incoming edges",f,b.id,instruction.result);
      if(sawNonPhi)err("phi instructions must precede non-phi instructions",f,b.id,instruction.result);
      if(instruction.operands.size()!=instruction.incomingBlocks.size())
       err("phi operand and predecessor counts differ",f,b.id,instruction.result);
