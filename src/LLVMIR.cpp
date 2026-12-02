@@ -57,7 +57,7 @@ llvm::Value* bin(llvm::IRBuilder<>& b,const std::string& op,llvm::Value* x,llvm:
     (logical&&!boolean)||
     (ordering&&!(f||integer))||
     (equality&&!(f||integer||boolean))){
-  fail(d,"LLVM operator '"+op+"' is invalid for operand type '"+x->getType()->getStructName().str()+"'",l);return nullptr;
+  fail(d,"LLVM operator '"+op+"' is invalid for this operand type",l);return nullptr;
  }
  if(op=="+")return f?b.CreateFAdd(x,y):b.CreateAdd(x,y);
  if(op=="-")return f?b.CreateFSub(x,y):b.CreateSub(x,y);
