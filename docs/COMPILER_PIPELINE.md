@@ -9,7 +9,7 @@ native LLVM backend. The target architecture is documented in
 ```text
 Source.swan
     -> Lexer.cpp
-    -> Parser.cpp
+    -> MacroExpansion.cpp\n    -> Parser.cpp
     -> HIR.cpp
     -> Sema.cpp
     -> TraitResolution.cpp
@@ -62,7 +62,7 @@ removed after the LLVM backend reaches feature parity.
 ## Target stage contracts
 
 - **Lexer.cpp:** source text to located tokens.
-- **Parser.cpp:** tokens to AST.
+- **MacroExpansion.cpp:** collects function-like token macros, substitutes balanced token-tree arguments, recursively expands invocations with recursion/output limits, and reports source-located errors. Syntax: `macro name($parameter, ...) { ... }` and `name!(...)`. Macro definitions are removed before parsing; macro expansion is deliberately token-based and does not claim hygienic identifier rewriting.\n- **Parser.cpp:** expanded tokens to AST.
 - **HIR.cpp:** lossless AST-to-HIR lowering and structural verification. The
   current implementation preserves expression roles, statement structure,
   generic constraints, defaults, declaration metadata, and source locations.
