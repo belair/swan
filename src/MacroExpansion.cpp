@@ -68,7 +68,9 @@ bool collectDefinitions(const std::vector<Token>& input, MacroMap& macros,
     std::vector<TokenKind> delimiters;
     for (std::size_t i = 0; i < input.size();) {
         const bool atModuleScope = indentationDepth == 0 && delimiters.empty();
-        if (!atModuleScope || !isName(input[i], "macro")) {
+        if (!atModuleScope || !isName(input[i], "macro") || i + 2 >= input.size() ||
+            input[i + 1].kind != TokenKind::Identifier ||
+            input[i + 2].kind != TokenKind::LeftParen) {
             if (input[i].kind == TokenKind::Indent) ++indentationDepth;
             else if (input[i].kind == TokenKind::Dedent && indentationDepth > 0)
                 --indentationDepth;
