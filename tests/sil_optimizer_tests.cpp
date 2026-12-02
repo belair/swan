@@ -13,10 +13,12 @@ static Function arithmetic(){
 int main(){
  Module m;m.functions.push_back(arithmetic());
  assert(Verifier::verify(m).ok());
+ assert(Verifier::runStage(m).ready());
  auto demand=DemandAnalysis::run(m.functions[0]);
  assert(demand.reachableBlocks.size()==1&&demand.demandedValues.size()==3);
  auto optimized=Optimizer::run(m);
  assert(optimized.ok());assert(optimized.statistics.constantsFolded==1);
+ assert(Optimizer::runStage(m).ready());
  const auto& ins=m.functions[0].blocks[0].instructions;
  assert(ins.size()==1&&ins[0].opcode==Opcode::Constant&&ins[0].literal=="42");
  assert(m.functions[0].blocks[0].terminator.value==3);
