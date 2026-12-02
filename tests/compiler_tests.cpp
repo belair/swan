@@ -171,17 +171,19 @@ int main() {
            basicc::CompilationStage::SemanticAnalysis);
 
     const std::string macroSource =
-        "macro identity($value) { $value }\\n"
-        "fn main() -> int\\n"
-        "    return identity!(42)\\n";
+        "macro identity($value)\n"
+        "    $value\n"
+        "fn main() -> int\n"
+        "    return identity!(42)\n";
     const auto macroResult = compiler.compile(macroSource, "macro.swan");
     assert(macroResult.ok());
     assert(macroResult.statistics.functionCount == 1);
 
     const std::string invalidMacroSource =
-        "macro identity($value) { $value }\\n"
-        "fn main() -> int\\n"
-        "    return identity!()\\n";
+        "macro identity($value)\n"
+        "    $value\n"
+        "fn main() -> int\n"
+        "    return identity!()\n";
     const auto invalidMacroResult =
         compiler.compile(invalidMacroSource, "invalid-macro.swan");
     assert(!invalidMacroResult.ok());
