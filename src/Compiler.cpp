@@ -4,6 +4,7 @@
 #include "basicc/parser/Parser.hpp"
 #include "basicc/semantic/SemanticAnalyzer.hpp"
 #include "basicc/semantic/TraitResolution.hpp"
+#include "basicc/semantic/MacroExpansion.hpp"
 #include "basicc/pipeline/Stages.hpp"
 
 #include <utility>
@@ -34,7 +35,21 @@ CompilationResult Compiler::compile(
         return result;
     }
 
-    parser::Parser parser(std::move(lexed.tokens));
+    macro::Expander macroExpander;
+    macro::ExpansionResult expanded = macroExpander.expand(lexed.tokens);
+    if (!expanded.ok()) {
+        for (const macro::Diagnostic& diagnostic : expanded.diagnostics) {
+            result.diagnostics.push_back({
+                CompilationStage::MacroExpansion,
+                filename,
+                diagnostic.message,
+                diagnostic.location
+            });
+        }
+        return result;
+    }
+
+    parser::Parser parser(std::move(expanded.tokens));
     parser::ParseResult parsed = parser.parse();
     if (!parsed.ok()) {
         for (const parser::Diagnostic& diagnostic : parsed.diagnostics) {
@@ -211,6 +226,7 @@ CompilationResult Compiler::compile(
 const char* compilationStageName(CompilationStage stage) noexcept {
     switch (stage) {
     case CompilationStage::Lexing: return "lexing";
+    case CompilationStage::MacroExpansion: return "macro expansion";
     case CompilationStage::Parsing: return "parsing";
     case CompilationStage::HIRLowering: return "HIR lowering";
     case CompilationStage::HIRVerification: return "HIR verification";
