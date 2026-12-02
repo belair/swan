@@ -46,7 +46,7 @@ int main(){
  Module m;m.functions.push_back(arithmetic());
  assert(Verifier::verify(m).ok());
  assert(Verifier::runStage(m).ready());
- auto demand=DemandAnalysis::run(m.functions[0]);
+ auto demand=DemandAnalysis::run(m.functions[0]);\n assert(DemandAnalysis::runStage(m.functions[0]).ready());
  assert(demand.reachableBlocks.size()==1&&demand.demandedValues.size()==3);
  auto optimized=Optimizer::run(m);
  assert(optimized.ok());assert(optimized.statistics.constantsFolded==1);
