@@ -58,9 +58,9 @@ int main() {
     assert(!wrongArity.ok());
 
     auto recursive = expander.expand(lex(
-        "macro loop($x)\n"
-        "    loop!($x)\n"
-        "loop!(1)\n"));
+        "macro recur($x)\n"
+        "    recur!($x)\n"
+        "recur!(1)\n"));
     assert(!recursive.ok());
 
     auto duplicate = expander.expand(lex(
