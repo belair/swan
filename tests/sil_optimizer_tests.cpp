@@ -123,6 +123,17 @@ static void phiValidation() {
     assert(!Verifier::verify(valid).ok());
 }
 
+static void phiSimplificationAfterBranchFolding() {
+    Module module = makePhiModule();
+    auto result = Optimizer::run(module);
+    assert(result.ok() && result.statistics.branchesFolded == 1);
+    assert(result.statistics.phiNodesSimplified == 1);
+    const auto& merge = module.functions[0].blocks.back();
+    assert(merge.instructions.empty());
+    assert(merge.terminator.kind == Terminator::Kind::Return);
+    assert(merge.terminator.value == 2);
+}
+
 static void branchAndTypeOptimization() {
     Module branch; Function f; f.name = "branch";
     BasicBlock entry; entry.id = 1;
@@ -208,6 +219,7 @@ int main() {
     malformedCfgAndReachability();
     ssaOrderingAndDominance();
     phiValidation();
+    phiSimplificationAfterBranchFolding();
     branchAndTypeOptimization();
     deadCodeChains();
     unaryConstantFolding();
