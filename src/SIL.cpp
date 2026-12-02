@@ -96,8 +96,31 @@ VerificationResult Verifier::verify(const Module&m){
     err("SSA definition does not dominate its use",f,useBlock,value);
   };
   for(const auto&b:f.blocks){
-   for(std::size_t n=0;n<b.instructions.size();++n)
-    for(auto value:b.instructions[n].operands)checkUse(value,b.id,n);
+   bool sawNonPhi=false;
+   for(std::size_t n=0;n<b.instructions.size();++n){
+    const auto& instruction=b.instructions[n];
+    if(instruction.opcode==Opcode::Phi){
+     if(sawNonPhi)err("phi instructions must precede non-phi instructions",f,b.id,instruction.result);
+     if(instruction.operands.size()!=instruction.incomingBlocks.size())
+      err("phi operand and predecessor counts differ",f,b.id,instruction.result);
+     std::unordered_set<BlockId> incoming;
+     for(std::size_t k=0;k<instruction.incomingBlocks.size();++k){
+      const auto pred=instruction.incomingBlocks[k];
+      if(!incoming.insert(pred).second)err("phi has duplicate incoming predecessor",f,b.id,instruction.result);
+      if(!predecessors[b.id].count(pred))err("phi incoming block is not a CFG predecessor",f,b.id,instruction.result);
+      if(k<instruction.operands.size()){
+       auto predBlock=blocks.find(pred);
+       if(predBlock==blocks.end())err("phi references unknown predecessor",f,b.id,instruction.result);
+       else checkUse(instruction.operands[k],pred,predBlock->second->instructions.size());
+      }
+     }
+     if(incoming!=predecessors[b.id])err("phi incoming blocks do not match CFG predecessors",f,b.id,instruction.result);
+    }else{
+     sawNonPhi=true;
+     if(!instruction.incomingBlocks.empty())err("non-phi instruction has incoming predecessor metadata",f,b.id,instruction.result);
+     for(auto value:instruction.operands)checkUse(value,b.id,n);
+    }
+   }
    const auto&t=b.terminator;
    if(t.condition)checkUse(t.condition,b.id,b.instructions.size());
    if(t.value)checkUse(t.value,b.id,b.instructions.size());
