@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
-project(Swan VERSION 0.1.0 LANGUAGES C CXX)\n\nfind_package(LLVM CONFIG REQUIRED)\nllvm_map_components_to_libnames(SWAN_LLVM_LIBS Core Support Analysis)
+project(Swan VERSION 0.1.0 LANGUAGES C CXX)
+\nfind_package(LLVM CONFIG REQUIRED)\nllvm_map_components_to_libnames(SWAN_LLVM_LIBS Core Support Analysis)
 
 # The compiler implementation is C++17. Use the host toolchain to build swanc;
 # Swan source compilation will use LLVM APIs directly, not a compiler driver.
