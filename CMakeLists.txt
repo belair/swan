@@ -254,6 +254,11 @@ target_link_libraries(swan_monomorphization_tests PRIVATE swan_pipeline_skeleton
 target_compile_options(swan_monomorphization_tests PRIVATE -UNDEBUG)
 add_test(NAME swan_monomorphization_tests COMMAND swan_monomorphization_tests)
 
+add_executable(swan_sil_optimizer_tests tests/sil_optimizer_tests.cpp)
+target_link_libraries(swan_sil_optimizer_tests PRIVATE swan_pipeline_skeleton)
+target_compile_options(swan_sil_optimizer_tests PRIVATE -UNDEBUG)
+add_test(NAME swan_sil_optimizer_tests COMMAND swan_sil_optimizer_tests)
+
 add_executable(swan_pipeline_skeleton_tests tests/pipeline_skeleton_tests.cpp)
 target_link_libraries(swan_pipeline_skeleton_tests PRIVATE swan_pipeline_skeleton basicc_semantic)
 target_compile_options(swan_pipeline_skeleton_tests PRIVATE -UNDEBUG)
