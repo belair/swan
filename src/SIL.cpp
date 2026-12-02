@@ -31,24 +31,79 @@ bool fold(const Instruction&i,const Defs&d,std::string&out){
 }
 }
 VerificationResult Verifier::verify(const Module&m){
- VerificationResult r;auto err=[&](std::string s,const Function&f,BlockId b=0,ValueId v=0){r.diagnostics.push_back({std::move(s),f.name,b,v});};
+ VerificationResult r;
+ auto err=[&](std::string s,const Function&f,BlockId b=0,ValueId v=0){r.diagnostics.push_back({std::move(s),f.name,b,v});};
  std::unordered_set<std::string> names;
  for(const auto&f:m.functions){
- if(f.name.empty()||!names.insert(f.name).second)err("empty or duplicate function name",f);
- if(f.blocks.empty()){err("function has no entry block",f);continue;}
- std::unordered_set<BlockId> blocks;Defs defs;
- for(const auto&b:f.blocks){if(!b.id||!blocks.insert(b.id).second)err("invalid or duplicate block ID",f,b.id);
- for(const auto&i:b.instructions)if(produces(i.opcode)){if(!i.result||!defs.emplace(i.result,&i).second)err("invalid or duplicate SSA definition",f,b.id,i.result);}else if(i.result)err("void instruction defines a value",f,b.id,i.result);}
- for(const auto&b:f.blocks){
- auto target=[&](BlockId id){if(!id||!blocks.count(id))err("branch targets unknown block",f,b.id);};
- const auto&t=b.terminator;if(t.kind==Terminator::Kind::None)err("block has no terminator",f,b.id);
- if(t.kind==Terminator::Kind::Branch)target(t.first);
- if(t.kind==Terminator::Kind::Conditional){target(t.first);target(t.second);if(!t.condition)err("conditional branch lacks condition",f,b.id);}
- for(const auto&i:b.instructions)for(auto v:i.operands)if(!v||!defs.count(v))err("instruction uses undefined SSA value",f,b.id,v);
- if(t.condition&&!defs.count(t.condition))err("terminator uses undefined condition",f,b.id,t.condition);
- if(t.value&&!defs.count(t.value))err("terminator uses undefined return value",f,b.id,t.value);
+  if(f.name.empty()||!names.insert(f.name).second)err("empty or duplicate function name",f);
+  if(f.blocks.empty()){err("function has no entry block",f);continue;}
+  std::unordered_set<BlockId> blockIds;
+  std::unordered_map<BlockId,const BasicBlock*> blocks;
+  std::unordered_map<BlockId,std::unordered_set<BlockId>> predecessors;
+  struct Def { BlockId block; std::size_t index; };
+  std::unordered_map<ValueId,Def> defs;
+  for(const auto&b:f.blocks){
+   if(!b.id||!blockIds.insert(b.id).second)err("invalid or duplicate block ID",f,b.id);
+   blocks.emplace(b.id,&b);
+   for(std::size_t n=0;n<b.instructions.size();++n){
+    const auto&i=b.instructions[n];
+    if(produces(i.opcode)){
+     if(!i.result||!defs.emplace(i.result,Def{b.id,n}).second)err("invalid or duplicate SSA definition",f,b.id,i.result);
+    }else if(i.result)err("void instruction defines a value",f,b.id,i.result);
+   }
+  }
+  for(const auto&b:f.blocks){
+   const auto&t=b.terminator;
+   auto target=[&](BlockId id){if(!id||!blocks.count(id))err("branch targets unknown block",f,b.id);else predecessors[id].insert(b.id);};
+   if(t.kind==Terminator::Kind::None)err("block has no terminator",f,b.id);
+   if(t.kind==Terminator::Kind::Branch)target(t.first);
+   if(t.kind==Terminator::Kind::Conditional){target(t.first);target(t.second);if(!t.condition)err("conditional branch lacks condition",f,b.id);}
+  }
+  // Iterative dominator computation over the reachable CFG.
+  std::unordered_set<BlockId> reachable;
+  std::vector<BlockId> pending{f.blocks.front().id};
+  while(!pending.empty()){
+   auto id=pending.back();pending.pop_back();
+   if(!reachable.insert(id).second)continue;
+   auto it=blocks.find(id);if(it==blocks.end())continue;
+   const auto&t=it->second->terminator;
+   if(t.kind==Terminator::Kind::Branch)pending.push_back(t.first);
+   if(t.kind==Terminator::Kind::Conditional){pending.push_back(t.first);pending.push_back(t.second);}
+  }
+  std::unordered_map<BlockId,std::unordered_set<BlockId>> dom;
+  for(auto id:reachable)dom[id]=(id==f.blocks.front().id)?std::unordered_set<BlockId>{id}:reachable;
+  bool changed=true;
+  while(changed){
+   changed=false;
+   for(auto id:reachable){
+    if(id==f.blocks.front().id)continue;
+    std::unordered_set<BlockId> next;
+    bool first=true;
+    for(auto pred:predecessors[id])if(reachable.count(pred)){
+     if(first){next=dom[pred];first=false;}
+     else for(auto it=next.begin();it!=next.end();)if(!dom[pred].count(*it))it=next.erase(it);else ++it;
+    }
+    next.insert(id);
+    if(next!=dom[id]){dom[id]=std::move(next);changed=true;}
+   }
+  }
+  auto checkUse=[&](ValueId value,BlockId useBlock,std::size_t useIndex){
+   auto it=defs.find(value);
+   if(!value||it==defs.end()){err("use of undefined SSA value",f,useBlock,value);return;}
+   const Def&d=it->second;
+   if(d.block==useBlock){if(d.index>=useIndex)err("SSA value used before its definition",f,useBlock,value);}
+   else if(reachable.count(useBlock)&&reachable.count(d.block)&&!dom[useBlock].count(d.block))
+    err("SSA definition does not dominate its use",f,useBlock,value);
+  };
+  for(const auto&b:f.blocks){
+   for(std::size_t n=0;n<b.instructions.size();++n)
+    for(auto value:b.instructions[n].operands)checkUse(value,b.id,n);
+   const auto&t=b.terminator;
+   if(t.condition)checkUse(t.condition,b.id,b.instructions.size());
+   if(t.value)checkUse(t.value,b.id,b.instructions.size());
+  }
  }
- }return r;
+ return r;
 }
 DemandAnalysis::Result DemandAnalysis::run(const Function&f){
  Result r;if(f.blocks.empty())return r;
