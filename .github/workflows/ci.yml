@@ -32,6 +32,7 @@ jobs:
         run: ctest --test-dir build -R '^swan_macro_expansion_tests$' --output-on-failure
 
       - name: Build
+        if: always()
         run: cmake --build build --parallel 2
 
       - name: Generate Goose-shaped Swan workloads
