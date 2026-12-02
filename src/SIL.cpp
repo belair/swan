@@ -241,6 +241,7 @@ OptimizationResult Optimizer::run(Module&m,bool verifyInput){
  for(auto&f:m.functions){if(f.blocks.empty())continue;++r.statistics.passesExecuted;
  auto reach=DemandAnalysis::run(f).reachableBlocks;std::unordered_set<BlockId> rb(reach.begin(),reach.end());
  auto n=f.blocks.size();f.blocks.erase(std::remove_if(f.blocks.begin(),f.blocks.end(),[&](const BasicBlock&b){return !rb.count(b.id);}),f.blocks.end());r.statistics.blocksRemoved+=n-f.blocks.size();
+ repairPhiNodes(f,r.statistics);
  bool changed=true;while(changed){changed=false;Defs defs;for(const auto&b:f.blocks)for(const auto&i:b.instructions)if(i.result)defs[i.result]=&i;
  for(auto&b:f.blocks)for(auto&i:b.instructions){std::string lit;if(fold(i,defs,lit)){i.opcode=Opcode::Constant;i.literal=std::move(lit);i.operation.clear();i.operands.clear();++r.statistics.constantsFolded;changed=true;}}
  defs.clear();for(const auto&b:f.blocks)for(const auto&i:b.instructions)if(i.result)defs[i.result]=&i;
@@ -248,6 +249,7 @@ OptimizationResult Optimizer::run(Module&m,bool verifyInput){
  auto d=DemandAnalysis::run(f);std::unordered_set<ValueId> live(d.demandedValues.begin(),d.demandedValues.end());
  for(auto&b:f.blocks){auto old=b.instructions.size();b.instructions.erase(std::remove_if(b.instructions.begin(),b.instructions.end(),[&](const Instruction&i){return removable(i)&&!live.count(i.result);}),b.instructions.end());auto removed=old-b.instructions.size();r.statistics.instructionsRemoved+=removed;if(removed)changed=true;}
  auto rr=DemandAnalysis::run(f).reachableBlocks;std::unordered_set<BlockId> still(rr.begin(),rr.end());auto old=f.blocks.size();f.blocks.erase(std::remove_if(f.blocks.begin(),f.blocks.end(),[&](const BasicBlock&b){return !still.count(b.id);}),f.blocks.end());r.statistics.blocksRemoved+=old-f.blocks.size();if(old!=f.blocks.size())changed=true;
+ if(repairPhiNodes(f,r.statistics))changed=true;
  }}
  r.diagnostics=Verifier::verify(m).diagnostics;return r;
 }
