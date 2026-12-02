@@ -1,5 +1,111 @@
+#include "basicc/llvm/LLVMIR.hpp"
 #include "basicc/pipeline/Stages.hpp"
+#include <llvm/IR/BasicBlock.h>
+#include <llvm/IR/Constants.h>
+#include <llvm/IR/IRBuilder.h>
+#include <llvm/IR/Verifier.h>
+#include <llvm/Support/raw_ostream.h>
+#include <cerrno>
+#include <cstdlib>
+#include <unordered_map>
+
 namespace basicc::llvm_backend {
-pipeline::StageResult Generator::run() { return pipeline::scaffolded("LLVM IR generation"); }
-pipeline::StageResult Verifier::run() { return pipeline::scaffolded("LLVM IR verification"); }
+namespace {
+using VM=std::unordered_map<ir::ValueId,llvm::Value*>;
+using BM=std::unordered_map<ir::BlockId,llvm::BasicBlock*>;
+void fail(std::vector<ir::Diagnostic>& d,const std::string& s,SourceLocation l={}){d.push_back({s,l});}
+llvm::Type* ty(llvm::LLVMContext& c,const ir::Type& t){
+ switch(t.kind){
+ case ir::TypeKind::Void:return llvm::Type::getVoidTy(c);
+ case ir::TypeKind::Bool:return llvm::Type::getInt1Ty(c);
+ case ir::TypeKind::Int:return llvm::Type::getInt64Ty(c);
+ case ir::TypeKind::Float:return llvm::Type::getDoubleTy(c);
+ case ir::TypeKind::Enum:return llvm::Type::getInt32Ty(c);
+ case ir::TypeKind::String:case ir::TypeKind::Pointer:case ir::TypeKind::Array:
+ case ir::TypeKind::Null:case ir::TypeKind::Iterator:case ir::TypeKind::Task:
+ case ir::TypeKind::Aggregate:return llvm::Type::getInt8PtrTy(c);
+ case ir::TypeKind::Unknown:return nullptr;
+ } return nullptr;
 }
+llvm::Value* bin(llvm::IRBuilder<>& b,const std::string& op,llvm::Value* x,llvm::Value* y,std::vector<ir::Diagnostic>& d,SourceLocation l){
+ if(!x||!y||x->getType()!=y->getType()){fail(d,"LLVM binary operands have incompatible types",l);return nullptr;}
+ bool f=x->getType()->isFloatingPointTy();
+ if(op=="+")return f?b.CreateFAdd(x,y):b.CreateAdd(x,y);
+ if(op=="-")return f?b.CreateFSub(x,y):b.CreateSub(x,y);
+ if(op=="*")return f?b.CreateFMul(x,y):b.CreateMul(x,y);
+ if(op=="/")return f?b.CreateFDiv(x,y):b.CreateSDiv(x,y);
+ if(op=="%")return f?b.CreateFRem(x,y):b.CreateSRem(x,y);
+ if(op=="&&"||op=="and")return b.CreateAnd(x,y);
+ if(op=="||"||op=="or")return b.CreateOr(x,y);
+ if(op=="^^")return b.CreateXor(x,y);
+ if(op=="==")return f?b.CreateFCmpOEQ(x,y):b.CreateICmpEQ(x,y);
+ if(op=="!=")return f?b.CreateFCmpONE(x,y):b.CreateICmpNE(x,y);
+ if(op=="<")return f?b.CreateFCmpOLT(x,y):b.CreateICmpSLT(x,y);
+ if(op=="<=")return f?b.CreateFCmpOLE(x,y):b.CreateICmpSLE(x,y);
+ if(op==">")return f?b.CreateFCmpOGT(x,y):b.CreateICmpSGT(x,y);
+ if(op==">=")return f?b.CreateFCmpOGE(x,y):b.CreateICmpSGE(x,y);
+ fail(d,"Unsupported LLVM binary operator '"+op+"'",l);return nullptr;
+}
+llvm::Value* constant(llvm::IRBuilder<>& b,llvm::LLVMContext& c,const ir::Instruction& i,std::vector<ir::Diagnostic>& d){
+ auto* t=ty(c,i.type); if(!t){fail(d,"Unknown LLVM constant type",i.location);return nullptr;}
+ if(i.type.kind==ir::TypeKind::Int||i.type.kind==ir::TypeKind::Enum){char* e=nullptr;errno=0;auto n=std::strtoll(i.text.c_str(),&e,10);if(errno||e==i.text.c_str()||*e){fail(d,"Invalid integer literal '"+i.text+"'",i.location);return nullptr;}return llvm::ConstantInt::get(t,static_cast<std::uint64_t>(n),true);}
+ if(i.type.kind==ir::TypeKind::Bool){if(i.text=="true"||i.text=="1")return llvm::ConstantInt::getTrue(c);if(i.text=="false"||i.text=="0")return llvm::ConstantInt::getFalse(c);fail(d,"Invalid boolean literal",i.location);return nullptr;}
+ if(i.type.kind==ir::TypeKind::Float){char* e=nullptr;errno=0;double n=std::strtod(i.text.c_str(),&e);if(errno||e==i.text.c_str()||*e){fail(d,"Invalid float literal '"+i.text+"'",i.location);return nullptr;}return llvm::ConstantFP::get(t,n);}
+ if(i.type.kind==ir::TypeKind::Null)return llvm::ConstantPointerNull::get(llvm::cast<llvm::PointerType>(t));
+ if(i.type.kind==ir::TypeKind::String)return b.CreateGlobalStringPtr(i.text);
+ fail(d,"Unsupported LLVM constant kind",i.location);return nullptr;
+}
+}
+LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
+ LLVMModuleResult r;r.context=std::make_unique<llvm::LLVMContext>();r.module=std::make_unique<llvm::Module>(src.name,*r.context);
+ auto& c=*r.context;auto& m=*r.module;
+ auto ve=ir::Verifier{}.verify(src);if(!ve.empty()){r.diagnostics=ve;r.module.reset();return r;}
+ std::unordered_map<ir::SymbolId,llvm::Function*> fs;
+ for(const auto& f:src.functions){
+  if(f.isGenericTemplate){fail(r.diagnostics,"Unmonomorphized generic function '"+f.name+"'");continue;}
+  llvm::SmallVector<llvm::Type*,8> ps;bool valid=true;
+  for(const auto& p:f.parameters){auto* t=ty(c,p.type);if(!t||t->isVoidTy()){valid=false;break;}ps.push_back(t);}
+  auto* ret=ty(c,f.returnType);if(!valid||!ret){fail(r.diagnostics,"Unsupported signature for '"+f.name+"'");continue;}
+  auto* fn=llvm::Function::Create(llvm::FunctionType::get(ret,ps,false),llvm::GlobalValue::ExternalLinkage,f.name,m);
+  if(f.symbol!=ir::InvalidSymbol)fs[f.symbol]=fn;
+  auto a=fn->arg_begin();for(const auto& p:f.parameters){if(a==fn->arg_end())break;a->setName(p.name);++a;}
+ }
+ for(const auto& f:src.functions){
+  auto fi=f.symbol==ir::InvalidSymbol?m.getFunction(f.name):(fs.count(f.symbol)?fs[f.symbol]:nullptr);if(!fi||f.external)continue;
+  VM vals;BM blocks;for(const auto& b:f.blocks)blocks[b.id]=llvm::BasicBlock::Create(c,b.name,fi);
+  auto a=fi->arg_begin();for(const auto& p:f.parameters){if(a==fi->arg_end())break;if(p.value)vals[p.value]=&*a;++a;}
+  llvm::IRBuilder<> b(c);
+  for(const auto& bb:f.blocks){if(!blocks.count(bb.id))continue;b.SetInsertPoint(blocks[bb.id]);
+   for(const auto& i:bb.instructions){
+    auto op=[&](std::size_t n)->llvm::Value*{if(n>=i.operands.size()||!vals.count(i.operands[n]))return nullptr;return vals[i.operands[n]];};
+    llvm::Value* v=nullptr;
+    switch(i.opcode){
+    case ir::Opcode::Constant:v=constant(b,c,i,r.diagnostics);break;
+    case ir::Opcode::Allocate:{ir::Type t; if(i.symbol<src.symbols.size()){auto& n=src.symbols[i.symbol].declaredType;if(n=="Int"||n=="Integer"||n=="int")t.kind=ir::TypeKind::Int;else if(n=="Float"||n=="Double"||n=="float")t.kind=ir::TypeKind::Float;else if(n=="Bool"||n=="Boolean"||n=="bool")t.kind=ir::TypeKind::Bool;else if(n=="String"||n=="Str"||n=="string")t.kind=ir::TypeKind::String;else t.kind=ir::TypeKind::Pointer;}auto* at=ty(c,t);if(!at)fail(r.diagnostics,"Cannot determine stack slot type for '"+i.text+"'",i.location);else v=b.CreateAlloca(at,nullptr,i.text);break;}
+    case ir::Opcode::Load:{auto* p=op(0);auto* t=ty(c,i.type);if(!p||!p->getType()->isPointerTy()||!t||t->isVoidTy())fail(r.diagnostics,"Invalid load",i.location);else v=b.CreateLoad(t,p);break;}
+    case ir::Opcode::Store:{auto* p=op(0);auto* x=op(1);if(!p||!x||!p->getType()->isPointerTy())fail(r.diagnostics,"Invalid store",i.location);else b.CreateStore(x,p);break;}
+    case ir::Opcode::Unary:{auto* x=op(0);if(!x)fail(r.diagnostics,"Missing unary operand",i.location);else if(i.text=="-")v=x->getType()->isFloatingPointTy()?b.CreateFNeg(x):b.CreateNeg(x);else if(i.text=="!")v=b.CreateNot(x);else fail(r.diagnostics,"Unsupported unary operator '"+i.text+"'",i.location);break;}
+    case ir::Opcode::Binary:v=bin(b,i.text,op(0),op(1),r.diagnostics,i.location);break;
+    case ir::Opcode::Call:{auto ftarget=fs.find(i.symbol);if(ftarget==fs.end()){fail(r.diagnostics,"Unresolved function call '"+i.text+"'",i.location);break;}llvm::SmallVector<llvm::Value*,8> as;for(std::size_t n=0;n<i.operands.size();++n){auto* x=op(n);if(!x)fail(r.diagnostics,"Undefined call argument",i.location);else as.push_back(x);}if(as.size()==i.operands.size())v=b.CreateCall(ftarget->second,as,ftarget->second->getReturnType()->isVoidTy()?"":"call");break;}
+    case ir::Opcode::FunctionReference:{auto ftarget=fs.find(i.symbol);if(ftarget==fs.end())fail(r.diagnostics,"Unresolved function reference",i.location);else v=ftarget->second;break;}
+    default:fail(r.diagnostics,std::string("Opcode requires aggregate/runtime lowering: ")+ir::opcodeName(i.opcode),i.location);break;
+    }
+    if(i.result!=ir::InvalidValue&&v)vals[i.result]=v;
+   }
+   const auto& t=bb.terminator;
+   switch(t.kind){
+   case ir::Terminator::Kind::Branch:if(blocks.count(t.first))b.CreateBr(blocks[t.first]);else fail(r.diagnostics,"Missing branch target",t.location);break;
+   case ir::Terminator::Kind::ConditionalBranch:if(vals.count(t.condition)&&blocks.count(t.first)&&blocks.count(t.second))b.CreateCondBr(vals[t.condition],blocks[t.first],blocks[t.second]);else fail(r.diagnostics,"Malformed conditional branch",t.location);break;
+   case ir::Terminator::Kind::Return:if(t.value==ir::InvalidValue)b.CreateRetVoid();else if(vals.count(t.value))b.CreateRet(vals[t.value]);else fail(r.diagnostics,"Undefined return value",t.location);break;
+   case ir::Terminator::Kind::Unreachable:b.CreateUnreachable();break;
+   case ir::Terminator::Kind::None:fail(r.diagnostics,"Unterminated block '"+bb.name+"'");break;
+   }
+  }
+ }
+ if(!r.diagnostics.empty()){r.module.reset();return r;}
+ std::string message;llvm::raw_string_ostream os(message);if(llvm::verifyModule(m,&os)){os.flush();fail(r.diagnostics,"LLVM verification failed: "+message);r.module.reset();}
+ return r;
+}
+pipeline::StageResult Generator::run(){return pipeline::scaffolded("Use IRGenerator::generate with verified Swan IR");}
+pipeline::StageResult Verifier::run(){return pipeline::scaffolded("LLVM verifier runs during IRGenerator::generate");}
+} // namespace basicc::llvm_backend
