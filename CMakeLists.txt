@@ -241,6 +241,10 @@ target_include_directories(swan_sil_optimizer PUBLIC
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
 )
 target_compile_options(swan_sil_optimizer PRIVATE -Wall -Wextra -Wpedantic)
+install(TARGETS swan_sil_optimizer
+    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+)
 
 # Modular compiler pipeline scaffold. These stage APIs intentionally report
 # Scaffolded until each subsystem is implemented and verified.
