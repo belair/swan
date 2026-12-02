@@ -64,7 +64,7 @@ struct OptimizationResult {
 };
 
 class Verifier {
-public: static VerificationResult verify(const Module& module);
+public: static VerificationResult verify(const Module& module); static pipeline::StageResult run();
 };
 class DemandAnalysis {
 public:
