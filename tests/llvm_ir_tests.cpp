@@ -1,4 +1,4 @@
-#include "basicc/llvm/LLVMIR.hpp"
+#include "basicc/llvm/LLVMIR.hpp"\n#include "basicc/pipeline/Stages.hpp"
 #include <cassert>
 
 int main() {
@@ -39,6 +39,6 @@ int main() {
     assert(generated.ok());
     assert(generated.module);
     assert(generated.module->getFunction("main"));
-    assert(generated.module->getFunction("main")->getEntryBlock().getTerminator());
+    assert(generated.module->getFunction("main")->getEntryBlock().getTerminator());\n\n    llvm_backend::LLVMModuleResult staged;\n    const auto generationStage = llvm_backend::Generator::run(source, staged);\n    assert(generationStage.ready());\n    assert(llvm_backend::Verifier::run(staged).ready());
     return 0;
 }
