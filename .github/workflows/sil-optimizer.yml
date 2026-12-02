@@ -1,0 +1,48 @@
+name: Swan SIL Optimizer
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/SIL.cpp"
+      - "include/basicc/sil/**"
+      - "include/basicc/pipeline/Stage.hpp"
+      - "src/PipelineStage.cpp"
+      - "tests/sil_optimizer_tests.cpp"
+      - "CMakeLists.txt"
+      - ".github/workflows/sil-optimizer.yml"
+  pull_request:
+    paths:
+      - "src/SIL.cpp"
+      - "include/basicc/sil/**"
+      - "include/basicc/pipeline/Stage.hpp"
+      - "src/PipelineStage.cpp"
+      - "tests/sil_optimizer_tests.cpp"
+      - "CMakeLists.txt"
+      - ".github/workflows/sil-optimizer.yml"
+  workflow_dispatch:
+
+jobs:
+  sil-optimizer:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes clang cmake ninja-build llvm-dev
+
+      - name: Configure
+        run: >-
+          cmake -S . -B build-sil -G Ninja
+          -DCMAKE_C_COMPILER=clang
+          -DCMAKE_CXX_COMPILER=clang++
+          -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build SIL optimizer and tests
+        run: cmake --build build-sil --target swan_sil_optimizer_tests --parallel 2
+
+      - name: Run SIL optimizer tests
+        run: ctest --test-dir build-sil -R '^swan_sil_optimizer_tests$' --output-on-failure
