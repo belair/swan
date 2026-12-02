@@ -6,6 +6,8 @@
 #include <llvm/IR/IRBuilder.h>
 #include <llvm/IR/Verifier.h>
 #include <llvm/Support/raw_ostream.h>
+#include <llvm/ADT/Triple.h>
+#include <llvm/Support/Host.h>
 #include <cerrno>
 #include <cstdlib>
 #include <algorithm>
@@ -81,6 +83,7 @@ llvm::Value* constant(llvm::IRBuilder<>& b,llvm::LLVMContext& c,const ir::Instru
 LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
  LLVMModuleResult r;r.context=std::make_unique<llvm::LLVMContext>();r.module=std::make_unique<llvm::Module>(src.name,*r.context);
  auto& c=*r.context;auto& m=*r.module;
+ m.setTargetTriple(llvm::sys::getDefaultTargetTriple());
  auto ve=ir::Verifier{}.verify(src);if(!ve.empty()){r.diagnostics=ve;r.module.reset();return r;}
  std::unordered_map<ir::SymbolId,llvm::Function*> fs;
  for(const auto& f:src.functions){
@@ -90,7 +93,9 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
   llvm::SmallVector<llvm::Type*,8> ps;bool valid=true;
   for(const auto& p:f.parameters){auto* t=ty(c,p.type);if(!t||t->isVoidTy()){valid=false;break;}ps.push_back(t);}
   auto* ret=ty(c,f.returnType);if(!valid||!ret){fail(r.diagnostics,"Unsupported signature for '"+f.name+"'");continue;}
-  const auto linkage=(f.external||f.name=="main")?llvm::GlobalValue::ExternalLinkage:llvm::GlobalValue::InternalLinkage;
+  const bool exported=std::find(src.exports.begin(),src.exports.end(),f.name)!=src.exports.end();
+  const auto linkage=(f.external||f.name=="main"||exported)?llvm::GlobalValue::ExternalLinkage:llvm::GlobalValue::InternalLinkage;
+  if(m.getFunction(f.name)){fail(r.diagnostics,"Duplicate LLVM function symbol '"+f.name+"' (overload mangling must run before LLVM lowering)");continue;}
   auto* fn=llvm::Function::Create(llvm::FunctionType::get(ret,ps,false),linkage,f.name,m);
   if(f.symbol!=ir::InvalidSymbol)fs[f.symbol]=fn;
   auto a=fn->arg_begin();for(const auto& p:f.parameters){if(a==fn->arg_end())break;a->setName(p.name);++a;}
