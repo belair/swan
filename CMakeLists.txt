@@ -234,6 +234,12 @@ target_include_directories(swan_pipeline_skeleton PUBLIC
 target_include_directories(swan_pipeline_skeleton SYSTEM PUBLIC ${LLVM_INCLUDE_DIRS})\ntarget_compile_options(swan_pipeline_skeleton PRIVATE -Wall -Wextra -Wpedantic)\ntarget_compile_definitions(swan_pipeline_skeleton PRIVATE SWAN_HAS_LLVM=1)\ntarget_link_libraries(swan_pipeline_skeleton PUBLIC ${SWAN_LLVM_LIBS})
 target_link_libraries(basicc_compiler PUBLIC swan_pipeline_skeleton)
 
+add_executable(swan_llvm_ir_tests tests/llvm_ir_tests.cpp)
+target_link_libraries(swan_llvm_ir_tests PRIVATE swan_pipeline_skeleton)
+target_compile_options(swan_llvm_ir_tests PRIVATE -UNDEBUG)
+add_test(NAME swan_llvm_ir_tests COMMAND swan_llvm_ir_tests)
+
+
 add_executable(swan_macro_expansion_tests tests/macro_expansion_tests.cpp)
 target_link_libraries(swan_macro_expansion_tests PRIVATE swan_pipeline_skeleton basicc_lexer)
 target_compile_options(swan_macro_expansion_tests PRIVATE -UNDEBUG)
