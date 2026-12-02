@@ -84,6 +84,57 @@ int main() {
     source.functions.push_back(helper);
     source.exports.push_back("helper");
 
+    ir::TypeDeclaration color;
+    color.name = "Color";
+    color.kind = "enum";
+    color.members.push_back({80, "Red", {ir::TypeKind::Enum, "Color"}, {}, {}});
+    color.members.push_back({81, "Blue", {ir::TypeKind::Enum, "Color"}, {}, {}});
+    source.types.push_back(color);
+
+    semantic::SymbolInfo colorLocal;
+    colorLocal.id = 82;
+    colorLocal.kind = semantic::SymbolKind::Variable;
+    colorLocal.name = "selected";
+    colorLocal.declaredType = "Color";
+    source.symbols.push_back(colorLocal);
+
+    ir::Function enumRoundTrip;
+    enumRoundTrip.symbol = 83;
+    enumRoundTrip.name = "enum_round_trip";
+    enumRoundTrip.returnType = {ir::TypeKind::Enum, "Color"};
+    ir::BasicBlock enumEntry;
+    enumEntry.id = 3;
+    enumEntry.name = "entry";
+    ir::Instruction enumSlot;
+    enumSlot.opcode = ir::Opcode::Allocate;
+    enumSlot.result = 7;
+    enumSlot.type = {ir::TypeKind::Pointer, "ptr"};
+    enumSlot.text = "selected";
+    enumSlot.symbol = 82;
+    enumEntry.instructions.push_back(enumSlot);
+    ir::Instruction enumValue;
+    enumValue.opcode = ir::Opcode::Constant;
+    enumValue.result = 8;
+    enumValue.type = {ir::TypeKind::Enum, "Color"};
+    enumValue.text = "1";
+    enumEntry.instructions.push_back(enumValue);
+    ir::Instruction enumStore;
+    enumStore.opcode = ir::Opcode::Store;
+    enumStore.operands = {7, 8};
+    enumEntry.instructions.push_back(enumStore);
+    ir::Instruction enumLoad;
+    enumLoad.opcode = ir::Opcode::Load;
+    enumLoad.result = 9;
+    enumLoad.type = {ir::TypeKind::Unknown, "unknown"};
+    enumLoad.operands = {7};
+    enumLoad.symbol = 82;
+    enumEntry.instructions.push_back(enumLoad);
+    enumEntry.terminator.kind = ir::Terminator::Kind::Return;
+    enumEntry.terminator.value = 9;
+    enumRoundTrip.blocks.push_back(enumEntry);
+    source.functions.push_back(enumRoundTrip);
+    source.exports.push_back("enum_round_trip");
+
     auto generated = llvm_backend::IRGenerator{}.generate(source);
     assert(generated.ok());
     assert(generated.module);
@@ -91,6 +142,8 @@ int main() {
     assert(generated.module->getFunction("main")->getEntryBlock().getTerminator());
     assert(generated.module->getFunction("helper"));
     assert(generated.module->getFunction("helper")->hasExternalLinkage());
+    assert(generated.module->getFunction("enum_round_trip"));
+    assert(generated.module->getFunction("enum_round_trip")->getReturnType()->isIntegerTy(32));
 
     llvm_backend::LLVMModuleResult staged;
     const auto generationStage = llvm_backend::Generator::run(source, staged);
