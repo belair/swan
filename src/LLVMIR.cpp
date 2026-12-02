@@ -85,10 +85,13 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
  std::unordered_map<ir::SymbolId,llvm::Function*> fs;
  for(const auto& f:src.functions){
   if(f.isGenericTemplate){fail(r.diagnostics,"Unmonomorphized generic function '"+f.name+"'");continue;}
+  if(!f.captures.empty()){fail(r.diagnostics,"Closure capture lowering is not implemented for function '"+f.name+"'");continue;}
+  if(f.isAsync){fail(r.diagnostics,"Async task ABI lowering is not implemented for function '"+f.name+"'");continue;}
   llvm::SmallVector<llvm::Type*,8> ps;bool valid=true;
   for(const auto& p:f.parameters){auto* t=ty(c,p.type);if(!t||t->isVoidTy()){valid=false;break;}ps.push_back(t);}
   auto* ret=ty(c,f.returnType);if(!valid||!ret){fail(r.diagnostics,"Unsupported signature for '"+f.name+"'");continue;}
-  auto* fn=llvm::Function::Create(llvm::FunctionType::get(ret,ps,false),llvm::GlobalValue::ExternalLinkage,f.name,m);
+  const auto linkage=(f.external||f.name=="main")?llvm::GlobalValue::ExternalLinkage:llvm::GlobalValue::InternalLinkage;
+  auto* fn=llvm::Function::Create(llvm::FunctionType::get(ret,ps,false),linkage,f.name,m);
   if(f.symbol!=ir::InvalidSymbol)fs[f.symbol]=fn;
   auto a=fn->arg_begin();for(const auto& p:f.parameters){if(a==fn->arg_end())break;a->setName(p.name);++a;}
  }
@@ -114,6 +117,11 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
     case ir::Opcode::Binary:v=bin(b,i.text,op(0),op(1),r.diagnostics,i.location);break;
     case ir::Opcode::Call:{auto ftarget=fs.find(i.symbol);if(ftarget==fs.end()){fail(r.diagnostics,"Unresolved function call '"+i.text+"'",i.location);break;}llvm::SmallVector<llvm::Value*,8> as;for(std::size_t n=0;n<i.operands.size();++n){auto* x=op(n);if(!x)fail(r.diagnostics,"Undefined call argument",i.location);else as.push_back(x);}if(as.size()==i.operands.size()){auto* signature=ftarget->second->getFunctionType();bool matches=as.size()==signature->getNumParams();for(std::size_t n=0;matches&&n<as.size();++n)matches=as[n]->getType()==signature->getParamType(static_cast<unsigned>(n));if(!matches)fail(r.diagnostics,"Call argument count or types do not match '"+i.text+"'",i.location);else v=b.CreateCall(ftarget->second,as,ftarget->second->getReturnType()->isVoidTy()?"":"call");}break;}
     case ir::Opcode::FunctionReference:{auto ftarget=fs.find(i.symbol);if(ftarget==fs.end())fail(r.diagnostics,"Unresolved function reference",i.location);else v=ftarget->second;break;}
+    case ir::Opcode::ArrayConstruct:case ir::Opcode::EnumConstruct:case ir::Opcode::TaskConstruct:
+    case ir::Opcode::TaskGet:case ir::Opcode::IndirectCall:case ir::Opcode::GetMember:
+    case ir::Opcode::SetMember:case ir::Opcode::GetIndex:case ir::Opcode::SetIndex:
+    case ir::Opcode::IteratorBegin:case ir::Opcode::IteratorHasNext:case ir::Opcode::IteratorNext:
+      fail(r.diagnostics,std::string("LLVM lowering does not yet implement opcode '")+ir::opcodeName(i.opcode)+"'",i.location);break;
     default:fail(r.diagnostics,std::string("Opcode requires aggregate/runtime lowering: ")+ir::opcodeName(i.opcode),i.location);break;
     }
     if(i.result!=ir::InvalidValue&&v)vals[i.result]=v;
