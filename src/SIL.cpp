@@ -18,7 +18,24 @@ bool removable(const Instruction& i) {
 }
 bool integer(const std::string&s,long long&v){if(s.empty())return false;char*e=nullptr;errno=0;v=std::strtoll(s.c_str(),&e,10);return errno!=ERANGE&&e==s.c_str()+s.size();}
 bool fold(const Instruction&i,const Defs&d,std::string&out){
- if(i.opcode!=Opcode::Binary||i.mayTrap||i.operands.size()!=2)return false;
+ if(i.mayTrap)return false;
+ if(i.opcode==Opcode::Unary&&i.operands.size()==1){
+  auto operand=d.find(i.operands[0]);
+  if(operand==d.end()||operand->second->opcode!=Opcode::Constant||
+     operand->second->type.kind!=i.type.kind||operand->second->type.name!=i.type.name)return false;
+  if(i.operation=="+"&&i.type.kind==TypeKind::Int){out=operand->second->literal;return true;}
+  if(i.operation=="-"&&i.type.kind==TypeKind::Int){
+   long long value;if(!integer(operand->second->literal,value)||value==LLONG_MIN)return false;
+   out=std::to_string(-value);return true;
+  }
+  if((i.operation=="!"||i.operation=="not")&&i.type.kind==TypeKind::Bool){
+   const auto& literal=operand->second->literal;
+   if(literal=="true"||literal=="1"){out="false";return true;}
+   if(literal=="false"||literal=="0"){out="true";return true;}
+  }
+  return false;
+ }
+ if(i.opcode!=Opcode::Binary||i.operands.size()!=2)return false;
  const bool comparison=i.operation=="=="||i.operation=="!="||i.operation=="<"||
      i.operation=="<="||i.operation==">"||i.operation==">=";
  if((comparison&&i.type.kind!=TypeKind::Bool)||(!comparison&&i.type.kind!=TypeKind::Int))return false;
