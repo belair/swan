@@ -16,7 +16,7 @@ jobs:
       - name: Install Clang and CMake
         run: |
           sudo apt-get update
-          sudo apt-get install --yes clang cmake ninja-build llvm-dev llvm-dev lld
+          sudo apt-get install --yes clang cmake ninja-build llvm-dev lld
 
       - name: Configure
         run: >-
