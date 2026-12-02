@@ -34,6 +34,12 @@ int main() {
     assert(nested.tokens[3].lexeme == "4");
     assert(nested.tokens[5].lexeme == "1");
 
+    auto nestedSameMacro = expander.expand(lex(
+        "macro identity($x) { $x }\\n"
+        "let value = identity!(identity!(7))\\n"));
+    assert(nestedSameMacro.ok());
+    assert(nestedSameMacro.tokens[3].lexeme == "7");
+
     auto wrongArity = expander.expand(lex(
         "macro one($x) { $x }\none!(1, 2)\n"));
     assert(!wrongArity.ok());
