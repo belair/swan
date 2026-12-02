@@ -41,6 +41,20 @@ static Function arithmetic(){
  typedFunction.blocks={typedBlock,retA,retB};typedBad.functions={typedFunction};
  assert(!Verifier::verify(typedBad).ok());
 
+
+ // Integer comparisons fold to boolean constants without conflating result and operand types.
+ Module comparisonModule;Function comparisonFunction;comparisonFunction.name="comparison";
+ comparisonFunction.returnType={TypeKind::Bool,"bool"};BasicBlock comparisonBlock;comparisonBlock.id=1;
+ Instruction one;one.opcode=Opcode::Constant;one.result=1;one.type=i64();one.literal="1";
+ Instruction two;two.opcode=Opcode::Constant;two.result=2;two.type=i64();two.literal="2";
+ Instruction less;less.opcode=Opcode::Binary;less.result=3;less.type={TypeKind::Bool,"bool"};less.operation="<";less.operands={1,2};
+ comparisonBlock.instructions={one,two,less};comparisonBlock.terminator.kind=Terminator::Kind::Return;comparisonBlock.terminator.value=3;
+ comparisonFunction.blocks={comparisonBlock};comparisonModule.functions={comparisonFunction};
+ auto comparisonResult=Optimizer::run(comparisonModule);assert(comparisonResult.ok());
+ assert(comparisonResult.statistics.constantsFolded==1);
+ assert(comparisonModule.functions[0].blocks[0].instructions.size()==1);
+ assert(comparisonModule.functions[0].blocks[0].instructions[0].literal=="true");
+
 }
 int main(){
  Module m;m.functions.push_back(arithmetic());
