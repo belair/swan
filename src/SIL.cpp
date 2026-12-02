@@ -92,7 +92,7 @@ VerificationResult Verifier::verify(const Module&m){
    if(!value||it==defs.end()){err("use of undefined SSA value",f,useBlock,value);return;}
    const Def&d=it->second;
    if(d.block==useBlock){if(d.index>=useIndex)err("SSA value used before its definition",f,useBlock,value);}
-   else if(reachable.count(useBlock)&&reachable.count(d.block)&&!dom[useBlock].count(d.block))
+   else if(reachable.count(useBlock)&&(!reachable.count(d.block)||!dom[useBlock].count(d.block)))
     err("SSA definition does not dominate its use",f,useBlock,value);
   };
   for(const auto&b:f.blocks){
