@@ -231,6 +231,15 @@ install(TARGETS basicc_lexer swan_macro_expansion basicc_parser basicc_semantic 
 )
 install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 
+# SIL optimizer is independently buildable and testable.
+add_library(swan_sil_optimizer
+)
+target_include_directories(swan_sil_optimizer PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+    $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+)
+target_compile_options(swan_sil_optimizer PRIVATE -Wall -Wextra -Wpedantic)
+
 # Modular compiler pipeline scaffold. These stage APIs intentionally report
 # Scaffolded until each subsystem is implemented and verified.
 add_library(swan_pipeline_skeleton
@@ -258,7 +267,7 @@ target_include_directories(swan_pipeline_skeleton PUBLIC
 target_include_directories(swan_pipeline_skeleton SYSTEM PUBLIC ${LLVM_INCLUDE_DIRS})
 target_compile_options(swan_pipeline_skeleton PRIVATE -Wall -Wextra -Wpedantic)
 target_compile_definitions(swan_pipeline_skeleton PRIVATE SWAN_HAS_LLVM=1)
-target_link_libraries(swan_pipeline_skeleton PUBLIC ${SWAN_LLVM_LIBS})
+target_link_libraries(swan_pipeline_skeleton PUBLIC ${SWAN_LLVM_LIBS} swan_sil_optimizer)
 target_link_libraries(basicc_compiler PUBLIC swan_pipeline_skeleton)
 
 add_executable(swan_llvm_ir_tests tests/llvm_ir_tests.cpp)
@@ -288,7 +297,7 @@ target_compile_options(swan_monomorphization_tests PRIVATE -UNDEBUG)
 add_test(NAME swan_monomorphization_tests COMMAND swan_monomorphization_tests)
 
 add_executable(swan_sil_optimizer_tests tests/sil_optimizer_tests.cpp)
-target_link_libraries(swan_sil_optimizer_tests PRIVATE swan_pipeline_skeleton)
+target_link_libraries(swan_sil_optimizer_tests PRIVATE swan_sil_optimizer)
 target_compile_options(swan_sil_optimizer_tests PRIVATE -UNDEBUG)
 add_test(NAME swan_sil_optimizer_tests COMMAND swan_sil_optimizer_tests)
 
