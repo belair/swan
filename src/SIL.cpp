@@ -1,1 +1,78 @@
-// SIL implementation pending source payload retry
+#include "basicc/sil/SIL.hpp"
+#include <algorithm>
+#include <cerrno>
+#include <cstdlib>
+#include <limits>
+#include <unordered_map>
+#include <unordered_set>
+
+namespace basicc::sil {
+namespace {
+using Defs = std::unordered_map<ValueId,const Instruction*>;
+bool produces(Opcode o) { return o!=Opcode::Store && o!=Opcode::SetField && o!=Opcode::SetIndex && o!=Opcode::ReturnValue; }
+bool removable(const Instruction& i) {
+ if(i.sideEffect||i.mayTrap)return false;
+ switch(i.opcode){case Opcode::Constant:case Opcode::Parameter:case Opcode::Undef:case Opcode::Unary:case Opcode::Binary:case Opcode::Cast:case Opcode::Phi:case Opcode::GetField:case Opcode::GetIndex:case Opcode::Array:case Opcode::Tuple:return i.result!=0;default:return false;}
+}
+bool integer(const std::string&s,long long&v){if(s.empty())return false;char*e=nullptr;errno=0;v=std::strtoll(s.c_str(),&e,10);return errno!=ERANGE&&e==s.c_str()+s.size();}
+bool fold(const Instruction&i,const Defs&d,std::string&out){
+ if(i.opcode!=Opcode::Binary||i.operands.size()!=2)return false;
+ auto a=d.find(i.operands[0]),b=d.find(i.operands[1]);
+ if(a==d.end()||b==d.end()||a->second->opcode!=Opcode::Constant||b->second->opcode!=Opcode::Constant)return false;
+ long long x,y,z;if(!integer(a->second->literal,x)||!integer(b->second->literal,y))return false;
+ if(i.operation=="+"){if(__builtin_add_overflow(x,y,&z))return false;}
+ else if(i.operation=="-"){if(__builtin_sub_overflow(x,y,&z))return false;}
+ else if(i.operation=="*"){if(__builtin_mul_overflow(x,y,&z))return false;}
+ else if(i.operation=="/"||i.operation=="%"){if(!y||(x==LLONG_MIN&&y==-1))return false;z=i.operation=="/"?x/y:x%y;}
+ else if(i.operation=="=="||i.operation=="!="||i.operation=="<"||i.operation=="<="||i.operation==">"||i.operation==">="){
+ bool q=i.operation=="=="?x==y:i.operation=="!="?x!=y:i.operation=="<"?x<y:i.operation=="<="?x<=y:i.operation==">"?x>y:x>=y;out=q?"true":"false";return true;
+ }else return false;out=std::to_string(z);return true;
+}
+}
+VerificationResult Verifier::verify(const Module&m){
+ VerificationResult r;auto err=[&](std::string s,const Function&f,BlockId b=0,ValueId v=0){r.diagnostics.push_back({std::move(s),f.name,b,v});};
+ std::unordered_set<std::string> names;
+ for(const auto&f:m.functions){
+ if(f.name.empty()||!names.insert(f.name).second)err("empty or duplicate function name",f);
+ if(f.blocks.empty()){err("function has no entry block",f);continue;}
+ std::unordered_set<BlockId> blocks;Defs defs;
+ for(const auto&b:f.blocks){if(!b.id||!blocks.insert(b.id).second)err("invalid or duplicate block ID",f,b.id);
+ for(const auto&i:b.instructions)if(produces(i.opcode)){if(!i.result||!defs.emplace(i.result,&i).second)err("invalid or duplicate SSA definition",f,b.id,i.result);}else if(i.result)err("void instruction defines a value",f,b.id,i.result);}
+ for(const auto&b:f.blocks){
+ auto target=[&](BlockId id){if(!id||!blocks.count(id))err("branch targets unknown block",f,b.id);};
+ const auto&t=b.terminator;if(t.kind==Terminator::Kind::None)err("block has no terminator",f,b.id);
+ if(t.kind==Terminator::Kind::Branch)target(t.first);
+ if(t.kind==Terminator::Kind::Conditional){target(t.first);target(t.second);if(!t.condition)err("conditional branch lacks condition",f,b.id);}
+ for(const auto&i:b.instructions)for(auto v:i.operands)if(!v||!defs.count(v))err("instruction uses undefined SSA value",f,b.id,v);
+ if(t.condition&&!defs.count(t.condition))err("terminator uses undefined condition",f,b.id,t.condition);
+ if(t.value&&!defs.count(t.value))err("terminator uses undefined return value",f,b.id,t.value);
+ }
+ }return r;
+}
+DemandAnalysis::Result DemandAnalysis::run(const Function&f){
+ Result r;if(f.blocks.empty())return r;
+ std::unordered_map<BlockId,const BasicBlock*> bm;for(const auto&b:f.blocks)bm[b.id]=&b;
+ std::unordered_set<BlockId> reach;std::vector<BlockId>w{f.blocks.front().id};
+ while(!w.empty()){auto id=w.back();w.pop_back();if(!reach.insert(id).second)continue;auto it=bm.find(id);if(it==bm.end())continue;auto&t=it->second->terminator;if(t.kind==Terminator::Kind::Branch)w.push_back(t.first);if(t.kind==Terminator::Kind::Conditional){w.push_back(t.first);w.push_back(t.second);}}
+ Defs defs;for(const auto&b:f.blocks)if(reach.count(b.id))for(const auto&i:b.instructions)if(i.result)defs[i.result]=&i;
+ std::unordered_set<ValueId> live;std::vector<ValueId>todo;
+ for(const auto&b:f.blocks)if(reach.count(b.id)){if(b.terminator.value)todo.push_back(b.terminator.value);if(b.terminator.condition)todo.push_back(b.terminator.condition);for(const auto&i:b.instructions)if(!removable(i))for(auto v:i.operands)todo.push_back(v);}
+ while(!todo.empty()){auto v=todo.back();todo.pop_back();if(!live.insert(v).second)continue;auto it=defs.find(v);if(it!=defs.end())for(auto x:it->second->operands)todo.push_back(x);}
+ r.demandedValues.assign(live.begin(),live.end());r.reachableBlocks.assign(reach.begin(),reach.end());std::sort(r.demandedValues.begin(),r.demandedValues.end());std::sort(r.reachableBlocks.begin(),r.reachableBlocks.end());return r;
+}
+OptimizationResult Optimizer::run(Module&m,bool verifyInput){
+ OptimizationResult r;auto initial=Verifier::verify(m);if(verifyInput&&!initial.ok()){r.diagnostics=std::move(initial.diagnostics);return r;}
+ for(auto&f:m.functions){if(f.blocks.empty())continue;++r.statistics.passesExecuted;
+ auto reach=DemandAnalysis::run(f).reachableBlocks;std::unordered_set<BlockId> rb(reach.begin(),reach.end());
+ auto n=f.blocks.size();f.blocks.erase(std::remove_if(f.blocks.begin(),f.blocks.end(),[&](const BasicBlock&b){return !rb.count(b.id);}),f.blocks.end());r.statistics.blocksRemoved+=n-f.blocks.size();
+ bool changed=true;while(changed){changed=false;Defs defs;for(const auto&b:f.blocks)for(const auto&i:b.instructions)if(i.result)defs[i.result]=&i;
+ for(auto&b:f.blocks)for(auto&i:b.instructions){std::string lit;if(fold(i,defs,lit)){i.opcode=Opcode::Constant;i.literal=std::move(lit);i.operation.clear();i.operands.clear();++r.statistics.constantsFolded;changed=true;}}
+ defs.clear();for(const auto&b:f.blocks)for(const auto&i:b.instructions)if(i.result)defs[i.result]=&i;
+ for(auto&b:f.blocks)if(b.terminator.kind==Terminator::Kind::Conditional){auto it=defs.find(b.terminator.condition);if(it!=defs.end()&&it->second->opcode==Opcode::Constant){auto&s=it->second->literal;if(s=="true"||s=="false"||s=="1"||s=="0"){bool yes=s=="true"||s=="1";b.terminator.first=yes?b.terminator.first:b.terminator.second;b.terminator.second=0;b.terminator.condition=0;b.terminator.kind=Terminator::Kind::Branch;++r.statistics.branchesFolded;changed=true;}}}
+ auto d=DemandAnalysis::run(f);std::unordered_set<ValueId> live(d.demandedValues.begin(),d.demandedValues.end());
+ for(auto&b:f.blocks){auto old=b.instructions.size();b.instructions.erase(std::remove_if(b.instructions.begin(),b.instructions.end(),[&](const Instruction&i){return removable(i)&&!live.count(i.result);}),b.instructions.end());auto removed=old-b.instructions.size();r.statistics.instructionsRemoved+=removed;if(removed)changed=true;}
+ auto rr=DemandAnalysis::run(f).reachableBlocks;std::unordered_set<BlockId> still(rr.begin(),rr.end());old=f.blocks.size();f.blocks.erase(std::remove_if(f.blocks.begin(),f.blocks.end(),[&](const BasicBlock&b){return !still.count(b.id);}),f.blocks.end());r.statistics.blocksRemoved+=old-f.blocks.size();if(old!=f.blocks.size())changed=true;
+ }}
+ r.diagnostics=Verifier::verify(m).diagnostics;return r;
+}
+} // namespace basicc::sil
