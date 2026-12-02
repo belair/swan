@@ -233,6 +233,8 @@ install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 
 # SIL optimizer is independently buildable and testable.
 add_library(swan_sil_optimizer
+    src/SIL.cpp
+    src/PipelineStage.cpp
 )
 target_include_directories(swan_sil_optimizer PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
@@ -243,11 +245,9 @@ target_compile_options(swan_sil_optimizer PRIVATE -Wall -Wextra -Wpedantic)
 # Modular compiler pipeline scaffold. These stage APIs intentionally report
 # Scaffolded until each subsystem is implemented and verified.
 add_library(swan_pipeline_skeleton
-    src/PipelineStage.cpp
     src/SourceManagerAndModuleResolver.cpp
     src/HIR.cpp
     src/THIR.cpp
-    src/SIL.cpp
     src/MIR.cpp
     src/CMMAnalysis.cpp
     src/CMMStoragePlanner.cpp
