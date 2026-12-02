@@ -6,7 +6,6 @@
 #include "basicc/hir/HIR.hpp"
 #include "basicc/thir/THIR.hpp"\n#include "basicc/sil/SIL.hpp"
 
-namespace basicc::sil { class Generator { public: static pipeline::StageResult run(); }; class Verifier { public: static pipeline::StageResult run(); }; class DemandAnalysis { public: static pipeline::StageResult run(); }; class Optimizer { public: static pipeline::StageResult run(); }; }
 namespace basicc::mir { class Lowering { public: static pipeline::StageResult run(); }; class Construction { public: static pipeline::StageResult run(); }; class DataflowAnalysis { public: static pipeline::StageResult run(); }; class Verifier { public: static pipeline::StageResult run(); }; class Optimizer { public: static pipeline::StageResult run(); }; }
 namespace basicc::cmm {
 class OwnershipAnalysis { public: static pipeline::StageResult run(); }; class LifetimeAnalysis { public: static pipeline::StageResult run(); }; class BorrowAnalysis { public: static pipeline::StageResult run(); }; class EscapeAnalysis { public: static pipeline::StageResult run(); }; class InitializationAnalysis { public: static pipeline::StageResult run(); };
