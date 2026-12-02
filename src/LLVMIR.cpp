@@ -1,6 +1,6 @@
 #include "basicc/llvm/LLVMIR.hpp"
 #include "basicc/pipeline/Stages.hpp"
-#include <llvm/IR/BasicBlock.h>
+#include <llvm/ADT/SmallVector.h>\n#include <llvm/IR/BasicBlock.h>
 #include <llvm/IR/Constants.h>
 #include <llvm/IR/IRBuilder.h>
 #include <llvm/IR/Verifier.h>
