@@ -46,5 +46,18 @@ int main() {
     const auto generationStage = llvm_backend::Generator::run(source, staged);
     assert(generationStage.ready());
     assert(llvm_backend::Verifier::run(staged).ready());
+
+    ir::Module invalidAsync = source;
+    invalidAsync.functions.front().isAsync = true;
+    const auto rejectedAsync = llvm_backend::IRGenerator{}.generate(invalidAsync);
+    assert(!rejectedAsync.ok());
+    assert(!rejectedAsync.diagnostics.empty());
+
+    ir::Module invalidOperator = source;
+    invalidOperator.functions.front().blocks.front().instructions.back().text = "+";
+    invalidOperator.functions.front().blocks.front().instructions.back().operands = {1, 1};
+    invalidOperator.functions.front().blocks.front().instructions.back().type = {ir::TypeKind::Bool, "bool"};
+    const auto rejectedType = llvm_backend::IRGenerator{}.generate(invalidOperator);
+    assert(!rejectedType.ok());
     return 0;
 }
