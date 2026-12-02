@@ -134,6 +134,18 @@ OptimizationResult Optimizer::run(Module&m,bool verifyInput){
 
 pipeline::StageResult Generator::run() { return pipeline::scaffolded("SIL generation requires typed THIR input"); }
 pipeline::StageResult Verifier::run() { return pipeline::scaffolded("SIL verifier requires a SIL module"); }
+pipeline::StageResult Verifier::runStage(const Module& module) {
+ auto checked=verify(module); pipeline::StageResult result;
+ result.stage="SIL verifier"; result.state=checked.ok()?pipeline::StageState::Implemented:pipeline::StageState::Failed;
+ for(const auto& diagnostic:checked.diagnostics) result.diagnostics.push_back(diagnostic.function+": "+diagnostic.message);
+ return result;
+}
 pipeline::StageResult DemandAnalysis::run() { return pipeline::scaffolded("SIL demand analysis requires a SIL function"); }
 pipeline::StageResult Optimizer::run() { return pipeline::scaffolded("SIL optimizer requires a SIL module"); }
+pipeline::StageResult Optimizer::runStage(Module& module, bool verifyInput) {
+ auto optimized=run(module,verifyInput); pipeline::StageResult result;
+ result.stage="SIL optimizer"; result.state=optimized.ok()?pipeline::StageState::Implemented:pipeline::StageState::Failed;
+ for(const auto& diagnostic:optimized.diagnostics) result.diagnostics.push_back(diagnostic.function+": "+diagnostic.message);
+ return result;
+}
 } // namespace basicc::sil
