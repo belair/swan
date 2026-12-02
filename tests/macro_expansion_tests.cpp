@@ -1,0 +1,50 @@
+#include "basicc/semantic/MacroExpansion.hpp"
+#include "basicc/Lexer.hpp"
+#include <cassert>
+#include <string>
+
+int main() {
+    using namespace basicc;
+    const auto lex = [](const std::string& source) {
+        Lexer lexer(source);
+        auto result = lexer.tokenize();
+        assert(result.ok());
+        return result.tokens;
+    };
+
+    macro::Expander expander;
+    auto expanded = expander.expand(lex(
+        "macro twice($x) { $x + $x }\n"
+        "let value = twice!(21)\n"));
+    assert(expanded.ok());
+    assert(expanded.tokens.size() == 7);
+    assert(expanded.tokens[0].kind == TokenKind::KwLet);
+    assert(expanded.tokens[3].kind == TokenKind::Integer);
+    assert(expanded.tokens[3].lexeme == "21");
+    assert(expanded.tokens[4].kind == TokenKind::Plus);
+    assert(expanded.tokens[5].lexeme == "21");
+    assert(expanded.tokens.back().kind == TokenKind::EndOfFile);
+
+    auto nested = expander.expand(lex(
+        "macro add($a, $b) { $a + $b }\n"
+        "macro inc($x) { add!($x, 1) }\n"
+        "let value = inc!(4)\n"));
+    assert(nested.ok());
+    assert(nested.tokens.size() == 7);
+    assert(nested.tokens[3].lexeme == "4");
+    assert(nested.tokens[5].lexeme == "1");
+
+    auto wrongArity = expander.expand(lex(
+        "macro one($x) { $x }\none!(1, 2)\n"));
+    assert(!wrongArity.ok());
+
+    auto recursive = expander.expand(lex(
+        "macro loop($x) { loop!($x) }\nloop!(1)\n"));
+    assert(!recursive.ok());
+
+    auto duplicate = expander.expand(lex(
+        "macro m($x) { $x }\nmacro m($y) { $y }\n"));
+    assert(!duplicate.ok());
+
+    return 0;
+}
