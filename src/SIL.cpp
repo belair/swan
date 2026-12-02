@@ -1,6 +1,7 @@
 #include "basicc/sil/SIL.hpp"
 #include <algorithm>
 #include <cerrno>
+#include <climits>
 #include <cstdlib>
 #include <limits>
 #include <unordered_map>
@@ -75,4 +76,9 @@ OptimizationResult Optimizer::run(Module&m,bool verifyInput){
  }}
  r.diagnostics=Verifier::verify(m).diagnostics;return r;
 }
+
+pipeline::StageResult Generator::run() { return pipeline::scaffolded("SIL generation requires typed THIR input"); }
+pipeline::StageResult Verifier::run() { return pipeline::scaffolded("SIL verifier requires a SIL module"); }
+pipeline::StageResult DemandAnalysis::run() { return pipeline::scaffolded("SIL demand analysis requires a SIL function"); }
+pipeline::StageResult Optimizer::run() { return pipeline::scaffolded("SIL optimizer requires a SIL module"); }
 } // namespace basicc::sil
