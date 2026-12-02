@@ -47,12 +47,17 @@ llvm::Type* ty(llvm::LLVMContext& c,const ir::Type& t){
 llvm::Value* bin(llvm::IRBuilder<>& b,const std::string& op,llvm::Value* x,llvm::Value* y,std::vector<ir::Diagnostic>& d,SourceLocation l){
  if(!x||!y||x->getType()!=y->getType()){fail(d,"LLVM binary operands have incompatible types",l);return nullptr;}
  bool f=x->getType()->isFloatingPointTy();
- bool integer=x->getType()->isIntegerTy();
+ bool integer=x->getType()->isIntegerTy()&&!x->getType()->isIntegerTy(1);
+ bool boolean=x->getType()->isIntegerTy(1);
  const bool arithmetic=op=="+"||op=="-"||op=="*"||op=="/"||op=="%";
  const bool logical=op=="&&"||op=="and"||op=="||"||op=="or"||op=="^^";
- const bool comparison=op=="=="||op=="!="||op=="<"||op=="<="||op==">"||op==">=";
- if((arithmetic&&! (f||integer))||(logical&&!integer)||(comparison&&!(f||integer))){
-  fail(d,"LLVM operator '"+op+"' is invalid for this operand type",l);return nullptr;
+ const bool ordering=op=="<"||op=="<="||op==">"||op==">=";
+ const bool equality=op=="=="||op=="!=";
+ if((arithmetic&&!(f||integer))||
+    (logical&&!boolean)||
+    (ordering&&!(f||integer))||
+    (equality&&!(f||integer||boolean))){
+  fail(d,"LLVM operator '"+op+"' is invalid for operand type '"+x->getType()->getStructName().str()+"'",l);return nullptr;
  }
  if(op=="+")return f?b.CreateFAdd(x,y):b.CreateAdd(x,y);
  if(op=="-")return f?b.CreateFSub(x,y):b.CreateSub(x,y);
@@ -118,7 +123,7 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
     case ir::Opcode::Allocate:{const auto* info=symbolInfo(i.symbol);ir::Type t=info?namedType(info->declaredType):ir::Type{};auto* at=ty(c,t);if(!info||!at||at->isVoidTy())fail(r.diagnostics,"Cannot determine declared storage type for '"+i.text+"'",i.location);else {v=b.CreateAlloca(at,nullptr,i.text);storageTypes[v]=at;}break;}
     case ir::Opcode::Load:{auto* p=op(0);ir::Type loadType=i.type;if(loadType.kind==ir::TypeKind::Unknown){const auto* info=symbolInfo(i.symbol);if(info)loadType=namedType(info->declaredType);}auto* t=ty(c,loadType);if(!p||!p->getType()->isPointerTy()||!t||t->isVoidTy())fail(r.diagnostics,"Invalid load or unresolved loaded type",i.location);else if(storageTypes.count(p)&&storageTypes[p]!=t)fail(r.diagnostics,"Load type does not match allocated storage type",i.location);else v=b.CreateLoad(t,p);break;}
     case ir::Opcode::Store:{auto* p=op(0);auto* x=op(1);if(!p||!x||!p->getType()->isPointerTy())fail(r.diagnostics,"Invalid store",i.location);else if(storageTypes.count(p)&&storageTypes[p]!=x->getType())fail(r.diagnostics,"Stored value type does not match allocated storage type",i.location);else b.CreateStore(x,p);break;}
-    case ir::Opcode::Unary:{auto* x=op(0);if(!x)fail(r.diagnostics,"Missing unary operand",i.location);else if(i.text=="-"&&(x->getType()->isFloatingPointTy()||x->getType()->isIntegerTy()))v=x->getType()->isFloatingPointTy()?b.CreateFNeg(x):b.CreateNeg(x);else if(i.text=="!"&&x->getType()->isIntegerTy())v=b.CreateNot(x);else fail(r.diagnostics,"Unsupported unary operator '"+i.text+"'",i.location);break;}
+    case ir::Opcode::Unary:{auto* x=op(0);if(!x)fail(r.diagnostics,"Missing unary operand",i.location);else if(i.text=="-"&&(x->getType()->isFloatingPointTy()||x->getType()->isIntegerTy()))v=x->getType()->isFloatingPointTy()?b.CreateFNeg(x):b.CreateNeg(x);else if(i.text=="!"&&x->getType()->isIntegerTy(1))v=b.CreateNot(x);else fail(r.diagnostics,"Unsupported unary operator '"+i.text+"'",i.location);break;}
     case ir::Opcode::Binary:v=bin(b,i.text,op(0),op(1),r.diagnostics,i.location);break;
     case ir::Opcode::Call:{auto ftarget=fs.find(i.symbol);if(ftarget==fs.end()){fail(r.diagnostics,"Unresolved function call '"+i.text+"'",i.location);break;}llvm::SmallVector<llvm::Value*,8> as;for(std::size_t n=0;n<i.operands.size();++n){auto* x=op(n);if(!x)fail(r.diagnostics,"Undefined call argument",i.location);else as.push_back(x);}if(as.size()==i.operands.size()){auto* signature=ftarget->second->getFunctionType();bool matches=as.size()==signature->getNumParams();for(std::size_t n=0;matches&&n<as.size();++n)matches=as[n]->getType()==signature->getParamType(static_cast<unsigned>(n));if(!matches)fail(r.diagnostics,"Call argument count or types do not match '"+i.text+"'",i.location);else v=b.CreateCall(ftarget->second,as,ftarget->second->getReturnType()->isVoidTy()?"":"call");}break;}
     case ir::Opcode::FunctionReference:{auto ftarget=fs.find(i.symbol);if(ftarget==fs.end())fail(r.diagnostics,"Unresolved function reference",i.location);else v=ftarget->second;break;}
