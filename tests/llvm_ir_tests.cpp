@@ -82,6 +82,7 @@ int main() {
     helperEntry.terminator.value = 6;
     helper.blocks.push_back(helperEntry);
     source.functions.push_back(helper);
+    source.exports.push_back("helper");
 
     auto generated = llvm_backend::IRGenerator{}.generate(source);
     assert(generated.ok());
@@ -89,7 +90,7 @@ int main() {
     assert(generated.module->getFunction("main"));
     assert(generated.module->getFunction("main")->getEntryBlock().getTerminator());
     assert(generated.module->getFunction("helper"));
-    assert(generated.module->getFunction("helper")->hasInternalLinkage());
+    assert(generated.module->getFunction("helper")->hasExternalLinkage());
 
     llvm_backend::LLVMModuleResult staged;
     const auto generationStage = llvm_backend::Generator::run(source, staged);
@@ -108,5 +109,10 @@ int main() {
     invalidOperator.functions.front().blocks.front().instructions.back().type = {ir::TypeKind::Bool, "bool"};
     const auto rejectedType = llvm_backend::IRGenerator{}.generate(invalidOperator);
     assert(!rejectedType.ok());
+
+    ir::Module duplicateFunction = source;
+    duplicateFunction.functions.push_back(duplicateFunction.functions.back());
+    const auto rejectedDuplicate = llvm_backend::IRGenerator{}.generate(duplicateFunction);
+    assert(!rejectedDuplicate.ok());
     return 0;
 }
