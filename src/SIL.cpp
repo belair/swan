@@ -40,7 +40,7 @@ VerificationResult Verifier::verify(const Module&m){
   std::unordered_set<BlockId> blockIds;
   std::unordered_map<BlockId,const BasicBlock*> blocks;
   std::unordered_map<BlockId,std::unordered_set<BlockId>> predecessors;
-  struct Def { BlockId block; std::size_t index; };
+  struct Def { BlockId block; std::size_t index; const Instruction* instruction; };
   std::unordered_map<ValueId,Def> defs;
   for(const auto&b:f.blocks){
    if(!b.id||!blockIds.insert(b.id).second)err("invalid or duplicate block ID",f,b.id);
@@ -48,7 +48,7 @@ VerificationResult Verifier::verify(const Module&m){
    for(std::size_t n=0;n<b.instructions.size();++n){
     const auto&i=b.instructions[n];
     if(produces(i.opcode)){
-     if(!i.result||!defs.emplace(i.result,Def{b.id,n}).second)err("invalid or duplicate SSA definition",f,b.id,i.result);
+     if(!i.result||!defs.emplace(i.result,Def{b.id,n,&i}).second)err("invalid or duplicate SSA definition",f,b.id,i.result);
     }else if(i.result)err("void instruction defines a value",f,b.id,i.result);
    }
   }
@@ -115,8 +115,8 @@ VerificationResult Verifier::verify(const Module&m){
         checkUse(instruction.operands[k],pred,predBlock->second->instructions.size());
         auto definition=defs.find(instruction.operands[k]);
         if(definition!=defs.end() &&
-           (definition->second->type.kind!=instruction.type.kind ||
-            definition->second->type.name!=instruction.type.name))
+           (definition->second.instruction->type.kind!=instruction.type.kind ||
+            definition->second.instruction->type.name!=instruction.type.name))
          err("phi incoming value type does not match phi result type",f,b.id,instruction.result);
        }
       }
@@ -133,7 +133,7 @@ VerificationResult Verifier::verify(const Module&m){
     checkUse(t.condition,b.id,b.instructions.size());
     if(t.kind==Terminator::Kind::Conditional){
      auto condition=defs.find(t.condition);
-     if(condition!=defs.end()&&condition->second->type.kind!=TypeKind::Bool)
+     if(condition!=defs.end()&&condition->second.instruction->type.kind!=TypeKind::Bool)
       err("conditional branch condition is not boolean",f,b.id,t.condition);
     }
    }
@@ -145,8 +145,8 @@ VerificationResult Verifier::verify(const Module&m){
      err("non-void function returns no value",f,b.id);
     else if(t.value&&f.returnType.kind!=TypeKind::Unknown){
      auto returned=defs.find(t.value);
-     if(returned!=defs.end()&&(returned->second->type.kind!=f.returnType.kind||
-        returned->second->type.name!=f.returnType.name))
+     if(returned!=defs.end()&&(returned->second.instruction->type.kind!=f.returnType.kind||
+        returned->second.instruction->type.name!=f.returnType.name))
       err("return value type does not match function return type",f,b.id,t.value);
     }
    }
@@ -176,7 +176,7 @@ OptimizationResult Optimizer::run(Module&m,bool verifyInput){
  for(auto&b:f.blocks)if(b.terminator.kind==Terminator::Kind::Conditional){auto it=defs.find(b.terminator.condition);if(it!=defs.end()&&it->second->opcode==Opcode::Constant){auto&s=it->second->literal;if(s=="true"||s=="false"||s=="1"||s=="0"){bool yes=s=="true"||s=="1";b.terminator.first=yes?b.terminator.first:b.terminator.second;b.terminator.second=0;b.terminator.condition=0;b.terminator.kind=Terminator::Kind::Branch;++r.statistics.branchesFolded;changed=true;}}}
  auto d=DemandAnalysis::run(f);std::unordered_set<ValueId> live(d.demandedValues.begin(),d.demandedValues.end());
  for(auto&b:f.blocks){auto old=b.instructions.size();b.instructions.erase(std::remove_if(b.instructions.begin(),b.instructions.end(),[&](const Instruction&i){return removable(i)&&!live.count(i.result);}),b.instructions.end());auto removed=old-b.instructions.size();r.statistics.instructionsRemoved+=removed;if(removed)changed=true;}
- auto rr=DemandAnalysis::run(f).reachableBlocks;std::unordered_set<BlockId> still(rr.begin(),rr.end());old=f.blocks.size();f.blocks.erase(std::remove_if(f.blocks.begin(),f.blocks.end(),[&](const BasicBlock&b){return !still.count(b.id);}),f.blocks.end());r.statistics.blocksRemoved+=old-f.blocks.size();if(old!=f.blocks.size())changed=true;
+ auto rr=DemandAnalysis::run(f).reachableBlocks;std::unordered_set<BlockId> still(rr.begin(),rr.end());auto old=f.blocks.size();f.blocks.erase(std::remove_if(f.blocks.begin(),f.blocks.end(),[&](const BasicBlock&b){return !still.count(b.id);}),f.blocks.end());r.statistics.blocksRemoved+=old-f.blocks.size();if(old!=f.blocks.size())changed=true;
  }}
  r.diagnostics=Verifier::verify(m).diagnostics;return r;
 }
