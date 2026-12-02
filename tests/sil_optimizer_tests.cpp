@@ -19,6 +19,9 @@ static Function arithmetic(){
  pf.blocks={pe,pleft,pright,pmerge};phiModule.functions={pf};assert(Verifier::verify(phiModule).ok());
  phiModule.functions[0].blocks[3].instructions[0].incomingBlocks={2};
  assert(!Verifier::verify(phiModule).ok());
+ phiModule.functions[0].blocks[3].instructions[0].incomingBlocks={2,3};
+ phiModule.functions[0].blocks[3].instructions[0].operands={1,3};
+ assert(!Verifier::verify(phiModule).ok());
 
 
  // Branch simplification uses boolean constants and then prunes the dead edge.
@@ -54,6 +57,18 @@ static Function arithmetic(){
  assert(comparisonResult.statistics.constantsFolded==1);
  assert(comparisonModule.functions[0].blocks[0].instructions.size()==1);
  assert(comparisonModule.functions[0].blocks[0].instructions[0].literal=="true");
+
+
+ // Unused pure dependency chains are eliminated transitively.
+ Module deadChain;Function chainFunction;chainFunction.name="dead_chain";BasicBlock chainBlock;chainBlock.id=1;
+ Instruction ca;ca.opcode=Opcode::Constant;ca.result=1;ca.type=i64();ca.literal="4";
+ Instruction cb;cb.opcode=Opcode.Constant;cb.result=2;cb.type=i64();cb.literal="5";
+ Instruction cadd;cadd.opcode=Opcode.Binary;cadd.result=3;cadd.type=i64();cadd.operation="+";cadd.operands={1,2};
+ chainBlock.instructions={ca,cb,cadd};chainBlock.terminator.kind=Terminator::Kind::Return;
+ chainFunction.blocks={chainBlock};deadChain.functions={chainFunction};
+ auto chainResult=Optimizer::run(deadChain);assert(chainResult.ok());
+ assert(deadChain.functions[0].blocks[0].instructions.empty());
+ assert(chainResult.statistics.instructionsRemoved==3);
 
 }
 int main(){
