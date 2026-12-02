@@ -13,6 +13,7 @@ namespace basicc {
 
 enum class CompilationStage {
     Lexing,
+    MacroExpansion,
     Parsing,
     HIRLowering,
     HIRVerification,
