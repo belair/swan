@@ -204,8 +204,10 @@ bool parseArguments(const std::vector<Token>& tokens, std::size_t open,
             start = i + 1;
         }
     }
-    arguments.emplace_back(tokens.begin() + static_cast<std::ptrdiff_t>(start),
-                           tokens.begin() + static_cast<std::ptrdiff_t>(close));
+    if (start < close) {
+        arguments.emplace_back(tokens.begin() + static_cast<std::ptrdiff_t>(start),
+                               tokens.begin() + static_cast<std::ptrdiff_t>(close));
+    }
     return true;
 }
 
