@@ -40,6 +40,11 @@ int main() {
     assert(nestedSameMacro.ok());
     assert(nestedSameMacro.tokens[3].lexeme == "7");
 
+    auto trailingComma = expander.expand(lex(
+        "macro pair($a, $b) { ($a, $b) }\\n"
+        "let value = pair!(1, 2,)\\n"));
+    assert(trailingComma.ok());
+
     auto wrongArity = expander.expand(lex(
         "macro one($x) { $x }\none!(1, 2)\n"));
     assert(!wrongArity.ok());
