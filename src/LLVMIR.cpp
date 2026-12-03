@@ -201,7 +201,8 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
      auto member=std::find_if(aggregate->members.begin(),aggregate->members.end(),[&](const ir::TypeMember& item){return item.name==i.text;});
      if(member==aggregate->members.end()) {fail(r.diagnostics,"Unknown struct member '"+i.text+"'",i.location);break;}
      const auto index=static_cast<unsigned>(std::distance(aggregate->members.begin(),member));
-     auto* address=b.CreateStructGEP(aggregateTypes.at(aggregate->name),base,index,i.text+".addr");
+     auto* structPointer=b.CreateBitCast(base,llvm::PointerType::getUnqual(aggregateTypes.at(aggregate->name)),i.text+".base");
+     auto* address=b.CreateStructGEP(aggregateTypes.at(aggregate->name),structPointer,index,i.text+".addr");
      auto* fieldType=lowerType(member->type);
      if(!fieldType) {fail(r.diagnostics,"Unsupported struct member type",i.location);break;}
      v=b.CreateLoad(fieldType,address,i.text);break;
