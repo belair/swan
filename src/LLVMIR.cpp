@@ -88,6 +88,16 @@ llvm::Value* constant(llvm::IRBuilder<>& b,llvm::LLVMContext& c,const ir::Instru
 LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
  LLVMModuleResult r;r.context=std::make_unique<llvm::LLVMContext>();r.module=std::make_unique<llvm::Module>(src.name,*r.context);
  auto& c=*r.context;auto& m=*r.module;
+ std::unordered_map<std::string,llvm::StructType*> aggregateTypes;
+ for(const auto& declaration:src.types) {
+  if(declaration.kind=="struct") {
+   if(declaration.name.empty()||aggregateTypes.count(declaration.name)) {
+    fail(r.diagnostics,"Invalid or duplicate aggregate type declaration '"+declaration.name+"'");
+    continue;
+   }
+   aggregateTypes.emplace(declaration.name,llvm::StructType::create(c,"swan."+declaration.name));
+  }
+ }
  auto lowerType=[&](const ir::Type& sourceType)->llvm::Type* {
   ir::Type resolved=sourceType;
   if(resolved.kind==ir::TypeKind::Pointer||resolved.kind==ir::TypeKind::Aggregate) {
@@ -103,6 +113,26 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
   }
   return ty(c,resolved);
  };
+ for(const auto& declaration:src.types) {
+  auto found=aggregateTypes.find(declaration.name);
+  if(found==aggregateTypes.end())continue;
+  llvm::SmallVector<llvm::Type*,8> fields;
+  std::unordered_map<std::string,bool> memberNames;
+  for(const auto& member:declaration.members) {
+   if(member.name.empty()||memberNames.count(member.name)) {
+    fail(r.diagnostics,"Struct '"+declaration.name+"' has an empty or duplicate field name");
+    continue;
+   }
+   memberNames.emplace(member.name,true);
+   auto* fieldType=lowerType(member.type);
+   if(!fieldType||fieldType->isVoidTy()) {
+    fail(r.diagnostics,"Struct field '"+declaration.name+"."+member.name+"' has an unsupported type");
+    continue;
+   }
+   fields.push_back(fieldType);
+  }
+  if(fields.size()==declaration.members.size())found->second->setBody(fields,false);
+ }
  m.setTargetTriple(llvm::Triple(llvm::sys::getDefaultTargetTriple()));
  auto ve=ir::Verifier{}.verify(src);if(!ve.empty()){r.diagnostics=ve;r.module.reset();return r;}
  std::unordered_map<ir::SymbolId,llvm::Function*> fs;
@@ -142,6 +172,56 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
     case ir::Opcode::Binary:v=bin(b,i.text,op(0),op(1),r.diagnostics,i.location);break;
     case ir::Opcode::Call:{auto ftarget=fs.find(i.symbol);if(ftarget==fs.end()){fail(r.diagnostics,"Unresolved function call '"+i.text+"'",i.location);break;}llvm::SmallVector<llvm::Value*,8> as;for(std::size_t n=0;n<i.operands.size();++n){auto* x=op(n);if(!x)fail(r.diagnostics,"Undefined call argument",i.location);else as.push_back(x);}if(as.size()==i.operands.size()){auto* signature=ftarget->second->getFunctionType();bool matches=as.size()==signature->getNumParams();for(std::size_t n=0;matches&&n<as.size();++n)matches=as[n]->getType()==signature->getParamType(static_cast<unsigned>(n));if(!matches)fail(r.diagnostics,"Call argument count or types do not match '"+i.text+"'",i.location);else v=b.CreateCall(ftarget->second,as,ftarget->second->getReturnType()->isVoidTy()?"":"call");}break;}
     case ir::Opcode::FunctionReference:{auto ftarget=fs.find(i.symbol);if(ftarget==fs.end())fail(r.diagnostics,"Unresolved function reference",i.location);else v=ftarget->second;break;}
+    case ir::Opcode::GetMember:{
+     auto* base=op(0);
+     auto declaration=std::find_if(src.types.begin(),src.types.end(),[&](const ir::TypeDeclaration& item){return item.name==(vals.count(i.operands.empty()?ir::InvalidValue:i.operands[0])?i.type.name:std::string());});
+     (void)declaration;
+     const ir::Type* baseType=nullptr;
+     if(!i.operands.empty()) {
+      for(const auto& candidate:f.blocks)for(const auto& instruction:candidate.instructions)
+       if(instruction.result==i.operands[0])baseType=&instruction.type;
+      for(const auto& parameter:f.parameters)if(parameter.value==i.operands[0])baseType=&parameter.type;
+     }
+     const ir::TypeDeclaration* aggregate=nullptr;
+     if(baseType) {
+      auto found=std::find_if(src.types.begin(),src.types.end(),[&](const ir::TypeDeclaration& item){return item.name==baseType->name&&item.kind=="struct";});
+      if(found!=src.types.end())aggregate=&*found;
+     }
+     if(!base||!base->getType()->isPointerTy()||!aggregate||!aggregateTypes.count(aggregate->name)) {
+      fail(r.diagnostics,"Member access requires a pointer to a declared struct",i.location);break;
+     }
+     auto member=std::find_if(aggregate->members.begin(),aggregate->members.end(),[&](const ir::TypeMember& item){return item.name==i.text;});
+     if(member==aggregate->members.end()) {fail(r.diagnostics,"Unknown struct member '"+i.text+"'",i.location);break;}
+     const auto index=static_cast<unsigned>(std::distance(aggregate->members.begin(),member));
+     auto* address=b.CreateStructGEP(aggregateTypes.at(aggregate->name),base,index,i.text+".addr");
+     auto* fieldType=lowerType(member->type);
+     if(!fieldType) {fail(r.diagnostics,"Unsupported struct member type",i.location);break;}
+     v=b.CreateLoad(fieldType,address,i.text);break;
+    }
+    case ir::Opcode::SetMember:{
+     auto* base=op(0);auto* value=op(1);
+     const ir::Type* baseType=nullptr;
+     if(!i.operands.empty()) {
+      for(const auto& candidate:f.blocks)for(const auto& instruction:candidate.instructions)
+       if(instruction.result==i.operands[0])baseType=&instruction.type;
+      for(const auto& parameter:f.parameters)if(parameter.value==i.operands[0])baseType=&parameter.type;
+     }
+     const ir::TypeDeclaration* aggregate=nullptr;
+     if(baseType) {
+      auto found=std::find_if(src.types.begin(),src.types.end(),[&](const ir::TypeDeclaration& item){return item.name==baseType->name&&item.kind=="struct";});
+      if(found!=src.types.end())aggregate=&*found;
+     }
+     if(!base||!value||!base->getType()->isPointerTy()||!aggregate||!aggregateTypes.count(aggregate->name)) {
+      fail(r.diagnostics,"Member assignment requires a pointer to a declared struct",i.location);break;
+     }
+     auto member=std::find_if(aggregate->members.begin(),aggregate->members.end(),[&](const ir::TypeMember& item){return item.name==i.text;});
+     if(member==aggregate->members.end()) {fail(r.diagnostics,"Unknown struct member '"+i.text+"'",i.location);break;}
+     auto* fieldType=lowerType(member->type);
+     if(!fieldType||fieldType!=value->getType()) {fail(r.diagnostics,"Assigned value type does not match struct member '"+i.text+"'",i.location);break;}
+     const auto index=static_cast<unsigned>(std::distance(aggregate->members.begin(),member));
+     auto* address=b.CreateStructGEP(aggregateTypes.at(aggregate->name),base,index,i.text+".addr");
+     b.CreateStore(value,address);break;
+    }
     case ir::Opcode::ArrayConstruct:case ir::Opcode::EnumConstruct:case ir::Opcode::TaskConstruct:
     case ir::Opcode::TaskGet:case ir::Opcode::IndirectCall:case ir::Opcode::GetMember:
     case ir::Opcode::SetMember:case ir::Opcode::GetIndex:case ir::Opcode::SetIndex:
