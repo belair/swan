@@ -209,6 +209,7 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
     case ir::Opcode::SetMember:{
      auto* base=op(0);auto* value=op(1);
      const ir::Type* baseType=nullptr;
+     ir::Type inferredBaseType;
      if(!i.operands.empty()) {
       for(const auto& candidate:f.blocks)for(const auto& instruction:candidate.instructions)
        if(instruction.result==i.operands[0]) {
@@ -216,9 +217,8 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
         if(baseType->kind==ir::TypeKind::Unknown&&instruction.opcode==ir::Opcode::Load) {
          const auto* info=symbolInfo(instruction.symbol);
          if(info) {
-          static thread_local ir::Type inferred;
-          inferred=namedType(info->declaredType);
-          baseType=&inferred;
+          inferredBaseType=namedType(info->declaredType);
+          baseType=&inferredBaseType;
          }
         }
        }
@@ -241,8 +241,8 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
      b.CreateStore(value,address);break;
     }
     case ir::Opcode::ArrayConstruct:case ir::Opcode::EnumConstruct:case ir::Opcode::TaskConstruct:
-    case ir::Opcode::TaskGet:case ir::Opcode::IndirectCall:case ir::Opcode::GetMember:
-    case ir::Opcode::SetMember:case ir::Opcode::GetIndex:case ir::Opcode::SetIndex:
+    case ir::Opcode::TaskGet:case ir::Opcode::IndirectCall:
+    case ir::Opcode::GetIndex:case ir::Opcode::SetIndex:
     case ir::Opcode::IteratorBegin:case ir::Opcode::IteratorHasNext:case ir::Opcode::IteratorNext:
       fail(r.diagnostics,std::string("LLVM lowering does not yet implement opcode '")+ir::opcodeName(i.opcode)+"'",i.location);break;
     default:fail(r.diagnostics,std::string("Opcode requires aggregate/runtime lowering: ")+ir::opcodeName(i.opcode),i.location);break;
