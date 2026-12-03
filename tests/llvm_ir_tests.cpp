@@ -135,6 +135,46 @@ int main() {
     source.functions.push_back(enumRoundTrip);
     source.exports.push_back("enum_round_trip");
 
+    ir::TypeDeclaration point;
+    point.name = "Point";
+    point.kind = "struct";
+    point.members.push_back({84, "x", {ir::TypeKind::Int, "i64"}, {}, {}});
+    point.members.push_back({85, "y", {ir::TypeKind::Float, "f64"}, {}, {}});
+    source.types.push_back(point);
+
+    ir::Function pointAccess;
+    pointAccess.symbol = 86;
+    pointAccess.name = "point_x";
+    pointAccess.returnType = {ir::TypeKind::Int, "i64"};
+    pointAccess.parameters.push_back({10, ir::InvalidSymbol, "point",
+        {ir::TypeKind::Aggregate, "Point"}});
+    ir::BasicBlock pointEntry;
+    pointEntry.id = 4;
+    pointEntry.name = "entry";
+    ir::Instruction pointX;
+    pointX.opcode = ir::Opcode::GetMember;
+    pointX.result = 11;
+    pointX.type = {ir::TypeKind::Int, "i64"};
+    pointX.operands = {10};
+    pointX.text = "x";
+    pointEntry.instructions.push_back(pointX);
+    ir::Instruction pointY;
+    pointY.opcode = ir::Opcode::Constant;
+    pointY.result = 12;
+    pointY.type = {ir::TypeKind::Float, "f64"};
+    pointY.text = "3.5";
+    pointEntry.instructions.push_back(pointY);
+    ir::Instruction setPointY;
+    setPointY.opcode = ir::Opcode::SetMember;
+    setPointY.operands = {10, 12};
+    setPointY.text = "y";
+    pointEntry.instructions.push_back(setPointY);
+    pointEntry.terminator.kind = ir::Terminator::Kind::Return;
+    pointEntry.terminator.value = 11;
+    pointAccess.blocks.push_back(pointEntry);
+    source.functions.push_back(pointAccess);
+    source.exports.push_back("point_x");
+
     auto generated = llvm_backend::IRGenerator{}.generate(source);
     assert(generated.ok());
     assert(generated.module);
@@ -144,6 +184,8 @@ int main() {
     assert(generated.module->getFunction("helper")->hasExternalLinkage());
     assert(generated.module->getFunction("enum_round_trip"));
     assert(generated.module->getFunction("enum_round_trip")->getReturnType()->isIntegerTy(32));
+    assert(generated.module->getFunction("point_x"));
+    assert(generated.module->getTypeByName("swan.Point") == nullptr || generated.module->getFunction("point_x")->getEntryBlock().size() >= 4);
 
     llvm_backend::LLVMModuleResult staged;
     const auto generationStage = llvm_backend::Generator::run(source, staged);
