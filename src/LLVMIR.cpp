@@ -177,7 +177,17 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
      const ir::Type* baseType=nullptr;
      if(!i.operands.empty()) {
       for(const auto& candidate:f.blocks)for(const auto& instruction:candidate.instructions)
-       if(instruction.result==i.operands[0])baseType=&instruction.type;
+       if(instruction.result==i.operands[0]) {
+        baseType=&instruction.type;
+        if(baseType->kind==ir::TypeKind::Unknown&&instruction.opcode==ir::Opcode::Load) {
+         const auto* info=symbolInfo(instruction.symbol);
+         if(info) {
+          static thread_local ir::Type inferred;
+          inferred=namedType(info->declaredType);
+          baseType=&inferred;
+         }
+        }
+       }
       for(const auto& parameter:f.parameters)if(parameter.value==i.operands[0])baseType=&parameter.type;
      }
      const ir::TypeDeclaration* aggregate=nullptr;
@@ -201,7 +211,17 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
      const ir::Type* baseType=nullptr;
      if(!i.operands.empty()) {
       for(const auto& candidate:f.blocks)for(const auto& instruction:candidate.instructions)
-       if(instruction.result==i.operands[0])baseType=&instruction.type;
+       if(instruction.result==i.operands[0]) {
+        baseType=&instruction.type;
+        if(baseType->kind==ir::TypeKind::Unknown&&instruction.opcode==ir::Opcode::Load) {
+         const auto* info=symbolInfo(instruction.symbol);
+         if(info) {
+          static thread_local ir::Type inferred;
+          inferred=namedType(info->declaredType);
+          baseType=&inferred;
+         }
+        }
+       }
       for(const auto& parameter:f.parameters)if(parameter.value==i.operands[0])baseType=&parameter.type;
      }
      const ir::TypeDeclaration* aggregate=nullptr;
