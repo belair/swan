@@ -192,6 +192,18 @@ int main() {
     assert(generationStage.ready());
     assert(llvm_backend::Verifier::run(staged).ready());
 
+    ir::Module invalidStructMember = source;
+    auto& invalidMember = invalidStructMember.functions.back().blocks.front().instructions.front();
+    invalidMember.text = "missing";
+    const auto rejectedStructMember = llvm_backend::IRGenerator{}.generate(invalidStructMember);
+    assert(!rejectedStructMember.ok());
+
+    ir::Module invalidStructStore = source;
+    auto& invalidStore = invalidStructStore.functions.back().blocks.front().instructions[2];
+    invalidStore.operands[1] = 11;
+    const auto rejectedStructStore = llvm_backend::IRGenerator{}.generate(invalidStructStore);
+    assert(!rejectedStructStore.ok());
+
     ir::Module invalidAsync = source;
     invalidAsync.functions.front().isAsync = true;
     const auto rejectedAsync = llvm_backend::IRGenerator{}.generate(invalidAsync);
