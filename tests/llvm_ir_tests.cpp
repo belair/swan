@@ -185,7 +185,7 @@ int main() {
     assert(generated.module->getFunction("enum_round_trip"));
     assert(generated.module->getFunction("enum_round_trip")->getReturnType()->isIntegerTy(32));
     assert(generated.module->getFunction("point_x"));
-    assert(generated.module->getTypeByName("swan.Point") == nullptr || generated.module->getFunction("point_x")->getEntryBlock().size() >= 4);
+    assert(generated.module->getFunction("point_x")->getEntryBlock().size() >= 4);
 
     llvm_backend::LLVMModuleResult staged;
     const auto generationStage = llvm_backend::Generator::run(source, staged);
