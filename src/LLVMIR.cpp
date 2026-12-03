@@ -174,8 +174,6 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
     case ir::Opcode::FunctionReference:{auto ftarget=fs.find(i.symbol);if(ftarget==fs.end())fail(r.diagnostics,"Unresolved function reference",i.location);else v=ftarget->second;break;}
     case ir::Opcode::GetMember:{
      auto* base=op(0);
-     auto declaration=std::find_if(src.types.begin(),src.types.end(),[&](const ir::TypeDeclaration& item){return item.name==(vals.count(i.operands.empty()?ir::InvalidValue:i.operands[0])?i.type.name:std::string());});
-     (void)declaration;
      const ir::Type* baseType=nullptr;
      if(!i.operands.empty()) {
       for(const auto& candidate:f.blocks)for(const auto& instruction:candidate.instructions)
