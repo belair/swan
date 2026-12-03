@@ -175,6 +175,7 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
     case ir::Opcode::GetMember:{
      auto* base=op(0);
      const ir::Type* baseType=nullptr;
+     ir::Type inferredBaseType;
      if(!i.operands.empty()) {
       for(const auto& candidate:f.blocks)for(const auto& instruction:candidate.instructions)
        if(instruction.result==i.operands[0]) {
@@ -182,9 +183,8 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
         if(baseType->kind==ir::TypeKind::Unknown&&instruction.opcode==ir::Opcode::Load) {
          const auto* info=symbolInfo(instruction.symbol);
          if(info) {
-          static thread_local ir::Type inferred;
-          inferred=namedType(info->declaredType);
-          baseType=&inferred;
+          inferredBaseType=namedType(info->declaredType);
+          baseType=&inferredBaseType;
          }
         }
        }
