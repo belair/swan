@@ -59,8 +59,19 @@ std::size_t sourceBlockEnd(const mir::BasicBlock& block) {
 } // namespace
 
 void InternalOperationGenerator::run(const mir::Module& module, Plan& plan) {
-    (void)module;
-    plan.operations.clear();
+    // Initialization, destruction, and lifetime planners have already emitted
+    // concrete operations. This stage is intentionally non-destructive: it
+    // validates the function association without discarding the plan.
+    for (const auto& operation : plan.operations) {
+        const auto function = std::find_if(module.functions.begin(), module.functions.end(),
+            [&](const mir::Function& candidate) { return candidate.name == operation.function; });
+        if (function == module.functions.end()) {
+            plan.diagnostics.push_back({
+                "CMM operation references an unknown MIR function",
+                operation.function, operation.block, operation.local
+            });
+        }
+    }
 }
 
 void InitializationPlanner::run(const mir::Module& module, Plan& plan) {
