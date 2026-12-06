@@ -599,6 +599,20 @@ int main() {
     someValue.text = "Some";
     someValue.symbol = 93;
     someEntry.instructions.push_back(someValue);
+    ir::Instruction somePattern;
+    somePattern.opcode = ir::Opcode::EnumConstruct;
+    somePattern.result = 4;
+    somePattern.type = {ir::TypeKind::Aggregate, "Maybe"};
+    somePattern.text = "Some";
+    somePattern.symbol = 93;
+    someEntry.instructions.push_back(somePattern);
+    ir::Instruction compareSome;
+    compareSome.opcode = ir::Opcode::Binary;
+    compareSome.result = 5;
+    compareSome.type = {ir::TypeKind::Bool, "bool"};
+    compareSome.operands = {3, 4};
+    compareSome.text = "==";
+    someEntry.instructions.push_back(compareSome);
     someEntry.terminator.kind = ir::Terminator::Kind::Return;
     someEntry.terminator.value = 3;
     makeSome.blocks.push_back(someEntry);
@@ -606,6 +620,7 @@ int main() {
     auto payloadEnumGenerated = llvm_backend::IRGenerator{}.generate(payloadEnumSource);
     assert(payloadEnumGenerated.ok());
     assert(payloadEnumGenerated.module->getFunction("__swan_enum_new"));
+    assert(payloadEnumGenerated.module->getFunction("__swan_enum_equal"));
 
     ir::Module invalidAsync = source;
     invalidAsync.functions.front().isAsync = true;
