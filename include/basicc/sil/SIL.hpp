@@ -49,8 +49,12 @@ struct BasicBlock {
     Terminator terminator;
 };
 struct Function {
+    std::uint32_t symbol{0};
     std::string name;
     Type returnType{};
+    bool isAsync{false};
+    bool isGenericTemplate{false};
+    std::vector<std::string> genericParameters;
     std::vector<BasicBlock> blocks;
     ValueId nextValue{1};
 };
