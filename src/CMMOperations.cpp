@@ -618,51 +618,15 @@ LoweringResult Lowering::apply(const mir::Module& mirModule, const Plan& plan,
         if (allocation.type.kind == ir::TypeKind::String ||
             allocation.type.kind == ir::TypeKind::Array ||
             allocation.type.kind == ir::TypeKind::Task ||
-            allocation.type.kind == ir::TypeKind::Iterator) {
-            if (nextValue > static_cast<std::uint64_t>(std::numeric_limits<ir::ValueId>::max())) {
-                result.diagnostics.push_back({"IR value identifier space exhausted in CMM drop function",
-                                              allocation.function, allocation.block});
-                return ir::InvalidSymbol;
-            }
+            allocation.type.kind == ir::TypeKind::Iterator ||
+            allocation.type.kind == ir::TypeKind::Aggregate) {
             addRelease(storedValue);
-        } else if (allocation.type.kind == ir::TypeKind::Aggregate) {
-            auto declaration = std::find_if(mirModule.types.begin(), mirModule.types.end(),
-                [&](const ir::TypeDeclaration& item) {
-                    return item.name == allocation.type.name && item.kind == "struct";
-                });
-            if (declaration == mirModule.types.end()) {
-                result.diagnostics.push_back({
-                    "cannot generate heap destructor without a struct layout: " +
-                        allocation.type.name,
-                    allocation.function, allocation.block
-                });
-                return ir::InvalidSymbol;
-            }
-            for (const auto& member : declaration->members) {
-                std::unordered_set<std::string> active;
-                if (!typeNeedsDrop(mirModule, member.type, active)) continue;
-                if (member.type.kind == ir::TypeKind::Enum) {
-                    result.diagnostics.push_back({
-                        "automatic destruction of enum payloads is not yet representable in IR",
-                        allocation.function, allocation.block
-                    });
-                    return ir::InvalidSymbol;
-                }
-                if (nextValue > static_cast<std::uint64_t>(std::numeric_limits<ir::ValueId>::max())) {
-                    result.diagnostics.push_back({"IR value identifier space exhausted in CMM drop function",
-                                                  allocation.function, allocation.block});
-                    return ir::InvalidSymbol;
-                }
-                const ir::ValueId value = static_cast<ir::ValueId>(nextValue++);
-                ir::Instruction getMember;
-                getMember.opcode = ir::Opcode::GetMember;
-                getMember.result = value;
-                getMember.type = member.type;
-                getMember.operands = {storedValue};
-                getMember.text = member.name;
-                entry.instructions.push_back(std::move(getMember));
-                addRelease(value);
-            }
+        } else if (allocation.type.kind == ir::TypeKind::Enum) {
+            result.diagnostics.push_back({
+                "automatic destruction of enum payloads is not yet representable in IR",
+                allocation.function, allocation.block
+            });
+            return ir::InvalidSymbol;
         } else {
             result.diagnostics.push_back({"unsupported CMM heap destructor type: " +
                                           allocation.type.name,
