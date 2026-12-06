@@ -57,6 +57,7 @@ struct InternalOperation {
     std::size_t statementIndex{0};
     mir::LocalId local{mir::InvalidLocal};
     InternalOperationKind kind{InternalOperationKind::Initialize};
+    std::size_t sourceInstructionIndex{static_cast<std::size_t>(-1)};
 };
 
 struct Plan {
@@ -154,6 +155,17 @@ public:
 class Verifier {
 public:
     static std::vector<Diagnostic> verify(const mir::Module& module, const Plan& plan);
+};
+
+struct LoweringResult {
+    std::vector<Diagnostic> diagnostics;
+    bool ok() const noexcept { return diagnostics.empty(); }
+};
+
+class Lowering {
+public:
+    static LoweringResult apply(const mir::Module& mirModule, const Plan& plan,
+                                ir::Module& irModule);
 };
 
 class Pipeline {
