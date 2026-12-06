@@ -389,6 +389,39 @@ CompilationResult Compiler::compile(
         }
     }
 
+    const pipeline::StageResult silGenerated =
+        sil::Generator::run(result.thirModule, result.module, result.silModule);
+    if (!silGenerated.ready()) {
+        for (const std::string& message : silGenerated.diagnostics)
+            result.diagnostics.push_back({
+                CompilationStage::SILGeneration, filename, message, {}
+            });
+        result.silModule = sil::Module{};
+        return result;
+    }
+    const pipeline::StageResult silVerified = sil::Verifier::runStage(result.silModule);
+    if (!silVerified.ready()) {
+        for (const std::string& message : silVerified.diagnostics)
+            result.diagnostics.push_back({
+                CompilationStage::SILVerification, filename, message, {}
+            });
+        result.silModule = sil::Module{};
+        return result;
+    }
+    const sil::OptimizationResult silOptimized = sil::Optimizer::run(result.silModule);
+    if (!silOptimized.ok()) {
+        for (const sil::Diagnostic& diagnostic : silOptimized.diagnostics)
+            result.diagnostics.push_back({
+                CompilationStage::SILOptimization, filename,
+                diagnostic.message + " in " + diagnostic.function, {}
+            });
+        result.silModule = sil::Module{};
+        return result;
+    }
+    result.statistics.silFunctionCount = result.silModule.functions.size();
+    for (const auto& function : result.silModule.functions)
+        result.statistics.silBlockCount += function.blocks.size();
+
     ir::Optimizer optimizer;
     ir::OptimizationResult optimized = optimizer.optimize(
         result.module, options_.optimizationLevel, !options_.verifyIR);
@@ -512,6 +545,9 @@ const char* compilationStageName(CompilationStage stage) noexcept {
     case CompilationStage::THIRVerification: return "THIR verification";
     case CompilationStage::TraitResolution: return "trait resolution";
     case CompilationStage::IRGeneration: return "IR generation";
+    case CompilationStage::SILGeneration: return "SIL generation";
+    case CompilationStage::SILVerification: return "SIL verification";
+    case CompilationStage::SILOptimization: return "SIL optimization";
     case CompilationStage::Monomorphization: return "monomorphization";
     case CompilationStage::IRVerification: return "IR verification";
     case CompilationStage::ModuleResolution: return "module resolution";
