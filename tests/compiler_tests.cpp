@@ -1,6 +1,8 @@
 #include "basicc/Compiler.hpp"
 
 #include <cassert>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <string>
 
@@ -51,6 +53,30 @@ int main() {
             std::cerr << diagnostic.message << "\n";
     }
     assert(genericResult.ok());
+
+    const auto moduleRoot = std::filesystem::temp_directory_path() / "swan-module-resolution-test";
+    std::filesystem::create_directories(moduleRoot);
+    {
+        std::ofstream helper(moduleRoot / "helper.swan", std::ios::binary);
+        helper << "fn addOne(value Int) -> Int\n"
+                  "    return value + 1\n";
+    }
+    basicc::CompilerOptions moduleOptions;
+    moduleOptions.moduleSearchPaths.push_back(moduleRoot.string());
+    basicc::Compiler moduleCompiler(moduleOptions);
+    const auto importedModule = moduleCompiler.compile(
+        "import helper\n"
+        "fn main() -> Int\n"
+        "    return addOne(41)\n",
+        "module-entry.swan"
+    );
+    if (!importedModule.ok()) {
+        for (const auto& diagnostic : importedModule.diagnostics)
+            std::cerr << diagnostic.filename << ": " << diagnostic.message << "\n";
+    }
+    assert(importedModule.ok());
+    assert(importedModule.statistics.functionCount >= 2);
+    std::filesystem::remove_all(moduleRoot);
     assert(genericResult.hirModule.root != basicc::hir::InvalidNode);
     assert(genericResult.thirModule.root != basicc::hir::InvalidNode);
     assert(genericResult.statistics.thirNodeCount == genericResult.statistics.hirNodeCount);
