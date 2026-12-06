@@ -140,13 +140,13 @@ struct FunctionBuilder {
             for (const auto& instruction : block.instructions) {
                 if (!producesValue(instruction) || !instruction.result) continue;
                 if (values.count(instruction.result)) {
-                    diagnostics.push_back({"duplicate source value while constructing MIR", source.name, from.id});
+                    diagnostics.push_back({"duplicate source value while constructing MIR", source.name, block.id});
                     continue;
                 }
                 LocalId destination = addLocal("v" + std::to_string(instruction.result),
                                                 instructionType(instruction), false, instruction.symbol);
                 if (!destination) {
-                    diagnostics.push_back({"MIR local identifier space exhausted", source.name, from.id});
+                    diagnostics.push_back({"MIR local identifier space exhausted", source.name, block.id});
                     continue;
                 }
                 values.emplace(instruction.result, destination);
