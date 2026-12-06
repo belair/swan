@@ -37,7 +37,7 @@ int main() {
     __swan_retain(nullptr);
     assert(destroyed == 2);
 
-    void* array = __swan_array_new(3, sizeof(int));
+    void* array = __swan_array_new(3, sizeof(int), nullptr, nullptr);
     assert(array != nullptr);
     const int first = 11;
     const int secondValue = 22;
