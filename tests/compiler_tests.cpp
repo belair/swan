@@ -93,6 +93,19 @@ int main() {
             std::cerr << diagnostic.filename << ": " << diagnostic.message << "\n";
     }
     assert(mathResult.ok());
+
+    const auto stdResult = mathCompiler.compile(
+        "import std\n"
+        "fn main()\n"
+        "    std.println(\"Swan\")\n"
+        "    std.assert(true)\n",
+        "std-entry.swan"
+    );
+    if (!stdResult.ok()) {
+        for (const auto& diagnostic : stdResult.diagnostics)
+            std::cerr << diagnostic.filename << ": " << diagnostic.message << "\n";
+    }
+    assert(stdResult.ok());
 #endif
     assert(genericResult.hirModule.root != basicc::hir::InvalidNode);
     assert(genericResult.thirModule.root != basicc::hir::InvalidNode);
