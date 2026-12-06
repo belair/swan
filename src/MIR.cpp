@@ -150,6 +150,9 @@ struct FunctionBuilder {
                     continue;
                 }
                 values.emplace(instruction.result, destination);
+                if (instruction.opcode == ir::Opcode::Allocate) {
+                    if (auto* local = output.local(destination)) local->storageAddress = true;
+                }
             }
         }
         for (std::size_t b = 0; b < source.blocks.size(); ++b) {
