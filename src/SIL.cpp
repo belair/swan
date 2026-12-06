@@ -20,6 +20,29 @@ bool produces(const Instruction& instruction) {
  default: return true;
  }
 }
+bool sameType(const Type& left, const Type& right) {
+ if (left.kind != right.kind) return false;
+ switch (left.kind) {
+ case TypeKind::Int:
+ case TypeKind::Float: {
+  auto width = [](const std::string& name) {
+   std::size_t first = name.find_first_of("0123456789");
+   if (first == std::string::npos) return std::size_t{0};
+   std::size_t last = first;
+   while (last < name.size() && name[last] >= '0' && name[last] <= '9') ++last;
+   try { return static_cast<std::size_t>(std::stoul(name.substr(first, last - first))); }
+   catch (...) { return std::size_t{0}; }
+  };
+  const auto a = width(left.name), b = width(right.name);
+  return !a || !b || a == b;
+ }
+ case TypeKind::Aggregate: case TypeKind::Enum: case TypeKind::Pointer:
+ case TypeKind::Array: case TypeKind::Task: case TypeKind::Iterator:
+  return left.name == right.name;
+ default:
+  return true;
+ }
+}
 bool removable(const Instruction& i) {
  if(i.sideEffect||i.mayTrap)return false;
  switch(i.opcode){case Opcode::Constant:case Opcode::Parameter:case Opcode::Undef:case Opcode::Unary:case Opcode::Binary:case Opcode::Cast:case Opcode::Phi:case Opcode::GetField:case Opcode::GetIndex:case Opcode::Array:case Opcode::Tuple:case Opcode::Enum:case Opcode::FunctionReference:case Opcode::IteratorHasNext:return i.result!=0;default:return false;}
