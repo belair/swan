@@ -1,0 +1,203 @@
+name: 1B Binary Search Cross-Language Benchmark
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "benchmarks/binary_search_1b.*"
+      - ".github/workflows/binary-search-1b-benchmark.yml"
+      - "src/**"
+      - "runtime/**"
+      - "tools/swanc.cpp"
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install native toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes clang cmake ninja-build llvm-dev lld
+
+      - name: Set up language toolchains
+        uses: actions/setup-go@v5
+        with:
+          go-version: "stable"
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: swift-actions/setup-swift@v2
+        with:
+          swift-version: "6.1"
+
+      - name: Build Swan compiler
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --target swanc --parallel 2
+
+      - name: Compile all implementations and measure compile plus link
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/binary-search-results
+          measure_compile() {
+            local key="$1"; shift
+            local start finish
+            start=$(date +%s%N)
+            "$@"
+            finish=$(date +%s%N)
+            awk -v a="$start" -v b="$finish" 'BEGIN { printf "%.6f\\n", (b-a)/1000000000 }' > "build/binary-search-results/$key.compile_seconds"
+          }
+
+          measure_compile swan ./build/swanc -O2 benchmarks/binary_search_1b.swan -o build/binary_search_swan
+          measure_compile rust rustc --edition=2021 -C opt-level=3 -C codegen-units=1 benchmarks/binary_search_1b.rs -o build/binary_search_rust
+          measure_compile go go build -trimpath -ldflags="-s -w" -o build/binary_search_go benchmarks/binary_search_1b.go
+          measure_compile cpp clang++ -std=c++20 -O3 -DNDEBUG benchmarks/binary_search_1b.cpp -o build/binary_search_cpp
+          measure_compile c clang -std=c17 -O3 -DNDEBUG benchmarks/binary_search_1b.c -o build/binary_search_c
+          measure_compile swift swiftc -O benchmarks/binary_search_1b.swift -o build/binary_search_swift
+
+      - name: Run five identical workloads and sample RSS
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import os
+          import statistics
+          import subprocess
+          import time
+          from pathlib import Path
+
+          root = Path("build/binary-search-results")
+          programs = [
+              ("Swan", "swan", "build/binary_search_swan"),
+              ("Go", "go", "build/binary_search_go"),
+              ("Rust", "rust", "build/binary_search_rust"),
+              ("C++", "cpp", "build/binary_search_cpp"),
+              ("C", "c", "build/binary_search_c"),
+              ("Swift", "swift", "build/binary_search_swift"),
+          ]
+
+          expected = None
+          all_results = []
+          for language, key, executable in programs:
+              times, peaks, floors = [], [], []
+              for run in range(5):
+                  start = time.perf_counter_ns()
+                  proc = subprocess.Popen([executable], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                  pid = proc.pid
+                  rss_samples = []
+                  while proc.poll() is None:
+                      try:
+                          with open(f"/proc/{pid}/status") as status:
+                              for line in status:
+                                  if line.startswith("VmRSS:"):
+                                      rss_samples.append(int(line.split()[1]) * 1024)
+                                      break
+                      except FileNotFoundError:
+                          pass
+                      time.sleep(0.001)
+                  stdout, stderr = proc.communicate()
+                  elapsed = (time.perf_counter_ns() - start) / 1_000_000_000
+                  if proc.returncode != 0:
+                      raise SystemExit(f"{language} run {run+1} failed: {stderr}")
+                  output = stdout.strip()
+                  if not output.startswith("checksum="):
+                      raise SystemExit(f"{language} produced invalid output: {output!r}")
+                  if expected is None:
+                      expected = output
+                  elif output != expected:
+                      raise SystemExit(f"checksum mismatch: {language}={output}, expected={expected}")
+                  if not rss_samples:
+                      raise SystemExit(f"RSS sampler captured no samples for {language}")
+                  times.append(elapsed)
+                  peaks.append(max(rss_samples))
+                  floors.append(min(rss_samples))
+
+              all_results.append({
+                  "language": language,
+                  "compile_seconds": float((root / f"{key}.compile_seconds").read_text()),
+                  "runtime_runs_seconds": times,
+                  "runtime_median_seconds": statistics.median(times),
+                  "runtime_min_seconds": min(times),
+                  "runtime_max_seconds": max(times),
+                  "peak_rss_mib_median": statistics.median(peaks) / (1024 * 1024),
+                  "lowest_rss_mib_median": statistics.median(floors) / (1024 * 1024),
+                  "checksum": expected,
+                  "validation": "PASS",
+              })
+
+          winners = {
+              "runtime": min(all_results, key=lambda r: r["runtime_median_seconds"]),
+              "compile": min(all_results, key=lambda r: r["compile_seconds"]),
+              "peak_memory": min(all_results, key=lambda r: r["peak_rss_mib_median"]),
+              "lowest_memory": min(all_results, key=lambda r: r["lowest_rss_mib_median"]),
+          }
+          report = {
+              "workload": "1,000,000 binary searches over a sorted virtual dataset of 1,000,000,000 signed 64-bit integers (value[index] = index)",
+              "queries_per_run": 1_000_000,
+              "dataset_elements": 1_000_000_000,
+              "dataset_representation": "virtual identity sequence; no 4 GB array allocation",
+              "query_sequence": "same deterministic Park-Miller sequence in every implementation",
+              "runs_per_language": 5,
+              "timing_unit": "seconds",
+              "memory_unit": "MiB RSS sampled from /proc every 1 ms",
+              "results": all_results,
+              "winners": {k: v["language"] for k, v in winners.items()},
+          }
+          (root / "comparison.json").write_text(json.dumps(report, indent=2) + "\\n")
+
+          lines = [
+              "# 1B Binary Search Benchmark Results",
+              "",
+              "## WINNER — FASTEST RUNTIME",
+              f"# {winners['runtime']['language']} — {winners['runtime']['runtime_median_seconds']:.6f} seconds",
+              "",
+              "## WINNER — FASTEST COMPILATION",
+              f"# {winners['compile']['language']} — {winners['compile']['compile_seconds']:.6f} seconds",
+              "",
+              "## WINNER — LOWEST PEAK MEMORY",
+              f"# {winners['peak_memory']['language']} — {winners['peak_memory']['peak_rss_mib_median']:.2f} MiB",
+              "",
+              "## WINNER — LOWEST OBSERVED MEMORY",
+              f"# {winners['lowest_memory']['language']} — {winners['lowest_memory']['lowest_rss_mib_median']:.2f} MiB",
+              "",
+              "## Full comparison",
+              "",
+              "| Language | Compile + link (s) | Runtime median (s) | Peak RSS (MiB) | Lowest RSS (MiB) |",
+              "|---|---:|---:|---:|---:|",
+          ]
+          for r in all_results:
+              lines.append(f"| {r['language']} | {r['compile_seconds']:.6f} | {r['runtime_median_seconds']:.6f} | {r['peak_rss_mib_median']:.2f} | {r['lowest_rss_mib_median']:.2f} |")
+          lines += ["", f"All implementations returned {expected}; all 30 runs passed validation.", "", "## Runtime samples", ""]
+          for r in all_results:
+              lines.append(f"- **{r['language']}:** " + ", ".join(f"{x:.6f}" for x in r["runtime_runs_seconds"]) + " seconds")
+          lines += [
+              "",
+              "## Methodology and interpretation",
+              "",
+              "The dataset is a virtual sorted sequence containing exactly one billion integers: value at index i equals i. This preserves the binary-search comparison and branch workload while avoiding an artificial 4 GB allocation. Memory figures therefore measure each process/runtime overhead, not the memory cost of a materialized one-billion-element array.",
+              "",
+              "Each run performs one million lower-bound searches with the same deterministic targets. Runtime includes process startup and output. Compilation includes compiler startup and native linking. RSS is sampled from /proc at 1 ms intervals; very short-lived peaks between samples may be missed. Lowest RSS is the minimum observed sample while the process was running, not an idle-system measurement.",
+              "",
+              "All languages are built with optimized release settings. Compiler flags differ by toolchain and are listed in the workflow.",
+              "",
+          ]
+          (root / "comparison.md").write_text("\\n".join(lines))
+          print("\\n".join(lines))
+          PY
+
+      - name: Upload benchmark report
+        uses: actions/upload-artifact@v4
+        with:
+          name: swan-1b-binary-search-comparison
+          path: build/binary-search-results/comparison.*
+          if-no-files-found: error
