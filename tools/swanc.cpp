@@ -210,6 +210,9 @@ int compileSource(const std::string& filename, const Options& options) {
     }
 
     basicc::linker::LinkRequest request;
+#ifdef SWAN_LINKER_DRIVER
+    request.driver = SWAN_LINKER_DRIVER;
+#endif
     request.outputPath = outputPath;
     request.objectFiles.push_back(temporaryObject.string());
 #ifdef SWAN_RUNTIME_LIBRARY_PATH
