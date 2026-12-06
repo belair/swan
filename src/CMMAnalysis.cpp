@@ -159,8 +159,7 @@ std::size_t alignTo(std::size_t value, std::size_t alignment) {
     return value + padding;
 }
 
-Layout layoutType(const mir::Module& module, const ir::Type& type,
-                  std::unordered_set<std::string>& active) {
+Layout layoutType(const ir::Type& type) {
     switch (type.kind) {
     case ir::TypeKind::Void: return {0, 1, true};
     case ir::TypeKind::Bool: return {1, 1, true};
@@ -525,8 +524,7 @@ void AggregateLayout::run(const mir::Module& module, AnalysisResult& result) {
             auto* item = findFacts(facts, local.id);
             if (!item) continue;
             const ir::Type type = resolvedType(module, local);
-            std::unordered_set<std::string> active;
-            const Layout layout = layoutType(module, type, active);
+            const Layout layout = layoutType(type);
             item->size = layout.size;
             item->alignment = std::max<std::size_t>(1, layout.alignment);
             if (!layout.valid && type.kind == ir::TypeKind::Aggregate)
