@@ -12,7 +12,8 @@ void __swan_retain(void* object);
 void __swan_release(void* object);
 void __swan_destroy(void* object);
 
-void* __swan_array_new(uint64_t count, uint64_t element_size);
+void* __swan_array_new(uint64_t count, uint64_t element_size,
+                       void (*retain)(void*), void (*release)(void*));
 void __swan_array_set(void* array, uint64_t index, const void* value);
 void __swan_array_get(void* array, uint64_t index, void* output);
 uint64_t __swan_array_length(void* array);
