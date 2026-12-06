@@ -496,9 +496,13 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
      }
      auto* bytePointer = llvm::PointerType::getUnqual(c);
      llvm::SmallVector<llvm::Type*, 1> parameters{bytePointer};
+     auto* i32 = llvm::Type::getInt32Ty(c);
      auto* hasNext = runtimeFunction("__swan_iterator_has_next",
-                                     llvm::Type::getInt1Ty(c), parameters, i.location);
-     if (hasNext) v = b.CreateCall(hasNext, {iterator}, "iterator.has.next");
+                                     i32, parameters, i.location);
+     if (hasNext) {
+      auto* rawResult = b.CreateCall(hasNext, {iterator}, "iterator.has.next.raw");
+      v = b.CreateICmpNE(rawResult, llvm::ConstantInt::get(i32, 0), "iterator.has.next");
+     }
      break;
     }
     case ir::Opcode::IteratorNext: {
