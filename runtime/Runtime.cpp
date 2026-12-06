@@ -6,7 +6,6 @@
 #include <limits>
 #include <cstdlib>
 #include <cstring>
-#include <cstring>
 
 namespace {
 
@@ -50,6 +49,8 @@ void destroyArray(void* object) {
 
 void destroyEnum(void* object) {
     auto* value = static_cast<SwanEnum*>(object);
+    // Either allocation may succeed independently. Always free both buffers,
+    // including the partial-construction path when the other allocation fails.
     if (value->payload && value->managed) {
         for (std::size_t index = 0; index < value->payloadCount; ++index) {
             if (!value->managed[index]) continue;
@@ -281,7 +282,7 @@ extern "C" char* __swan_string_concat(const char* left, const char* right) {
     if (!right) right = "";
     const std::size_t leftLength = std::strlen(left);
     const std::size_t rightLength = std::strlen(right);
-    if (rightLength > std::numeric_limits<std::size_t>::max() - leftLength - 1)
+    if (leftLength == std::numeric_limits<std::size_t>::max() ||\n        rightLength > std::numeric_limits<std::size_t>::max() - leftLength - 1)
         return nullptr;
     const std::size_t length = leftLength + rightLength;
     auto* result = static_cast<char*>(
