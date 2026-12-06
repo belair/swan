@@ -89,6 +89,20 @@ int main() {
     __swan_task_get(task, nullptr, 0);
     __swan_release(task);
 
+    void* ownedTaskValue = __swan_allocate(sizeof(int), destroyObject);
+    assert(ownedTaskValue != nullptr);
+    void* managedTask = __swan_task_new(
+        &ownedTaskValue, sizeof(ownedTaskValue), __swan_retain, __swan_release
+    );
+    assert(managedTask != nullptr);
+    __swan_release(ownedTaskValue);
+    void* awaitedTaskValue = nullptr;
+    __swan_task_get(managedTask, &awaitedTaskValue, sizeof(awaitedTaskValue));
+    assert(awaitedTaskValue != nullptr);
+    __swan_release(awaitedTaskValue);
+    __swan_release(managedTask);
+    assert(destroyed == 4);
+
     char* joined = __swan_string_concat("swan", "lang");
     assert(joined != nullptr);
     assert(__swan_string_length(joined) == 8);
