@@ -13,6 +13,7 @@ void __swan_release(void* object);
 void __swan_destroy(void* object);
 void __swan_print(const char* value);
 void __swan_log(const char* value);
+void __swan_panic(const char* message);
 char* __swan_string_concat(const char* left, const char* right);
 int __swan_string_compare(const char* left, const char* right);
 uint64_t __swan_string_length(const char* value);
