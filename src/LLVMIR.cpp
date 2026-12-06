@@ -300,8 +300,13 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
      if(as.size()==i.operands.size()){
       auto* signature=callee->getFunctionType();
       bool matches=as.size()==signature->getNumParams();
-      for(std::size_t n=0;matches&&n<as.size();++n)
-       matches=as[n]->getType()==signature->getParamType(static_cast<unsigned>(n));
+      for(std::size_t n=0;matches&&n<as.size();++n) {
+       auto* expected=signature->getParamType(static_cast<unsigned>(n));
+       if(as[n]->getType()!=expected && as[n]->getType()->isPointerTy() &&
+          expected->isPointerTy())
+        as[n]=b.CreateBitCast(as[n],expected,"call.pointer.argument");
+       matches=as[n]->getType()==expected;
+      }
       if(!matches)fail(r.diagnostics,"Call argument count or types do not match '"+i.text+"'",i.location);
       else {
        v=b.CreateCall(callee,as,callee->getReturnType()->isVoidTy()?"":"call");
