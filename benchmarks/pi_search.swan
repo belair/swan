@@ -1,6 +1,5 @@
 # Pi digit search benchmark.
-# The benchmark workload is Swan; stdin contains exactly 1,000,000 decimal
-# digits after the decimal point, one byte per digit.
+# stdin contains exactly 1,000,000 decimal digits after the decimal point.
 
 extern fn getchar() -> int
 extern fn printf(format str, value int) -> int
@@ -10,17 +9,18 @@ fn main() -> int
     var index int = 0
     var found int = -1
 
-    while index < 1000000 && found == -1
+    while index < 1000000
         let digit int = getchar()
         window = (window % 1000000) * 10 + digit - 48
 
-        if index >= 6 && window == 8258901
-            found = index - 6
+        if index >= 6
+            if window == 8258901
+                if found == -1
+                    found = index - 6
 
         index += 1
 
-    # -1 is the expected result for this pattern in the first million digits.
-    printf("match_index=%lld\n", found)
+    printf("match_index=%lld\\n", found)
 
     if found == -1
         return 0
