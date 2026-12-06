@@ -1,0 +1,121 @@
+name: Ten-Element Quick Sort Throughput
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "benchmarks/quicksort10.*"
+      - ".github/workflows/quicksort10-benchmark.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install toolchains
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes clang cmake ninja-build llvm-dev lld golang
+          rustup toolchain install stable
+          rustup default stable
+
+      - name: Build Swan compiler
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --target swanc --parallel 2
+
+      - name: Compile benchmark programs
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/quicksort-results
+          measure_compile() {
+            local name="$1"; shift
+            local start end
+            start=$(date +%s%N)
+            "$@"
+            end=$(date +%s%N)
+            awk -v a="$start" -v b="$end" 'BEGIN { printf "%.6f\n", (b-a)/1000000000 }' > "build/quicksort-results/$name.compile_seconds"
+          }
+          measure_compile swan ./build/swanc -O2 benchmarks/quicksort10.swan -o build/quicksort_swan
+          measure_compile rust rustc --edition=2021 -C opt-level=2 -C codegen-units=1 benchmarks/quicksort10.rs -o build/quicksort_rust
+          measure_compile go go build -trimpath -ldflags="-s -w" -o build/quicksort_go benchmarks/quicksort10.go
+          measure_compile javascript node --check benchmarks/quicksort10.js
+          measure_compile python python3 -m py_compile benchmarks/quicksort10.py
+
+      - name: Run each benchmark for ten seconds
+        shell: bash
+        run: |
+          set -euo pipefail
+          run_one() {
+            local name="$1"; shift
+            local start end elapsed output count checksum
+            start=$(date +%s%N)
+            timeout 20s "$@" > "build/quicksort-results/$name.output"
+            end=$(date +%s%N)
+            elapsed=$(awk -v a="$start" -v b="$end" 'BEGIN { printf "%.6f", (b-a)/1000000000 }')
+            count=$(sed -n 's/^sorts=//p' "build/quicksort-results/$name.output")
+            checksum=$(sed -n 's/^checksum=//p' "build/quicksort-results/$name.output")
+            test -n "$count" && test -n "$checksum"
+            test "$checksum" -eq "$((count * 94))"
+            printf '%s\n' "$elapsed" > "build/quicksort-results/$name.elapsed_seconds"
+            printf '%s\n' "$count" > "build/quicksort-results/$name.sorts"
+          }
+          run_one swan ./build/quicksort_swan
+          run_one rust ./build/quicksort_rust
+          run_one go ./build/quicksort_go
+          run_one javascript node benchmarks/quicksort10.js
+          run_one python python3 benchmarks/quicksort10.py
+
+      - name: Generate benchmark report
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          root = Path("build/quicksort-results")
+          languages = ["swan", "rust", "go", "python", "javascript"]
+          rows = []
+          for name in languages:
+              elapsed = float((root / f"{name}.elapsed_seconds").read_text())
+              count = int((root / f"{name}.sorts").read_text())
+              compile_file = root / f"{name}.compile_seconds"
+              compile_seconds = float(compile_file.read_text()) if compile_file.exists() else None
+              rows.append({
+                  "language": name, "sorts": count, "elapsed_seconds": elapsed,
+                  "sorts_per_second": count / elapsed,
+                  "compile_seconds": compile_seconds, "validation": "PASS"
+              })
+          rows.sort(key=lambda row: row["sorts"], reverse=True)
+          report = {
+              "workload": "Quick Sort, 10 integers, repeated for 10 seconds per language",
+              "input": [91, 7, 42, 3, 88, 16, 55, 1, 73, 29],
+              "algorithm": "In-place recursive quicksort with tail-recursion elimination",
+              "timing_unit": "seconds",
+              "results": rows,
+          }
+          (root / "results.json").write_text(json.dumps(report, indent=2) + "\n")
+          lines = [
+              "# 10-Element Quick Sort Benchmark",
+              "",
+              "| Rank | Language | Successful sorts | Elapsed (s) | Sorts/second | Compile/check (s) |",
+              "|---:|---|---:|---:|---:|---:|",
+          ]
+          for rank, row in enumerate(rows, 1):
+              compile_text = "N/A" if row["compile_seconds"] is None else f'{row["compile_seconds"]:.6f}'
+              lines.append(f'| {rank} | {row["language"]} | {row["sorts"]:,} | {row["elapsed_seconds"]:.6f} | {row["sorts_per_second"]:,.2f} | {compile_text} |')
+          lines += ["", "All programs validated sorted output on every iteration. Check/compile time for interpreted languages is syntax validation only and is not directly comparable to native compilation."]
+          (root / "results.md").write_text("\n".join(lines) + "\n")
+          print("\n".join(lines))
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: quicksort-10-throughput-results
+          path: build/quicksort-results/
+          if-no-files-found: error
