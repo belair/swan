@@ -26,6 +26,7 @@ enum class CompilationStage {
     IRGeneration,
     Monomorphization,
     IRVerification,
+    ModuleResolution,
     Optimization,
     MIRConstruction,
     MIRVerification,
@@ -46,6 +47,7 @@ struct CompilerDiagnostic {
 struct CompilerOptions {
     ir::OptimizationLevel optimizationLevel{ir::OptimizationLevel::Basic};
     bool verifyIR{true};
+    std::vector<std::string> moduleSearchPaths;
 };
 
 struct CompilationStatistics {
