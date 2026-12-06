@@ -42,6 +42,50 @@ pipeline::StageResult Optimizer::run(LLVMModuleResult& result, unsigned optimiza
         return stage;
     }
 
+    if (llvm::InitializeNativeTarget() ||
+        llvm::InitializeNativeTargetAsmPrinter() ||
+        llvm::InitializeNativeTargetAsmParser()) {
+        stage.state = pipeline::StageState::Failed;
+        stage.diagnostics.emplace_back("LLVM target initialization failed before optimization");
+        return stage;
+    }
+    const std::string targetTriple = result.module->getTargetTriple().empty()
+        ? llvm::sys::getDefaultTargetTriple() : result.module->getTargetTriple();
+    std::string targetError;
+    const llvm::Target* selectedTarget =
+        llvm::TargetRegistry::lookupTarget(targetTriple, targetError);
+    if (!selectedTarget) {
+        stage.state = pipeline::StageState::Failed;
+        stage.diagnostics.emplace_back(
+            "Unable to configure optimization target '" + targetTriple + "': " + targetError
+        );
+        return stage;
+    }
+    llvm::TargetOptions targetOptions;
+#if LLVM_VERSION_MAJOR >= 18
+    std::unique_ptr<llvm::TargetMachine> optimizationTarget(
+        selectedTarget->createTargetMachine(
+            llvm::Triple(targetTriple), "generic", "", targetOptions,
+            std::nullopt, std::nullopt, llvm::CodeGenOptLevel::Default, false
+        )
+    );
+#else
+    std::unique_ptr<llvm::TargetMachine> optimizationTarget(
+        selectedTarget->createTargetMachine(
+            targetTriple, "generic", "", targetOptions, llvm::None,
+            llvm::CodeModel::Default, llvm::CodeGenOpt::Default
+        )
+    );
+#endif
+    if (!optimizationTarget) {
+        stage.state = pipeline::StageState::Failed;
+        stage.diagnostics.emplace_back(
+            "LLVM could not create an optimization target for '" + targetTriple + "'"
+        );
+        return stage;
+    }
+    result.module->setDataLayout(optimizationTarget->createDataLayout());
+
     std::string verificationMessage;
     llvm::raw_string_ostream verificationStream(verificationMessage);
     if (llvm::verifyModule(*result.module, &verificationStream)) {
