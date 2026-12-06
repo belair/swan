@@ -100,6 +100,11 @@ fn sumFloat(values Array<Float>) -> Float
     return total
 
 fn mean(values Array<Float>) -> Float
-    if values.count == 0
+    var total Float = 0.0
+    var count Float = 0.0
+    for value in values
+        total = total + value
+        count = count + 1.0
+    if count == 0.0
         return 0.0
-    return sumFloat(values) / values.count
+    return total / count
