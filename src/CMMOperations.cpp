@@ -63,7 +63,6 @@ void InitializationPlanner::run(const mir::Module& module, Plan& plan) {
                         !initializedStorage.insert(destination->id).second) continue;
                     auto* item = localFacts(facts, destination->id);
                     if (item && item->ownership == OwnershipKind::Owned) {
-                        item->storageInitialized = true;
                         addOperation(plan, function, block.id, i + 1, destination->id,
                                      InternalOperationKind::Initialize);
                     }
