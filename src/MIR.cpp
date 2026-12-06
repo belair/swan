@@ -683,11 +683,4 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
     return result;
 }
 
-pipeline::StageResult Construction::run() { return pipeline::scaffolded("MIR construction requires an IR module"); }
-pipeline::StageResult Lowering::run(Module&) { return pipeline::scaffolded("MIR lowering requires a MIR module"); }
-pipeline::StageResult Lowering::run() { return pipeline::scaffolded("MIR lowering requires an input module"); }
-pipeline::StageResult DataflowAnalysis::run() { return pipeline::scaffolded("MIR dataflow analysis requires a function"); }
-pipeline::StageResult Verifier::run() { return pipeline::scaffolded("MIR verifier requires a module"); }
-pipeline::StageResult Optimizer::run() { return pipeline::scaffolded("MIR optimizer requires a module"); }
-
 } // namespace basicc::mir
