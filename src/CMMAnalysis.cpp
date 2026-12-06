@@ -1,8 +1,475 @@
-#include "basicc/pipeline/Stages.hpp"
+#include "basicc/cmm/CMM.hpp"
+
+#include <algorithm>
+#include <cstdint>
+#include <limits>
+#include <unordered_map>
+#include <unordered_set>
+
 namespace basicc::cmm {
-pipeline::StageResult OwnershipAnalysis::run() { return pipeline::scaffolded("CMM ownership analysis"); }
-pipeline::StageResult LifetimeAnalysis::run() { return pipeline::scaffolded("CMM lifetime analysis"); }
-pipeline::StageResult BorrowAnalysis::run() { return pipeline::scaffolded("CMM borrow analysis"); }
-pipeline::StageResult EscapeAnalysis::run() { return pipeline::scaffolded("CMM escape analysis"); }
-pipeline::StageResult InitializationAnalysis::run() { return pipeline::scaffolded("CMM initialization analysis"); }
+namespace {
+
+const mir::LocalFacts* findFacts(const FunctionFacts& function, mir::LocalId id) {
+    if (!id || static_cast<std::size_t>(id) > function.locals.size()) return nullptr;
+    return &function.locals[static_cast<std::size_t>(id - 1)];
 }
+mir::LocalFacts* findFacts(FunctionFacts& function, mir::LocalId id) {
+    if (!id || static_cast<std::size_t>(id) > function.locals.size()) return nullptr;
+    return &function.locals[static_cast<std::size_t>(id - 1)];
+}
+
+const semantic::SymbolInfo* symbolInfo(const mir::Module& module, ir::SymbolId id) {
+    auto found = std::find_if(module.symbols.begin(), module.symbols.end(),
+        [&](const semantic::SymbolInfo& symbol) { return symbol.id == id; });
+    return found == module.symbols.end() ? nullptr : &*found;
+}
+
+ir::Type namedType(const mir::Module& module, const std::string& name) {
+    for (const auto& declaration : module.types) {
+        if (declaration.name == name) {
+            return {declaration.kind == "enum" ? ir::TypeKind::Enum
+                                                : ir::TypeKind::Aggregate, name};
+        }
+    }
+    if (name == "void" || name == "Void") return {ir::TypeKind::Void, name};
+    if (name == "bool" || name == "Bool" || name == "Boolean")
+        return {ir::TypeKind::Bool, name};
+    if (name == "int" || name == "Int" || name == "Integer" ||
+        name == "i8" || name == "i16" || name == "i32" || name == "i64")
+        return {ir::TypeKind::Int, name};
+    if (name == "float" || name == "Float" || name == "Double" ||
+        name == "f32" || name == "f64")
+        return {ir::TypeKind::Float, name};
+    if (name == "String" || name == "string" || name == "str" || name == "Str")
+        return {ir::TypeKind::String, name};
+    if (name == "null" || name == "Null") return {ir::TypeKind::Null, name};
+    if (name.rfind("Array<", 0) == 0) return {ir::TypeKind::Array, name};
+    if (name.rfind("Task<", 0) == 0) return {ir::TypeKind::Task, name};
+    if (name.rfind("Iterator<", 0) == 0) return {ir::TypeKind::Iterator, name};
+    return {ir::TypeKind::Unknown, name};
+}
+
+ir::Type resolvedType(const mir::Module& module, const mir::LocalDecl& local) {
+    if (local.storageAddress) {
+        const auto* info = symbolInfo(module, local.symbol);
+        if (info && !info->declaredType.empty()) return namedType(module, info->declaredType);
+    }
+    if (local.type.kind != ir::TypeKind::Unknown) return {local.type.kind, local.type.name};
+    const auto* info = symbolInfo(module, local.symbol);
+    if (info && !info->declaredType.empty()) return namedType(module, info->declaredType);
+    return {ir::TypeKind::Unknown, local.type.name};
+}
+
+bool requiresDrop(const mir::Module& module, const ir::Type& type,
+                  std::unordered_set<std::string>& active) {
+    switch (type.kind) {
+    case ir::TypeKind::String:
+    case ir::TypeKind::Array:
+    case ir::TypeKind::Task:
+    case ir::TypeKind::Iterator:
+        return true;
+    case ir::TypeKind::Aggregate:
+    case ir::TypeKind::Enum: {
+        if (!active.insert(type.name).second) return true;
+        auto found = std::find_if(module.types.begin(), module.types.end(),
+            [&](const ir::TypeDeclaration& declaration) { return declaration.name == type.name; });
+        bool result = false;
+        if (found != module.types.end()) {
+            for (const auto& member : found->members) {
+                for (const auto& payload : member.payloadTypes)
+                    result = result || requiresDrop(module, payload, active);
+                result = result || requiresDrop(module, member.type, active);
+            }
+        }
+        active.erase(type.name);
+        return result;
+    }
+    default:
+        return false;
+    }
+}
+
+OwnershipKind ownershipOf(const mir::Module& module, const mir::LocalDecl& local) {
+    if (local.storageAddress) return OwnershipKind::Borrowed;
+    const ir::Type type = resolvedType(module, local);
+    switch (type.kind) {
+    case ir::TypeKind::Bool:
+    case ir::TypeKind::Int:
+    case ir::TypeKind::Float:
+    case ir::TypeKind::Null:
+        return OwnershipKind::Trivial;
+    case ir::TypeKind::Enum: {
+        std::unordered_set<std::string> active;
+        return requiresDrop(module, type, active) ? OwnershipKind::Owned
+                                                 : OwnershipKind::Trivial;
+    }
+    case ir::TypeKind::Aggregate:
+    case ir::TypeKind::String:
+    case ir::TypeKind::Array:
+    case ir::TypeKind::Task:
+    case ir::TypeKind::Iterator:
+        return OwnershipKind::Owned;
+    case ir::TypeKind::Pointer:
+        return OwnershipKind::Borrowed;
+    case ir::TypeKind::Void:
+        return OwnershipKind::Trivial;
+    case ir::TypeKind::Unknown:
+        return OwnershipKind::Unknown;
+    }
+    return OwnershipKind::Unknown;
+}
+
+std::vector<mir::BlockId> successors(const mir::BasicBlock& block) {
+    switch (block.terminator.kind) {
+    case mir::TerminatorKind::Goto: return {block.terminator.target};
+    case mir::TerminatorKind::Switch:
+        return {block.terminator.target, block.terminator.otherwise};
+    case mir::TerminatorKind::Call: return {block.terminator.target};
+    default: return {};
+    }
+}
+
+void addDiagnostic(AnalysisResult& result, std::string message,
+                   const mir::Function& function, mir::BlockId block = mir::InvalidBlock,
+                   mir::LocalId local = mir::InvalidLocal) {
+    result.diagnostics.push_back({std::move(message), function.name, block, local});
+}
+
+void promoteEscape(LocalFacts& facts, EscapeKind escape) {
+    if (static_cast<int>(escape) > static_cast<int>(facts.escape)) facts.escape = escape;
+}
+
+struct Layout {
+    std::size_t size{8};
+    std::size_t alignment{8};
+    bool valid{true};
+};
+
+std::size_t alignTo(std::size_t value, std::size_t alignment) {
+    if (alignment <= 1) return value;
+    const std::size_t remainder = value % alignment;
+    if (!remainder) return value;
+    const std::size_t padding = alignment - remainder;
+    if (value > std::numeric_limits<std::size_t>::max() - padding)
+        return std::numeric_limits<std::size_t>::max();
+    return value + padding;
+}
+
+Layout layoutType(const mir::Module& module, const ir::Type& type,
+                  std::unordered_set<std::string>& active) {
+    switch (type.kind) {
+    case ir::TypeKind::Void: return {0, 1, true};
+    case ir::TypeKind::Bool: return {1, 1, true};
+    case ir::TypeKind::Int:
+    case ir::TypeKind::Float: return {8, 8, true};
+    case ir::TypeKind::String:
+    case ir::TypeKind::Array:
+    case ir::TypeKind::Pointer:
+    case ir::TypeKind::Iterator:
+    case ir::TypeKind::Task:
+    case ir::TypeKind::Null: return {8, 8, true};
+    case ir::TypeKind::Unknown: return {8, 8, false};
+    case ir::TypeKind::Aggregate:
+    case ir::TypeKind::Enum: {
+        auto declaration = std::find_if(module.types.begin(), module.types.end(),
+            [&](const ir::TypeDeclaration& item) { return item.name == type.name; });
+        if (declaration == module.types.end()) return {8, 8, false};
+        if (!active.insert(type.name).second) return {0, 1, false};
+        Layout result{0, 1, true};
+        if (declaration->kind == "enum") {
+            std::size_t largestPayload = 0;
+            std::size_t payloadAlignment = 1;
+            for (const auto& member : declaration->members) {
+                std::size_t payloadSize = 0;
+                std::size_t memberAlignment = 1;
+                for (const auto& payload : member.payloadTypes) {
+                    Layout item = layoutType(module, payload, active);
+                    if (!item.valid) result.valid = false;
+                    payloadSize = alignTo(payloadSize, item.alignment);
+                    payloadSize += item.size;
+                    memberAlignment = std::max(memberAlignment, item.alignment);
+                }
+                largestPayload = std::max(largestPayload, payloadSize);
+                payloadAlignment = std::max(payloadAlignment, memberAlignment);
+            }
+            result.alignment = std::max<std::size_t>(4, payloadAlignment);
+            result.size = alignTo(4, payloadAlignment) + largestPayload;
+            result.size = alignTo(result.size, result.alignment);
+        } else {
+            for (const auto& member : declaration->members) {
+                Layout item = layoutType(module, member.type, active);
+                if (!item.valid) result.valid = false;
+                result.size = alignTo(result.size, item.alignment);
+                if (result.size > std::numeric_limits<std::size_t>::max() - item.size) {
+                    result.valid = false;
+                    result.size = 0;
+                    break;
+                }
+                result.size += item.size;
+                result.alignment = std::max(result.alignment, item.alignment);
+            }
+            result.size = alignTo(result.size, result.alignment);
+        }
+        active.erase(type.name);
+        return result;
+    }
+    }
+    return {8, 8, false};
+}
+
+} // namespace
+
+void OwnershipAnalysis::run(const mir::Module& module, AnalysisResult& result) {
+    result.functions.clear();
+    result.functions.reserve(module.functions.size());
+    for (const auto& function : module.functions) {
+        FunctionFacts facts;
+        facts.name = function.name;
+        facts.locals.resize(function.locals.size());
+        for (const auto& local : function.locals) {
+            auto& item = facts.locals[static_cast<std::size_t>(local.id - 1)];
+            item.local = local.id;
+            item.ownership = ownershipOf(module, local);
+        }
+        result.functions.push_back(std::move(facts));
+    }
+}
+
+void LifetimeAnalysis::run(const mir::Module& module, AnalysisResult& result) {
+    for (std::size_t f = 0; f < module.functions.size() && f < result.functions.size(); ++f) {
+        const auto& function = module.functions[f];
+        auto& facts = result.functions[f];
+        auto flow = mir::DataflowAnalysis::run(function);
+        if (!flow.ok()) {
+            for (const auto& diagnostic : flow.diagnostics)
+                result.diagnostics.push_back({diagnostic.message, function.name,
+                                              diagnostic.block, diagnostic.local});
+            continue;
+        }
+        for (const auto& block : function.blocks) {
+            std::unordered_set<mir::LocalId> live;
+            auto blockFacts = std::find_if(flow.blocks.begin(), flow.blocks.end(),
+                [&](const mir::BlockDataflow& item) { return item.block == block.id; });
+            if (blockFacts != flow.blocks.end()) {
+                live.insert(blockFacts->liveOut.begin(), blockFacts->liveOut.end());
+                live.insert(blockFacts->liveIn.begin(), blockFacts->liveIn.end());
+            }
+            if (block.terminator.condition) live.insert(block.terminator.condition);
+            if (block.terminator.returnValue) live.insert(block.terminator.returnValue);
+            for (auto value : block.terminator.callArguments) live.insert(value);
+            for (const auto& statement : block.statements) {
+                if (statement.destination) live.insert(statement.destination);
+                live.insert(statement.operands.begin(), statement.operands.end());
+            }
+            for (auto local : live) {
+                if (auto* item = findFacts(facts, local)) item->liveBlocks.push_back(block.id);
+            }
+
+            if (!function.isAsync) continue;
+            std::unordered_set<mir::LocalId> liveAfter = blockFacts == flow.blocks.end()
+                ? std::unordered_set<mir::LocalId>{}
+                : std::unordered_set<mir::LocalId>(blockFacts->liveOut.begin(),
+                                                   blockFacts->liveOut.end());
+            for (auto it = block.statements.rbegin(); it != block.statements.rend(); ++it) {
+                if (it->sourceOpcode == ir::Opcode::TaskGet) {
+                    for (auto local : liveAfter) {
+                        if (auto* item = findFacts(facts, local)) item->liveAcrossSuspend = true;
+                    }
+                }
+                if (it->kind == mir::StatementKind::Assign && it->destination)
+                    liveAfter.erase(it->destination);
+                liveAfter.insert(it->operands.begin(), it->operands.end());
+            }
+        }
+        for (auto& local : facts.locals) {
+            std::sort(local.liveBlocks.begin(), local.liveBlocks.end());
+            local.liveBlocks.erase(std::unique(local.liveBlocks.begin(), local.liveBlocks.end()),
+                                   local.liveBlocks.end());
+        }
+    }
+}
+
+void BorrowAnalysis::run(const mir::Module& module, AnalysisResult& result) {
+    (void)module;
+    for (auto& function : result.functions) {
+        for (auto& local : function.locals) {
+            local.borrowedEscape = local.ownership == OwnershipKind::Borrowed &&
+                                   local.escape != EscapeKind::None;
+        }
+    }
+}
+
+void EscapeAnalysis::run(const mir::Module& module, AnalysisResult& result) {
+    for (std::size_t f = 0; f < module.functions.size() && f < result.functions.size(); ++f) {
+        const auto& function = module.functions[f];
+        auto& facts = result.functions[f];
+        for (const auto& block : function.blocks) {
+            if (block.terminator.kind == mir::TerminatorKind::Return &&
+                block.terminator.returnValue) {
+                if (auto* item = findFacts(facts, block.terminator.returnValue))
+                    promoteEscape(*item, EscapeKind::Return);
+            }
+            for (const auto& statement : block.statements) {
+                auto escapeValue = [&](std::size_t index, EscapeKind escape) {
+                    if (index < statement.operands.size()) {
+                        if (auto* item = findFacts(facts, statement.operands[index]))
+                            promoteEscape(*item, escape);
+                    }
+                };
+                switch (statement.sourceOpcode) {
+                case ir::Opcode::Store: {
+                    if (statement.operands.size() >= 2) {
+                        const auto* destination = function.local(statement.operands[0]);
+                        if (!destination || !destination->storageAddress)
+                            escapeValue(1, EscapeKind::HeapStore);
+                    }
+                    break;
+                }
+                case ir::Opcode::SetMember:
+                case ir::Opcode::SetIndex:
+                    if (!statement.operands.empty())
+                        escapeValue(statement.operands.size() - 1, EscapeKind::HeapStore);
+                    break;
+                case ir::Opcode::ArrayConstruct:
+                case ir::Opcode::EnumConstruct:
+                    for (std::size_t i = 0; i < statement.operands.size(); ++i)
+                        escapeValue(i, EscapeKind::HeapStore);
+                    break;
+                case ir::Opcode::TaskConstruct:
+                    for (std::size_t i = 0; i < statement.operands.size(); ++i)
+                        escapeValue(i, EscapeKind::UnknownCall);
+                    break;
+                case ir::Opcode::Call:
+                    for (std::size_t i = 0; i < statement.operands.size(); ++i)
+                        escapeValue(i, EscapeKind::UnknownCall);
+                    break;
+                case ir::Opcode::IndirectCall:
+                    for (std::size_t i = 1; i < statement.operands.size(); ++i)
+                        escapeValue(i, EscapeKind::UnknownCall);
+                    break;
+                default:
+                    break;
+                }
+            }
+            if (block.terminator.kind == mir::TerminatorKind::Call) {
+                for (auto argument : block.terminator.callArguments)
+                    if (auto* item = findFacts(facts, argument))
+                        promoteEscape(*item, EscapeKind::UnknownCall);
+            }
+        }
+    }
+}
+
+void InitializationAnalysis::run(const mir::Module& module, AnalysisResult& result) {
+    for (std::size_t f = 0; f < module.functions.size() && f < result.functions.size(); ++f) {
+        const auto& function = module.functions[f];
+        auto& facts = result.functions[f];
+        auto flow = mir::DataflowAnalysis::run(function);
+        if (!flow.ok()) continue;
+        std::unordered_set<mir::BlockId> reachable(flow.reachableBlocks.begin(),
+                                                   flow.reachableBlocks.end());
+        std::unordered_map<mir::BlockId, std::vector<mir::BlockId>> predecessors;
+        for (const auto& block : function.blocks) {
+            if (!reachable.count(block.id)) continue;
+            for (auto target : successors(block))
+                if (reachable.count(target)) predecessors[target].push_back(block.id);
+        }
+
+        using Set = std::unordered_set<mir::LocalId>;
+        Set allLocals;
+        for (const auto& local : function.locals) allLocals.insert(local.id);
+        Set arguments(function.arguments.begin(), function.arguments.end());
+        std::unordered_map<mir::BlockId, Set> initializedIn, initializedOut;
+        for (auto block : reachable) {
+            initializedIn[block] = block == function.blocks.front().id ? arguments : allLocals;
+            initializedOut[block] = allLocals;
+        }
+
+        auto transfer = [&](const mir::BasicBlock& block, Set state) {
+            for (const auto& statement : block.statements) {
+                if (statement.kind == mir::StatementKind::Assign && statement.destination)
+                    state.insert(statement.destination);
+                else if ((statement.kind == mir::StatementKind::StorageLive ||
+                          statement.kind == mir::StatementKind::StorageDead ||
+                          statement.kind == mir::StatementKind::Deinit) && statement.destination)
+                    state.erase(statement.destination);
+            }
+            return state;
+        };
+
+        bool changed = true;
+        while (changed) {
+            changed = false;
+            for (const auto& block : function.blocks) {
+                if (!reachable.count(block.id)) continue;
+                Set nextIn;
+                if (block.id == function.blocks.front().id) {
+                    nextIn = arguments;
+                } else {
+                    auto pred = predecessors.find(block.id);
+                    if (pred != predecessors.end() && !pred->second.empty()) {
+                        nextIn = initializedOut[pred->second.front()];
+                        for (std::size_t i = 1; i < pred->second.size(); ++i) {
+                            const auto& incoming = initializedOut[pred->second[i]];
+                            for (auto it = nextIn.begin(); it != nextIn.end();) {
+                                if (!incoming.count(*it)) it = nextIn.erase(it);
+                                else ++it;
+                            }
+                        }
+                    }
+                }
+                Set nextOut = transfer(block, nextIn);
+                if (nextIn != initializedIn[block.id] || nextOut != initializedOut[block.id]) {
+                    initializedIn[block.id] = std::move(nextIn);
+                    initializedOut[block.id] = std::move(nextOut);
+                    changed = true;
+                }
+            }
+        }
+
+        for (auto& local : facts.locals) local.definitelyInitialized = true;
+        auto checkUse = [&](mir::LocalId local, const Set& state, mir::BlockId block) {
+            if (!local || state.count(local)) return;
+            if (auto* item = findFacts(facts, local)) item->definitelyInitialized = false;
+            addDiagnostic(result, "local may be used before initialization", function, block, local);
+        };
+        for (const auto& block : function.blocks) {
+            if (!reachable.count(block.id)) continue;
+            Set state = initializedIn[block.id];
+            for (const auto& statement : block.statements) {
+                for (auto operand : statement.operands) checkUse(operand, state, block.id);
+                if (statement.kind == mir::StatementKind::Assign && statement.destination)
+                    state.insert(statement.destination);
+                else if ((statement.kind == mir::StatementKind::StorageLive ||
+                          statement.kind == mir::StatementKind::StorageDead ||
+                          statement.kind == mir::StatementKind::Deinit) && statement.destination)
+                    state.erase(statement.destination);
+            }
+            checkUse(block.terminator.condition, state, block.id);
+            checkUse(block.terminator.returnValue, state, block.id);
+            for (auto argument : block.terminator.callArguments)
+                checkUse(argument, state, block.id);
+        }
+    }
+}
+
+void AggregateLayout::run(const mir::Module& module, AnalysisResult& result) {
+    for (std::size_t f = 0; f < module.functions.size() && f < result.functions.size(); ++f) {
+        const auto& function = module.functions[f];
+        auto& facts = result.functions[f];
+        for (const auto& local : function.locals) {
+            auto* item = findFacts(facts, local.id);
+            if (!item) continue;
+            const ir::Type type = resolvedType(module, local);
+            std::unordered_set<std::string> active;
+            const Layout layout = layoutType(module, type, active);
+            item->size = layout.size;
+            item->alignment = std::max<std::size_t>(1, layout.alignment);
+            if (!layout.valid && type.kind == ir::TypeKind::Aggregate)
+                addDiagnostic(result, "aggregate has an invalid or recursively-sized by-value layout",
+                              function, mir::InvalidBlock, local.id);
+        }
+    }
+}
+
+} // namespace basicc::cmm
