@@ -64,11 +64,18 @@ bool cloneLocals(ir::Module& m,ir::Function& f,const Substitutions& map,ir::Symb
     for(const auto& b:f.blocks)for(const auto& i:b.instructions)if(i.symbol!=ir::InvalidSymbol)used.insert(i.symbol);
     std::unordered_map<ir::SymbolId,ir::SymbolId> remap;
     for(auto id:used){
-        if(id>=m.symbols.size()||!localKind(m.symbols[id].kind))continue;
+        const auto original = std::find_if(m.symbols.begin(), m.symbols.end(),
+            [&](const semantic::SymbolInfo& symbol) { return symbol.id == id; });
+        if(original == m.symbols.end() || !localKind(original->kind)) continue;
         if(next==std::numeric_limits<ir::SymbolId>::max()){error="symbol ID space exhausted cloning "+f.name;return false;}
-        auto copy=m.symbols[id];copy.id=next++;copy.declaredType=substitute(copy.declaredType,map);copy.returnType=substitute(copy.returnType,map);
+        auto copy=*original;
+        const ir::SymbolId replacement=next++;
+        copy.id=replacement;
+        copy.declaredType=substitute(copy.declaredType,map);
+        copy.returnType=substitute(copy.returnType,map);
         for(auto& t:copy.parameterTypes)t=substitute(t,map);
-        m.symbols.push_back(std::move(copy));remap[id]=static_cast<ir::SymbolId>(m.symbols.size()-1);
+        m.symbols.push_back(std::move(copy));
+        remap[id]=replacement;
     }
     auto remapParam=[&](ir::Parameter& p){auto it=remap.find(p.symbol);if(it!=remap.end())p.symbol=it->second;p.type=subType(p.type,map);};
     for(auto& p:f.parameters)remapParam(p);for(auto& p:f.captures)remapParam(p);
@@ -122,7 +129,21 @@ pipeline::StageResult Specializer::run(ir::Module& module){
         if(i.opcode==ir::Opcode::Call&&!i.genericTypeArguments.empty())++initialCalls;
     module.functions.reserve(module.functions.size()+initialCalls);
 
-    ir::SymbolId next=static_cast<ir::SymbolId>(module.symbols.size());
+    ir::SymbolId next = 0;
+    auto observeSymbol = [&](ir::SymbolId symbol) {
+        if (symbol == ir::InvalidSymbol) return;
+        if (symbol >= next) {
+            next = symbol == std::numeric_limits<ir::SymbolId>::max() - 1
+                ? std::numeric_limits<ir::SymbolId>::max()
+                : static_cast<ir::SymbolId>(symbol + 1);
+        }
+    };
+    for (const auto& symbol : module.symbols) observeSymbol(symbol.id);
+    for (const auto& function : module.functions) observeSymbol(function.symbol);
+    for (const auto& type : module.types) {
+        observeSymbol(type.symbol);
+        for (const auto& member : type.members) observeSymbol(member.symbol);
+    }
     std::unordered_map<std::string,ir::SymbolId> cache;
 
     // Process concrete callers and newly-created specializations. Generic
