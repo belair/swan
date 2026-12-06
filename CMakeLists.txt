@@ -30,6 +30,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 include(GNUInstallDirs)
+find_package(Threads REQUIRED)
 
 enable_testing()
 
@@ -40,6 +41,7 @@ target_include_directories(swan_runtime PUBLIC
 )
 set_target_properties(swan_runtime PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_compile_options(swan_runtime PRIVATE -Wall -Wextra -Wpedantic)
+target_link_libraries(swan_runtime PUBLIC Threads::Threads)
 install(DIRECTORY runtime/include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 
 add_executable(swan_runtime_memory_tests tests/runtime_memory_tests.cpp)
