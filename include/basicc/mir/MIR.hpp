@@ -51,6 +51,7 @@ struct Statement {
     Type type;
     std::string operation;
     SourceLocation location{};
+    std::size_t sourceIndex{static_cast<std::size_t>(-1)};
     bool sideEffect{false};
     bool mayTrap{false};
 };
