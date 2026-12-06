@@ -22,7 +22,7 @@ bool produces(const Instruction& instruction) {
 }
 bool removable(const Instruction& i) {
  if(i.sideEffect||i.mayTrap)return false;
- switch(i.opcode){case Opcode::Constant:case Opcode::Parameter:case Opcode::Undef:case Opcode::Unary:case Opcode::Binary:case Opcode::Cast:case Opcode::Phi:case Opcode::GetField:case Opcode::GetIndex:case Opcode::Array:case Opcode::Tuple:case Opcode::Enum:case Opcode::FunctionReference:return i.result!=0;default:return false;}
+ switch(i.opcode){case Opcode::Constant:case Opcode::Parameter:case Opcode::Undef:case Opcode::Unary:case Opcode::Binary:case Opcode::Cast:case Opcode::Phi:case Opcode::GetField:case Opcode::GetIndex:case Opcode::Array:case Opcode::Tuple:case Opcode::Enum:case Opcode::FunctionReference:case Opcode::IteratorHasNext:return i.result!=0;default:return false;}
 }
 bool integer(const std::string&s,long long&v){if(s.empty())return false;char*e=nullptr;errno=0;v=std::strtoll(s.c_str(),&e,10);return errno!=ERANGE&&e==s.c_str()+s.size();}
 bool fold(const Instruction&i,const Defs&d,std::string&out){
@@ -285,7 +285,7 @@ Type lowerType(const ir::Type& type) {
 bool hasSideEffects(ir::Opcode opcode) {
     switch (opcode) {
     case ir::Opcode::Store: case ir::Opcode::Call: case ir::Opcode::IndirectCall:
-    case ir::Opcode::Allocate: case ir::Opcode::ArrayConstruct: case ir::Opcode::TaskConstruct:
+    case ir::Opcode::Allocate: case ir::Opcode::ArrayConstruct: case ir::Opcode::EnumConstruct: case ir::Opcode::TaskConstruct:
     case ir::Opcode::IteratorBegin: case ir::Opcode::IteratorNext:
     case ir::Opcode::SetMember: case ir::Opcode::SetIndex:
         return true;
