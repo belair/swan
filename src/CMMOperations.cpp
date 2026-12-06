@@ -12,9 +12,18 @@ LocalFacts* localFacts(FunctionFacts& facts, mir::LocalId local) {
 }
 
 void addOperation(Plan& plan, const mir::Function& function, mir::BlockId block,
-                  std::size_t index, mir::LocalId local, InternalOperationKind kind) {
+                  std::size_t index, mir::LocalId local, InternalOperationKind kind,
+                  std::size_t sourceIndex = static_cast<std::size_t>(-1)) {
     if (!local) return;
-    plan.operations.push_back({function.name, block, index, local, kind});
+    plan.operations.push_back({function.name, block, index, local, kind, sourceIndex});
+}
+
+std::size_t sourceBlockEnd(const mir::BasicBlock& block) {
+    std::size_t end = 0;
+    for (const auto& statement : block.statements)
+        if (statement.sourceIndex != static_cast<std::size_t>(-1))
+            end = std::max(end, statement.sourceIndex + 1);
+    return end;
 }
 
 } // namespace
@@ -36,7 +45,7 @@ void InitializationPlanner::run(const mir::Module& module, Plan& plan) {
         for (auto argument : function.arguments) {
             auto* item = localFacts(facts, argument);
             if (item && item->ownership == OwnershipKind::Owned)
-                addOperation(plan, function, entry, 0, argument, InternalOperationKind::Initialize);
+                addOperation(plan, function, entry, 0, argument, InternalOperationKind::Initialize, 0);
         }
 
         std::unordered_set<mir::LocalId> initializedStorage;
@@ -50,7 +59,7 @@ void InitializationPlanner::run(const mir::Module& module, Plan& plan) {
                     if (declaration->storageAddress) continue;
                     const auto kind = statement.sourceOpcode == ir::Opcode::Load
                         ? InternalOperationKind::Retain : InternalOperationKind::Initialize;
-                    addOperation(plan, function, block.id, i + 1, statement.destination, kind);
+                    addOperation(plan, function, block.id, i + 1, statement.destination, kind, statement.sourceIndex + 1);
                 }
                 const bool writesStorage =
                     (statement.sourceOpcode == ir::Opcode::Store && statement.operands.size() >= 2) ||
@@ -64,7 +73,7 @@ void InitializationPlanner::run(const mir::Module& module, Plan& plan) {
                     auto* item = localFacts(facts, destination->id);
                     if (item && item->ownership == OwnershipKind::Owned) {
                         addOperation(plan, function, block.id, i + 1, destination->id,
-                                     InternalOperationKind::Initialize);
+                                     InternalOperationKind::Initialize, statement.sourceIndex + 1);
                     }
                 }
             }
@@ -107,7 +116,8 @@ void DestructionPlanner::run(const mir::Module& module, Plan& plan) {
                         std::find(function.arguments.begin(), function.arguments.end(),
                                   statement.destination) == function.arguments.end()) {
                         addOperation(plan, function, block.id, index + 1,
-                                     statement.destination, InternalOperationKind::Release);
+                                     statement.destination, InternalOperationKind::Release,
+                                     statement.sourceIndex + 1);
                     }
                 }
 
@@ -131,7 +141,8 @@ void DestructionPlanner::run(const mir::Module& module, Plan& plan) {
                                 statement.sourceOpcode == ir::Opcode::SetIndex;
                             if (!movedIntoStorage)
                                 addOperation(plan, function, block.id, index + 1,
-                                             operand, InternalOperationKind::Release);
+                                             operand, InternalOperationKind::Release,
+                                             statement.sourceIndex + 1);
                         }
                     }
                     live.insert(operand);
@@ -144,7 +155,8 @@ void DestructionPlanner::run(const mir::Module& module, Plan& plan) {
                     if (item && item->ownership == OwnershipKind::Owned &&
                         argument != block.terminator.returnValue)
                         addOperation(plan, function, block.id, block.statements.size(),
-                                     argument, InternalOperationKind::Release);
+                                     argument, InternalOperationKind::Release,
+                                     sourceBlockEnd(block));
                 }
             }
         }
@@ -169,7 +181,7 @@ void LifetimeBoundaryPlanner::run(const mir::Module& module, Plan& plan) {
             if (item && (item->storage == StorageKind::Stack ||
                          item->storage == StorageKind::AsyncFrame))
                 addOperation(plan, function, function.blocks.front().id, 0, argument,
-                             InternalOperationKind::StorageLive);
+                             InternalOperationKind::StorageLive, 0);
         }
 
         for (const auto& block : function.blocks) {
@@ -182,7 +194,7 @@ void LifetimeBoundaryPlanner::run(const mir::Module& module, Plan& plan) {
                 if (!item || (item->storage != StorageKind::Stack &&
                               item->storage != StorageKind::AsyncFrame)) continue;
                 addOperation(plan, function, block.id, i, statement.destination,
-                             InternalOperationKind::StorageLive);
+                             InternalOperationKind::StorageLive, statement.sourceIndex);
             }
 
             auto live = liveOut[block.id];
@@ -202,9 +214,9 @@ void LifetimeBoundaryPlanner::run(const mir::Module& module, Plan& plan) {
                         item->ownership == OwnershipKind::Owned &&
                         item->storageInitialized && item->escape == EscapeKind::None)
                         addOperation(plan, function, block.id, index + 1, local,
-                                     InternalOperationKind::Destroy);
+                                     InternalOperationKind::Destroy, statement.sourceIndex + 1);
                     addOperation(plan, function, block.id, index + 1, local,
-                                 InternalOperationKind::StorageDead);
+                                 InternalOperationKind::StorageDead, statement.sourceIndex + 1);
                 };
                 if (statement.kind == mir::StatementKind::Assign && statement.destination) {
                     if (!liveAfter.count(statement.destination))
