@@ -183,8 +183,7 @@ void DestructionPlanner::run(const mir::Module& module, Plan& plan) {
                                 const bool movedIntoStorage =
                                     statement.sourceOpcode == ir::Opcode::ArrayConstruct ||
                                     statement.sourceOpcode == ir::Opcode::EnumConstruct ||
-                                    statement.sourceOpcode == ir::Opcode::TaskConstruct ||
-                                    statement.sourceOpcode == ir::Opcode::SetIndex;
+                                    statement.sourceOpcode == ir::Opcode::TaskConstruct;
                                 if (!movedIntoStorage)
                                     addOperation(plan, function, block.id, index + 1,
                                                  operand, InternalOperationKind::Release,
