@@ -1,4 +1,5 @@
 #include "basicc/mir/MIR.hpp"
+#include "basicc/cmm/CMM.hpp"
 
 #include <cassert>
 
@@ -152,6 +153,61 @@ int main() {
     assert(constantsModule.functions.front().blocks.front().statements.front().sourceOpcode ==
            ir::Opcode::Constant);
     assert(constantsModule.functions.front().blocks.front().statements.front().operation == "42");
+
+    auto integerMemoryPlan = cmm::Pipeline::run(built.module);
+    assert(integerMemoryPlan.ok());
+
+    mir::Module uninitializedModule;
+    mir::Function uninitializedFunction;
+    uninitializedFunction.name = "uninitialized";
+    uninitializedFunction.returnType = {ir::TypeKind::Int, "int"};
+    uninitializedFunction.locals.push_back(
+        {1, "missing", {ir::TypeKind::Int, "int"}, false, true, ir::InvalidSymbol});
+    uninitializedFunction.nextLocal = 2;
+    mir::BasicBlock uninitializedEntry;
+    uninitializedEntry.id = 1;
+    uninitializedEntry.name = "entry";
+    uninitializedEntry.terminator.kind = mir::TerminatorKind::Return;
+    uninitializedEntry.terminator.returnValue = 1;
+    uninitializedFunction.blocks.push_back(uninitializedEntry);
+    uninitializedModule.functions.push_back(uninitializedFunction);
+    assert(mir::Verifier::verify(uninitializedModule).empty());
+    auto rejectedMemoryPlan = cmm::Pipeline::run(uninitializedModule);
+    assert(!rejectedMemoryPlan.ok());
+    assert(!rejectedMemoryPlan.analysis.diagnostics.empty());
+
+    mir::Module ownedModule;
+    mir::Function ownedFunction;
+    ownedFunction.name = "owned_lifetime";
+    ownedFunction.returnType = {ir::TypeKind::Void, "void"};
+    ownedFunction.locals.push_back(
+        {1, "message", {ir::TypeKind::String, "String"}, false, true, ir::InvalidSymbol});
+    ownedFunction.nextLocal = 2;
+    mir::BasicBlock ownedEntry;
+    ownedEntry.id = 1;
+    ownedEntry.name = "entry";
+    mir::Statement stringValue;
+    stringValue.kind = mir::StatementKind::Assign;
+    stringValue.destination = 1;
+    stringValue.sourceOpcode = ir::Opcode::Constant;
+    stringValue.type = {ir::TypeKind::String, "String"};
+    stringValue.operation = "hello";
+    ownedEntry.statements.push_back(stringValue);
+    mir::Statement consume;
+    consume.kind = mir::StatementKind::Evaluate;
+    consume.sourceOpcode = ir::Opcode::Call;
+    consume.operands = {1};
+    consume.sideEffect = true;
+    consume.mayTrap = true;
+    ownedEntry.statements.push_back(consume);
+    ownedEntry.terminator.kind = mir::TerminatorKind::Return;
+    ownedFunction.blocks.push_back(ownedEntry);
+    ownedModule.functions.push_back(ownedFunction);
+    auto ownedPlan = cmm::Pipeline::run(ownedModule);
+    assert(ownedPlan.ok());
+    assert(ownedPlan.operations.size() == 2);
+    assert(ownedPlan.operations[0].kind == cmm::InternalOperationKind::Initialize);
+    assert(ownedPlan.operations[1].kind == cmm::InternalOperationKind::Release);
 
     auto malformed = built.module;
     malformed.functions.front().blocks.front().terminator.target = 999;
