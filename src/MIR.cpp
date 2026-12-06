@@ -402,7 +402,6 @@ std::vector<Diagnostic> Verifier::verify(const Module& module) {
                 case ir::Opcode::Load:
                 case ir::Opcode::Unary:
                 case ir::Opcode::GetMember:
-                case ir::Opcode::GetIndex:
                 case ir::Opcode::IteratorBegin:
                 case ir::Opcode::IteratorHasNext:
                 case ir::Opcode::IteratorNext:
@@ -410,14 +409,24 @@ std::vector<Diagnostic> Verifier::verify(const Module& module) {
                     expected = 1; break;
                 case ir::Opcode::Store:
                 case ir::Opcode::Binary:
+                case ir::Opcode::GetIndex:
                 case ir::Opcode::SetMember:
-                case ir::Opcode::SetIndex:
                     expected = 2; break;
+                case ir::Opcode::SetIndex:
+                    expected = 3; break;
                 case ir::Opcode::ArrayConstruct:
                 case ir::Opcode::EnumConstruct:
-                case ir::Opcode::TaskConstruct:
                 case ir::Opcode::Call:
+                    break;
+                case ir::Opcode::TaskConstruct:
+                    if (statement.operands.size() > 1)
+                        error("task construction has too many operands", function, block.id,
+                              statement.destination);
+                    break;
                 case ir::Opcode::IndirectCall:
+                    if (statement.operands.empty())
+                        error("indirect call has no callee operand", function, block.id,
+                              statement.destination);
                     break;
                 }
                 if (expected != std::numeric_limits<std::size_t>::max() &&
