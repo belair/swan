@@ -462,9 +462,10 @@ int main() {
             return item.name == "__swan_drop_Box";
         });
     assert(generatedDrop != aggregateHeapIR.functions.end());
-    assert(generatedDrop->blocks.front().instructions.size() == 2);
-    assert(generatedDrop->blocks.front().instructions.front().opcode == ir::Opcode::GetMember);
-    assert(generatedDrop->blocks.front().instructions.back().text == "__swan_release");
+    assert(generatedDrop->blocks.front().instructions.size() == 3);
+    assert(generatedDrop->blocks.front().instructions[0].opcode == ir::Opcode::Load);
+    assert(generatedDrop->blocks.front().instructions[1].opcode == ir::Opcode::GetMember);
+    assert(generatedDrop->blocks.front().instructions[2].text == "__swan_release");
 
 
 
