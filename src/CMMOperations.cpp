@@ -468,27 +468,34 @@ LoweringResult Lowering::apply(const mir::Module& mirModule, const Plan& plan,
             dropStack.erase(aggregateType.name);
         };
 
-        if (type.kind == ir::TypeKind::String || type.kind == ir::TypeKind::Array ||
-            type.kind == ir::TypeKind::Task || type.kind == ir::TypeKind::Iterator) {
+        ir::ValueId objectValue = local->sourceValue;
+        // Allocate produces the address of a local slot. Other value-producing
+        // instructions already produce the owned pointer/value and must not be
+        // loaded a second time.
+        if (local->storageAddress) {
             if (nextValue >= static_cast<std::uint64_t>(ir::InvalidValue)) {
                 result.diagnostics.push_back({"IR value identifier space exhausted during CMM destruction",
                                               operation.function, operation.block, operation.local});
                 continue;
             }
-            const ir::ValueId loadedValue = static_cast<ir::ValueId>(nextValue++);
+            objectValue = static_cast<ir::ValueId>(nextValue++);
             ir::Instruction load;
             load.opcode = ir::Opcode::Load;
-            load.result = loadedValue;
+            load.result = objectValue;
             load.type = type;
             load.operands = {local->sourceValue};
             load.text = local->name;
             load.symbol = local->symbol;
             insertions[operation.function][operation.block].push_back(
                 {operation.sourceInstructionIndex, {}, std::move(load)});
+        }
+
+        if (type.kind == ir::TypeKind::String || type.kind == ir::TypeKind::Array ||
+            type.kind == ir::TypeKind::Task || type.kind == ir::TypeKind::Iterator) {
             appendRuntimeCall(operation.function, operation.block,
-                              operation.sourceInstructionIndex, "__swan_release", loadedValue);
+                              operation.sourceInstructionIndex, "__swan_release", objectValue);
         } else if (type.kind == ir::TypeKind::Aggregate) {
-            appendMemberDrop(type, local->sourceValue, appendMemberDrop);
+            appendMemberDrop(type, objectValue, appendMemberDrop);
         } else if (type.kind == ir::TypeKind::Enum) {
             result.diagnostics.push_back({
                 "automatic destruction of enum payloads is not yet representable in IR",
