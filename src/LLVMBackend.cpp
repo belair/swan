@@ -78,6 +78,16 @@ pipeline::StageResult Optimizer::run(LLVMModuleResult& result, unsigned optimiza
             std::nullopt, std::nullopt, llvm::CodeGenOptLevel::Default, false
         )
     );
+#elif LLVM_VERSION_MAJOR >= 18
+    std::unique_ptr<llvm::TargetMachine> optimizationTarget(
+        selectedTarget->createTargetMachine(
+            targetTriple,
+            targetTriple == llvm::sys::getDefaultTargetTriple()
+                ? llvm::sys::getHostCPUName().str() : "generic",
+            "", targetOptions,
+            std::nullopt, std::nullopt, llvm::CodeGenOptLevel::Default, false
+        )
+    );
 #else
     std::unique_ptr<llvm::TargetMachine> optimizationTarget(
         selectedTarget->createTargetMachine(
@@ -205,18 +215,30 @@ pipeline::StageResult TargetCodeGenerator::run(
 // ELF objects must be position-independent because modern Linux toolchains
     // link PIE executables by default. Static relocations otherwise fail at the
     // final link step even though LLVM object emission itself succeeds.
-#if LLVM_VERSION_MAJOR >= 18
+#if LLVM_VERSION_MAJOR >= 21
     const std::optional<llvm::Reloc::Model> relocationModel =
         targetTriple.isOSBinFormatELF()
             ? std::optional<llvm::Reloc::Model>(llvm::Reloc::PIC_)
             : std::nullopt;
     std::unique_ptr<llvm::TargetMachine> targetMachine(
         target->createTargetMachine(
-#if LLVM_VERSION_MAJOR >= 21
-            targetTriple, 
-#else
-            triple, 
-#endif
+            targetTriple,
+            cpu.empty()
+                ? (triple == llvm::sys::getDefaultTargetTriple()
+                    ? llvm::sys::getHostCPUName().str() : "generic")
+                : cpu,
+            "", options, relocationModel, std::nullopt,
+            llvm::CodeGenOptLevel::Default, false
+        )
+    );
+#elif LLVM_VERSION_MAJOR >= 18
+    const std::optional<llvm::Reloc::Model> relocationModel =
+        targetTriple.isOSBinFormatELF()
+            ? std::optional<llvm::Reloc::Model>(llvm::Reloc::PIC_)
+            : std::nullopt;
+    std::unique_ptr<llvm::TargetMachine> targetMachine(
+        target->createTargetMachine(
+            triple,
             cpu.empty()
                 ? (triple == llvm::sys::getDefaultTargetTriple()
                     ? llvm::sys::getHostCPUName().str() : "generic")
