@@ -153,6 +153,9 @@ target_compile_definitions(swanc PRIVATE
 add_executable(basicc_compiler_tests tests/compiler_tests.cpp)
 target_link_libraries(basicc_compiler_tests PRIVATE basicc_compiler)
 target_compile_options(basicc_compiler_tests PRIVATE -UNDEBUG)
+target_compile_definitions(basicc_compiler_tests PRIVATE
+    SWAN_TEST_STDLIB_DIR="${CMAKE_CURRENT_SOURCE_DIR}/stdlib"
+)
 add_test(NAME basicc_compiler_tests COMMAND basicc_compiler_tests)
 
 add_executable(basicc_lexer_tests tests/lexer_tests.cpp)
