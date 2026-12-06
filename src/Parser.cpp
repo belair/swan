@@ -1,6 +1,7 @@
 #include "basicc/parser/Parser.hpp"
 
 #include <algorithm>
+#include <iterator>
 #include <utility>
 
 namespace basicc::parser {
@@ -354,8 +355,9 @@ bool Parser::consumeTypeGreater() {
         return true;
     }
 
-    std::vector<T> closingTokens;
-    const T token = peek();
+    const T& token = peek();
+    std::array<T, 4> closingTokens{};
+    std::size_t closingTokenCount = 0;
 
     std::size_t closingCount = 0;
     bool hasAssignment = false;
@@ -389,7 +391,7 @@ bool Parser::consumeTypeGreater() {
         ++endLocation.offset;
         ++endLocation.column;
 
-        closingTokens.push_back({K::Greater, ">", location, endLocation});
+        closingTokens[closingTokenCount++] = {K::Greater, ">", location, endLocation};
     }
 
     if (hasAssignment) {
@@ -401,14 +403,14 @@ bool Parser::consumeTypeGreater() {
         ++endLocation.offset;
         ++endLocation.column;
 
-        closingTokens.push_back({K::Equal, "=", location, endLocation});
+        closingTokens[closingTokenCount++] = {K::Equal, "=", location, endLocation};
     }
 
-    tokens_[current_] = closingTokens.front();
+    tokens_[current_] = std::move(closingTokens[0]);
     tokens_.insert(
         tokens_.begin() + static_cast<std::ptrdiff_t>(current_ + 1),
-        closingTokens.begin() + 1,
-        closingTokens.end()
+        std::make_move_iterator(closingTokens.begin() + 1),
+        std::make_move_iterator(closingTokens.begin() + closingTokenCount)
     );
     advance();
     return true;
