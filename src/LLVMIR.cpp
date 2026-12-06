@@ -207,8 +207,43 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
     switch(i.opcode){
     case ir::Opcode::Constant:v=constant(b,c,i,r.diagnostics);break;
     case ir::Opcode::Allocate:{const auto* info=symbolInfo(i.symbol);ir::Type t=info?namedType(info->declaredType):ir::Type{};auto* at=lowerType(t);if(!info||!at||at->isVoidTy())fail(r.diagnostics,"Cannot determine declared storage type for '"+i.text+"'",i.location);else {v=b.CreateAlloca(at,nullptr,i.text);storageTypes[v]=at;}break;}
-    case ir::Opcode::Load:{auto* p=op(0);ir::Type loadType=i.type;if(loadType.kind==ir::TypeKind::Unknown){const auto* info=symbolInfo(i.symbol);if(info)loadType=namedType(info->declaredType);}auto* t=lowerType(loadType);if(!p||!p->getType()->isPointerTy()||!t||t->isVoidTy())fail(r.diagnostics,"Invalid load or unresolved loaded type",i.location);else if(storageTypes.count(p)&&storageTypes[p]!=t)fail(r.diagnostics,"Load type does not match allocated storage type",i.location);else v=b.CreateLoad(t,p);break;}
-    case ir::Opcode::Store:{auto* p=op(0);auto* x=op(1);if(!p||!x||!p->getType()->isPointerTy())fail(r.diagnostics,"Invalid store",i.location);else if(storageTypes.count(p)&&storageTypes[p]!=x->getType())fail(r.diagnostics,"Stored value type does not match allocated storage type",i.location);else b.CreateStore(x,p);break;}
+    case ir::Opcode::Load:{
+     auto* p=op(0);
+     ir::Type loadType=i.type;
+     if(loadType.kind==ir::TypeKind::Unknown){
+      const auto* info=symbolInfo(i.symbol);
+      if(info)loadType=namedType(info->declaredType);
+     }
+     auto* t=lowerType(loadType);
+     if(!p||!p->getType()->isPointerTy()||!t||t->isVoidTy())
+      fail(r.diagnostics,"Invalid load or unresolved loaded type",i.location);
+     else if(storageTypes.count(p)&&storageTypes[p]!=t)
+      fail(r.diagnostics,"Load type does not match allocated storage type",i.location);
+     else {
+      llvm::Value* address=p;
+      auto* expectedPointer=llvm::PointerType::getUnqual(t);
+      if(address->getType()!=expectedPointer)
+       address=b.CreateBitCast(address,expectedPointer,"load.address");
+      v=b.CreateLoad(t,address);
+     }
+     break;
+    }
+    case ir::Opcode::Store:{
+     auto* p=op(0);
+     auto* x=op(1);
+     if(!p||!x||!p->getType()->isPointerTy())
+      fail(r.diagnostics,"Invalid store",i.location);
+     else if(storageTypes.count(p)&&storageTypes[p]!=x->getType())
+      fail(r.diagnostics,"Stored value type does not match allocated storage type",i.location);
+     else {
+      auto* expectedPointer=llvm::PointerType::getUnqual(x->getType());
+      llvm::Value* address=p;
+      if(address->getType()!=expectedPointer)
+       address=b.CreateBitCast(address,expectedPointer,"store.address");
+      b.CreateStore(x,address);
+     }
+     break;
+    }
     case ir::Opcode::Unary:{auto* x=op(0);if(!x)fail(r.diagnostics,"Missing unary operand",i.location);else if(i.text=="-"&&(x->getType()->isFloatingPointTy()||x->getType()->isIntegerTy()))v=x->getType()->isFloatingPointTy()?b.CreateFNeg(x):b.CreateNeg(x);else if(i.text=="!"&&x->getType()->isIntegerTy(1))v=b.CreateNot(x);else fail(r.diagnostics,"Unsupported unary operator '"+i.text+"'",i.location);break;}
     case ir::Opcode::Binary:v=bin(b,i.text,op(0),op(1),r.diagnostics,i.location);break;
     case ir::Opcode::Call:{
@@ -315,7 +350,10 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
      auto* fieldType=lowerType(member->type);
      if(!fieldType||fieldType!=value->getType()) {fail(r.diagnostics,"Assigned value type does not match struct member '"+i.text+"'",i.location);break;}
      const auto index=static_cast<unsigned>(std::distance(aggregate->members.begin(),member));
-     auto* address=b.CreateStructGEP(aggregateTypes.at(aggregate->name),base,index,i.text+".addr");
+     auto* structPointer=b.CreateBitCast(
+      base,llvm::PointerType::getUnqual(aggregateTypes.at(aggregate->name)),i.text+".base"
+     );
+     auto* address=b.CreateStructGEP(aggregateTypes.at(aggregate->name),structPointer,index,i.text+".addr");
      b.CreateStore(value,address);break;
     }
     case ir::Opcode::ArrayConstruct:case ir::Opcode::EnumConstruct:case ir::Opcode::TaskConstruct:
