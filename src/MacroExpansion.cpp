@@ -283,23 +283,28 @@ bool expandTokens(const std::vector<Token>& input, const MacroMap& macros,
                         return false;
                 }
 
-                std::unordered_map<std::string, const std::vector<Token>*> substitutions;
-                for (std::size_t p = 0; p < definition.parameters.size(); ++p)
-                    substitutions.emplace(definition.parameters[p], &expandedArguments[p]);
-
+                // Macro arity is normally small. A linear lookup avoids building
+                // a heap-allocated hash table for every invocation.
                 std::vector<Token> replacement;
+                replacement.reserve(definition.body.size());
                 for (std::size_t t = 0; t < definition.body.size(); ++t) {
                     const Token& token = definition.body[t];
                     if (token.kind == TokenKind::Dollar && t + 1 < definition.body.size() &&
                         definition.body[t + 1].kind == TokenKind::Identifier) {
-                        const auto parameter = substitutions.find(definition.body[t + 1].lexeme);
-                        if (parameter == substitutions.end()) {
+                        const auto parameter = std::find(
+                            definition.parameters.begin(), definition.parameters.end(),
+                            definition.body[t + 1].lexeme
+                        );
+                        if (parameter == definition.parameters.end()) {
                             report(diagnostics, "Unknown macro parameter '$" +
                                    definition.body[t + 1].lexeme + "'", token.location);
                             return false;
                         }
-                        replacement.insert(replacement.end(), parameter->second->begin(),
-                                           parameter->second->end());
+                        const auto parameterIndex = static_cast<std::size_t>(
+                            parameter - definition.parameters.begin()
+                        );
+                        const auto& argument = expandedArguments[parameterIndex];
+                        replacement.insert(replacement.end(), argument.begin(), argument.end());
                         ++t;
                     } else {
                         Token generated = token;
@@ -309,8 +314,9 @@ bool expandTokens(const std::vector<Token>& input, const MacroMap& macros,
                     }
                 }
                 expansionStack.push_back(name);
-                const bool ok = expandTokens(replacement, macros, limits, depth + 1,
-                                             expansionStack, emitted, output, diagnostics);
+                const bool ok = expandTokens(replacement, 0, replacement.size(),
+                                             macros, limits, depth + 1, expansionStack,
+                                             emitted, output, diagnostics);
                 expansionStack.pop_back();
                 if (!ok) return false;
                 i = close + 1;
@@ -345,9 +351,11 @@ ExpansionResult Expander::expand(const std::vector<Token>& input) const {
             filtered.push_back(input[i]);
     }
     std::vector<std::string> stack;
+    stack.reserve(limits_.maxDepth);
     std::size_t emitted = 0;
-    if (!expandTokens(filtered, macros, limits_, 0, stack, emitted,
-                      result.tokens, result.diagnostics)) {
+    result.tokens.reserve(filtered.size());
+    if (!expandTokens(filtered, 0, filtered.size(), macros, limits_, 0, stack,
+                      emitted, result.tokens, result.diagnostics)) {
         result.tokens.clear();
         return result;
     }
