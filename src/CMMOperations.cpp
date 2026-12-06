@@ -20,6 +20,59 @@ void addOperation(Plan& plan, const mir::Function& function, mir::BlockId block,
     plan.operations.push_back({function.name, block, index, local, kind, sourceIndex});
 }
 
+ir::Type typeByName(const mir::Module& module, const std::string& name) {
+    auto declaration = std::find_if(module.types.begin(), module.types.end(),
+        [&](const ir::TypeDeclaration& item) { return item.name == name; });
+    if (declaration != module.types.end())
+        return {declaration->kind == "enum" ? ir::TypeKind::Enum
+                                            : ir::TypeKind::Aggregate, name};
+    if (name == "String" || name == "string" || name == "str" || name == "Str")
+        return {ir::TypeKind::String, name};
+    if (name.rfind("Array<", 0) == 0) return {ir::TypeKind::Array, name};
+    if (name.rfind("Task<", 0) == 0) return {ir::TypeKind::Task, name};
+    if (name.rfind("Iterator<", 0) == 0) return {ir::TypeKind::Iterator, name};
+    return {ir::TypeKind::Unknown, name};
+}
+
+ir::Type storageType(const mir::Module& module, const mir::LocalDecl& local) {
+    if (local.storageAddress && local.symbol != ir::InvalidSymbol) {
+        auto symbol = std::find_if(module.symbols.begin(), module.symbols.end(),
+            [&](const semantic::SymbolInfo& item) { return item.id == local.symbol; });
+        if (symbol != module.symbols.end() && !symbol->declaredType.empty())
+            return typeByName(module, symbol->declaredType);
+    }
+    return {local.type.kind, local.type.name};
+}
+
+bool typeNeedsDrop(const mir::Module& module, const ir::Type& type,
+                   std::unordered_set<std::string>& active) {
+    switch (type.kind) {
+    case ir::TypeKind::String:
+    case ir::TypeKind::Array:
+    case ir::TypeKind::Task:
+    case ir::TypeKind::Iterator:
+        return true;
+    case ir::TypeKind::Aggregate:
+    case ir::TypeKind::Enum: {
+        if (!active.insert(type.name).second) return true;
+        auto declaration = std::find_if(module.types.begin(), module.types.end(),
+            [&](const ir::TypeDeclaration& item) { return item.name == type.name; });
+        bool result = false;
+        if (declaration != module.types.end()) {
+            for (const auto& member : declaration->members) {
+                result = result || typeNeedsDrop(module, member.type, active);
+                for (const auto& payload : member.payloadTypes)
+                    result = result || typeNeedsDrop(module, payload, active);
+            }
+        }
+        active.erase(type.name);
+        return result;
+    }
+    default:
+        return false;
+    }
+}
+
 std::size_t sourceBlockEnd(const mir::BasicBlock& block) {
     std::size_t end = 0;
     for (const auto& statement : block.statements)
@@ -289,17 +342,35 @@ LoweringResult Lowering::apply(const mir::Module& mirModule, const Plan& plan,
         std::unordered_map<mir::BlockId, std::vector<Insertion>>> insertions;
     std::unordered_set<std::string> requiredRuntimeFunctions;
 
+    std::uint64_t nextValue = 1;
+    auto observeValue = [&](ir::ValueId value) {
+        if (value != ir::InvalidValue)
+            nextValue = std::max(nextValue, static_cast<std::uint64_t>(value) + 1);
+    };
+    for (const auto& function : irModule.functions) {
+        for (const auto& parameter : function.parameters) observeValue(parameter.value);
+        for (const auto& capture : function.captures) observeValue(capture.value);
+        for (const auto& block : function.blocks)
+            for (const auto& instruction : block.instructions) observeValue(instruction.result);
+    }
+    auto appendRuntimeCall = [&](const std::string& functionName, mir::BlockId block,
+                                 std::size_t index, const std::string& runtimeName,
+                                 ir::ValueId value) {
+        ir::Instruction call;
+        call.opcode = ir::Opcode::Call;
+        call.type = {ir::TypeKind::Void, "void"};
+        call.operands = {value};
+        call.text = runtimeName;
+        insertions[functionName][block].push_back(
+            {index, runtimeName, std::move(call)});
+        requiredRuntimeFunctions.insert(runtimeName);
+    };
+
     for (const auto& operation : plan.operations) {
-        std::string runtimeName;
-        switch (operation.kind) {
-        case InternalOperationKind::Retain: runtimeName = "__swan_retain"; break;
-        case InternalOperationKind::Release: runtimeName = "__swan_release"; break;
-        case InternalOperationKind::Destroy: runtimeName = "__swan_destroy"; break;
-        case InternalOperationKind::Initialize:
-        case InternalOperationKind::StorageLive:
-        case InternalOperationKind::StorageDead:
-            continue;
-        }
+        if (operation.kind == InternalOperationKind::Initialize ||
+            operation.kind == InternalOperationKind::StorageLive ||
+            operation.kind == InternalOperationKind::StorageDead) continue;
+
         auto function = std::find_if(mirModule.functions.begin(), mirModule.functions.end(),
             [&](const mir::Function& item) { return item.name == operation.function; });
         if (function == mirModule.functions.end()) {
@@ -318,16 +389,94 @@ LoweringResult Lowering::apply(const mir::Module& mirModule, const Plan& plan,
                                           operation.function, operation.block, operation.local});
             continue;
         }
-        ir::Instruction instruction;
-        instruction.opcode = ir::Opcode::Call;
-        instruction.type = {ir::TypeKind::Void, "void"};
-        instruction.operands = {local->sourceValue};
-        instruction.text = runtimeName;
-        insertions[operation.function][operation.block].push_back(
-            {operation.sourceInstructionIndex, runtimeName, std::move(instruction)});
-        requiredRuntimeFunctions.insert(runtimeName);
-    }
 
+        if (operation.kind == InternalOperationKind::Retain ||
+            operation.kind == InternalOperationKind::Release) {
+            appendRuntimeCall(operation.function, operation.block,
+                              operation.sourceInstructionIndex,
+                              operation.kind == InternalOperationKind::Retain
+                                  ? "__swan_retain" : "__swan_release",
+                              local->sourceValue);
+            continue;
+        }
+
+        const ir::Type type = storageType(mirModule, *local);
+        auto appendMemberDrop = [&](const ir::Type& aggregateType, ir::ValueId baseValue,
+                                    auto&& self) -> void {
+            auto declaration = std::find_if(mirModule.types.begin(), mirModule.types.end(),
+                [&](const ir::TypeDeclaration& item) {
+                    return item.name == aggregateType.name && item.kind == "struct";
+                });
+            if (declaration == mirModule.types.end()) {
+                result.diagnostics.push_back({
+                    "cannot generate destruction for an aggregate without a struct layout: " +
+                        aggregateType.name,
+                    operation.function, operation.block, operation.local
+                });
+                return;
+            }
+            for (const auto& member : declaration->members) {
+                std::unordered_set<std::string> active;
+                if (!typeNeedsDrop(mirModule, member.type, active)) continue;
+                if (member.type.kind == ir::TypeKind::Enum) {
+                    result.diagnostics.push_back({
+                        "automatic destruction of enum payloads is not yet representable in IR",
+                        operation.function, operation.block, operation.local
+                    });
+                    continue;
+                }
+                if (nextValue >= static_cast<std::uint64_t>(ir::InvalidValue)) {
+                    result.diagnostics.push_back({"IR value identifier space exhausted during CMM destruction",
+                                                  operation.function, operation.block, operation.local});
+                    return;
+                }
+                const ir::ValueId memberValue = static_cast<ir::ValueId>(nextValue++);
+                ir::Instruction getMember;
+                getMember.opcode = ir::Opcode::GetMember;
+                getMember.result = memberValue;
+                getMember.type = member.type;
+                getMember.operands = {baseValue};
+                getMember.text = member.name;
+                insertions[operation.function][operation.block].push_back(
+                    {operation.sourceInstructionIndex, {}, std::move(getMember)});
+                if (member.type.kind == ir::TypeKind::Aggregate) {
+                    self(member.type, memberValue, self);
+                } else {
+                    appendRuntimeCall(operation.function, operation.block,
+                                      operation.sourceInstructionIndex,
+                                      "__swan_release", memberValue);
+                }
+            }
+        };
+
+        if (type.kind == ir::TypeKind::String || type.kind == ir::TypeKind::Array ||
+            type.kind == ir::TypeKind::Task || type.kind == ir::TypeKind::Iterator) {
+            if (nextValue >= static_cast<std::uint64_t>(ir::InvalidValue)) {
+                result.diagnostics.push_back({"IR value identifier space exhausted during CMM destruction",
+                                              operation.function, operation.block, operation.local});
+                continue;
+            }
+            const ir::ValueId loadedValue = static_cast<ir::ValueId>(nextValue++);
+            ir::Instruction load;
+            load.opcode = ir::Opcode::Load;
+            load.result = loadedValue;
+            load.type = type;
+            load.operands = {local->sourceValue};
+            load.text = local->name;
+            load.symbol = local->symbol;
+            insertions[operation.function][operation.block].push_back(
+                {operation.sourceInstructionIndex, {}, std::move(load)});
+            appendRuntimeCall(operation.function, operation.block,
+                              operation.sourceInstructionIndex, "__swan_release", loadedValue);
+        } else if (type.kind == ir::TypeKind::Aggregate) {
+            appendMemberDrop(type, local->sourceValue, appendMemberDrop);
+        } else if (type.kind == ir::TypeKind::Enum) {
+            result.diagnostics.push_back({
+                "automatic destruction of enum payloads is not yet representable in IR",
+                operation.function, operation.block, operation.local
+            });
+        }
+    }
     if (!result.diagnostics.empty()) return result;
 
     std::uint64_t nextSymbol = 1;
