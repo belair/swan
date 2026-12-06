@@ -145,7 +145,10 @@ add_executable(swanc tools/swanc.cpp)
 target_link_libraries(swanc PRIVATE basicc_compiler)
 target_compile_definitions(swanc PRIVATE SWAN_VERSION="${PROJECT_VERSION}")
 add_dependencies(swanc swan_runtime)
-target_compile_definitions(swanc PRIVATE SWAN_RUNTIME_LIBRARY_PATH="$<TARGET_FILE:swan_runtime>")
+target_compile_definitions(swanc PRIVATE
+    SWAN_RUNTIME_LIBRARY_PATH="$<TARGET_FILE:swan_runtime>"
+    SWAN_LINKER_DRIVER="${CMAKE_CXX_COMPILER}"
+)
 
 add_executable(basicc_compiler_tests tests/compiler_tests.cpp)
 target_link_libraries(basicc_compiler_tests PRIVATE basicc_compiler)
