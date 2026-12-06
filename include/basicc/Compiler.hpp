@@ -4,6 +4,7 @@
 #include "basicc/thir/THIR.hpp"
 #include "basicc/ir/IR.hpp"
 #include "basicc/ir/Optimizer.hpp"
+#include "basicc/mir/MIR.hpp"
 
 #include <cstddef>
 #include <string>
@@ -24,7 +25,10 @@ enum class CompilationStage {
     IRGeneration,
     Monomorphization,
     IRVerification,
-    Optimization
+    Optimization,
+    MIRConstruction,
+    MIRVerification,
+    MIROptimization
 };
 
 struct CompilerDiagnostic {
@@ -46,6 +50,8 @@ struct CompilationStatistics {
     std::size_t thirNodeCount{0};
     std::size_t symbolCount{0};
     std::size_t functionCount{0};
+    std::size_t mirBlockCount{0};
+    std::size_t mirLocalCount{0};
     ir::OptimizationStatistics optimization;
 };
 
@@ -53,6 +59,7 @@ struct CompilationResult {
     hir::Module hirModule;
     thir::Module thirModule;
     ir::Module module;
+    mir::Module mirModule;
     std::vector<CompilerDiagnostic> diagnostics;
     CompilationStatistics statistics;
 
