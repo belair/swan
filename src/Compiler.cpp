@@ -178,16 +178,23 @@ CompilationResult Compiler::compile(
         // AST statements are individually heap-owned; their addresses remain
         // stable if loadedModules grows while recursive imports are appended.
         // Keep pointers rather than copying every import spelling.
-        std::vector<const ast::Stmt*> imports;
-        for (const auto& statement : loadedModules[moduleIndex].program.statements) {
-            if (statement && statement->kind == ast::Stmt::Kind::Import)
-                imports.push_back(statement.get());
-        }
+        // Keep a pointer to the AST's stable element buffer rather than
+        // allocating a temporary vector of import pointers. Moving the owning
+        // LoadedSourceModule during recursive growth preserves the inner
+        // std::vector element buffer.
+        const auto* statements =
+            loadedModules[moduleIndex].program.statements.data();
+        const std::size_t statementCount =
+            loadedModules[moduleIndex].program.statements.size();
         const auto localRoot = std::filesystem::path(
             loadedModules[moduleIndex].filename
         ).parent_path();
 
-        for (const ast::Stmt* rawImport : imports) {
+        for (std::size_t statementIndex = 0;
+             statementIndex < statementCount; ++statementIndex) {
+            const auto& statement = statements[statementIndex];
+            if (!statement || statement->kind != ast::Stmt::Kind::Import) continue;
+            const ast::Stmt* rawImport = statement.get();
             const std::string importName = normalizeImportName(rawImport->name);
             if (importName.empty() || moduleIds.count(importName)) continue;
             const auto modulePath = locateModule(importName, localRoot, globalSearchRoots);
