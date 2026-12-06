@@ -173,7 +173,7 @@ Layout layoutType(const mir::Module& module, const ir::Type& type,
     case ir::TypeKind::Enum: {
         auto declaration = std::find_if(module.types.begin(), module.types.end(),
             [&](const ir::TypeDeclaration& item) { return item.name == type.name; });
-        if (declaration == module.types.end()) return {8, 8, false};
+        if (declaration == module.types.end()) return {8, 8, true};
         if (!active.insert(type.name).second) return {0, 1, false};
         Layout result{0, 1, true};
         if (declaration->kind == "enum") {
