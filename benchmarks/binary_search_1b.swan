@@ -8,7 +8,7 @@ fn lower_bound(target int) -> int
     var low int = 0
     var high int = 1000000000
     while low < high
-        let middle int = low + (high - low) / 2
+        let middle int = low + ((high - low) >> 1)
         let value int = middle
         if value < target
             low = middle + 1
