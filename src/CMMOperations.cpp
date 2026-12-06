@@ -108,6 +108,16 @@ void InitializationPlanner::run(const mir::Module& module, Plan& plan) {
                                      InternalOperationKind::Retain, statement.sourceIndex);
                 }
 
+                if (statement.sourceOpcode == ir::Opcode::Call ||
+                    statement.sourceOpcode == ir::Opcode::IndirectCall) {
+                    for (mir::LocalId argument : statement.operands) {
+                        auto* argumentFacts = localFacts(facts, argument);
+                        if (argumentFacts && argumentFacts->ownership == OwnershipKind::Owned)
+                            addOperation(plan, function, block.id, i, argument,
+                                         InternalOperationKind::Retain, statement.sourceIndex);
+                    }
+                }
+
                 if (writesStorage) {
                     const auto* destination = function.local(statement.operands[0]);
                     if (!destination || !destination->storageAddress ||
