@@ -404,7 +404,14 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
      }
      auto* bytePointer = llvm::PointerType::getUnqual(c);
      auto* i64 = llvm::Type::getInt64Ty(c);
-     llvm::SmallVector<llvm::Type*, 2> newParameters{i64, i64};
+     llvm::SmallVector<llvm::Type*, 1> callbackParameters{bytePointer};
+     auto* callbackType = llvm::FunctionType::get(
+      llvm::Type::getVoidTy(c), callbackParameters, false
+     );
+     auto* callbackPointerType = llvm::PointerType::getUnqual(callbackType);
+     llvm::SmallVector<llvm::Type*, 4> newParameters{
+      i64, i64, callbackPointerType, callbackPointerType
+     };
      auto* createArray = runtimeFunction("__swan_array_new", bytePointer,
                                           newParameters, i.location);
      llvm::SmallVector<llvm::Type*, 3> accessParameters{bytePointer, i64, bytePointer};
@@ -412,10 +419,23 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
                                          llvm::Type::getVoidTy(c),
                                          accessParameters, i.location);
      if (!createArray || !setElement) break;
+     llvm::Value* retainCallback =
+      llvm::ConstantPointerNull::get(llvm::cast<llvm::PointerType>(callbackPointerType));
+     llvm::Value* releaseCallback =
+      llvm::ConstantPointerNull::get(llvm::cast<llvm::PointerType>(callbackPointerType));
+     if (elementLLVM->isPointerTy()) {
+      auto* retainFunction = runtimeFunction("__swan_retain",
+       llvm::Type::getVoidTy(c), callbackParameters, i.location);
+      auto* releaseFunction = runtimeFunction("__swan_release",
+       llvm::Type::getVoidTy(c), callbackParameters, i.location);
+      if (!retainFunction || !releaseFunction) break;
+      retainCallback = retainFunction;
+      releaseCallback = releaseFunction;
+     }
      const auto elementSize = m.getDataLayout().getTypeAllocSize(elementLLVM).getFixedValue();
      llvm::Value* count = llvm::ConstantInt::get(i64, i.operands.size());
      llvm::Value* stride = llvm::ConstantInt::get(i64, elementSize);
-     v = b.CreateCall(createArray, {count, stride}, "array");
+     v = b.CreateCall(createArray, {count, stride, retainCallback, releaseCallback}, "array");
      for (std::size_t n = 0; n < i.operands.size(); ++n) {
       auto* value = op(n);
       if (!value || value->getType() != elementLLVM) {
