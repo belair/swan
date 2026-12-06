@@ -190,12 +190,18 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
   llvm::SmallVector<llvm::Type*,8> ps;bool valid=true;
   for(const auto& p:f.parameters){auto* t=lowerType(p.type);if(!t||t->isVoidTy()){valid=false;break;}ps.push_back(t);}
   auto* ret=lowerType(f.returnType);
-  if (f.name == "main" && f.returnType.kind == ir::TypeKind::Void)
+  if (f.name == "main" &&
+      (f.returnType.kind == ir::TypeKind::Void ||
+       f.returnType.kind == ir::TypeKind::Int))
    ret = llvm::Type::getInt32Ty(c);
   if (!valid || !ret) { fail(r.diagnostics, "Unsupported signature for '" + f.name + "'"); continue; }
   if (f.name == "main" && f.returnType.kind != ir::TypeKind::Void &&
       f.returnType.kind != ir::TypeKind::Int) {
    fail(r.diagnostics, "Swan main must return void or int");
+   continue;
+  }
+  if (f.name == "main" && !f.parameters.empty()) {
+   fail(r.diagnostics, "Swan main currently cannot declare parameters");
    continue;
   }
   const bool exported=std::find(src.exports.begin(),src.exports.end(),f.name)!=src.exports.end();
@@ -653,9 +659,14 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
       fail(r.diagnostics, "Void return in non-void function", t.location);
      else b.CreateRetVoid();
     } else if (vals.count(t.value)) {
-     if (fi->getReturnType() != vals[t.value]->getType())
+     llvm::Value* returnValue = vals[t.value];
+     if (f.name == "main" && f.returnType.kind == ir::TypeKind::Int &&
+         returnValue->getType()->isIntegerTy() &&
+         fi->getReturnType()->isIntegerTy(32))
+      returnValue = b.CreateIntCast(returnValue, fi->getReturnType(), true, "main.exit.code");
+     if (fi->getReturnType() != returnValue->getType())
       fail(r.diagnostics, "Return value type does not match function signature", t.location);
-     else b.CreateRet(vals[t.value]);
+     else b.CreateRet(returnValue);
     } else fail(r.diagnostics, "Undefined return value", t.location);
     break;
    case ir::Terminator::Kind::Unreachable:b.CreateUnreachable();break;
