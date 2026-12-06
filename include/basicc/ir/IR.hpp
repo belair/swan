@@ -71,6 +71,7 @@ struct Instruction {
     SourceLocation location{};
     SymbolId symbol{InvalidSymbol};
     std::vector<std::pair<std::string, std::string>> genericTypeArguments;
+    SymbolId storageSymbol{InvalidSymbol};
 };
 
 struct Terminator {
