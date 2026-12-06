@@ -45,35 +45,6 @@ ir::Type storageType(const mir::Module& module, const mir::LocalDecl& local) {
     return {local.type.kind, local.type.name};
 }
 
-bool typeNeedsDrop(const mir::Module& module, const ir::Type& type,
-                   std::unordered_set<std::string>& active) {
-    switch (type.kind) {
-    case ir::TypeKind::String:
-    case ir::TypeKind::Array:
-    case ir::TypeKind::Task:
-    case ir::TypeKind::Iterator:
-        return true;
-    case ir::TypeKind::Aggregate:
-    case ir::TypeKind::Enum: {
-        if (!active.insert(type.name).second) return true;
-        auto declaration = std::find_if(module.types.begin(), module.types.end(),
-            [&](const ir::TypeDeclaration& item) { return item.name == type.name; });
-        bool result = type.kind == ir::TypeKind::Aggregate;
-        if (declaration != module.types.end()) {
-            for (const auto& member : declaration->members) {
-                result = result || typeNeedsDrop(module, member.type, active);
-                for (const auto& payload : member.payloadTypes)
-                    result = result || typeNeedsDrop(module, payload, active);
-            }
-        }
-        active.erase(type.name);
-        return result;
-    }
-    default:
-        return false;
-    }
-}
-
 std::size_t sourceBlockEnd(const mir::BasicBlock& block) {
     std::size_t end = 0;
     for (const auto& statement : block.statements)
@@ -470,73 +441,9 @@ LoweringResult Lowering::apply(const mir::Module& mirModule, const Plan& plan,
         }
 
         const ir::Type type = storageType(mirModule, *local);
-        std::unordered_set<std::string> dropStack;
-        auto appendMemberDrop = [&](const ir::Type& aggregateType, ir::ValueId baseValue,
-                                    auto&& self) -> void {
-            if (!dropStack.insert(aggregateType.name).second) {
-                result.diagnostics.push_back({
-                    "recursive by-value aggregate destruction cannot be lowered",
-                    operation.function, operation.block, operation.local
-                });
-                return;
-            }
-            auto declaration = std::find_if(mirModule.types.begin(), mirModule.types.end(),
-                [&](const ir::TypeDeclaration& item) {
-                    return item.name == aggregateType.name && item.kind == "struct";
-                });
-            if (declaration == mirModule.types.end()) {
-                result.diagnostics.push_back({
-                    "cannot generate destruction for an aggregate without a struct layout: " +
-                        aggregateType.name,
-                    operation.function, operation.block, operation.local
-                });
-                dropStack.erase(aggregateType.name);
-                return;
-            }
-            for (const auto& member : declaration->members) {
-                std::unordered_set<std::string> active;
-                if (!typeNeedsDrop(mirModule, member.type, active)) continue;
-                if (member.type.kind == ir::TypeKind::Enum) {
-                    result.diagnostics.push_back({
-                        "automatic destruction of enum payloads is not yet representable in IR",
-                        operation.function, operation.block, operation.local
-                    });
-                    continue;
-                }
-                if (nextValue > static_cast<std::uint64_t>(std::numeric_limits<ir::ValueId>::max())) {
-                    result.diagnostics.push_back({"IR value identifier space exhausted during CMM destruction",
-                                                  operation.function, operation.block, operation.local});
-                    return;
-                }
-                const ir::ValueId memberValue = static_cast<ir::ValueId>(nextValue++);
-                ir::Instruction getMember;
-                getMember.opcode = ir::Opcode::GetMember;
-                getMember.result = memberValue;
-                getMember.type = member.type;
-                getMember.operands = {baseValue};
-                getMember.text = member.name;
-                insertions[operation.function][operation.block].push_back(
-                    {operation.sourceInstructionIndex, {}, std::move(getMember)});
-                if (member.type.kind == ir::TypeKind::Aggregate) {
-                    self(member.type, memberValue, self);
-                    appendRuntimeCall(operation.function, operation.block,
-                                      operation.sourceInstructionIndex,
-                                      "__swan_release", memberValue);
-                } else {
-                    appendRuntimeCall(operation.function, operation.block,
-                                      operation.sourceInstructionIndex,
-                                      "__swan_release", memberValue);
-                }
-            }
-            dropStack.erase(aggregateType.name);
-        };
-
         ir::ValueId objectValue = local->sourceValue;
-        // Allocate produces the address of a local slot. Other value-producing
-        // instructions already produce the owned pointer/value and must not be
-        // loaded a second time.
         if (local->storageAddress) {
-            if (nextValue >= static_cast<std::uint64_t>(ir::InvalidValue)) {
+            if (nextValue > static_cast<std::uint64_t>(std::numeric_limits<ir::ValueId>::max())) {
                 result.diagnostics.push_back({"IR value identifier space exhausted during CMM destruction",
                                               operation.function, operation.block, operation.local});
                 continue;
@@ -553,17 +460,23 @@ LoweringResult Lowering::apply(const mir::Module& mirModule, const Plan& plan,
                 {operation.sourceInstructionIndex, {}, std::move(load)});
         }
 
-        if (type.kind == ir::TypeKind::String || type.kind == ir::TypeKind::Array ||
-            type.kind == ir::TypeKind::Task || type.kind == ir::TypeKind::Iterator) {
+        switch (type.kind) {
+        case ir::TypeKind::String:
+        case ir::TypeKind::Array:
+        case ir::TypeKind::Task:
+        case ir::TypeKind::Iterator:
+        case ir::TypeKind::Aggregate:
             appendRuntimeCall(operation.function, operation.block,
                               operation.sourceInstructionIndex, "__swan_release", objectValue);
-        } else if (type.kind == ir::TypeKind::Aggregate) {
-            appendMemberDrop(type, objectValue, appendMemberDrop);
-        } else if (type.kind == ir::TypeKind::Enum) {
+            break;
+        case ir::TypeKind::Enum:
             result.diagnostics.push_back({
                 "automatic destruction of enum payloads is not yet representable in IR",
                 operation.function, operation.block, operation.local
             });
+            break;
+        default:
+            break;
         }
     }
     if (!result.diagnostics.empty()) return result;
