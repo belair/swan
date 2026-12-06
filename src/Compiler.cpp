@@ -118,7 +118,9 @@ CompilationResult Compiler::compile(
     frontend::SourceManager sourceManager;
     frontend::ModuleResolver moduleResolver(sourceManager);
     std::vector<LoadedSourceModule> loadedModules;
+    loadedModules.reserve(16);
     std::unordered_map<std::string, frontend::ModuleId> moduleIds;
+    moduleIds.reserve(16);
     std::vector<std::filesystem::path> globalSearchRoots;
     if (filename != "<memory>") {
         const auto parent = std::filesystem::path(filename).parent_path();
@@ -150,18 +152,21 @@ CompilationResult Compiler::compile(
     });
 
     std::function<void(std::size_t)> loadImports = [&](std::size_t moduleIndex) {
-        std::vector<std::string> imports;
+        // AST statements are individually heap-owned; their addresses remain
+        // stable if loadedModules grows while recursive imports are appended.
+        // Keep pointers rather than copying every import spelling.
+        std::vector<const ast::Stmt*> imports;
         for (const auto& statement : loadedModules[moduleIndex].program.statements) {
             if (statement && statement->kind == ast::Stmt::Kind::Import)
-                imports.push_back(statement->name);
+                imports.push_back(statement.get());
         }
         std::vector<std::filesystem::path> roots;
         const auto parent = std::filesystem::path(loadedModules[moduleIndex].filename).parent_path();
         if (!parent.empty()) roots.push_back(parent);
         roots.insert(roots.end(), globalSearchRoots.begin(), globalSearchRoots.end());
 
-        for (const auto& rawImport : imports) {
-            const std::string importName = normalizeImportName(rawImport);
+        for (const ast::Stmt* rawImport : imports) {
+            const std::string importName = normalizeImportName(rawImport->name);
             if (importName.empty() || moduleIds.count(importName)) continue;
             const auto modulePath = locateModule(importName, roots);
             if (!modulePath) continue; // ModuleResolver reports unresolved imports and their source locations.
