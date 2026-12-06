@@ -1,5 +1,6 @@
 #include "swan/runtime.h"
 
+#include <array>
 #include <atomic>
 #include <cstddef>
 #include <cstdlib>
@@ -18,8 +19,20 @@ struct alignas(std::max_align_t) ObjectHeader {
     void (*destroy)(void*){nullptr};
 };
 
-std::shared_mutex allocationsMutex;
-std::unordered_map<void*, ObjectHeader*> allocations;
+struct AllocationShard {
+    std::shared_mutex mutex;
+    std::unordered_map<void*, ObjectHeader*> entries;
+};
+
+// Sharding keeps unrelated objects from contending on one global registry
+// lock while retaining safe validation of every externally supplied pointer.
+constexpr std::size_t AllocationShardCount = 64;
+std::array<AllocationShard, AllocationShardCount> allocationShards{};
+
+AllocationShard& allocationShard(void* object) noexcept {
+    const auto hash = std::hash<void*>{}(object);
+    return allocationShards[hash % AllocationShardCount];
+}
 std::atomic<std::uint64_t> liveBytes{0};
 std::atomic<std::uint64_t> liveObjects{0};
 std::atomic<std::uint64_t> peakBytes{0};
@@ -57,9 +70,10 @@ extern "C" void* __swan_allocate(std::uint64_t requestedSize, void (*destroy)(vo
     void* payload = static_cast<void*>(header + 1);
     if (size) std::memset(payload, 0, size);
 
+    auto& shard = allocationShard(payload);
     try {
-        std::unique_lock<std::shared_mutex> lock(allocationsMutex);
-        const auto inserted = allocations.emplace(payload, header).second;
+        std::unique_lock<std::shared_mutex> lock(shard.mutex);
+        const auto inserted = shard.entries.emplace(payload, header).second;
         if (!inserted) {
             header->~ObjectHeader();
             std::free(allocation);
@@ -82,9 +96,10 @@ extern "C" void* __swan_allocate(std::uint64_t requestedSize, void (*destroy)(vo
 
 extern "C" void __swan_retain(void* object) {
     if (!object) return;
-    std::shared_lock<std::shared_mutex> lock(allocationsMutex);
-    const auto found = allocations.find(object);
-    if (found == allocations.end()) {
+    auto& shard = allocationShard(object);
+    std::shared_lock<std::shared_mutex> lock(shard.mutex);
+    const auto found = shard.entries.find(object);
+    if (found == shard.entries.end()) {
         invalidReferenceOperations.fetch_add(1, std::memory_order_relaxed);
         return;
     }
@@ -116,9 +131,10 @@ extern "C" void __swan_release(void* object) {
     {
         // The shared lookup path is sufficient: the atomic count arbitrates
         // concurrent owners. Exclusive locking is reserved for final removal.
-        std::shared_lock<std::shared_mutex> lock(allocationsMutex);
-        const auto found = allocations.find(object);
-        if (found == allocations.end()) {
+        auto& shard = allocationShard(object);
+        std::shared_lock<std::shared_mutex> lock(shard.mutex);
+        const auto found = shard.entries.find(object);
+        if (found == shard.entries.end()) {
             invalidReferenceOperations.fetch_add(1, std::memory_order_relaxed);
             return;
         }
@@ -143,12 +159,13 @@ extern "C" void __swan_release(void* object) {
     if (!finalRelease) return;
 
     {
-        std::unique_lock<std::shared_mutex> lock(allocationsMutex);
-        const auto found = allocations.find(object);
-        if (found == allocations.end() || found->second != header) return;
+        auto& shard = allocationShard(object);
+        std::unique_lock<std::shared_mutex> lock(shard.mutex);
+        const auto found = shard.entries.find(object);
+        if (found == shard.entries.end() || found->second != header) return;
         // The zero reference count prevents new retains/releases from touching
-        // the payload while it waits for this exclusive registry removal.
-        allocations.erase(found);
+        // the payload while it waits for this exclusive shard removal.
+        shard.entries.erase(found);
     }
 
     liveBytes.fetch_sub(header->size, std::memory_order_relaxed);
