@@ -665,31 +665,106 @@ void Lexer::scanRawString() {
 }
 void Lexer::scanOperator(char first, SourceLocation start) {
     struct OperatorEntry { std::string_view spelling; TokenKind kind; };
-    static constexpr OperatorEntry operators[] = {
+    static constexpr OperatorEntry operators_3e[] = {
         {">>>=", TokenKind::ShiftRightUnsignedEqual},
-        {"**=", TokenKind::PowerEqual}, {"//=", TokenKind::IntegerDivideEqual},
-        {"<<=", TokenKind::ShiftLeftEqual}, {">>=", TokenKind::ShiftRightEqual},
-        {"??=", TokenKind::NullCoalescingEqual}, {"<=>", TokenKind::Spaceship},
-        {"->*", TokenKind::ArrowStar}, {">>>", TokenKind::ShiftRightUnsigned},
-        {"**", TokenKind::Power}, {"//", TokenKind::IntegerDivide},
-        {"++", TokenKind::PlusPlus}, {"--", TokenKind::MinusMinus},
-        {"&&", TokenKind::AndAnd}, {"||", TokenKind::OrOr}, {"^^", TokenKind::LogicalXor},
-        {"->", TokenKind::Arrow}, {"+=", TokenKind::PlusEqual}, {"-=", TokenKind::MinusEqual},
-        {"*=", TokenKind::StarEqual}, {"/=", TokenKind::SlashEqual}, {"%=", TokenKind::PercentEqual},
-        {"&=", TokenKind::AmpersandEqual}, {"|=", TokenKind::PipeEqual}, {"^=", TokenKind::CaretEqual},
-        {"<<", TokenKind::ShiftLeft}, {">>", TokenKind::ShiftRight},
-        {"??", TokenKind::QuestionQuestion}, {"?.", TokenKind::QuestionDot},
-        {"?[", TokenKind::QuestionLeftBracket},
-        {"=>", TokenKind::FatArrow}, {"==", TokenKind::EqualEqual}, {"!=", TokenKind::BangEqual},
-        {"<=", TokenKind::LessEqual}, {">=", TokenKind::GreaterEqual},
-        {"+", TokenKind::Plus}, {"-", TokenKind::Minus}, {"*", TokenKind::Star},
-        {"/", TokenKind::Slash}, {"%", TokenKind::Percent}, {"=", TokenKind::Equal},
-        {"!", TokenKind::Bang}, {"<", TokenKind::Less}, {">", TokenKind::Greater},
-        {"&", TokenKind::Ampersand}, {"|", TokenKind::Pipe}, {"^", TokenKind::Caret},
-        {"~", TokenKind::Tilde}, {"?", TokenKind::Question}
+        {">>=", TokenKind::ShiftRightEqual},
+        {">>>", TokenKind::ShiftRightUnsigned},
+        {">>", TokenKind::ShiftRight},
+        {">=", TokenKind::GreaterEqual},
+        {">", TokenKind::Greater},
     };
+    static constexpr OperatorEntry operators_2a[] = {
+        {"**=", TokenKind::PowerEqual},
+        {"**", TokenKind::Power},
+        {"*=", TokenKind::StarEqual},
+        {"*", TokenKind::Star},
+    };
+    static constexpr OperatorEntry operators_2f[] = {
+        {"//=", TokenKind::IntegerDivideEqual},
+        {"//", TokenKind::IntegerDivide},
+        {"/=", TokenKind::SlashEqual},
+        {"/", TokenKind::Slash},
+    };
+    static constexpr OperatorEntry operators_3c[] = {
+        {"<<=", TokenKind::ShiftLeftEqual},
+        {"<=>", TokenKind::Spaceship},
+        {"<<", TokenKind::ShiftLeft},
+        {"<=", TokenKind::LessEqual},
+        {"<", TokenKind::Less},
+    };
+    static constexpr OperatorEntry operators_3f[] = {
+        {"??=", TokenKind::NullCoalescingEqual},
+        {"??", TokenKind::QuestionQuestion},
+        {"?.", TokenKind::QuestionDot},
+        {"?[", TokenKind::QuestionLeftBracket},
+        {"?", TokenKind::Question},
+    };
+    static constexpr OperatorEntry operators_2d[] = {
+        {"->*", TokenKind::ArrowStar},
+        {"--", TokenKind::MinusMinus},
+        {"->", TokenKind::Arrow},
+        {"-=", TokenKind::MinusEqual},
+        {"-", TokenKind::Minus},
+    };
+    static constexpr OperatorEntry operators_2b[] = {
+        {"++", TokenKind::PlusPlus},
+        {"+=", TokenKind::PlusEqual},
+        {"+", TokenKind::Plus},
+    };
+    static constexpr OperatorEntry operators_26[] = {
+        {"&&", TokenKind::AndAnd},
+        {"&=", TokenKind::AmpersandEqual},
+        {"&", TokenKind::Ampersand},
+    };
+    static constexpr OperatorEntry operators_7c[] = {
+        {"||", TokenKind::OrOr},
+        {"|=", TokenKind::PipeEqual},
+        {"|", TokenKind::Pipe},
+    };
+    static constexpr OperatorEntry operators_5e[] = {
+        {"^^", TokenKind::LogicalXor},
+        {"^=", TokenKind::CaretEqual},
+        {"^", TokenKind::Caret},
+    };
+    static constexpr OperatorEntry operators_25[] = {
+        {"%=", TokenKind::PercentEqual},
+        {"%", TokenKind::Percent},
+    };
+    static constexpr OperatorEntry operators_3d[] = {
+        {"=>", TokenKind::FatArrow},
+        {"==", TokenKind::EqualEqual},
+        {"=", TokenKind::Equal},
+    };
+    static constexpr OperatorEntry operators_21[] = {
+        {"!=", TokenKind::BangEqual},
+        {"!", TokenKind::Bang},
+    };
+    static constexpr OperatorEntry operators_7e[] = {
+        {"~", TokenKind::Tilde},
+    };
+    const OperatorEntry* candidates = nullptr;
+    std::size_t candidateCount = 0;
+    switch (first) {
+    case '>': candidates = operators_3e; candidateCount = 6; break;
+    case '*': candidates = operators_2a; candidateCount = 4; break;
+    case '/': candidates = operators_2f; candidateCount = 4; break;
+    case '<': candidates = operators_3c; candidateCount = 5; break;
+    case '?': candidates = operators_3f; candidateCount = 5; break;
+    case '-': candidates = operators_2d; candidateCount = 5; break;
+    case '+': candidates = operators_2b; candidateCount = 3; break;
+    case '&': candidates = operators_26; candidateCount = 3; break;
+    case '|': candidates = operators_7c; candidateCount = 3; break;
+    case '^': candidates = operators_5e; candidateCount = 3; break;
+    case '%': candidates = operators_25; candidateCount = 2; break;
+    case '=': candidates = operators_3d; candidateCount = 3; break;
+    case '!': candidates = operators_21; candidateCount = 2; break;
+    case '~': candidates = operators_7e; candidateCount = 1; break;
+    default: break;
+    }
 
-    for (const auto& candidate : operators) {
+
+    for (std::size_t index = 0; index < candidateCount; ++index) {
+        const auto& candidate = candidates[index];
         if (candidate.spelling.front() != first ||
             source_.compare(start.offset, candidate.spelling.size(), candidate.spelling) != 0) {
             continue;
