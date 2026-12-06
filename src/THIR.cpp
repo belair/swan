@@ -84,7 +84,8 @@ private:
     void expr(const ast::Expr* expression) {
         if (!expression) return;
         TypedNode& typed = append(expression->location);
-        if (const std::string* spelling = model_.typeOf(*expression)) {
+        if (const std::string* spelling = model_.typeOf(*expression);
+            spelling && !spelling->empty()) {
             typed.type = makeType(*spelling);
             typed.hasType = true;
         }
