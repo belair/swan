@@ -9,10 +9,6 @@
 namespace basicc::cmm {
 namespace {
 
-const LocalFacts* findFacts(const FunctionFacts& function, mir::LocalId id) {
-    if (!id || static_cast<std::size_t>(id) > function.locals.size()) return nullptr;
-    return &function.locals[static_cast<std::size_t>(id - 1)];
-}
 LocalFacts* findFacts(FunctionFacts& function, mir::LocalId id) {
     if (!id || static_cast<std::size_t>(id) > function.locals.size()) return nullptr;
     return &function.locals[static_cast<std::size_t>(id - 1)];
