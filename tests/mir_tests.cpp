@@ -409,6 +409,63 @@ int main() {
     assert(heapFunctionIR != heapIR.functions.end());
     assert(heapFunctionIR->blocks.front().instructions.size() == 3);
     assert(heapFunctionIR->blocks.front().instructions.back().text == "__swan_allocate");
+    ir::Module aggregateHeapIR;
+    semantic::SymbolInfo boxSymbol;
+    boxSymbol.id = 1;
+    boxSymbol.kind = semantic::SymbolKind::Variable;
+    boxSymbol.name = "box";
+    boxSymbol.declaredType = "Box";
+    aggregateHeapIR.symbols.push_back(boxSymbol);
+    semantic::SymbolInfo boxTypeSymbol;
+    boxTypeSymbol.id = 2;
+    boxTypeSymbol.kind = semantic::SymbolKind::Type;
+    boxTypeSymbol.name = "Box";
+    boxTypeSymbol.declaredType = "Box";
+    aggregateHeapIR.symbols.push_back(boxTypeSymbol);
+    ir::TypeDeclaration boxType;
+    boxType.symbol = 2;
+    boxType.name = "Box";
+    boxType.kind = "struct";
+    ir::TypeMember boxName;
+    boxName.name = "name";
+    boxName.type = {ir::TypeKind::String, "String"};
+    boxType.members.push_back(boxName);
+    aggregateHeapIR.types.push_back(boxType);
+
+    ir::Function aggregateHeapFunction;
+    aggregateHeapFunction.name = "return_box";
+    aggregateHeapFunction.returnType = {ir::TypeKind::Pointer, "ptr"};
+    ir::BasicBlock aggregateHeapEntry;
+    aggregateHeapEntry.id = 1;
+    aggregateHeapEntry.name = "entry";
+    ir::Instruction aggregateAllocate;
+    aggregateAllocate.opcode = ir::Opcode::Allocate;
+    aggregateAllocate.result = 1;
+    aggregateAllocate.type = {ir::TypeKind::Pointer, "ptr"};
+    aggregateAllocate.symbol = 1;
+    aggregateHeapEntry.instructions.push_back(aggregateAllocate);
+    aggregateHeapEntry.terminator.kind = ir::Terminator::Kind::Return;
+    aggregateHeapEntry.terminator.value = 1;
+    aggregateHeapFunction.blocks.push_back(aggregateHeapEntry);
+    aggregateHeapIR.functions.push_back(aggregateHeapFunction);
+
+    auto aggregateHeapMIR = mir::Construction::run(aggregateHeapIR);
+    assert(aggregateHeapMIR.ok());
+    auto aggregateHeapPlan = cmm::Pipeline::run(aggregateHeapMIR.module);
+    assert(aggregateHeapPlan.ok());
+    assert(aggregateHeapPlan.analysis.functions.front().locals.front().needsDrop);
+    auto aggregateHeapLowering =
+        cmm::Lowering::apply(aggregateHeapMIR.module, aggregateHeapPlan, aggregateHeapIR);
+    assert(aggregateHeapLowering.ok());
+    const auto generatedDrop = std::find_if(aggregateHeapIR.functions.begin(),
+        aggregateHeapIR.functions.end(), [](const ir::Function& item) {
+            return item.name == "__swan_drop_Box";
+        });
+    assert(generatedDrop != aggregateHeapIR.functions.end());
+    assert(generatedDrop->blocks.front().instructions.size() == 2);
+    assert(generatedDrop->blocks.front().instructions.front().opcode == ir::Opcode::GetMember);
+    assert(generatedDrop->blocks.front().instructions.back().text == "__swan_release");
+
 
 
 
