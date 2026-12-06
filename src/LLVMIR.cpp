@@ -770,8 +770,81 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
      if (slot) v = b.CreateLoad(resultType, slot, "await.value");
      break;
     }
-    case ir::Opcode::EnumConstruct:
-      fail(r.diagnostics,std::string("LLVM lowering does not yet implement opcode '")+ir::opcodeName(i.opcode)+"'",i.location);break;
+    case ir::Opcode::EnumConstruct: {
+     auto declaration = std::find_if(src.types.begin(), src.types.end(),
+      [&](const ir::TypeDeclaration& item) {
+       return item.kind == "enum" && item.name == i.type.name;
+      });
+     if (declaration == src.types.end()) {
+      fail(r.diagnostics, "Enum construction references an unknown payload enum", i.location);
+      break;
+     }
+     auto variant = std::find_if(declaration->members.begin(), declaration->members.end(),
+      [&](const ir::TypeMember& item) {
+       return (i.symbol != ir::InvalidSymbol && item.symbol == i.symbol) || item.name == i.text;
+      });
+     if (variant == declaration->members.end()) {
+      fail(r.diagnostics, "Unknown enum variant '" + i.text + "'", i.location);
+      break;
+     }
+     if (variant->payloadTypes.size() != i.operands.size()) {
+      fail(r.diagnostics, "Enum variant payload count does not match its declaration", i.location);
+      break;
+     }
+     auto* i64 = llvm::Type::getInt64Ty(c);
+     auto* i8 = llvm::Type::getInt8Ty(c);
+     auto* bytePointer = llvm::PointerType::getUnqual(c);
+     llvm::Value* payloadPointer = llvm::ConstantPointerNull::get(bytePointer);
+     llvm::Value* managedPointer = llvm::ConstantPointerNull::get(bytePointer);
+     llvm::AllocaInst* payloadStorage = nullptr;
+     llvm::AllocaInst* managedStorage = nullptr;
+     if (!i.operands.empty()) {
+      auto* payloadArray = llvm::ArrayType::get(i64, i.operands.size());
+      auto* managedArray = llvm::ArrayType::get(i8, i.operands.size());
+      payloadStorage = b.CreateAlloca(payloadArray, nullptr, "enum.payload");
+      managedStorage = b.CreateAlloca(managedArray, nullptr, "enum.managed");
+      for (std::size_t index = 0; index < i.operands.size(); ++index) {
+       auto* value = op(index);
+       if (!value) { fail(r.diagnostics, "Enum payload references an undefined value", i.location); break; }
+       llvm::Value* packed = nullptr;
+       if (value->getType()->isIntegerTy())
+        packed = b.CreateIntCast(value, i64, true, "enum.payload.integer");
+       else if (value->getType()->isFloatingPointTy())
+        packed = b.CreateBitCast(value, i64, "enum.payload.float");
+       else if (value->getType()->isPointerTy())
+        packed = b.CreatePtrToInt(value, i64, "enum.payload.pointer");
+       else {
+        fail(r.diagnostics, "Unsupported enum payload LLVM type", i.location);
+        break;
+       }
+       auto* zero = llvm::ConstantInt::get(llvm::Type::getInt32Ty(c), 0);
+       auto* position = llvm::ConstantInt::get(llvm::Type::getInt32Ty(c), index);
+       auto* payloadSlot = b.CreateInBoundsGEP(payloadArray, payloadStorage, {zero, position});
+       auto* managedSlot = b.CreateInBoundsGEP(managedArray, managedStorage, {zero, position});
+       b.CreateStore(packed, payloadSlot);
+       const ir::Type payloadType = index < variant->payloadTypes.size()
+        ? variant->payloadTypes[index] : sourceValueType(f, i.operands[index]);
+       const bool managed = value->getType()->isPointerTy() &&
+        (payloadType.kind == ir::TypeKind::String || payloadType.kind == ir::TypeKind::Array ||
+         payloadType.kind == ir::TypeKind::Task || payloadType.kind == ir::TypeKind::Iterator ||
+         payloadType.kind == ir::TypeKind::Aggregate || payloadType.kind == ir::TypeKind::Enum);
+       b.CreateStore(llvm::ConstantInt::get(i8, managed ? 1 : 0), managedSlot);
+      }
+      payloadPointer = b.CreateBitCast(payloadStorage, bytePointer);
+      managedPointer = b.CreateBitCast(managedStorage, bytePointer);
+     }
+     if (!r.diagnostics.empty()) break;
+     auto* enumCreate = runtimeFunction("__swan_enum_new", bytePointer,
+      {i64, i64, bytePointer, bytePointer}, i.location);
+     if (!enumCreate) break;
+     const auto tag = static_cast<std::uint64_t>(std::distance(declaration->members.begin(), variant));
+     v = b.CreateCall(enumCreate, {
+      llvm::ConstantInt::get(i64, tag),
+      llvm::ConstantInt::get(i64, i.operands.size()),
+      payloadPointer, managedPointer
+     }, "enum");
+     break;
+    }
     default:fail(r.diagnostics,std::string("Opcode requires aggregate/runtime lowering: ")+ir::opcodeName(i.opcode),i.location);break;
     }
     if(i.result!=ir::InvalidValue&&v){
