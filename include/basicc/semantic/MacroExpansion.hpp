@@ -30,6 +30,7 @@ class Expander {
 public:
     explicit Expander(ExpansionLimits limits = {});
     ExpansionResult expand(const std::vector<Token>& input) const;
+    ExpansionResult expand(std::vector<Token>&& input) const;
 
 private:
     ExpansionLimits limits_;
