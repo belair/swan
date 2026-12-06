@@ -39,7 +39,8 @@ void InternalOperationGenerator::run(const mir::Module& module, Plan& plan) {
 void InitializationPlanner::run(const mir::Module& module, Plan& plan) {
     for (std::size_t f = 0; f < module.functions.size(); ++f) {
         const auto& function = module.functions[f];
-        if (f >= plan.analysis.functions.size()) continue;
+        if (function.external || function.blocks.empty() ||
+            f >= plan.analysis.functions.size()) continue;
         auto& facts = plan.analysis.functions[f];
         const mir::BlockId entry = function.blocks.empty()
             ? mir::InvalidBlock : function.blocks.front().id;
@@ -83,7 +84,7 @@ void InitializationPlanner::run(const mir::Module& module, Plan& plan) {
 void DestructionPlanner::run(const mir::Module& module, Plan& plan) {
     for (std::size_t f = 0; f < module.functions.size(); ++f) {
         const auto& function = module.functions[f];
-        if (f >= plan.analysis.functions.size() || function.blocks.empty()) continue;
+        if (f >= plan.analysis.functions.size() || function.external || function.blocks.empty()) continue;
         auto& facts = plan.analysis.functions[f];
         auto flow = mir::DataflowAnalysis::run(function);
         if (!flow.ok()) continue;
@@ -170,7 +171,8 @@ void DestructionPlanner::run(const mir::Module& module, Plan& plan) {
 void LifetimeBoundaryPlanner::run(const mir::Module& module, Plan& plan) {
     for (std::size_t f = 0; f < module.functions.size(); ++f) {
         const auto& function = module.functions[f];
-        if (f >= plan.analysis.functions.size()) continue;
+        if (function.external || function.blocks.empty() ||
+            f >= plan.analysis.functions.size()) continue;
         auto& facts = plan.analysis.functions[f];
         auto flow = mir::DataflowAnalysis::run(function);
         if (!flow.ok()) continue;
