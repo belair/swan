@@ -133,6 +133,9 @@ target_include_directories(basicc_compiler PUBLIC
 )
 target_link_libraries(basicc_compiler PUBLIC basicc_optimizer swan_macro_expansion)
 target_compile_options(basicc_compiler PRIVATE -Wall -Wextra -Wpedantic)
+target_compile_definitions(basicc_compiler PRIVATE
+    SWAN_STDLIB_DIR="${CMAKE_CURRENT_SOURCE_DIR}/stdlib"
+)
 
 add_executable(swan-lex tools/swan-lex.cpp)
 target_link_libraries(swan-lex PRIVATE basicc_lexer)
