@@ -71,14 +71,20 @@ pipeline::StageResult Optimizer::run(LLVMModuleResult& result, unsigned optimiza
 #if LLVM_VERSION_MAJOR >= 18
     std::unique_ptr<llvm::TargetMachine> optimizationTarget(
         selectedTarget->createTargetMachine(
-            llvm::Triple(targetTriple), "generic", "", targetOptions,
+            llvm::Triple(targetTriple),
+            targetTriple == llvm::sys::getDefaultTargetTriple()
+                ? llvm::sys::getHostCPUName().str() : "generic",
+            "", targetOptions,
             std::nullopt, std::nullopt, llvm::CodeGenOptLevel::Default, false
         )
     );
 #else
     std::unique_ptr<llvm::TargetMachine> optimizationTarget(
         selectedTarget->createTargetMachine(
-            targetTriple, "generic", "", targetOptions, llvm::None,
+            targetTriple,
+            targetTriple == llvm::sys::getDefaultTargetTriple()
+                ? llvm::sys::getHostCPUName().str() : "generic",
+            "", targetOptions, llvm::None,
             llvm::CodeModel::Default, llvm::CodeGenOpt::Default
         )
     );
@@ -206,7 +212,12 @@ pipeline::StageResult TargetCodeGenerator::run(
             : std::nullopt;
     std::unique_ptr<llvm::TargetMachine> targetMachine(
         target->createTargetMachine(
-            targetTriple, cpu, "", options, relocationModel, std::nullopt,
+            targetTriple,
+            cpu.empty()
+                ? (triple == llvm::sys::getDefaultTargetTriple()
+                    ? llvm::sys::getHostCPUName().str() : "generic")
+                : cpu,
+            "", options, relocationModel, std::nullopt,
             llvm::CodeGenOptLevel::Default, false
         )
     );
@@ -217,7 +228,12 @@ pipeline::StageResult TargetCodeGenerator::run(
             : llvm::None;
     std::unique_ptr<llvm::TargetMachine> targetMachine(
         target->createTargetMachine(
-            triple, cpu, "", options, relocationModel,
+            triple,
+            cpu.empty()
+                ? (triple == llvm::sys::getDefaultTargetTriple()
+                    ? llvm::sys::getHostCPUName().str() : "generic")
+                : cpu,
+            "", options, relocationModel,
             llvm::CodeModel::Default, llvm::CodeGenOpt::Default
         )
     );
