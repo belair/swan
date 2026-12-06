@@ -286,7 +286,7 @@ Type lowerType(const ir::Type& type) {
 bool hasSideEffects(ir::Opcode opcode) {
     switch (opcode) {
     case ir::Opcode::Store: case ir::Opcode::Call: case ir::Opcode::IndirectCall:
-    case ir::Opcode::Allocate: case ir::Opcode::TaskConstruct:
+    case ir::Opcode::Allocate: case ir::Opcode::ArrayConstruct: case ir::Opcode::TaskConstruct:
     case ir::Opcode::IteratorBegin: case ir::Opcode::IteratorNext:
     case ir::Opcode::SetMember: case ir::Opcode::SetIndex:
         return true;
@@ -296,6 +296,7 @@ bool hasSideEffects(ir::Opcode opcode) {
 
 bool mayTrap(const ir::Instruction& instruction) {
     return instruction.opcode == ir::Opcode::Load ||
+           instruction.opcode == ir::Opcode::ArrayConstruct ||
            instruction.opcode == ir::Opcode::Call ||
            instruction.opcode == ir::Opcode::IndirectCall ||
            instruction.opcode == ir::Opcode::GetMember ||
