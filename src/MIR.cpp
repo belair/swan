@@ -1,8 +1,397 @@
+#include "basicc/mir/MIR.hpp"
 #include "basicc/pipeline/Stages.hpp"
+
+#include <algorithm>
+#include <deque>
+#include <limits>
+#include <set>
+#include <unordered_map>
+#include <unordered_set>
+#include <utility>
+
 namespace basicc::mir {
-pipeline::StageResult Lowering::run() { return pipeline::scaffolded("MIR lowering"); }
-pipeline::StageResult Construction::run() { return pipeline::scaffolded("MIR construction"); }
-pipeline::StageResult DataflowAnalysis::run() { return pipeline::scaffolded("MIR dataflow analysis"); }
-pipeline::StageResult Verifier::run() { return pipeline::scaffolded("MIR verifier"); }
-pipeline::StageResult Optimizer::run() { return pipeline::scaffolded("MIR optimizer"); }
+
+LocalDecl* Function::local(LocalId id) noexcept {
+    if (id == InvalidLocal || static_cast<std::size_t>(id) > locals.size()) return nullptr;
+    return &locals[static_cast<std::size_t>(id - 1)];
 }
+const LocalDecl* Function::local(LocalId id) const noexcept {
+    if (id == InvalidLocal || static_cast<std::size_t>(id) > locals.size()) return nullptr;
+    return &locals[static_cast<std::size_t>(id - 1)];
+}
+BasicBlock* Function::block(BlockId id) noexcept {
+    auto it = std::find_if(blocks.begin(), blocks.end(), [id](const BasicBlock& b) { return b.id == id; });
+    return it == blocks.end() ? nullptr : &*it;
+}
+const BasicBlock* Function::block(BlockId id) const noexcept {
+    auto it = std::find_if(blocks.begin(), blocks.end(), [id](const BasicBlock& b) { return b.id == id; });
+    return it == blocks.end() ? nullptr : &*it;
+}
+
+namespace {
+Type lowerType(const ir::Type& type) { return {type.kind, type.name}; }
+
+bool hasSideEffects(ir::Opcode opcode) {
+    switch (opcode) {
+    case ir::Opcode::Store:
+    case ir::Opcode::Call:
+    case ir::Opcode::IndirectCall:
+    case ir::Opcode::Allocate:
+    case ir::Opcode::TaskConstruct:
+    case ir::Opcode::IteratorNext:
+    case ir::Opcode::SetMember:
+    case ir::Opcode::SetIndex:
+        return true;
+    default:
+        return false;
+    }
+}
+
+bool mayTrap(ir::Opcode opcode, const std::string& operation) {
+    return opcode == ir::Opcode::Call || opcode == ir::Opcode::IndirectCall ||
+           opcode == ir::Opcode::Load || opcode == ir::Opcode::Allocate ||
+           opcode == ir::Opcode::GetMember || opcode == ir::Opcode::GetIndex ||
+           operation == "/" || operation == "%" || operation == "as!";
+}
+
+struct FunctionBuilder {
+    Function output;
+    std::unordered_map<ir::ValueId, LocalId> values;
+
+    LocalId addLocal(const std::string& name, const ir::Type& type, bool argument,
+                     ir::SymbolId symbol = ir::InvalidSymbol) {
+        if (output.locals.size() >= static_cast<std::size_t>(std::numeric_limits<LocalId>::max() - 1))
+            return InvalidLocal;
+        LocalDecl local;
+        local.id = static_cast<LocalId>(output.locals.size() + 1);
+        local.name = name.empty() ? "tmp" + std::to_string(local.id) : name;
+        local.type = lowerType(type);
+        local.argument = argument;
+        local.mutableValue = true;
+        local.symbol = symbol;
+        output.locals.push_back(std::move(local));
+        output.nextLocal = static_cast<LocalId>(output.locals.size() + 1);
+        if (argument) output.arguments.push_back(output.locals.back().id);
+        return output.locals.back().id;
+    }
+
+    LocalId value(ir::ValueId id) const {
+        auto it = values.find(id);
+        return it == values.end() ? InvalidLocal : it->second;
+    }
+
+    void build(const ir::Function& source) {
+        output.symbol = source.symbol;
+        output.name = source.name;
+        output.returnType = lowerType(source.returnType);
+        output.external = source.external;
+        output.isAsync = source.isAsync;
+
+        for (const auto& parameter : source.parameters) {
+            LocalId local = addLocal(parameter.name, parameter.type, true, parameter.symbol);
+            if (local) values.emplace(parameter.value, local);
+        }
+        for (const auto& capture : source.captures) {
+            LocalId local = addLocal(capture.name, capture.type, true, capture.symbol);
+            if (local) values.emplace(capture.value, local);
+        }
+        for (const auto& block : source.blocks) {
+            BasicBlock target;
+            target.id = block.id;
+            target.name = block.name;
+            output.blocks.push_back(std::move(target));
+        }
+        for (std::size_t b = 0; b < source.blocks.size(); ++b) {
+            const auto& from = source.blocks[b];
+            auto& to = output.blocks[b];
+            for (const auto& instruction : from.instructions) {
+                Statement statement;
+                statement.sourceOpcode = instruction.opcode;
+                statement.type = lowerType(instruction.type);
+                statement.operation = instruction.text;
+                statement.location = instruction.location;
+                statement.sideEffect = hasSideEffects(instruction.opcode);
+                statement.mayTrap = mayTrap(instruction.opcode, instruction.text);
+                for (ir::ValueId operand : instruction.operands) {
+                    LocalId local = value(operand);
+                    if (!local) {
+                        local = addLocal("invalid_operand", ir::Type{}, false);
+                        statement.mayTrap = true;
+                    }
+                    statement.operands.push_back(local);
+                }
+                if (instruction.result) {
+                    LocalId destination = addLocal("v" + std::to_string(instruction.result),
+                                                    instruction.type, false, instruction.symbol);
+                    if (!destination) continue;
+                    values[instruction.result] = destination;
+                    statement.kind = StatementKind::Assign;
+                    statement.destination = destination;
+                } else {
+                    statement.kind = StatementKind::Evaluate;
+                }
+                to.statements.push_back(std::move(statement));
+            }
+            const auto& terminator = from.terminator;
+            switch (terminator.kind) {
+            case ir::Terminator::Kind::Branch:
+                to.terminator.kind = TerminatorKind::Goto;
+                to.terminator.target = terminator.first;
+                break;
+            case ir::Terminator::Kind::ConditionalBranch:
+                to.terminator.kind = TerminatorKind::Switch;
+                to.terminator.condition = value(terminator.condition);
+                to.terminator.target = terminator.first;
+                to.terminator.otherwise = terminator.second;
+                break;
+            case ir::Terminator::Kind::Return:
+                to.terminator.kind = TerminatorKind::Return;
+                to.terminator.returnValue = value(terminator.value);
+                break;
+            case ir::Terminator::Kind::Unreachable:
+                to.terminator.kind = TerminatorKind::Unreachable;
+                break;
+            case ir::Terminator::Kind::None:
+                to.terminator.kind = TerminatorKind::Unreachable;
+                break;
+            }
+        }
+    }
+};
+
+std::vector<BlockId> successors(const BasicBlock& block) {
+    switch (block.terminator.kind) {
+    case TerminatorKind::Goto: return {block.terminator.target};
+    case TerminatorKind::Switch: return {block.terminator.target, block.terminator.otherwise};
+    case TerminatorKind::Call: return {block.terminator.target};
+    default: return {};
+    }
+}
+} // namespace
+
+LoweringResult Construction::run(const ir::Module& source) {
+    LoweringResult result;
+    result.module.name = source.name;
+    result.module.functions.reserve(source.functions.size());
+    for (const auto& function : source.functions) {
+        FunctionBuilder builder;
+        builder.build(function);
+        result.module.functions.push_back(std::move(builder.output));
+    }
+    result.diagnostics = Verifier::verify(result.module);
+    return result;
+}
+
+DataflowResult DataflowAnalysis::run(const Function& function) {
+    DataflowResult result;
+    if (function.blocks.empty()) {
+        result.diagnostics.push_back({"function has no basic blocks", function.name});
+        return result;
+    }
+
+    std::unordered_map<BlockId, std::size_t> index;
+    std::unordered_map<BlockId, std::vector<BlockId>> predecessors;
+    for (std::size_t i = 0; i < function.blocks.size(); ++i) {
+        index.emplace(function.blocks[i].id, i);
+    }
+    for (const auto& block : function.blocks) {
+        for (BlockId target : successors(block)) {
+            if (index.count(target)) predecessors[target].push_back(block.id);
+        }
+    }
+
+    std::unordered_set<BlockId> reachable;
+    std::vector<BlockId> work{function.blocks.front().id};
+    while (!work.empty()) {
+        BlockId id = work.back();
+        work.pop_back();
+        if (!reachable.insert(id).second) continue;
+        const BasicBlock* block = function.block(id);
+        if (!block) continue;
+        for (BlockId target : successors(*block)) if (index.count(target)) work.push_back(target);
+    }
+    result.reachableBlocks.assign(reachable.begin(), reachable.end());
+    std::sort(result.reachableBlocks.begin(), result.reachableBlocks.end());
+
+    using Set = std::unordered_set<LocalId>;
+    std::unordered_map<BlockId, Set> use, def, liveIn, liveOut;
+    for (const auto& block : function.blocks) {
+        if (!reachable.count(block.id)) continue;
+        for (const auto& statement : block.statements) {
+            for (LocalId operand : statement.operands)
+                if (operand && !def[block.id].count(operand)) use[block.id].insert(operand);
+            if (statement.kind == StatementKind::Assign && statement.destination)
+                def[block.id].insert(statement.destination);
+        }
+        if (block.terminator.condition && !def[block.id].count(block.terminator.condition))
+            use[block.id].insert(block.terminator.condition);
+        if (block.terminator.returnValue && !def[block.id].count(block.terminator.returnValue))
+            use[block.id].insert(block.terminator.returnValue);
+        if (block.terminator.callDestination) def[block.id].insert(block.terminator.callDestination);
+        for (LocalId arg : block.terminator.callArguments)
+            if (arg && !def[block.id].count(arg)) use[block.id].insert(arg);
+    }
+
+    bool changed = true;
+    while (changed) {
+        changed = false;
+        for (auto it = function.blocks.rbegin(); it != function.blocks.rend(); ++it) {
+            const auto& block = *it;
+            if (!reachable.count(block.id)) continue;
+            Set out;
+            for (BlockId target : successors(block))
+                for (LocalId value : liveIn[target]) out.insert(value);
+            Set in = use[block.id];
+            for (LocalId value : out) if (!def[block.id].count(value)) in.insert(value);
+            if (out != liveOut[block.id] || in != liveIn[block.id]) {
+                liveOut[block.id] = std::move(out);
+                liveIn[block.id] = std::move(in);
+                changed = true;
+            }
+        }
+    }
+    Set allIn, allOut;
+    for (BlockId id : result.reachableBlocks) {
+        allIn.insert(liveIn[id].begin(), liveIn[id].end());
+        allOut.insert(liveOut[id].begin(), liveOut[id].end());
+    }
+    result.liveIn.assign(allIn.begin(), allIn.end());
+    result.liveOut.assign(allOut.begin(), allOut.end());
+    std::sort(result.liveIn.begin(), result.liveIn.end());
+    std::sort(result.liveOut.begin(), result.liveOut.end());
+    return result;
+}
+
+std::vector<Diagnostic> Verifier::verify(const Module& module) {
+    std::vector<Diagnostic> errors;
+    auto error = [&](const std::string& message, const Function& function,
+                     BlockId block = InvalidBlock, LocalId local = InvalidLocal) {
+        errors.push_back({message, function.name, block, local});
+    };
+    std::unordered_set<std::string> names;
+    for (const auto& function : module.functions) {
+        if (function.name.empty() || !names.insert(function.name).second)
+            error("function name is empty or duplicated", function);
+        if (function.external) {
+            if (!function.blocks.empty()) error("external function must not contain basic blocks", function);
+            continue;
+        }
+        if (function.blocks.empty()) {
+            error("defined function has no entry block", function);
+            continue;
+        }
+        std::unordered_set<LocalId> locals;
+        for (std::size_t i = 0; i < function.locals.size(); ++i) {
+            const auto& local = function.locals[i];
+            if (!local.id || local.id != i + 1 || !locals.insert(local.id).second)
+                error("local IDs must be unique, nonzero, and densely allocated", function, 0, local.id);
+        }
+        for (LocalId argument : function.arguments) {
+            const auto* local = function.local(argument);
+            if (!local || !local->argument)
+                error("function argument list references a non-argument local", function, 0, argument);
+        }
+        std::unordered_set<BlockId> blockIds;
+        for (const auto& block : function.blocks) {
+            if (!block.id || !blockIds.insert(block.id).second)
+                error("block IDs must be unique and nonzero", function, block.id);
+        }
+        std::unordered_map<BlockId, std::unordered_set<BlockId>> preds;
+        for (const auto& block : function.blocks) {
+            for (BlockId target : successors(block)) {
+                if (!target || !blockIds.count(target))
+                    error("terminator targets an unknown basic block", function, block.id);
+                else preds[target].insert(block.id);
+            }
+        }
+        for (const auto& block : function.blocks) {
+            auto checkLocal = [&](LocalId id) {
+                if (id && !function.local(id))
+                    error("statement or terminator references an unknown local", function, block.id, id);
+            };
+            for (const auto& statement : block.statements) {
+                if (statement.kind == StatementKind::Assign) checkLocal(statement.destination);
+                for (LocalId operand : statement.operands) checkLocal(operand);
+            }
+            checkLocal(block.terminator.condition);
+            checkLocal(block.terminator.returnValue);
+            checkLocal(block.terminator.callDestination);
+            for (LocalId arg : block.terminator.callArguments) checkLocal(arg);
+            if (block.terminator.kind == TerminatorKind::Switch && !block.terminator.condition)
+                error("switch terminator has no condition local", function, block.id);
+            if (block.terminator.kind == TerminatorKind::Return &&
+                function.returnType.kind != ir::TypeKind::Void &&
+                function.returnType.kind != ir::TypeKind::Unknown &&
+                !block.terminator.returnValue)
+                error("non-void function returns without a value", function, block.id);
+            if (block.terminator.kind == TerminatorKind::Return &&
+                function.returnType.kind == ir::TypeKind::Void &&
+                block.terminator.returnValue)
+                error("void function returns a value", function, block.id, block.terminator.returnValue);
+        }
+    }
+    return errors;
+}
+
+OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
+    OptimizationResult result;
+    if (verifyInput) {
+        auto errors = Verifier::verify(module);
+        if (!errors.empty()) {
+            result.diagnostics = std::move(errors);
+            return result;
+        }
+    }
+    for (auto& function : module.functions) {
+        if (function.external || function.blocks.empty()) continue;
+        ++result.statistics.passesExecuted;
+        const auto analysis = DataflowAnalysis::run(function);
+        if (!analysis.ok()) {
+            result.diagnostics.insert(result.diagnostics.end(),
+                                      analysis.diagnostics.begin(), analysis.diagnostics.end());
+            continue;
+        }
+        std::unordered_set<BlockId> reachable(analysis.reachableBlocks.begin(),
+                                               analysis.reachableBlocks.end());
+        const auto oldBlocks = function.blocks.size();
+        function.blocks.erase(std::remove_if(function.blocks.begin(), function.blocks.end(),
+            [&](const BasicBlock& block) { return !reachable.count(block.id); }), function.blocks.end());
+        result.statistics.blocksRemoved += oldBlocks - function.blocks.size();
+
+        std::unordered_set<LocalId> live(analysis.liveIn.begin(), analysis.liveIn.end());
+        live.insert(analysis.liveOut.begin(), analysis.liveOut.end());
+        for (auto& block : function.blocks) {
+            std::unordered_set<LocalId> needed;
+            if (block.terminator.condition) needed.insert(block.terminator.condition);
+            if (block.terminator.returnValue) needed.insert(block.terminator.returnValue);
+            for (LocalId arg : block.terminator.callArguments) needed.insert(arg);
+            for (auto it = block.statements.rbegin(); it != block.statements.rend(); ++it) {
+                const bool defines = it->kind == StatementKind::Assign && it->destination;
+                const bool observable = it->sideEffect || it->mayTrap || it->kind == StatementKind::Evaluate;
+                const bool keep = observable || !defines || needed.count(it->destination);
+                if (!keep) {
+                    it->kind = StatementKind::Nop;
+                    it->operands.clear();
+                    ++result.statistics.statementsRemoved;
+                } else {
+                    if (defines) needed.erase(it->destination);
+                    needed.insert(it->operands.begin(), it->operands.end());
+                }
+            }
+            block.statements.erase(std::remove_if(block.statements.begin(), block.statements.end(),
+                [](const Statement& statement) { return statement.kind == StatementKind::Nop; }),
+                block.statements.end());
+        }
+    }
+    result.diagnostics = Verifier::verify(module);
+    return result;
+}
+
+pipeline::StageResult Construction::run() { return pipeline::scaffolded("MIR construction requires an IR module"); }
+pipeline::StageResult Lowering::run(Module&) { return pipeline::scaffolded("MIR lowering requires a MIR module"); }
+pipeline::StageResult Lowering::run() { return pipeline::scaffolded("MIR lowering requires an input module"); }
+pipeline::StageResult DataflowAnalysis::run() { return pipeline::scaffolded("MIR dataflow analysis requires a function"); }
+pipeline::StageResult Verifier::run() { return pipeline::scaffolded("MIR verifier requires a module"); }
+pipeline::StageResult Optimizer::run() { return pipeline::scaffolded("MIR optimizer requires a module"); }
+
+} // namespace basicc::mir
