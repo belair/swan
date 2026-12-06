@@ -32,6 +32,9 @@ int main() {
     assert(valid.statistics.mirBlockCount > 0);
     assert(valid.statistics.mirLocalCount > 0);
     assert(basicc::mir::Verifier::verify(valid.mirModule).empty());
+    assert(valid.cmmPlan.ok());
+    assert(!valid.cmmPlan.analysis.functions.empty());
+    assert(valid.statistics.cmmOperationCount == valid.cmmPlan.operations.size());
 
     const std::string genericSource =
         "fn identity<T>(value T) -> T\n"
