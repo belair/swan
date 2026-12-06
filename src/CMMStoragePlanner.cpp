@@ -43,12 +43,10 @@ void StoragePlanner::run(const mir::Module& module, Plan& plan) {
         for (const auto& local : function.locals) {
             auto& item = facts.locals[static_cast<std::size_t>(local.id - 1)];
             const bool escapes = item.escape != EscapeKind::None;
-            if (item.liveAcrossSuspend && item.escape != EscapeKind::Return) {
+            if ((local.storageAddress || item.ownership == OwnershipKind::Owned) && escapes) {
+                item.storage = StorageKind::Heap;
+            } else if (item.liveAcrossSuspend) {
                 item.storage = StorageKind::AsyncFrame;
-            } else if (local.storageAddress && escapes) {
-                item.storage = StorageKind::Heap;
-            } else if (item.ownership == OwnershipKind::Owned && escapes) {
-                item.storage = StorageKind::Heap;
             } else if (local.storageAddress || item.ownership == OwnershipKind::Owned ||
                        item.ownership == OwnershipKind::Unknown) {
                 item.storage = StorageKind::Stack;
