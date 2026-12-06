@@ -282,7 +282,8 @@ extern "C" char* __swan_string_concat(const char* left, const char* right) {
     if (!right) right = "";
     const std::size_t leftLength = std::strlen(left);
     const std::size_t rightLength = std::strlen(right);
-    if (leftLength == std::numeric_limits<std::size_t>::max() ||\n        rightLength > std::numeric_limits<std::size_t>::max() - leftLength - 1)
+    if (leftLength == std::numeric_limits<std::size_t>::max() ||
+        rightLength > std::numeric_limits<std::size_t>::max() - leftLength - 1)
         return nullptr;
     const std::size_t length = leftLength + rightLength;
     auto* result = static_cast<char*>(
