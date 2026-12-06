@@ -23,6 +23,13 @@ struct SwanIterator {
     std::size_t index;
 };
 
+struct SwanTask {
+    std::size_t resultSize;
+    void* result;
+    void (*retain)(void*);
+    void (*release)(void*);
+};
+
 void destroyArray(void* object) {
     auto* array = static_cast<SwanArray*>(object);
     if (array->elements && array->release && array->elementSize == sizeof(void*)) {
@@ -32,6 +39,17 @@ void destroyArray(void* object) {
     }
     std::free(array->elements);
     array->elements = nullptr;
+}
+
+void destroyTask(void* object) {
+    auto* task = static_cast<SwanTask*>(object);
+    if (task->result && task->release && task->resultSize == sizeof(void*)) {
+        void* value = nullptr;
+        std::memcpy(&value, task->result, sizeof(void*));
+        if (value) task->release(value);
+    }
+    std::free(task->result);
+    task->result = nullptr;
 }
 
 void destroyString(void* value) {
@@ -50,6 +68,41 @@ SwanArray* checkedArray(void* object) {
 }
 
 } // namespace
+
+extern "C" void* __swan_task_new(const void* result, std::uint64_t resultSize,
+                                      void (*retain)(void*), void (*release)(void*)) {
+    if (resultSize > static_cast<std::uint64_t>(std::numeric_limits<std::size_t>::max()) ||
+        (resultSize && !result)) return nullptr;
+    auto* task = static_cast<SwanTask*>(__swan_allocate(sizeof(SwanTask), destroyTask));
+    if (!task) return nullptr;
+    task->resultSize = static_cast<std::size_t>(resultSize);
+    task->result = std::malloc(task->resultSize ? task->resultSize : 1);
+    task->retain = retain;
+    task->release = release;
+    if (!task->result) {
+        __swan_release(task);
+        return nullptr;
+    }
+    if (task->resultSize) std::memcpy(task->result, result, task->resultSize);
+    if (task->retain && task->resultSize == sizeof(void*)) {
+        void* value = nullptr;
+        std::memcpy(&value, task->result, sizeof(void*));
+        if (value) task->retain(value);
+    }
+    return task;
+}
+
+extern "C" void __swan_task_get(void* object, void* output, std::uint64_t resultSize) {
+    if (!object) std::abort();
+    auto* task = static_cast<SwanTask*>(object);
+    if (resultSize != task->resultSize || (resultSize && !output)) std::abort();
+    if (resultSize) std::memcpy(output, task->result, task->resultSize);
+    if (task->retain && task->resultSize == sizeof(void*)) {
+        void* value = nullptr;
+        std::memcpy(&value, output, sizeof(void*));
+        if (value) task->retain(value);
+    }
+}
 
 extern "C" void __swan_print(const char* value) {
     if (value) std::fputs(value, stdout);
