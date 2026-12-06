@@ -347,3 +347,22 @@ install(TARGETS swan_sil_optimizer swan_compiler_pipeline
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
 )
+
+
+option(SWAN_ENABLE_RUNTIME_SANITIZERS
+    "Build the Swan runtime and its tests with AddressSanitizer and UndefinedBehaviorSanitizer"
+    OFF
+)
+if(SWAN_ENABLE_RUNTIME_SANITIZERS)
+    if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
+        message(FATAL_ERROR "Runtime sanitizers require Clang or GCC.")
+    endif()
+    foreach(target swan_runtime swan_runtime_memory_tests)
+        target_compile_options(${target} PRIVATE
+            -fsanitize=address,undefined
+            -fno-omit-frame-pointer
+            -fno-sanitize-recover=all
+        )
+        target_link_options(${target} PRIVATE -fsanitize=address,undefined)
+    endforeach()
+endif()
