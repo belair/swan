@@ -11,10 +11,18 @@
 namespace basicc::sil {
 namespace {
 using Defs = std::unordered_map<ValueId,const Instruction*>;
-bool produces(Opcode o) { return o!=Opcode::Store && o!=Opcode::SetField && o!=Opcode::SetIndex && o!=Opcode::ReturnValue; }
+bool produces(const Instruction& instruction) {
+ switch (instruction.opcode) {
+ case Opcode::Store: case Opcode::SetField: case Opcode::SetIndex:
+ case Opcode::ReturnValue: return false;
+ case Opcode::Call: case Opcode::IndirectCall:
+     return instruction.type.kind != TypeKind::Void;
+ default: return true;
+ }
+}
 bool removable(const Instruction& i) {
  if(i.sideEffect||i.mayTrap)return false;
- switch(i.opcode){case Opcode::Constant:case Opcode::Parameter:case Opcode::Undef:case Opcode::Unary:case Opcode::Binary:case Opcode::Cast:case Opcode::Phi:case Opcode::GetField:case Opcode::GetIndex:case Opcode::Array:case Opcode::Tuple:return i.result!=0;default:return false;}
+ switch(i.opcode){case Opcode::Constant:case Opcode::Parameter:case Opcode::Undef:case Opcode::Unary:case Opcode::Binary:case Opcode::Cast:case Opcode::Phi:case Opcode::GetField:case Opcode::GetIndex:case Opcode::Array:case Opcode::Tuple:case Opcode::Enum:case Opcode::FunctionReference:return i.result!=0;default:return false;}
 }
 bool integer(const std::string&s,long long&v){if(s.empty())return false;char*e=nullptr;errno=0;v=std::strtoll(s.c_str(),&e,10);return errno!=ERANGE&&e==s.c_str()+s.size();}
 bool fold(const Instruction&i,const Defs&d,std::string&out){
@@ -118,7 +126,7 @@ VerificationResult Verifier::verify(const Module&m){
    blocks.emplace(b.id,&b);
    for(std::size_t n=0;n<b.instructions.size();++n){
     const auto&i=b.instructions[n];
-    if(produces(i.opcode)){
+    if(produces(i)){
      if(!i.result||!defs.emplace(i.result,Def{b.id,n,&i}).second)err("invalid or duplicate SSA definition",f,b.id,i.result);
     }else if(i.result)err("void instruction defines a value",f,b.id,i.result);
    }
@@ -254,6 +262,202 @@ OptimizationResult Optimizer::run(Module&m,bool verifyInput){
  }}
  r.diagnostics=Verifier::verify(m).diagnostics;return r;
 }
+
+namespace {
+Type lowerType(const ir::Type& type) {
+    switch (type.kind) {
+    case ir::TypeKind::Void: return {TypeKind::Void, type.name};
+    case ir::TypeKind::Bool: return {TypeKind::Bool, type.name};
+    case ir::TypeKind::Int: return {TypeKind::Int, type.name};
+    case ir::TypeKind::Float: return {TypeKind::Float, type.name};
+    case ir::TypeKind::String: return {TypeKind::String, type.name};
+    case ir::TypeKind::Aggregate: return {TypeKind::Aggregate, type.name};
+    case ir::TypeKind::Pointer: return {TypeKind::Pointer, type.name};
+    case ir::TypeKind::Array: return {TypeKind::Array, type.name};
+    case ir::TypeKind::Enum: return {TypeKind::Enum, type.name};
+    case ir::TypeKind::Task: return {TypeKind::Task, type.name};
+    case ir::TypeKind::Iterator: return {TypeKind::Iterator, type.name};
+    case ir::TypeKind::Null: return {TypeKind::Null, type.name};
+    case ir::TypeKind::Function: return {TypeKind::Function, type.name};
+    default: return {TypeKind::Unknown, type.name};
+    }
+}
+
+bool hasSideEffects(ir::Opcode opcode) {
+    switch (opcode) {
+    case ir::Opcode::Store: case ir::Opcode::Call: case ir::Opcode::IndirectCall:
+    case ir::Opcode::Allocate: case ir::Opcode::TaskConstruct:
+    case ir::Opcode::IteratorBegin: case ir::Opcode::IteratorNext:
+    case ir::Opcode::SetMember: case ir::Opcode::SetIndex:
+        return true;
+    default: return false;
+    }
+}
+
+bool mayTrap(const ir::Instruction& instruction) {
+    return instruction.opcode == ir::Opcode::Load ||
+           instruction.opcode == ir::Opcode::Call ||
+           instruction.opcode == ir::Opcode::IndirectCall ||
+           instruction.opcode == ir::Opcode::GetMember ||
+           instruction.opcode == ir::Opcode::GetIndex ||
+           instruction.opcode == ir::Opcode::TaskGet ||
+           instruction.opcode == ir::Opcode::IteratorNext ||
+           instruction.text == "/" || instruction.text == "%";
+}
+
+bool mapOpcode(ir::Opcode source, Opcode& target) {
+    switch (source) {
+    case ir::Opcode::Constant: target = Opcode::Constant; return true;
+    case ir::Opcode::ArrayConstruct: target = Opcode::Array; return true;
+    case ir::Opcode::EnumConstruct: target = Opcode::Enum; return true;
+    case ir::Opcode::TaskConstruct: target = Opcode::TaskConstruct; return true;
+    case ir::Opcode::TaskGet: target = Opcode::TaskGet; return true;
+    case ir::Opcode::FunctionReference: target = Opcode::FunctionReference; return true;
+    case ir::Opcode::Allocate: target = Opcode::Allocate; return true;
+    case ir::Opcode::Load: target = Opcode::Load; return true;
+    case ir::Opcode::Store: target = Opcode::Store; return true;
+    case ir::Opcode::Unary: target = Opcode::Unary; return true;
+    case ir::Opcode::Binary: target = Opcode::Binary; return true;
+    case ir::Opcode::Call: target = Opcode::Call; return true;
+    case ir::Opcode::IndirectCall: target = Opcode::IndirectCall; return true;
+    case ir::Opcode::GetMember: target = Opcode::GetField; return true;
+    case ir::Opcode::SetMember: target = Opcode::SetField; return true;
+    case ir::Opcode::GetIndex: target = Opcode::GetIndex; return true;
+    case ir::Opcode::SetIndex: target = Opcode::SetIndex; return true;
+    case ir::Opcode::IteratorBegin: target = Opcode::IteratorBegin; return true;
+    case ir::Opcode::IteratorHasNext: target = Opcode::IteratorHasNext; return true;
+    case ir::Opcode::IteratorNext: target = Opcode::IteratorNext; return true;
+    }
+    return false;
+}
+} // namespace
+
+pipeline::StageResult Generator::run(const ir::Module& source, Module& output) {
+    pipeline::StageResult stage;
+    stage.stage = "SIL generation";
+    output = Module{};
+    output.name = source.name + ".sil";
+    for (const auto& sourceFunction : source.functions) {
+        if (sourceFunction.external) continue;
+        if (sourceFunction.blocks.empty()) {
+            stage.state = pipeline::StageState::Failed;
+            stage.diagnostics.push_back("defined function has no blocks: " + sourceFunction.name);
+            continue;
+        }
+        Function function;
+        function.name = sourceFunction.name;
+        function.returnType = lowerType(sourceFunction.returnType);
+        function.blocks.reserve(sourceFunction.blocks.size());
+        for (const auto& sourceBlock : sourceFunction.blocks) {
+            BasicBlock block;
+            block.id = sourceBlock.id;
+            block.name = sourceBlock.name;
+            function.blocks.push_back(std::move(block));
+        }
+        auto& entry = function.blocks.front();
+        auto addParameter = [&](ir::ValueId value, const ir::Type& type,
+                                const std::string& name, ir::SymbolId symbol) {
+            Instruction parameter;
+            parameter.opcode = Opcode::Parameter;
+            parameter.result = value;
+            parameter.type = lowerType(type);
+            parameter.literal = name;
+            parameter.symbol = symbol;
+            entry.instructions.push_back(std::move(parameter));
+            function.nextValue = std::max(function.nextValue,
+                static_cast<ValueId>(value == std::numeric_limits<ValueId>::max()
+                    ? value : value + 1));
+        };
+        for (const auto& parameter : sourceFunction.parameters)
+            addParameter(parameter.value, parameter.type, parameter.name, parameter.symbol);
+        for (const auto& capture : sourceFunction.captures)
+            addParameter(capture.value, capture.type, capture.name, capture.symbol);
+
+        for (std::size_t blockIndex = 0; blockIndex < sourceFunction.blocks.size(); ++blockIndex) {
+            const auto& sourceBlock = sourceFunction.blocks[blockIndex];
+            auto& block = function.blocks[blockIndex];
+            for (const auto& sourceInstruction : sourceBlock.instructions) {
+                Opcode opcode;
+                if (!mapOpcode(sourceInstruction.opcode, opcode)) {
+                    stage.state = pipeline::StageState::Failed;
+                    stage.diagnostics.push_back("unsupported IR opcode in SIL generation: " +
+                        std::to_string(static_cast<int>(sourceInstruction.opcode)) +
+                        " in " + sourceFunction.name);
+                    continue;
+                }
+                Instruction instruction;
+                instruction.opcode = opcode;
+                instruction.result = sourceInstruction.result;
+                instruction.type = lowerType(sourceInstruction.type);
+                instruction.operands = sourceInstruction.operands;
+                instruction.operation = sourceInstruction.text;
+                if (sourceInstruction.opcode == ir::Opcode::Constant)
+                    instruction.literal = sourceInstruction.text;
+                instruction.sideEffect = hasSideEffects(sourceInstruction.opcode);
+                instruction.mayTrap = mayTrap(sourceInstruction);
+                instruction.symbol = sourceInstruction.symbol;
+                block.instructions.push_back(std::move(instruction));
+                if (sourceInstruction.result != ir::InvalidValue) {
+                    if (sourceInstruction.result == std::numeric_limits<ValueId>::max())
+                        function.nextValue = sourceInstruction.result;
+                    else
+                        function.nextValue = std::max(function.nextValue,
+                            static_cast<ValueId>(sourceInstruction.result + 1));
+                }
+            }
+            const auto& sourceTerminator = sourceBlock.terminator;
+            switch (sourceTerminator.kind) {
+            case ir::Terminator::Kind::Branch:
+                block.terminator.kind = Terminator::Kind::Branch;
+                block.terminator.first = sourceTerminator.first;
+                break;
+            case ir::Terminator::Kind::ConditionalBranch:
+                block.terminator.kind = Terminator::Kind::Conditional;
+                block.terminator.condition = sourceTerminator.condition;
+                block.terminator.first = sourceTerminator.first;
+                block.terminator.second = sourceTerminator.second;
+                break;
+            case ir::Terminator::Kind::Return:
+                block.terminator.kind = Terminator::Kind::Return;
+                block.terminator.value = sourceTerminator.value;
+                break;
+            case ir::Terminator::Kind::Unreachable:
+                block.terminator.kind = Terminator::Kind::Unreachable;
+                break;
+            case ir::Terminator::Kind::None:
+                stage.state = pipeline::StageState::Failed;
+                stage.diagnostics.push_back("unterminated IR block in SIL generation: " +
+                                            sourceFunction.name);
+                break;
+            }
+        }
+        output.functions.push_back(std::move(function));
+    }
+    if (stage.state != pipeline::StageState::Failed) {
+        const auto verification = Verifier::verify(output);
+        if (!verification.ok()) {
+            stage.state = pipeline::StageState::Failed;
+            for (const auto& diagnostic : verification.diagnostics)
+                stage.diagnostics.push_back(diagnostic.message + " in " + diagnostic.function);
+        } else {
+            stage.state = pipeline::StageState::Implemented;
+        }
+    }
+    return stage;
+}
+
+pipeline::StageResult Generator::run(const thir::Module& typed,
+                                     const ir::Module& source, Module& output) {
+    if (typed.nodes.empty() && !source.functions.empty()) {
+        pipeline::StageResult failed;
+        failed.state = pipeline::StageState::Failed;
+        failed.stage = "SIL generation";
+        failed.diagnostics.push_back("typed THIR is empty while the IR contains functions");
+        return failed;
+    }
+    return run(source, output);
+}
+
 
 pipeline::StageResult Generator::run() { return pipeline::scaffolded("SIL generation requires typed THIR input"); }
 pipeline::StageResult Verifier::run() { return pipeline::scaffolded("SIL verifier requires a SIL module"); }
