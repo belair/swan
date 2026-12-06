@@ -250,6 +250,56 @@ int main() {
     assert(ownedPlan.operations.size() == 2);
     assert(ownedPlan.operations[0].kind == cmm::InternalOperationKind::Initialize);
     assert(ownedPlan.operations[1].kind == cmm::InternalOperationKind::Release);
+    ir::Module runtimeIR;
+    runtimeIR.name = "runtime.lowering.test";
+    ir::Function runtimeFunction;
+    runtimeFunction.name = "runtime_user";
+    runtimeFunction.returnType = {ir::TypeKind::Void, "void"};
+    ir::BasicBlock runtimeEntry;
+    runtimeEntry.id = 1;
+    runtimeEntry.name = "entry";
+    ir::Instruction arrayConstruction;
+    arrayConstruction.opcode = ir::Opcode::ArrayConstruct;
+    arrayConstruction.result = 1;
+    arrayConstruction.type = {ir::TypeKind::Array, "Array<Int>"};
+    runtimeEntry.instructions.push_back(arrayConstruction);
+    ir::Instruction consumeCall;
+    consumeCall.opcode = ir::Opcode::Call;
+    consumeCall.type = {ir::TypeKind::Void, "void"};
+    consumeCall.operands = {1};
+    consumeCall.text = "consume";
+    runtimeEntry.instructions.push_back(consumeCall);
+    runtimeEntry.terminator.kind = ir::Terminator::Kind::Return;
+    runtimeFunction.blocks.push_back(runtimeEntry);
+    runtimeIR.functions.push_back(runtimeFunction);
+
+    ir::Function consumeFunction;
+    consumeFunction.name = "consume";
+    consumeFunction.returnType = {ir::TypeKind::Void, "void"};
+    consumeFunction.external = true;
+    consumeFunction.parameters.push_back(
+        {1, ir::InvalidSymbol, "value", {ir::TypeKind::Pointer, "ptr"}});
+    runtimeIR.functions.push_back(consumeFunction);
+
+    auto runtimeMIR = mir::Construction::run(runtimeIR);
+    assert(runtimeMIR.ok());
+    auto runtimePlan = cmm::Pipeline::run(runtimeMIR.module);
+    assert(runtimePlan.ok());
+    auto runtimeLowering = cmm::Lowering::apply(runtimeMIR.module, runtimePlan, runtimeIR);
+    assert(runtimeLowering.ok());
+    const auto runtimeDeclaration = std::find_if(runtimeIR.functions.begin(),
+        runtimeIR.functions.end(), [](const ir::Function& item) {
+            return item.name == "__swan_release" && item.external;
+        });
+    assert(runtimeDeclaration != runtimeIR.functions.end());
+    const auto loweredRuntimeFunction = std::find_if(runtimeIR.functions.begin(),
+        runtimeIR.functions.end(), [](const ir::Function& item) {
+            return item.name == "runtime_user";
+        });
+    assert(loweredRuntimeFunction != runtimeIR.functions.end());
+    assert(loweredRuntimeFunction->blocks.front().instructions.size() == 3);
+    assert(loweredRuntimeFunction->blocks.front().instructions.back().text == "__swan_release");
+
 
     auto malformed = built.module;
     malformed.functions.front().blocks.front().terminator.target = 999;
