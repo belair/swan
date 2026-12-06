@@ -154,6 +154,8 @@ int compileSource(const std::string& filename, const Options& options) {
             std::cerr << filename << ": error: [LLVM verification]: " << diagnostic << '\n';
         return 1;
     }
+    if (!options.targetTriple.empty())
+        llvmModule.module->setTargetTriple(options.targetTriple);
     stage = basicc::llvm_backend::Optimizer::run(llvmModule, options.optimizationLevel);
     if (!stage.ready()) {
         for (const auto& diagnostic : stage.diagnostics)
