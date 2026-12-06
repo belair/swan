@@ -18,6 +18,7 @@
 #include <llvm/Support/Host.h>
 #endif
 #include <llvm/Config/llvm-config.h>
+#include <optional>
 #include <llvm/Passes/PassBuilder.h>
 #include <llvm/Support/raw_ostream.h>
 
@@ -140,16 +141,32 @@ pipeline::StageResult TargetCodeGenerator::run(
 
     llvm::TargetOptions options;
     const llvm::Triple targetTriple(triple);
+#if LLVM_VERSION_MAJOR >= 18
     std::unique_ptr<llvm::TargetMachine> targetMachine(
-        target->createTargetMachine(targetTriple, cpu, "", options)
+        target->createTargetMachine(
+            targetTriple, cpu, "", options, std::nullopt, std::nullopt,
+            llvm::CodeGenOptLevel::Default, false
+        )
     );
+#else
+    std::unique_ptr<llvm::TargetMachine> targetMachine(
+        target->createTargetMachine(
+            triple, cpu, "", options, llvm::None,
+            llvm::CodeModel::Default, llvm::CodeGenOpt::Default
+        )
+    );
+#endif
     if (!targetMachine) {
         stage.state = pipeline::StageState::Failed;
         stage.diagnostics.emplace_back("LLVM could not create a target machine for '" + triple + "'");
         return stage;
     }
 
+#if LLVM_VERSION_MAJOR >= 18
     result.module->setTargetTriple(targetTriple);
+#else
+    result.module->setTargetTriple(triple);
+#endif
     result.module->setDataLayout(targetMachine->createDataLayout());
 
     std::string verificationMessage;
