@@ -420,6 +420,8 @@ LoweringResult Lowering::apply(const mir::Module& mirModule, const Plan& plan,
                     });
                     foundAllocation = true;
                     requiredRuntimeFunctions.insert("__swan_allocate");
+                    if (localFacts.needsDrop)
+                        requiredRuntimeFunctions.insert("__swan_release");
                     break;
                 }
                 if (foundAllocation) break;
@@ -635,7 +637,134 @@ LoweringResult Lowering::apply(const mir::Module& mirModule, const Plan& plan,
         result.diagnostics.push_back({"heap storage has no __swan_allocate runtime declaration", {}});
         return result;
     }
+    std::unordered_map<std::string, ir::SymbolId> dropFunctionSymbols;
+    auto createDropFunction = [&](const HeapAllocation& allocation) -> ir::SymbolId {
+        const std::string key = allocation.type.name + ":" +
+                                std::to_string(static_cast<int>(allocation.type.kind));
+        auto cached = dropFunctionSymbols.find(key);
+        if (cached != dropFunctionSymbols.end()) return cached->second;
+
+        std::string suffix;
+        for (unsigned char ch : allocation.type.name)
+            suffix.push_back(std::isalnum(ch) ? static_cast<char>(ch) : '_');
+        if (suffix.empty()) suffix = "opaque";
+        const std::string name = "__swan_drop_" + suffix;
+        auto existing = std::find_if(irModule.functions.begin(), irModule.functions.end(),
+            [&](const ir::Function& item) { return item.name == name; });
+        if (existing != irModule.functions.end()) {
+            result.diagnostics.push_back({"reserved CMM drop symbol already exists: " + name,
+                                          allocation.function, allocation.block});
+            return ir::InvalidSymbol;
+        }
+        if (nextSymbol >= static_cast<std::uint64_t>(ir::InvalidSymbol)) {
+            result.diagnostics.push_back({"semantic symbol identifier space exhausted for CMM drop function",
+                                          allocation.function, allocation.block});
+            return ir::InvalidSymbol;
+        }
+
+        ir::Function drop;
+        drop.symbol = static_cast<ir::SymbolId>(nextSymbol++);
+        drop.name = name;
+        drop.returnType = {ir::TypeKind::Void, "void"};
+        const ir::Type parameterType = allocation.type.kind == ir::TypeKind::Aggregate
+            ? allocation.type : ir::Type{ir::TypeKind::Pointer, "ptr"};
+        drop.parameters.push_back({1, ir::InvalidSymbol, "storage", parameterType});
+        ir::BasicBlock entry;
+        entry.id = 1;
+        entry.name = "entry";
+
+        auto releaseSymbol = runtimeSymbols.find("__swan_release");
+        if (releaseSymbol == runtimeSymbols.end()) {
+            result.diagnostics.push_back({"CMM drop function requires __swan_release",
+                                          allocation.function, allocation.block});
+            return ir::InvalidSymbol;
+        }
+        auto addRelease = [&](ir::ValueId value) {
+            ir::Instruction call;
+            call.opcode = ir::Opcode::Call;
+            call.type = {ir::TypeKind::Void, "void"};
+            call.operands = {value};
+            call.text = "__swan_release";
+            call.symbol = releaseSymbol->second;
+            entry.instructions.push_back(std::move(call));
+        };
+
+        if (allocation.type.kind == ir::TypeKind::String ||
+            allocation.type.kind == ir::TypeKind::Array ||
+            allocation.type.kind == ir::TypeKind::Task ||
+            allocation.type.kind == ir::TypeKind::Iterator) {
+            if (nextValue > static_cast<std::uint64_t>(std::numeric_limits<ir::ValueId>::max())) {
+                result.diagnostics.push_back({"IR value identifier space exhausted in CMM drop function",
+                                              allocation.function, allocation.block});
+                return ir::InvalidSymbol;
+            }
+            const ir::ValueId value = static_cast<ir::ValueId>(nextValue++);
+            ir::Instruction load;
+            load.opcode = ir::Opcode::Load;
+            load.result = value;
+            load.type = allocation.type;
+            load.operands = {1};
+            load.text = "value";
+            entry.instructions.push_back(std::move(load));
+            addRelease(value);
+        } else if (allocation.type.kind == ir::TypeKind::Aggregate) {
+            auto declaration = std::find_if(mirModule.types.begin(), mirModule.types.end(),
+                [&](const ir::TypeDeclaration& item) {
+                    return item.name == allocation.type.name && item.kind == "struct";
+                });
+            if (declaration == mirModule.types.end()) {
+                result.diagnostics.push_back({
+                    "cannot generate heap destructor without a struct layout: " +
+                        allocation.type.name,
+                    allocation.function, allocation.block
+                });
+                return ir::InvalidSymbol;
+            }
+            for (const auto& member : declaration->members) {
+                std::unordered_set<std::string> active;
+                if (!typeNeedsDrop(mirModule, member.type, active)) continue;
+                if (member.type.kind == ir::TypeKind::Enum) {
+                    result.diagnostics.push_back({
+                        "automatic destruction of enum payloads is not yet representable in IR",
+                        allocation.function, allocation.block
+                    });
+                    return ir::InvalidSymbol;
+                }
+                if (nextValue > static_cast<std::uint64_t>(std::numeric_limits<ir::ValueId>::max())) {
+                    result.diagnostics.push_back({"IR value identifier space exhausted in CMM drop function",
+                                                  allocation.function, allocation.block});
+                    return ir::InvalidSymbol;
+                }
+                const ir::ValueId value = static_cast<ir::ValueId>(nextValue++);
+                ir::Instruction getMember;
+                getMember.opcode = ir::Opcode::GetMember;
+                getMember.result = value;
+                getMember.type = member.type;
+                getMember.operands = {1};
+                getMember.text = member.name;
+                entry.instructions.push_back(std::move(getMember));
+                addRelease(value);
+            }
+        } else {
+            result.diagnostics.push_back({"unsupported CMM heap destructor type: " +
+                                          allocation.type.name,
+                                          allocation.function, allocation.block});
+            return ir::InvalidSymbol;
+        }
+        entry.terminator.kind = ir::Terminator::Kind::Return;
+        drop.blocks.push_back(std::move(entry));
+        const ir::SymbolId symbol = drop.symbol;
+        irModule.functions.push_back(std::move(drop));
+        dropFunctionSymbols.emplace(key, symbol);
+        return symbol;
+    };
+
     for (const auto& allocation : heapAllocations) {
+        ir::SymbolId dropSymbol = ir::InvalidSymbol;
+        if (allocation.needsDrop) {
+            dropSymbol = createDropFunction(allocation);
+            if (dropSymbol == ir::InvalidSymbol) continue;
+        }
         auto function = std::find_if(irModule.functions.begin(), irModule.functions.end(),
             [&](const ir::Function& item) { return item.name == allocation.function; });
         if (function == irModule.functions.end()) {
