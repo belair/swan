@@ -27,11 +27,17 @@ struct AllocationShard {
 // Sharding keeps unrelated objects from contending on one global registry
 // lock while retaining safe validation of every externally supplied pointer.
 constexpr std::size_t AllocationShardCount = 64;
-std::array<AllocationShard, AllocationShardCount> allocationShards{};
+std::array<AllocationShard, AllocationShardCount>& allocationShards() {
+    // Initialize synchronization primitives on first runtime use. This avoids
+    // depending on cross-translation-unit/global constructor ordering in
+    // executables emitted and linked by the Swan compiler.
+    static std::array<AllocationShard, AllocationShardCount> shards{};
+    return shards;
+}
 
 AllocationShard& allocationShard(void* object) noexcept {
     const auto hash = std::hash<void*>{}(object);
-    return allocationShards[hash % AllocationShardCount];
+    return allocationShards()[hash % AllocationShardCount];
 }
 std::atomic<std::uint64_t> liveBytes{0};
 std::atomic<std::uint64_t> liveObjects{0};
