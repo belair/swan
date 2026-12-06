@@ -11,7 +11,7 @@ int main() {
     source.name = "llvm.ir.test";
 
     ir::Function main;
-    main.name = "main";
+    main.name = "calculate";
     main.returnType = {ir::TypeKind::Int, "i64"};
     main.parameters.push_back({1, ir::InvalidSymbol, "input", {ir::TypeKind::Int, "i64"}});
 
@@ -186,8 +186,8 @@ int main() {
     }
     assert(generated.ok());
     assert(generated.module);
-    assert(generated.module->getFunction("main"));
-    assert(generated.module->getFunction("main")->getEntryBlock().getTerminator());
+    assert(generated.module->getFunction("calculate"));
+    assert(generated.module->getFunction("calculate")->getEntryBlock().getTerminator());
     assert(generated.module->getFunction("helper"));
     assert(generated.module->getFunction("helper")->hasExternalLinkage());
     assert(generated.module->getFunction("enum_round_trip"));
