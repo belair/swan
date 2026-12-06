@@ -137,7 +137,10 @@ CompilationResult Compiler::compile(
     globalSearchRoots.emplace_back(SWAN_INSTALL_STDLIB_DIR);
 #endif
 
-    auto mainSourceId = sourceManager.addSource(filename, source);
+    // Compilation diagnostics use locations embedded in tokens/AST nodes. The
+    // module resolver only needs the registered source name, not another copy
+    // of the complete entry-file buffer.
+    auto mainSourceId = sourceManager.addSource(filename, {});
     const frontend::ModuleId entryModule = moduleResolver.addModule(
         "__swan_entry__", mainSourceId, parsed.program
     );
@@ -186,7 +189,8 @@ CompilationResult Compiler::compile(
             );
             const std::string moduleFilename = modulePath->string();
 
-            Lexer moduleLexer(moduleSource, moduleFilename);
+            // Transfer the file buffer into the lexer instead of making a second full copy.
+    Lexer moduleLexer(std::move(moduleSource), moduleFilename);
             LexResult moduleLexed = moduleLexer.tokenize();
             result.statistics.tokenCount += moduleLexed.tokens.size();
             if (!moduleLexed.ok()) {
@@ -225,7 +229,10 @@ CompilationResult Compiler::compile(
             if (const auto* existing = sourceManager.findSource(moduleFilename))
                 sourceId = existing->id;
             else
-                sourceId = sourceManager.addSource(moduleFilename, moduleSource);
+                // The resolver needs the source identity/name; AST locations already
+                // carry line and column data, so retaining every module's text here
+                // would duplicate the lexer/AST working set for the whole compile.
+                sourceId = sourceManager.addSource(moduleFilename, {});
             const auto moduleId = moduleResolver.addModule(
                 importName, sourceId, moduleParsed.program
             );
