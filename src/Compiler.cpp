@@ -11,7 +11,6 @@
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
-#include <functional>
 #include <iterator>
 #include <optional>
 #include <unordered_map>
@@ -23,7 +22,10 @@ namespace {
 
 std::string normalizeImportName(std::string name) {
     std::replace(name.begin(), name.end(), '\\', '/');
-    while (name.compare(0, 2, "./") == 0) name.erase(0, 2);
+    std::size_t prefix = 0;
+    while (prefix + 1 < name.size() && name[prefix] == '.' && name[prefix + 1] == '/')
+        prefix += 2;
+    if (prefix != 0) name.erase(0, prefix);
     if (name.size() >= 5 && name.compare(name.size() - 5, 5, ".swan") == 0)
         name.resize(name.size() - 5);
     return name;
@@ -151,7 +153,9 @@ CompilationResult Compiler::compile(
         entryModule, "__swan_entry__", filename, std::move(parsed.program)
     });
 
-    std::function<void(std::size_t)> loadImports = [&](std::size_t moduleIndex) {
+    // Self-recursive generic lambda avoids std::function type erasure and
+    // heap allocation in recursive import loading.
+    const auto loadImports = [&](auto&& self, std::size_t moduleIndex) -> void {
         // AST statements are individually heap-owned; their addresses remain
         // stable if loadedModules grows while recursive imports are appended.
         // Keep pointers rather than copying every import spelling.
@@ -160,15 +164,19 @@ CompilationResult Compiler::compile(
             if (statement && statement->kind == ast::Stmt::Kind::Import)
                 imports.push_back(statement.get());
         }
-        std::vector<std::filesystem::path> roots;
-        const auto parent = std::filesystem::path(loadedModules[moduleIndex].filename).parent_path();
-        if (!parent.empty()) roots.push_back(parent);
-        roots.insert(roots.end(), globalSearchRoots.begin(), globalSearchRoots.end());
+        const auto parent = std::filesystem::path(
+            loadedModules[moduleIndex].filename
+        ).parent_path();
 
         for (const ast::Stmt* rawImport : imports) {
             const std::string importName = normalizeImportName(rawImport->name);
             if (importName.empty() || moduleIds.count(importName)) continue;
-            const auto modulePath = locateModule(importName, roots);
+            std::optional<std::filesystem::path> modulePath;
+            if (!parent.empty()) {
+                const std::vector<std::filesystem::path> localRoot{parent};
+                modulePath = locateModule(importName, localRoot);
+            }
+            if (!modulePath) modulePath = locateModule(importName, globalSearchRoots);
             if (!modulePath) continue; // ModuleResolver reports unresolved imports and their source locations.
 
             std::ifstream moduleInput(*modulePath, std::ios::binary);
@@ -233,10 +241,10 @@ CompilationResult Compiler::compile(
             loadedModules.push_back({
                 moduleId, importName, moduleFilename, std::move(moduleParsed.program)
             });
-            loadImports(loadedModules.size() - 1);
+            self(self, loadedModules.size() - 1);
         }
     };
-    loadImports(0);
+    loadImports(loadImports, 0);
 
     if (!result.diagnostics.empty()) return result;
     const auto resolution = moduleResolver.resolve("__swan_entry__");
