@@ -785,8 +785,28 @@ struct IRGenerator::FunctionBuilder {
             return lowerCall(expression);
 
         case Kind::Member: {
-            const SymbolId memberSymbol = referenceId(expression);
+            SymbolId memberSymbol = referenceId(expression);
             const semantic::SymbolInfo* memberInfo = semanticModel.find(memberSymbol);
+            // Namespace-qualified references are represented by a Member AST
+            // node. If semantic resolution omitted its binding, recover only
+            // an unambiguous function member of a resolved module namespace.
+            if (!memberInfo && expression.left &&
+                expression.left->kind == Kind::Identifier) {
+                const auto* owner = semanticModel.resolve(*expression.left);
+                if (owner && owner->kind == semantic::SymbolKind::Module) {
+                    for (const auto& candidate : semanticModel.symbols) {
+                        if (candidate.kind != semantic::SymbolKind::Function ||
+                            candidate.name != expression.value) continue;
+                        if (memberInfo) {
+                            memberInfo = nullptr;
+                            memberSymbol = InvalidSymbol;
+                            break;
+                        }
+                        memberInfo = &candidate;
+                        memberSymbol = candidate.id;
+                    }
+                }
+            }
             if (memberInfo && memberInfo->kind == semantic::SymbolKind::Function) {
                 return emitValue(
                     Opcode::FunctionReference,
