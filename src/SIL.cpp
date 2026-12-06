@@ -259,7 +259,11 @@ VerificationResult Verifier::verify(const Module&m){
     else if(t.value&&f.returnType.kind!=TypeKind::Unknown){
      auto returned=defs.find(t.value);
      if(returned!=defs.end()&&!sameType(returned->second.instruction->type, f.returnType))
-      err("return value type does not match function return type",f,b.id,t.value);
+      err("return value type does not match function return type (value " +
+          std::to_string(static_cast<int>(returned->second.instruction->type.kind)) + ":" +
+          returned->second.instruction->type.name + ", function " +
+          std::to_string(static_cast<int>(f.returnType.kind)) + ":" + f.returnType.name + ")",
+          f,b.id,t.value);
     }
    }
   }
