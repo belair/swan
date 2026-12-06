@@ -9,6 +9,7 @@
 #include "basicc/frontend/ModuleResolver.hpp"
 
 #include <algorithm>
+#include <array>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -33,23 +34,33 @@ std::string normalizeImportName(std::string name) {
 
 std::optional<std::filesystem::path> locateModule(
     const std::string& moduleName,
-    const std::vector<std::filesystem::path>& roots
+    const std::filesystem::path& localRoot,
+    const std::vector<std::filesystem::path>& globalRoots
 ) {
     std::string relative = normalizeImportName(moduleName);
     std::replace(relative.begin(), relative.end(), '.', '/');
     const std::filesystem::path modulePath(relative);
-    std::vector<std::filesystem::path> candidates;
-    candidates.push_back(modulePath.string() + ".swan");
-    candidates.push_back(modulePath / "mod.swan");
-    candidates.push_back(modulePath / "main.swan");
+    std::filesystem::path fileCandidate = modulePath;
+    fileCandidate += ".swan";
+    const std::array<std::filesystem::path, 3> candidates{
+        std::move(fileCandidate), modulePath / "mod.swan", modulePath / "main.swan"
+    };
 
-    for (const auto& root : roots) {
+    const auto searchRoot = [&](const std::filesystem::path& root)
+        -> std::optional<std::filesystem::path> {
+        if (root.empty()) return std::nullopt;
         for (const auto& candidate : candidates) {
             const auto path = root / candidate;
             std::error_code error;
             if (std::filesystem::is_regular_file(path, error) && !error)
                 return std::filesystem::weakly_canonical(path, error);
         }
+        return std::nullopt;
+    };
+
+    if (auto local = searchRoot(localRoot)) return local;
+    for (const auto& root : globalRoots) {
+        if (auto found = searchRoot(root)) return found;
     }
     return std::nullopt;
 }
@@ -172,18 +183,14 @@ CompilationResult Compiler::compile(
             if (statement && statement->kind == ast::Stmt::Kind::Import)
                 imports.push_back(statement.get());
         }
-        std::vector<std::filesystem::path> roots;
-        roots.reserve(globalSearchRoots.size() + 1);
-        const auto parent = std::filesystem::path(
+        const auto localRoot = std::filesystem::path(
             loadedModules[moduleIndex].filename
         ).parent_path();
-        if (!parent.empty()) roots.push_back(parent);
-        roots.insert(roots.end(), globalSearchRoots.begin(), globalSearchRoots.end());
 
         for (const ast::Stmt* rawImport : imports) {
             const std::string importName = normalizeImportName(rawImport->name);
             if (importName.empty() || moduleIds.count(importName)) continue;
-            const auto modulePath = locateModule(importName, roots);
+            const auto modulePath = locateModule(importName, localRoot, globalSearchRoots);
             if (!modulePath) continue; // ModuleResolver reports unresolved imports and their source locations.
 
             std::ifstream moduleInput(*modulePath, std::ios::binary);
