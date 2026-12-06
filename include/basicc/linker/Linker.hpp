@@ -19,7 +19,7 @@ struct RuntimeResult {
 };
 
 struct LinkRequest {
-    std::string driver{"clang"};
+    std::string driver{"clang++"};
     std::string outputPath;
     std::vector<std::string> objectFiles;
     std::vector<std::string> libraryDirectories;
