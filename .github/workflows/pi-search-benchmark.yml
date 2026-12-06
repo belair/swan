@@ -5,7 +5,7 @@ on:
   push:
     branches: [main]
     paths:
-      - "benchmarks/pi_search.py"
+      - "benchmarks/pi_search.swan"
       - ".github/workflows/pi-search-benchmark.yml"
 
 permissions:
@@ -31,8 +31,69 @@ jobs:
       - name: Build Swan compiler and runtime
         run: cmake --build build --target swanc --parallel 2
 
-      - name: Search 1,000,000 digits of pi with Swan
-        run: python3 benchmarks/pi_search.py --compiler ./build/swanc --output build/pi-search-results --runs 5
+      - name: Generate benchmark input
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import mpmath as mp
+          from pathlib import Path
+
+          digit_count = 1_000_000
+          mp.mp.dps = digit_count + 20
+          text = mp.nstr(mp.pi, n=digit_count + 1)
+          digits = text.split(".", 1)[1][:digit_count]
+          if len(digits) != digit_count:
+              raise SystemExit(f"expected {digit_count} digits, got {len(digits)}")
+          Path("build/pi_digits.txt").write_text(digits, encoding="ascii")
+          print(f"Prepared {len(digits):,} pi digits for the Swan workload")
+          PY
+
+      - name: Compile the Swan workload
+        shell: bash
+        run: |
+          start=$(date +%s%N)
+          ./build/swanc -O2 benchmarks/pi_search.swan -o build/pi_search
+          finish=$(date +%s%N)
+          awk -v start="$start" -v finish="$finish" 'BEGIN { printf "%.6f", (finish-start)/1000000000 }' > build/compile-seconds.txt
+
+      - name: Run and validate the Swan workload
+        shell: bash
+        run: |
+          : > build/runtime-seconds.txt
+          for run in 1 2 3 4 5; do
+            start=$(date +%s%N)
+            ./build/pi_search < build/pi_digits.txt > build/pi-search-output.txt
+            finish=$(date +%s%N)
+            awk -v start="$start" -v finish="$finish" 'BEGIN { printf "%.6f\\n", (finish-start)/1000000000 }' >> build/runtime-seconds.txt
+            grep -Fx "match_index=-1" build/pi-search-output.txt
+          done
+
+          compile_seconds=$(cat build/compile-seconds.txt)
+          runtime_runs=$(paste -sd, build/runtime-seconds.txt)
+          runtime_median=$(sort -n build/runtime-seconds.txt | awk 'NR == 3 { print; exit }')
+          runtime_min=$(sort -n build/runtime-seconds.txt | head -n 1)
+          runtime_max=$(sort -n build/runtime-seconds.txt | tail -n 1)
+
+          mkdir -p build/pi-search-results
+          cat > build/pi-search-results/pi-search-results.json <<EOF
+          {
+            "workload": "Swan stdin pi decimal digit pattern search",
+            "source": "benchmarks/pi_search.swan",
+            "pattern": "8258901",
+            "digits_searched": 1000000,
+            "indexing": "zero-based within digits after the decimal point",
+            "match_index": -1,
+            "match_found": false,
+            "compiler_optimization": "-O2",
+            "compile_seconds": $compile_seconds,
+            "runtime_runs_seconds": [$runtime_runs],
+            "runtime_median_seconds": $runtime_median,
+            "runtime_min_seconds": $runtime_min,
+            "runtime_max_seconds": $runtime_max,
+            "validation": "PASS"
+          }
+          EOF
+          cat build/pi-search-results/pi-search-results.json
 
       - name: Upload benchmark result
         uses: actions/upload-artifact@v4
