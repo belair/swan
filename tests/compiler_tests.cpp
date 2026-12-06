@@ -77,6 +77,23 @@ int main() {
     assert(importedModule.ok());
     assert(importedModule.statistics.functionCount >= 2);
     std::filesystem::remove_all(moduleRoot);
+
+#ifdef SWAN_TEST_STDLIB_DIR
+    basicc::CompilerOptions mathOptions;
+    mathOptions.moduleSearchPaths.push_back(SWAN_TEST_STDLIB_DIR);
+    basicc::Compiler mathCompiler(mathOptions);
+    const auto mathResult = mathCompiler.compile(
+        "import math\n"
+        "fn main() -> Int\n"
+        "    return sum([1, 2, 3])\n",
+        "math-entry.swan"
+    );
+    if (!mathResult.ok()) {
+        for (const auto& diagnostic : mathResult.diagnostics)
+            std::cerr << diagnostic.filename << ": " << diagnostic.message << "\n";
+    }
+    assert(mathResult.ok());
+#endif
     assert(genericResult.hirModule.root != basicc::hir::InvalidNode);
     assert(genericResult.thirModule.root != basicc::hir::InvalidNode);
     assert(genericResult.statistics.thirNodeCount == genericResult.statistics.hirNodeCount);
