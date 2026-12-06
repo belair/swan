@@ -1,10 +1,154 @@
-#include "basicc/pipeline/Stages.hpp"
+#include "basicc/cmm/CMM.hpp"
+
+#include <algorithm>
+#include <limits>
+
 namespace basicc::cmm {
-pipeline::StageResult StoragePlanner::run() { return pipeline::scaffolded("CMM storage classification"); }
-pipeline::StageResult RegisterPlanner::run() { return pipeline::scaffolded("CMM register planning"); }
-pipeline::StageResult StackPlanner::run() { return pipeline::scaffolded("CMM stack planning"); }
-pipeline::StageResult StaticStoragePlanner::run() { return pipeline::scaffolded("CMM static storage planning"); }
-pipeline::StageResult AsyncStoragePlanner::run() { return pipeline::scaffolded("CMM async storage planning"); }
-pipeline::StageResult AggregateLayout::run() { return pipeline::scaffolded("CMM aggregate layout"); }
-pipeline::StageResult ABIStoragePlanner::run() { return pipeline::scaffolded("CMM ABI storage planning"); }
+namespace {
+
+std::size_t alignOffset(std::size_t value, std::size_t alignment) {
+    alignment = std::max<std::size_t>(1, alignment);
+    const std::size_t remainder = value % alignment;
+    if (!remainder) return value;
+    const std::size_t padding = alignment - remainder;
+    if (value > std::numeric_limits<std::size_t>::max() - padding)
+        return std::numeric_limits<std::size_t>::max();
+    return value + padding;
 }
+
+void diagnostic(Plan& plan, const std::string& message, const mir::Function& function,
+                mir::LocalId local = mir::InvalidLocal) {
+    plan.diagnostics.push_back({message, function.name, mir::InvalidBlock, local});
+}
+
+} // namespace
+
+void StoragePlanner::run(const mir::Module& module, Plan& plan) {
+    plan.analysis.functions.clear();
+    plan.analysis.functions.reserve(module.functions.size());
+    OwnershipAnalysis::run(module, plan.analysis);
+    LifetimeAnalysis::run(module, plan.analysis);
+    EscapeAnalysis::run(module, plan.analysis);
+    BorrowAnalysis::run(module, plan.analysis);
+    InitializationAnalysis::run(module, plan.analysis);
+    AggregateLayout::run(module, plan.analysis);
+
+    for (std::size_t f = 0; f < module.functions.size() && f < plan.analysis.functions.size(); ++f) {
+        const auto& function = module.functions[f];
+        auto& facts = plan.analysis.functions[f];
+        for (const auto& local : function.locals) {
+            auto& item = facts.locals[static_cast<std::size_t>(local.id - 1)];
+            const bool escapes = item.escape != EscapeKind::None;
+            if (item.liveAcrossSuspend && item.escape != EscapeKind::Return) {
+                item.storage = StorageKind::AsyncFrame;
+            } else if (local.storageAddress && escapes) {
+                item.storage = StorageKind::Heap;
+            } else if (item.ownership == OwnershipKind::Owned && escapes) {
+                item.storage = StorageKind::Heap;
+            } else if (local.storageAddress || item.ownership == OwnershipKind::Owned ||
+                       item.ownership == OwnershipKind::Unknown) {
+                item.storage = StorageKind::Stack;
+            } else {
+                item.storage = StorageKind::Register;
+            }
+            if (item.borrowedEscape && local.storageAddress && item.storage != StorageKind::Heap)
+                diagnostic(plan, "borrowed stack storage escapes without heap promotion",
+                           function, local.id);
+        }
+    }
+}
+
+void RegisterPlanner::run(const mir::Module& module, Plan& plan) {
+    for (std::size_t f = 0; f < module.functions.size() && f < plan.analysis.functions.size(); ++f) {
+        const auto& function = module.functions[f];
+        auto& facts = plan.analysis.functions[f];
+        for (const auto& local : function.locals) {
+            auto& item = facts.locals[static_cast<std::size_t>(local.id - 1)];
+            if (!local.storageAddress && item.ownership == OwnershipKind::Trivial &&
+                item.escape == EscapeKind::None && !item.liveAcrossSuspend)
+                item.storage = StorageKind::Register;
+        }
+    }
+}
+
+void StackPlanner::run(const mir::Module& module, Plan& plan) {
+    for (std::size_t f = 0; f < module.functions.size() && f < plan.analysis.functions.size(); ++f) {
+        const auto& function = module.functions[f];
+        auto& facts = plan.analysis.functions[f];
+        std::size_t stackOffset = 0;
+        std::size_t asyncOffset = 0;
+        for (const auto& local : function.locals) {
+            auto& item = facts.locals[static_cast<std::size_t>(local.id - 1)];
+            item.offset = static_cast<std::size_t>(-1);
+            if (item.storage == StorageKind::Stack) {
+                stackOffset = alignOffset(stackOffset, item.alignment);
+                if (stackOffset == std::numeric_limits<std::size_t>::max() ||
+                    stackOffset > std::numeric_limits<std::size_t>::max() - item.size) {
+                    diagnostic(plan, "stack frame size overflow", function, local.id);
+                    continue;
+                }
+                item.offset = stackOffset;
+                stackOffset += item.size;
+            } else if (item.storage == StorageKind::AsyncFrame) {
+                asyncOffset = alignOffset(asyncOffset, item.alignment);
+                if (asyncOffset == std::numeric_limits<std::size_t>::max() ||
+                    asyncOffset > std::numeric_limits<std::size_t>::max() - item.size) {
+                    diagnostic(plan, "async frame size overflow", function, local.id);
+                    continue;
+                }
+                item.offset = asyncOffset;
+                asyncOffset += item.size;
+            }
+        }
+        facts.stackSize = alignOffset(stackOffset, 8);
+        facts.asyncFrameSize = alignOffset(asyncOffset, 8);
+    }
+}
+
+void StaticStoragePlanner::run(const mir::Module& module, Plan& plan) {
+    // Static-duration values are represented by module storage, not function locals.
+    // The current MIR has no static-local declaration kind, so accepting one here
+    // would require inventing lifetime semantics.
+    for (std::size_t f = 0; f < module.functions.size() && f < plan.analysis.functions.size(); ++f) {
+        const auto& function = module.functions[f];
+        for (const auto& local : function.locals) {
+            const auto& facts = plan.analysis.functions[f].locals[static_cast<std::size_t>(local.id - 1)];
+            if (facts.storage == StorageKind::Static)
+                diagnostic(plan, "function-local MIR value cannot use static storage", function, local.id);
+        }
+    }
+}
+
+void AsyncStoragePlanner::run(const mir::Module& module, Plan& plan) {
+    for (std::size_t f = 0; f < module.functions.size() && f < plan.analysis.functions.size(); ++f) {
+        const auto& function = module.functions[f];
+        auto& facts = plan.analysis.functions[f];
+        for (const auto& local : function.locals) {
+            auto& item = facts.locals[static_cast<std::size_t>(local.id - 1)];
+            if (item.liveAcrossSuspend && item.escape != EscapeKind::Return)
+                item.storage = StorageKind::AsyncFrame;
+            if (item.liveAcrossSuspend && !function.isAsync)
+                diagnostic(plan, "non-async function has a local live across suspension",
+                           function, local.id);
+        }
+    }
+    StackPlanner::run(module, plan);
+}
+
+void ABIStoragePlanner::run(const mir::Module& module, Plan& plan) {
+    for (std::size_t f = 0; f < module.functions.size() && f < plan.analysis.functions.size(); ++f) {
+        const auto& function = module.functions[f];
+        auto& facts = plan.analysis.functions[f];
+        for (mir::LocalId argument : function.arguments) {
+            if (!argument || static_cast<std::size_t>(argument) > facts.locals.size()) {
+                diagnostic(plan, "ABI argument references an invalid MIR local", function, argument);
+                continue;
+            }
+            const auto& item = facts.locals[static_cast<std::size_t>(argument - 1)];
+            if (!item.alignment || (item.alignment & (item.alignment - 1)) != 0)
+                diagnostic(plan, "ABI argument alignment is not a power of two", function, argument);
+        }
+    }
+}
+
+} // namespace basicc::cmm
