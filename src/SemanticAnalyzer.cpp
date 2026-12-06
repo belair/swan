@@ -1229,6 +1229,13 @@ void SemanticAnalyzer::analyzeCall(const ast::Expr& expression) {
                 if (argumentType.rfind("Array<", 0) != 0 && argumentType != "string") {
                     report("len accepts only arrays and strings", expression.arguments.front()->location);
                 }
+            } else if (callee.value == "abort") {
+                if (expression.arguments.size() != 1 || !expression.arguments.front()) {
+                    report("abort expects exactly one string message", expression.location);
+                    return;
+                }
+                if (canonicalType(inferExpressionType(*expression.arguments.front())) != "string")
+                    report("abort message must be a string", expression.arguments.front()->location);
             }
             return;
         }
