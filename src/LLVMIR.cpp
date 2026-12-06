@@ -462,6 +462,16 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
       fail(r.diagnostics, "Invalid array element assignment", i.location);
       break;
      }
+     if (!i.operands.empty()) {
+      const ir::Type arrayIRType = sourceValueType(f, i.operands[0]);
+      if (arrayIRType.kind == ir::TypeKind::Array) {
+       auto* expectedElement = lowerType(elementTypeForArray(arrayIRType));
+       if (expectedElement && expectedElement != value->getType()) {
+        fail(r.diagnostics, "Array assignment value does not match the array element type", i.location);
+        break;
+       }
+      }
+     }
      auto* bytePointer = llvm::PointerType::getUnqual(c);
      auto* i64 = llvm::Type::getInt64Ty(c);
      llvm::SmallVector<llvm::Type*, 3> parameters{bytePointer, i64, bytePointer};
