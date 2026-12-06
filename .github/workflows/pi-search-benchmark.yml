@@ -11,6 +11,11 @@ on:
       - "benchmarks/pi_search.cpp"
       - "benchmarks/pi_search.rs"
       - "src/LLVMBackend.cpp"
+      - "src/Compiler.cpp"
+      - "src/SourceManagerAndModuleResolver.cpp"
+      - "tools/swanc.cpp"
+      - "runtime/src/memory.cpp"
+      - "runtime/Runtime.cpp"
       - ".github/workflows/pi-search-benchmark.yml"
 
 permissions:
