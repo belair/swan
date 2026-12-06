@@ -1,7 +1,9 @@
 extern fn clock() -> int
 extern fn printf(format str, value int) -> int
 
-fn quicksort(values Array<Int>, low int, high int)
+var values Array<Int> = [91, 7, 42, 3, 88, 16, 55, 1, 73, 29]
+
+fn quicksort(low int, high int)
     if low >= high
         return
 
@@ -22,9 +24,9 @@ fn quicksort(values Array<Int>, low int, high int)
             j -= 1
 
     if low < j
-        quicksort(values, low, j)
+        quicksort(low, j)
     if i < high
-        quicksort(values, i, high)
+        quicksort(i, high)
 
 fn main() -> int
     var count int = 0
@@ -32,8 +34,17 @@ fn main() -> int
     var checksum int = 0
 
     while clock() - start < 10000000
-        var values Array<Int> = [91, 7, 42, 3, 88, 16, 55, 1, 73, 29]
-        quicksort(values, 0, 9)
+        values[0] = 91
+        values[1] = 7
+        values[2] = 42
+        values[3] = 3
+        values[4] = 88
+        values[5] = 16
+        values[6] = 55
+        values[7] = 1
+        values[8] = 73
+        values[9] = 29
+        quicksort(0, 9)
 
         var index int = 1
         var valid int = 1
@@ -43,12 +54,12 @@ fn main() -> int
             index += 1
 
         if valid == 0
-            printf("validation_failed=%lld\n", count)
+            printf("validation_failed=%lld\\n", count)
             return 1
 
         checksum += values[0] + values[9]
         count += 1
 
-    printf("sorts=%lld\n", count)
-    printf("checksum=%lld\n", checksum)
+    printf("sorts=%lld\\n", count)
+    printf("checksum=%lld\\n", checksum)
     return 0
