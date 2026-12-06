@@ -21,7 +21,16 @@ bool produces(const Instruction& instruction) {
  }
 }
 bool sameType(const Type& left, const Type& right) {
- if (left.kind != right.kind) return false;
+ if (left.kind != right.kind) {
+  const bool leftPointerLike = left.kind == TypeKind::Pointer ||
+      left.kind == TypeKind::Aggregate || left.kind == TypeKind::Array ||
+      left.kind == TypeKind::Task || left.kind == TypeKind::Iterator;
+  const bool rightPointerLike = right.kind == TypeKind::Pointer ||
+      right.kind == TypeKind::Aggregate || right.kind == TypeKind::Array ||
+      right.kind == TypeKind::Task || right.kind == TypeKind::Iterator;
+  return (left.kind == TypeKind::Null && rightPointerLike) ||
+         (right.kind == TypeKind::Null && leftPointerLike);
+ }
  switch (left.kind) {
  case TypeKind::Int:
  case TypeKind::Float: {
@@ -36,7 +45,9 @@ bool sameType(const Type& left, const Type& right) {
   const auto a = width(left.name), b = width(right.name);
   return !a || !b || a == b;
  }
- case TypeKind::Aggregate: case TypeKind::Enum: case TypeKind::Pointer:
+ case TypeKind::Pointer:
+  return left.name == right.name || left.name == "ptr" || right.name == "ptr";
+ case TypeKind::Aggregate: case TypeKind::Enum:
  case TypeKind::Array: case TypeKind::Task: case TypeKind::Iterator:
   return left.name == right.name;
  default:
