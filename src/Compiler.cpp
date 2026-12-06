@@ -87,7 +87,7 @@ CompilationResult Compiler::compile(
     // until compile() returns needlessly overlaps it with every later IR stage.
     LexResult lexed;
     {
-        Lexer lexer(source, filename);
+        Lexer lexer(source, filename, BorrowedSourceTag{});
         lexed = lexer.tokenize();
     }
     result.statistics.tokenCount = lexed.tokens.size();
