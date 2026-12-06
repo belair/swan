@@ -387,6 +387,7 @@ pipeline::StageResult Generator::run(const ir::Module& source, Module& output) {
         function.returnType = lowerType(sourceFunction.returnType);
         function.isAsync = sourceFunction.isAsync;
         function.isGenericTemplate = sourceFunction.isGenericTemplate;
+        function.genericSpecializationOf = sourceFunction.genericSpecializationOf;
         function.genericParameters = sourceFunction.genericParameters;
         function.blocks.reserve(sourceFunction.blocks.size());
         for (const auto& sourceBlock : sourceFunction.blocks) {
