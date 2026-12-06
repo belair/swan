@@ -1191,7 +1191,7 @@ std::string SemanticAnalyzer::inferExpressionType(const ast::Expr& expression) {
                         result = named->name;
                 } else if (std::find(options_.builtins.begin(), options_.builtins.end(),
                                      expression.left->value) != options_.builtins.end()) {
-                    result = "void";
+                    result = expression.left->value == "len" ? "int" : "void";
                 }
             }
         }
@@ -1218,7 +1218,20 @@ void SemanticAnalyzer::analyzeCall(const ast::Expr& expression) {
             report("Call to undeclared function '" + callee.value + "'", callee.location);
             return;
         }
-        if (builtin) return;
+        if (builtin) {
+            if (callee.value == "len") {
+                if (expression.arguments.size() != 1 || !expression.arguments.front()) {
+                    report("len expects exactly one array or string argument", expression.location);
+                    return;
+                }
+                const std::string argumentType =
+                    canonicalType(inferExpressionType(*expression.arguments.front()));
+                if (argumentType.rfind("Array<", 0) != 0 && argumentType != "string") {
+                    report("len accepts only arrays and strings", expression.arguments.front()->location);
+                }
+            }
+            return;
+        }
         if (symbol && symbol->kind == Symbol::Kind::Type) {
             const auto aggregate = model_.aggregates.find(symbol->id);
             if (aggregate == model_.aggregates.end() || aggregate->second.isEnum) {
