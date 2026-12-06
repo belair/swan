@@ -2,6 +2,7 @@
 #include "basicc/pipeline/Stages.hpp"
 #include <cassert>
 #include <filesystem>
+#include <llvm/IR/Instructions.h>
 
 int main() {
     using namespace basicc;
