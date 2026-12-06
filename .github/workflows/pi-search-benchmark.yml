@@ -11,6 +11,10 @@ on:
       - "benchmarks/pi_search.cpp"
       - "benchmarks/pi_search.rs"
       - "src/LLVMBackend.cpp"
+      - "src/Lexer.cpp"
+      - "src/Parser.cpp"
+      - "src/Optimizer.cpp"
+      - "src/SemanticAnalyzer.cpp"
       - "src/Compiler.cpp"
       - "src/SourceManagerAndModuleResolver.cpp"
       - "tools/swanc.cpp"
@@ -74,6 +78,7 @@ jobs:
           }
 
           measure_compile swan ./build/swanc -O2 benchmarks/pi_search.swan -o build/pi_search_swan
+          ./build/swanc -O2 --emit-llvm benchmarks/pi_search.swan -o build/comparison-results/pi_search_swan.ll
           measure_compile rust rustc --edition=2021 -C opt-level=2 -C codegen-units=1 benchmarks/pi_search.rs -o build/pi_search_rust
           measure_compile c clang -std=c17 -O2 benchmarks/pi_search.c -o build/pi_search_c
           measure_compile cpp clang++ -std=c++20 -O2 benchmarks/pi_search.cpp -o build/pi_search_cpp
@@ -181,5 +186,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: swan-rust-c-cpp-pi-comparison
-          path: build/comparison-results/comparison.*
+          path: |
+            build/comparison-results/comparison.*
+            build/comparison-results/pi_search_swan.ll
           if-no-files-found: error
