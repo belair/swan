@@ -369,6 +369,7 @@ void InitializationAnalysis::run(const mir::Module& module, AnalysisResult& resu
     for (std::size_t f = 0; f < module.functions.size() && f < result.functions.size(); ++f) {
         const auto& function = module.functions[f];
         auto& facts = result.functions[f];
+        if (function.external || function.blocks.empty()) continue;
         auto flow = mir::DataflowAnalysis::run(function);
         if (!flow.ok()) continue;
         std::unordered_set<mir::BlockId> reachable(flow.reachableBlocks.begin(),
