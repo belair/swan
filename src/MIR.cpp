@@ -93,7 +93,8 @@ struct FunctionBuilder {
     std::vector<Diagnostic> diagnostics;
 
     LocalId addLocal(const std::string& name, const Type& type, bool argument,
-                     ir::SymbolId symbol = ir::InvalidSymbol) {
+                     ir::SymbolId symbol = ir::InvalidSymbol,
+                     ir::ValueId sourceValue = ir::InvalidValue) {
         if (output.locals.size() >= static_cast<std::size_t>(std::numeric_limits<LocalId>::max() - 1))
             return InvalidLocal;
         LocalDecl local;
@@ -103,6 +104,7 @@ struct FunctionBuilder {
         local.argument = argument;
         local.mutableValue = true;
         local.symbol = symbol;
+        local.sourceValue = sourceValue;
         output.locals.push_back(std::move(local));
         output.nextLocal = static_cast<LocalId>(output.locals.size() + 1);
         if (argument) output.arguments.push_back(output.locals.back().id);
@@ -122,11 +124,11 @@ struct FunctionBuilder {
         output.external = source.external;
         output.isAsync = source.isAsync;
         for (const auto& parameter : source.parameters) {
-            LocalId local = addLocal(parameter.name, lowerType(parameter.type), true, parameter.symbol);
+            LocalId local = addLocal(parameter.name, lowerType(parameter.type), true, parameter.symbol, parameter.value);
             if (local) values.emplace(parameter.value, local);
         }
         for (const auto& capture : source.captures) {
-            LocalId local = addLocal(capture.name, lowerType(capture.type), true, capture.symbol);
+            LocalId local = addLocal(capture.name, lowerType(capture.type), true, capture.symbol, capture.value);
             if (local) values.emplace(capture.value, local);
         }
         for (const auto& block : source.blocks) {
@@ -144,7 +146,7 @@ struct FunctionBuilder {
                     continue;
                 }
                 LocalId destination = addLocal("v" + std::to_string(instruction.result),
-                                                instructionType(instruction), false, instruction.symbol);
+                                                instructionType(instruction), false, instruction.symbol, instruction.result);
                 if (!destination) {
                     diagnostics.push_back({"MIR local identifier space exhausted", source.name, block.id});
                     continue;
