@@ -49,12 +49,14 @@ void destroyArray(void* object) {
     }
     std::free(array->elements);
     array->elements = nullptr;
+    array->~ArrayStorage();
 }
 
 void destroyIterator(void* object) {
     auto* iterator = static_cast<IteratorStorage*>(object);
     __swan_release(iterator->array);
     iterator->array = nullptr;
+    iterator->~IteratorStorage();
 }
 
 ArrayStorage* asArray(void* object) {
@@ -132,11 +134,14 @@ extern "C" void __swan_destroy(void* object) {
 
 extern "C" void* __swan_array_new(std::uint64_t count, std::uint64_t elementSize,
                                     void (*retain)(void*), void (*release)(void*)) {
-    if (!elementSize || count > std::numeric_limits<std::size_t>::max() / elementSize)
+    if (!elementSize || count > std::numeric_limits<std::size_t>::max() / elementSize ||
+        ((retain == nullptr) != (release == nullptr)) ||
+        ((retain || release) && elementSize < sizeof(void*)))
         return nullptr;
     auto* array = static_cast<ArrayStorage*>(
         __swan_allocate(sizeof(ArrayStorage), destroyArray));
     if (!array) return nullptr;
+    new (array) ArrayStorage{};
     array->count = count;
     array->elementSize = elementSize;
     array->retain = retain;
@@ -199,6 +204,7 @@ extern "C" void* __swan_iterator_begin(void* object) {
     auto* iterator = static_cast<IteratorStorage*>(
         __swan_allocate(sizeof(IteratorStorage), destroyIterator));
     if (!iterator) return nullptr;
+    new (iterator) IteratorStorage{};
     iterator->array = object;
     iterator->index = 0;
     __swan_retain(object);
