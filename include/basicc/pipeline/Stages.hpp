@@ -8,6 +8,7 @@
 #include "basicc/sil/SIL.hpp"
 #include "basicc/mir/MIR.hpp"
 #include "basicc/cmm/CMM.hpp"
+#include "basicc/linker/Linker.hpp"
 
 namespace basicc::monomorphization {
 class Collector { public: static pipeline::StageResult run(const ir::Module& module); };
@@ -41,10 +42,6 @@ public:
         const std::string& cpu = "generic"
     );
 };
-}
-namespace basicc::linker {
-class RuntimeResolver { public: static pipeline::StageResult run(); };
-class Linker { public: static pipeline::StageResult run(); };
 }
 namespace basicc::emitter {
 class Emitter {
