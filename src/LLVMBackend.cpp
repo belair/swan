@@ -49,8 +49,13 @@ pipeline::StageResult Optimizer::run(LLVMModuleResult& result, unsigned optimiza
         stage.diagnostics.emplace_back("LLVM target initialization failed before optimization");
         return stage;
     }
-    const std::string targetTriple = result.module->getTargetTriple().empty()
-        ? llvm::sys::getDefaultTargetTriple() : result.module->getTargetTriple();
+#if LLVM_VERSION_MAJOR >= 18
+    const std::string moduleTargetTriple = result.module->getTargetTriple().str();
+#else
+    const std::string moduleTargetTriple = result.module->getTargetTriple();
+#endif
+    const std::string targetTriple = moduleTargetTriple.empty()
+        ? llvm::sys::getDefaultTargetTriple() : moduleTargetTriple;
     std::string targetError;
     const llvm::Target* selectedTarget =
         llvm::TargetRegistry::lookupTarget(targetTriple, targetError);
