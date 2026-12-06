@@ -2168,7 +2168,16 @@ void SemanticAnalyzer::analyzeStatement(const ast::Stmt& statement) {
         // loader; the local module symbol is still recorded here.
         break;
     case K::Export: {
-        if (currentScope_ != 0) {
+        bool moduleScope = currentScope_ == 0;
+        if (!moduleScope) {
+            for (const auto& namespaceScope : namespaceScopeIndices_) {
+                if (namespaceScope.second == currentScope_) {
+                    moduleScope = true;
+                    break;
+                }
+            }
+        }
+        if (!moduleScope) {
             report("Export declarations are only valid at module scope", statement.location);
             break;
         }
