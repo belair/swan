@@ -800,11 +800,35 @@ LoweringResult Lowering::apply(const mir::Module& mirModule, const Plan& plan,
         insertions[allocation.function][allocation.block].push_back(
             {allocation.sourceIndex, {}, std::move(sizeConstant)}
         );
+        if (nextValue > static_cast<std::uint64_t>(std::numeric_limits<ir::ValueId>::max())) {
+            result.diagnostics.push_back({"IR value identifier space exhausted for CMM drop callback",
+                                          allocation.function, allocation.block});
+            continue;
+        }
+        const ir::ValueId dropValue = static_cast<ir::ValueId>(nextValue++);
+        ir::Instruction dropReference;
+        dropReference.result = dropValue;
+        dropReference.type = {ir::TypeKind::Pointer, "ptr"};
+        if (dropSymbol != ir::InvalidSymbol) {
+            dropReference.opcode = ir::Opcode::FunctionReference;
+            dropReference.symbol = dropSymbol;
+            auto dropFunction = std::find_if(irModule.functions.begin(), irModule.functions.end(),
+                [&](const ir::Function& item) { return item.symbol == dropSymbol; });
+            if (dropFunction != irModule.functions.end()) dropReference.text = dropFunction->name;
+        } else {
+            dropReference.opcode = ir::Opcode::Constant;
+            dropReference.type = {ir::TypeKind::Null, "null"};
+            dropReference.text = "null";
+        }
+        insertions[allocation.function][allocation.block].push_back(
+            {allocation.sourceIndex, {}, std::move(dropReference)}
+        );
         original.opcode = ir::Opcode::Call;
         original.type = {ir::TypeKind::Pointer, "ptr"};
-        original.operands = {sizeValue};
-        original.text = "__swan_alloc";
+        original.operands = {sizeValue, dropValue};
+        original.text = "__swan_allocate";
         original.symbol = allocatorSymbol->second;
+        original.storageSymbol = allocation.storageSymbol;
     }
     if (!result.diagnostics.empty()) return result;
 
