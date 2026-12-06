@@ -1,7 +1,6 @@
 #pragma once
 
 #include "basicc/ir/IR.hpp"
-#include "basicc/pipeline/Stage.hpp"
 
 #include <cstddef>
 #include <cstdint>
