@@ -252,8 +252,15 @@ DataflowResult DataflowAnalysis::run(const Function& function) {
     }
     Set allIn, allOut;
     for (BlockId id : result.reachableBlocks) {
+        BlockDataflow facts;
+        facts.block = id;
+        facts.liveIn.assign(liveIn[id].begin(), liveIn[id].end());
+        facts.liveOut.assign(liveOut[id].begin(), liveOut[id].end());
+        std::sort(facts.liveIn.begin(), facts.liveIn.end());
+        std::sort(facts.liveOut.begin(), facts.liveOut.end());
         allIn.insert(liveIn[id].begin(), liveIn[id].end());
         allOut.insert(liveOut[id].begin(), liveOut[id].end());
+        result.blocks.push_back(std::move(facts));
     }
     result.liveIn.assign(allIn.begin(), allIn.end());
     result.liveOut.assign(allOut.begin(), allOut.end());
@@ -358,10 +365,12 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
             [&](const BasicBlock& block) { return !reachable.count(block.id); }), function.blocks.end());
         result.statistics.blocksRemoved += oldBlocks - function.blocks.size();
 
-        std::unordered_set<LocalId> live(analysis.liveIn.begin(), analysis.liveIn.end());
-        live.insert(analysis.liveOut.begin(), analysis.liveOut.end());
         for (auto& block : function.blocks) {
             std::unordered_set<LocalId> needed;
+            auto facts = std::find_if(analysis.blocks.begin(), analysis.blocks.end(),
+                [&](const BlockDataflow& item) { return item.block == block.id; });
+            if (facts != analysis.blocks.end())
+                needed.insert(facts->liveOut.begin(), facts->liveOut.end());
             if (block.terminator.condition) needed.insert(block.terminator.condition);
             if (block.terminator.returnValue) needed.insert(block.terminator.returnValue);
             for (LocalId arg : block.terminator.callArguments) needed.insert(arg);
