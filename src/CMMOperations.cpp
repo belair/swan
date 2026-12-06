@@ -1,6 +1,8 @@
 #include "basicc/cmm/CMM.hpp"
 
 #include <algorithm>
+#include <limits>
+#include <unordered_map>
 #include <unordered_set>
 
 namespace basicc::cmm {
@@ -280,6 +282,7 @@ LoweringResult Lowering::apply(const mir::Module& mirModule, const Plan& plan,
 
     struct Insertion {
         std::size_t index;
+        std::string runtimeName;
         ir::Instruction instruction;
     };
     std::unordered_map<std::string,
@@ -320,14 +323,30 @@ LoweringResult Lowering::apply(const mir::Module& mirModule, const Plan& plan,
         instruction.type = {ir::TypeKind::Void, "void"};
         instruction.operands = {local->sourceValue};
         instruction.text = runtimeName;
-        instruction.symbol = ir::InvalidSymbol;
         insertions[operation.function][operation.block].push_back(
-            {operation.sourceInstructionIndex, std::move(instruction)});
+            {operation.sourceInstructionIndex, runtimeName, std::move(instruction)});
         requiredRuntimeFunctions.insert(runtimeName);
     }
 
     if (!result.diagnostics.empty()) return result;
 
+    std::uint64_t nextSymbol = 1;
+    auto observeSymbol = [&](ir::SymbolId symbol) {
+        if (symbol != ir::InvalidSymbol)
+            nextSymbol = std::max(nextSymbol, static_cast<std::uint64_t>(symbol) + 1);
+    };
+    for (const auto& symbol : irModule.symbols) observeSymbol(symbol.id);
+    for (const auto& function : irModule.functions) observeSymbol(function.symbol);
+    for (const auto& type : irModule.types) {
+        observeSymbol(type.symbol);
+        for (const auto& member : type.members) observeSymbol(member.symbol);
+    }
+    if (nextSymbol >= static_cast<std::uint64_t>(ir::InvalidSymbol)) {
+        result.diagnostics.push_back({"semantic symbol identifier space exhausted while lowering CMM", {}});
+        return result;
+    }
+
+    std::unordered_map<std::string, ir::SymbolId> runtimeSymbols;
     for (const auto& runtimeName : requiredRuntimeFunctions) {
         auto existing = std::find_if(irModule.functions.begin(), irModule.functions.end(),
             [&](const ir::Function& function) { return function.name == runtimeName; });
@@ -338,16 +357,27 @@ LoweringResult Lowering::apply(const mir::Module& mirModule, const Plan& plan,
                 existing->parameters.front().type.kind != ir::TypeKind::Pointer) {
                 result.diagnostics.push_back({"reserved CMM runtime symbol has an incompatible declaration: " +
                                               runtimeName, runtimeName});
+                continue;
             }
+            if (existing->symbol == ir::InvalidSymbol) {
+                existing->symbol = static_cast<ir::SymbolId>(nextSymbol++);
+            }
+            runtimeSymbols.emplace(runtimeName, existing->symbol);
+            continue;
+        }
+        if (nextSymbol >= static_cast<std::uint64_t>(ir::InvalidSymbol)) {
+            result.diagnostics.push_back({"semantic symbol identifier space exhausted while declaring CMM runtime", {}});
             continue;
         }
         ir::Function runtime;
+        runtime.symbol = static_cast<ir::SymbolId>(nextSymbol++);
         runtime.name = runtimeName;
         runtime.returnType = {ir::TypeKind::Void, "void"};
         runtime.external = true;
         runtime.parameters.push_back({
             1, ir::InvalidSymbol, "object", {ir::TypeKind::Pointer, "ptr"}
         });
+        runtimeSymbols.emplace(runtimeName, runtime.symbol);
         irModule.functions.push_back(std::move(runtime));
     }
     if (!result.diagnostics.empty()) return result;
@@ -363,13 +393,24 @@ LoweringResult Lowering::apply(const mir::Module& mirModule, const Plan& plan,
                 [](const Insertion& left, const Insertion& right) {
                     return left.index < right.index;
                 });
-            for (const auto& insertion : pending) {
+            for (auto& insertion : pending) {
                 if (insertion.index > block.instructions.size()) {
                     result.diagnostics.push_back({
                         "CMM runtime operation lies outside its source IR block",
                         function.name, block.id
                     });
+                    continue;
                 }
+                const auto symbol = runtimeSymbols.find(insertion.runtimeName);
+                if (symbol == runtimeSymbols.end()) {
+                    result.diagnostics.push_back({
+                        "CMM runtime operation has no declared runtime symbol: " +
+                            insertion.runtimeName,
+                        function.name, block.id
+                    });
+                    continue;
+                }
+                insertion.instruction.symbol = symbol->second;
             }
             if (!result.diagnostics.empty()) continue;
 
