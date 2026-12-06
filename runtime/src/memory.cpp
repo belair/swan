@@ -92,6 +92,12 @@ extern "C" void __swan_retain(void* object) {
     auto& references = found->second->references;
     auto count = references.load(std::memory_order_relaxed);
     for (;;) {
+        // A zero count is the terminal state of an object whose final release
+        // won the race. Never resurrect it while it is awaiting registry removal.
+        if (count == 0) {
+            invalidReferenceOperations.fetch_add(1, std::memory_order_relaxed);
+            return;
+        }
         if (count == std::numeric_limits<std::size_t>::max()) {
             referenceOverflows.fetch_add(1, std::memory_order_relaxed);
             return;
@@ -106,24 +112,42 @@ extern "C" void __swan_retain(void* object) {
 extern "C" void __swan_release(void* object) {
     if (!object) return;
     ObjectHeader* header = nullptr;
+    bool finalRelease = false;
     {
-        std::unique_lock<std::shared_mutex> lock(allocationsMutex);
+        // The shared lookup path is sufficient: the atomic count arbitrates
+        // concurrent owners. Exclusive locking is reserved for final removal.
+        std::shared_lock<std::shared_mutex> lock(allocationsMutex);
         const auto found = allocations.find(object);
         if (found == allocations.end()) {
             invalidReferenceOperations.fetch_add(1, std::memory_order_relaxed);
             return;
         }
         header = found->second;
-        const auto count = header->references.load(std::memory_order_relaxed);
-        // Saturation is deliberately permanent: decrementing a saturated count
-        // could eventually free an object while outstanding owners still exist.
-        if (count == std::numeric_limits<std::size_t>::max()) return;
-        if (count == 0) {
-            invalidReferenceOperations.fetch_add(1, std::memory_order_relaxed);
-            return;
+        auto count = header->references.load(std::memory_order_relaxed);
+        for (;;) {
+            // Saturation is deliberately permanent: decrementing a saturated
+            // count could eventually free an object with outstanding owners.
+            if (count == std::numeric_limits<std::size_t>::max()) return;
+            if (count == 0) {
+                invalidReferenceOperations.fetch_add(1, std::memory_order_relaxed);
+                return;
+            }
+            if (header->references.compare_exchange_weak(
+                    count, count - 1, std::memory_order_acq_rel,
+                    std::memory_order_relaxed)) {
+                finalRelease = count == 1;
+                break;
+            }
         }
-        if (header->references.fetch_sub(1, std::memory_order_acq_rel) != 1)
-            return;
+    }
+    if (!finalRelease) return;
+
+    {
+        std::unique_lock<std::shared_mutex> lock(allocationsMutex);
+        const auto found = allocations.find(object);
+        if (found == allocations.end() || found->second != header) return;
+        // The zero reference count prevents new retains/releases from touching
+        // the payload while it waits for this exclusive registry removal.
         allocations.erase(found);
     }
 
