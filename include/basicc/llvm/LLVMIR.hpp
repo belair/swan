@@ -2,6 +2,7 @@
 
 #include "basicc/ir/IR.hpp"
 
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <vector>
@@ -24,6 +25,16 @@ struct LLVMModuleResult {
 class IRGenerator {
 public:
     LLVMModuleResult generate(const ir::Module& source) const;
+};
+
+struct LLVMObjectResult {
+    std::vector<std::uint8_t> bytes;
+    std::string targetTriple;
+    std::vector<std::string> diagnostics;
+
+    bool ok() const noexcept {
+        return !bytes.empty() && diagnostics.empty();
+    }
 };
 
 } // namespace basicc::llvm_backend
