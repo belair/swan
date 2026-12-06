@@ -57,31 +57,91 @@ bool Optimizer::eliminateUnreachableBlocks(
         return false;
     }
 
+    BlockId maximumBlock = 0;
+    for (const BasicBlock& block : function.blocks) {
+        maximumBlock = std::max(maximumBlock, block.id);
+    }
+
+    // IRGenerator emits compact block IDs. A flat pointer/visited table and
+    // vector queue are cheaper than hash nodes and deque allocations. Keep the
+    // associative fallback for externally-authored sparse IDs.
+    const std::size_t denseLimit =
+        function.blocks.size() > (static_cast<std::size_t>(-1) - 1024) / 8
+            ? static_cast<std::size_t>(-1)
+            : function.blocks.size() * 8 + 1024;
+    const bool useDense =
+        maximumBlock != InvalidBlock &&
+        static_cast<std::size_t>(maximumBlock) <= denseLimit &&
+        static_cast<std::size_t>(maximumBlock) <= 16U * 1024U * 1024U;
+
+    std::vector<BlockId> worklist;
+    worklist.reserve(function.blocks.size() * 2);
+    worklist.push_back(function.blocks.front().id);
+
+    if (useDense) {
+        std::vector<const BasicBlock*> blocksById(
+            static_cast<std::size_t>(maximumBlock) + 1, nullptr
+        );
+        std::vector<unsigned char> reachable(
+            static_cast<std::size_t>(maximumBlock) + 1, 0
+        );
+        for (const BasicBlock& block : function.blocks) {
+            if (blocksById[block.id] == nullptr) blocksById[block.id] = &block;
+        }
+
+        std::size_t cursor = 0;
+        while (cursor < worklist.size()) {
+            const BlockId current = worklist[cursor++];
+            if (current == InvalidBlock || current > maximumBlock ||
+                reachable[current]) {
+                continue;
+            }
+            reachable[current] = 1;
+            const BasicBlock* block = blocksById[current];
+            if (block == nullptr) continue;
+
+            const Terminator& terminator = block->terminator;
+            if (terminator.kind == Terminator::Kind::Branch) {
+                worklist.push_back(terminator.first);
+            } else if (terminator.kind == Terminator::Kind::ConditionalBranch) {
+                worklist.push_back(terminator.first);
+                worklist.push_back(terminator.second);
+            }
+        }
+
+        const std::size_t originalSize = function.blocks.size();
+        function.blocks.erase(
+            std::remove_if(
+                function.blocks.begin(),
+                function.blocks.end(),
+                [&reachable, maximumBlock](const BasicBlock& block) {
+                    return block.id == InvalidBlock || block.id > maximumBlock ||
+                           !reachable[block.id];
+                }
+            ),
+            function.blocks.end()
+        );
+        const std::size_t removed = originalSize - function.blocks.size();
+        statistics.blocksRemoved += removed;
+        return removed != 0;
+    }
+
     std::unordered_set<BlockId> reachable;
     std::unordered_map<BlockId, const BasicBlock*> blocksById;
-
+    blocksById.reserve(function.blocks.size());
+    reachable.reserve(function.blocks.size());
     for (const BasicBlock& block : function.blocks) {
         blocksById.emplace(block.id, &block);
     }
 
-    std::deque<BlockId> worklist;
-    worklist.push_back(function.blocks.front().id);
-
-    while (!worklist.empty()) {
-        const BlockId current = worklist.front();
-        worklist.pop_front();
-
-        if (!reachable.insert(current).second) {
-            continue;
-        }
+    std::size_t cursor = 0;
+    while (cursor < worklist.size()) {
+        const BlockId current = worklist[cursor++];
+        if (!reachable.insert(current).second) continue;
 
         const auto found = blocksById.find(current);
-        if (found == blocksById.end()) {
-            continue;
-        }
-
+        if (found == blocksById.end()) continue;
         const Terminator& terminator = found->second->terminator;
-
         if (terminator.kind == Terminator::Kind::Branch) {
             worklist.push_back(terminator.first);
         } else if (terminator.kind == Terminator::Kind::ConditionalBranch) {
@@ -91,7 +151,6 @@ bool Optimizer::eliminateUnreachableBlocks(
     }
 
     const std::size_t originalSize = function.blocks.size();
-
     function.blocks.erase(
         std::remove_if(
             function.blocks.begin(),
@@ -102,10 +161,8 @@ bool Optimizer::eliminateUnreachableBlocks(
         ),
         function.blocks.end()
     );
-
     const std::size_t removed = originalSize - function.blocks.size();
     statistics.blocksRemoved += removed;
-
     return removed != 0;
 }
 
