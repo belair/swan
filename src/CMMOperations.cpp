@@ -328,8 +328,8 @@ void StorageReleasePlanner::run(const mir::Module& module, Plan& plan) {
 
 
 LoweringResult Lowering::apply(const mir::Module& mirModule, const Plan& plan,
-                               ir::Module& output) {
-    ir::Module output = output;
+                               ir::Module& irModule) {
+    ir::Module output = irModule;
     LoweringResult result;
     if (!plan.ok()) {
         result.diagnostics.push_back({"cannot lower an invalid CMM plan", {}});
