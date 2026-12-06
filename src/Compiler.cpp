@@ -164,19 +164,18 @@ CompilationResult Compiler::compile(
             if (statement && statement->kind == ast::Stmt::Kind::Import)
                 imports.push_back(statement.get());
         }
+        std::vector<std::filesystem::path> roots;
+        roots.reserve(globalSearchRoots.size() + 1);
         const auto parent = std::filesystem::path(
             loadedModules[moduleIndex].filename
         ).parent_path();
+        if (!parent.empty()) roots.push_back(parent);
+        roots.insert(roots.end(), globalSearchRoots.begin(), globalSearchRoots.end());
 
         for (const ast::Stmt* rawImport : imports) {
             const std::string importName = normalizeImportName(rawImport->name);
             if (importName.empty() || moduleIds.count(importName)) continue;
-            std::optional<std::filesystem::path> modulePath;
-            if (!parent.empty()) {
-                const std::vector<std::filesystem::path> localRoot{parent};
-                modulePath = locateModule(importName, localRoot);
-            }
-            if (!modulePath) modulePath = locateModule(importName, globalSearchRoots);
+            const auto modulePath = locateModule(importName, roots);
             if (!modulePath) continue; // ModuleResolver reports unresolved imports and their source locations.
 
             std::ifstream moduleInput(*modulePath, std::ios::binary);
