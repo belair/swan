@@ -64,7 +64,8 @@ llvm::Value* bin(llvm::IRBuilder<>& b,const std::string& op,llvm::Value* x,llvm:
  const bool ordering=op=="<"||op=="<="||op==">"||op==">=";
  const bool equality=op=="=="||op=="!=";
  if((arithmetic&&!(f||integer))||
-    (shift&&!integer)||\n    (logical&&!boolean)||
+    (shift&&!integer)||
+    (logical&&!boolean)||
     (ordering&&!(f||integer))||
     (equality&&!(f||integer||boolean))){
   fail(d,"LLVM operator '"+op+"' is invalid for this operand type",l);return nullptr;
