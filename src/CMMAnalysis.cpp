@@ -89,6 +89,8 @@ bool requiresDrop(const mir::Module& module, const ir::Type& type,
 }
 
 OwnershipKind ownershipOf(const mir::Module& module, const mir::LocalDecl& local) {
+    if (local.originOpcode == ir::Opcode::TaskConstruct)
+        return OwnershipKind::Owned;
     const ir::Type type = resolvedType(module, local);
     if (local.originOpcode == ir::Opcode::FunctionReference)
         return OwnershipKind::Trivial;
@@ -199,7 +201,8 @@ void OwnershipAnalysis::run(const mir::Module& module, AnalysisResult& result) {
             item.local = local.id;
             item.ownership = ownershipOf(module, local);
             std::unordered_set<std::string> active;
-            item.needsDrop = requiresDrop(module, resolvedType(module, local), active);
+            item.needsDrop = local.originOpcode == ir::Opcode::TaskConstruct ||
+                             requiresDrop(module, resolvedType(module, local), active);
         }
         result.functions.push_back(std::move(facts));
     }
@@ -574,7 +577,9 @@ void AggregateLayout::run(const mir::Module& module, AnalysisResult& result) {
         for (const auto& local : function.locals) {
             auto* item = findFacts(facts, local.id);
             if (!item) continue;
-            const ir::Type type = resolvedType(module, local);
+            const ir::Type type = local.originOpcode == ir::Opcode::TaskConstruct
+                ? ir::Type{ir::TypeKind::Task, "Task<" + local.type.name + ">"}
+                : resolvedType(module, local);
             const Layout layout = layoutType(type);
             item->size = layout.size;
             item->alignment = std::max<std::size_t>(1, layout.alignment);
