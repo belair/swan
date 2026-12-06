@@ -17,22 +17,8 @@ int main() {
     ir::BasicBlock entry;
     entry.id = 1;
     entry.name = "entry";
-    ir::Instruction constant;
-    constant.opcode = ir::Opcode::Constant;
-    constant.result = 2;
-    constant.type = {ir::TypeKind::Int, "Int"};
-    constant.text = "3";
-    entry.instructions.push_back(constant);
-
-    ir::Instruction add;
-    add.opcode = ir::Opcode::Binary;
-    add.result = 3;
-    add.type = {ir::TypeKind::Int, "Int"};
-    add.operands = {1, 2};
-    add.text = "+";
-    entry.instructions.push_back(add);
     entry.terminator.kind = ir::Terminator::Kind::Branch;
-    entry.terminator.first = 2;
+    entry.terminator.first = 3;
 
     ir::BasicBlock exit;
     exit.id = 2;
@@ -47,12 +33,32 @@ int main() {
     exit.terminator.kind = ir::Terminator::Kind::Return;
     exit.terminator.value = 4;
 
+    ir::BasicBlock definition;
+    definition.id = 3;
+    definition.name = "definition";
+    ir::Instruction constant;
+    constant.opcode = ir::Opcode::Constant;
+    constant.result = 2;
+    constant.type = {ir::TypeKind::Int, "Int"};
+    constant.text = "3";
+    definition.instructions.push_back(constant);
+
+    ir::Instruction add;
+    add.opcode = ir::Opcode::Binary;
+    add.result = 3;
+    add.type = {ir::TypeKind::Int, "Int"};
+    add.operands = {1, 2};
+    add.text = "+";
+    definition.instructions.push_back(add);
+    definition.terminator.kind = ir::Terminator::Kind::Branch;
+    definition.terminator.first = 2;
+
     ir::BasicBlock unreachable;
-    unreachable.id = 3;
+    unreachable.id = 4;
     unreachable.name = "unreachable";
     unreachable.terminator.kind = ir::Terminator::Kind::Unreachable;
 
-    function.blocks = {entry, exit, unreachable};
+    function.blocks = {entry, exit, definition, unreachable};
     source.functions.push_back(function);
 
     auto built = mir::Construction::run(source);
@@ -60,21 +66,22 @@ int main() {
     assert(built.module.functions.size() == 1);
     auto& lowered = built.module.functions.front();
     assert(lowered.locals.size() == 4);
-    assert(lowered.blocks.size() == 3);
+    assert(lowered.blocks.size() == 4);
     assert(mir::Verifier::verify(built.module).empty());
 
     auto flow = mir::DataflowAnalysis::run(lowered);
     assert(flow.ok());
-    assert(flow.reachableBlocks.size() == 2);
+    assert(flow.reachableBlocks.size() == 3);
     assert(!flow.liveIn.empty());
     assert(!flow.liveOut.empty());
 
     auto optimized = mir::Optimizer::run(built.module);
     assert(optimized.ok());
     assert(optimized.statistics.blocksRemoved == 1);
-    assert(built.module.functions.front().blocks.size() == 2);
-    assert(built.module.functions.front().blocks.front().statements.size() == 2);
-    assert(built.module.functions.front().blocks.back().statements.size() == 1);
+    assert(built.module.functions.front().blocks.size() == 3);
+    assert(built.module.functions.front().blocks[0].statements.empty());
+    assert(built.module.functions.front().blocks[1].statements.size() == 1);
+    assert(built.module.functions.front().blocks[2].statements.size() == 2);
 
     auto malformed = built.module;
     malformed.functions.front().blocks.front().terminator.target = 999;
