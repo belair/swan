@@ -2,6 +2,13 @@
 #include "basicc/llvm/LLVMIR.hpp"
 
 #include <llvm/IR/Verifier.h>
+#include <llvm/IR/LegacyPassManager.h>
+#include <llvm/MC/TargetRegistry.h>
+#include <llvm/Target/TargetMachine.h>
+#include <llvm/Support/TargetSelect.h>
+#include <llvm/ADT/SmallVector.h>
+#include <llvm/Support/Host.h>
+#include <llvm/Config/llvm-config.h>
 #include <llvm/Passes/PassBuilder.h>
 #include <llvm/Support/raw_ostream.h>
 
@@ -76,7 +83,99 @@ pipeline::StageResult Optimizer::run(LLVMModuleResult& result, unsigned optimiza
 }
 
 pipeline::StageResult TargetCodeGenerator::run() {
-    return pipeline::scaffolded("LLVM target code generation requires a target and output artifact");
+    return pipeline::scaffolded("LLVM target code generation requires a generated module and output artifact");
+}
+
+pipeline::StageResult TargetCodeGenerator::run(
+    LLVMModuleResult& result,
+    LLVMObjectResult& output,
+    const std::string& requestedTriple,
+    const std::string& cpu
+) {
+    output = LLVMObjectResult{};
+    pipeline::StageResult stage;
+    stage.stage = "LLVM target code generation";
+
+    if (!result.context || !result.module) {
+        stage.state = pipeline::StageState::Failed;
+        stage.diagnostics.emplace_back("LLVM module or context is missing");
+        return stage;
+    }
+
+    if (llvm::InitializeNativeTarget()) {
+        stage.state = pipeline::StageState::Failed;
+        stage.diagnostics.emplace_back("LLVM native target initialization failed");
+        return stage;
+    }
+    if (llvm::InitializeNativeTargetAsmPrinter()) {
+        stage.state = pipeline::StageState::Failed;
+        stage.diagnostics.emplace_back("LLVM native assembly printer initialization failed");
+        return stage;
+    }
+    if (llvm::InitializeNativeTargetAsmParser()) {
+        stage.state = pipeline::StageState::Failed;
+        stage.diagnostics.emplace_back("LLVM native assembly parser initialization failed");
+        return stage;
+    }
+
+    const std::string triple = requestedTriple.empty()
+        ? llvm::sys::getDefaultTargetTriple()
+        : requestedTriple;
+    std::string lookupError;
+    const llvm::Target* target = llvm::TargetRegistry::lookupTarget(triple, lookupError);
+    if (!target) {
+        stage.state = pipeline::StageState::Failed;
+        stage.diagnostics.emplace_back("Unable to select target '" + triple + "': " + lookupError);
+        return stage;
+    }
+
+    llvm::TargetOptions options;
+    std::unique_ptr<llvm::TargetMachine> targetMachine(
+        target->createTargetMachine(triple, cpu, "", options)
+    );
+    if (!targetMachine) {
+        stage.state = pipeline::StageState::Failed;
+        stage.diagnostics.emplace_back("LLVM could not create a target machine for '" + triple + "'");
+        return stage;
+    }
+
+    result.module->setTargetTriple(triple);
+    result.module->setDataLayout(targetMachine->createDataLayout());
+
+    std::string verificationMessage;
+    llvm::raw_string_ostream verificationStream(verificationMessage);
+    if (llvm::verifyModule(*result.module, &verificationStream)) {
+        verificationStream.flush();
+        stage.state = pipeline::StageState::Failed;
+        stage.diagnostics.emplace_back("LLVM target input verification failed: " + verificationMessage);
+        return stage;
+    }
+
+    llvm::SmallVector<char, 0> objectBuffer;
+    llvm::raw_svector_ostream objectStream(objectBuffer);
+    llvm::legacy::PassManager passManager;
+#if LLVM_VERSION_MAJOR >= 18
+    constexpr auto fileType = llvm::CodeGenFileType::ObjectFile;
+#else
+    constexpr auto fileType = llvm::CGFT_ObjectFile;
+#endif
+    if (targetMachine->addPassesToEmitFile(passManager, objectStream, nullptr, fileType)) {
+        stage.state = pipeline::StageState::Failed;
+        stage.diagnostics.emplace_back("LLVM target does not support object-file emission");
+        return stage;
+    }
+
+    passManager.run(*result.module);
+    if (objectBuffer.empty()) {
+        stage.state = pipeline::StageState::Failed;
+        stage.diagnostics.emplace_back("LLVM target code generation produced an empty object file");
+        return stage;
+    }
+
+    output.bytes.assign(objectBuffer.begin(), objectBuffer.end());
+    output.targetTriple = triple;
+    stage.state = pipeline::StageState::Implemented;
+    return stage;
 }
 
 } // namespace basicc::llvm_backend
