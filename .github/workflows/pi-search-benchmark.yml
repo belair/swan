@@ -1,4 +1,4 @@
-name: Swan Pi Pattern Search Benchmark
+name: Cross-language Pi Search Benchmark
 
 on:
   workflow_dispatch:
@@ -6,6 +6,9 @@ on:
     branches: [main]
     paths:
       - "benchmarks/pi_search.swan"
+      - "benchmarks/pi_search.c"
+      - "benchmarks/pi_search.cpp"
+      - "benchmarks/pi_search.rs"
       - "src/LLVMBackend.cpp"
       - ".github/workflows/pi-search-benchmark.yml"
 
@@ -13,92 +16,164 @@ permissions:
   contents: read
 
 jobs:
-  pi-pattern-search:
+  comparison:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
 
-      - name: Install LLVM toolchain
-        run: sudo apt-get update && sudo apt-get install --yes clang cmake ninja-build llvm-dev lld
+      - name: Install LLVM toolchain and pi digit generator
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes clang cmake ninja-build llvm-dev lld
+          python3 -m pip install --user --break-system-packages mpmath
 
-      - name: Install pi digit generator
-        run: python3 -m pip install --user --break-system-packages mpmath
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
 
-      - name: Configure Swan
-        run: cmake -S . -B build -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Release
+      - name: Configure and build Swan compiler
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --target swanc --parallel 2
 
-      - name: Build Swan compiler and runtime
-        run: cmake --build build --target swanc --parallel 2
-
-      - name: Generate benchmark input
-        shell: bash
+      - name: Generate shared pi input
         run: |
           python3 - <<'PY'
           import mpmath as mp
           from pathlib import Path
 
-          digit_count = 1_000_000
-          mp.mp.dps = digit_count + 20
-          text = mp.nstr(mp.pi, n=digit_count + 1)
-          digits = text.split(".", 1)[1][:digit_count]
-          if len(digits) != digit_count:
-              raise SystemExit(f"expected {digit_count} digits, got {len(digits)}")
+          count = 1_000_000
+          mp.mp.dps = count + 20
+          digits = mp.nstr(mp.pi, n=count + 1).split(".", 1)[1][:count]
+          if len(digits) != count or not digits.isascii() or not digits.isdigit():
+              raise SystemExit("invalid pi digit input")
           Path("build/pi_digits.txt").write_text(digits, encoding="ascii")
-          print(f"Prepared {len(digits):,} pi digits for the Swan workload")
+          print(f"Prepared {len(digits):,} shared input digits")
           PY
 
-      - name: Compile the Swan workload
+      - name: Compile all four implementations
         shell: bash
         run: |
-          start=$(date +%s%N)
-          ./build/swanc -O2 benchmarks/pi_search.swan -o build/pi_search
-          finish=$(date +%s%N)
-          awk -v start="$start" -v finish="$finish" 'BEGIN { printf "%.6f", (finish-start)/1000000000 }' > build/compile-seconds.txt
-
-      - name: Run and validate the Swan workload
-        shell: bash
-        run: |
-          : > build/runtime-seconds.txt
-          for run in 1 2 3 4 5; do
+          set -euo pipefail
+          mkdir -p build/comparison-results
+          measure_compile() {
+            local name="$1"
+            shift
+            local start finish
             start=$(date +%s%N)
-            timeout 60s ./build/pi_search < build/pi_digits.txt > build/pi-search-output.txt
+            "$@"
             finish=$(date +%s%N)
-            awk -v start="$start" -v finish="$finish" 'BEGIN { printf "%.6f\n", (finish-start)/1000000000 }' >> build/runtime-seconds.txt
-            grep -Fx "match_index=-1" build/pi-search-output.txt
-          done
-
-          compile_seconds=$(cat build/compile-seconds.txt)
-          runtime_runs=$(paste -sd, build/runtime-seconds.txt)
-          runtime_median=$(sort -n build/runtime-seconds.txt | awk 'NR == 3 { print; exit }')
-          runtime_min=$(sort -n build/runtime-seconds.txt | head -n 1)
-          runtime_max=$(sort -n build/runtime-seconds.txt | tail -n 1)
-
-          mkdir -p build/pi-search-results
-          cat > build/pi-search-results/pi-search-results.json <<EOF
-          {
-            "workload": "Swan stdin pi decimal digit pattern search",
-            "source": "benchmarks/pi_search.swan",
-            "pattern": "8258901",
-            "digits_searched": 1000000,
-            "indexing": "zero-based within digits after the decimal point",
-            "match_index": -1,
-            "match_found": false,
-            "compiler_optimization": "-O2",
-            "compile_seconds": $compile_seconds,
-            "runtime_runs_seconds": [$runtime_runs],
-            "runtime_median_seconds": $runtime_median,
-            "runtime_min_seconds": $runtime_min,
-            "runtime_max_seconds": $runtime_max,
-            "validation": "PASS"
+            awk -v a="$start" -v b="$finish" 'BEGIN { printf "%.6f\n", (b-a)/1000000000 }' > "build/comparison-results/$name.compile_seconds"
           }
-          EOF
-          cat build/pi-search-results/pi-search-results.json
 
-      - name: Upload benchmark result
+          measure_compile swan ./build/swanc -O2 benchmarks/pi_search.swan -o build/pi_search_swan
+          measure_compile rust rustc --edition=2021 -C opt-level=2 -C codegen-units=1 benchmarks/pi_search.rs -o build/pi_search_rust
+          measure_compile c clang -std=c17 -O2 benchmarks/pi_search.c -o build/pi_search_c
+          measure_compile cpp clang++ -std=c++20 -O2 benchmarks/pi_search.cpp -o build/pi_search_cpp
+
+      - name: Run identical workload five times per language
+        shell: bash
+        run: |
+          set -euo pipefail
+          measure_runtime() {
+            local name="$1"
+            local executable="$2"
+            local output="build/comparison-results/$name.output"
+            local timings="build/comparison-results/$name.runtime_seconds"
+            : > "$timings"
+
+            for run in 1 2 3 4 5; do
+              local start finish
+              start=$(date +%s%N)
+              timeout 60s "$executable" < build/pi_digits.txt > "$output"
+              finish=$(date +%s%N)
+              awk -v a="$start" -v b="$finish" 'BEGIN { printf "%.6f\n", (b-a)/1000000000 }' >> "$timings"
+              grep -Fx "match_index=-1" "$output"
+            done
+          }
+
+          measure_runtime swan build/pi_search_swan
+          measure_runtime rust build/pi_search_rust
+          measure_runtime c build/pi_search_c
+          measure_runtime cpp build/pi_search_cpp
+
+      - name: Create comparison report
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          import statistics
+
+          root = Path("build/comparison-results")
+          specs = [
+              ("Swan", "swan", "swanc -O2", "swan"),
+              ("Rust", "rust", "rustc -C opt-level=2", "rs"),
+              ("C", "c", "clang -std=c17 -O2", "c"),
+              ("C++", "cpp", "clang++ -std=c++20 -O2", "cpp"),
+          ]
+          results = []
+          for language, key, flags, extension in specs:
+              compile_seconds = float((root / f"{key}.compile_seconds").read_text())
+              runs = [float(x) for x in (root / f"{key}.runtime_seconds").read_text().splitlines()]
+              results.append({
+                  "language": language,
+                  "source": f"benchmarks/pi_search.{extension}",
+                  "compiler_flags": flags,
+                  "compile_seconds": compile_seconds,
+                  "runtime_runs_seconds": runs,
+                  "runtime_median_seconds": statistics.median(runs),
+                  "runtime_min_seconds": min(runs),
+                  "runtime_max_seconds": max(runs),
+                  "match_index": -1,
+                  "validation": "PASS",
+              })
+
+          report = {
+              "workload": "Seven-digit rolling-window search in the first 1,000,000 decimal digits of pi",
+              "pattern": "8258901",
+              "digits_searched": 1000000,
+              "input": "Identical shared stdin file for all languages",
+              "algorithm": "Same integer rolling-window recurrence and libc getchar input path",
+              "runs_per_language": 5,
+              "timing_unit": "seconds",
+              "results": results,
+          }
+          (root / "comparison.json").write_text(json.dumps(report, indent=2) + "\n")
+
+          lines = [
+              "# Cross-language Pi Search Benchmark",
+              "",
+              "All implementations searched the same 1,000,000-digit input for 8258901.",
+              "All five runs per language validated match_index=-1.",
+              "",
+              "| Language | Compile + link (s) | Runtime median (s) | Min (s) | Max (s) |",
+              "|---|---:|---:|---:|---:|",
+          ]
+          for r in results:
+              lines.append(
+                  f"| {r['language']} | {r['compile_seconds']:.6f} | "
+                  f"{r['runtime_median_seconds']:.6f} | "
+                  f"{r['runtime_min_seconds']:.6f} | {r['runtime_max_seconds']:.6f} |"
+              )
+          lines += ["", "## Individual runtime measurements", ""]
+          for r in results:
+              values = ", ".join(f"{v:.6f}" for v in r["runtime_runs_seconds"])
+              lines.append(f"- **{r['language']}:** {values} seconds")
+          lines += [
+              "",
+              "Compilation includes compiler process startup and native linking. Runtime includes process startup, stdin reading, search, and output.",
+              "The input-generation step is excluded from both timings.",
+              "These are single-runner measurements; compare only on the same runner image and toolchain.",
+          ]
+          (root / "comparison.md").write_text("\n".join(lines) + "\n")
+          print("\n".join(lines))
+          PY
+
+      - name: Upload cross-language results
         uses: actions/upload-artifact@v4
         with:
-          name: swan-pi-pattern-search
-          path: build/pi-search-results/pi-search-results.json
+          name: swan-rust-c-cpp-pi-comparison
+          path: build/comparison-results/comparison.*
           if-no-files-found: error
