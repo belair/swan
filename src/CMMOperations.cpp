@@ -245,9 +245,11 @@ void LifetimeBoundaryPlanner::run(const mir::Module& module, Plan& plan) {
                 blockFacts.liveOut.begin(), blockFacts.liveOut.end());
 
         for (auto argument : function.arguments) {
+            const auto* declaration = function.local(argument);
             auto* item = localFacts(facts, argument);
-            if (item && (item->storage == StorageKind::Stack ||
-                         item->storage == StorageKind::AsyncFrame))
+            if (declaration && declaration->storageAddress && item &&
+                (item->storage == StorageKind::Stack ||
+                 item->storage == StorageKind::AsyncFrame))
                 addOperation(plan, function, function.blocks.front().id, 0, argument,
                              InternalOperationKind::StorageLive, 0);
         }
@@ -258,6 +260,8 @@ void LifetimeBoundaryPlanner::run(const mir::Module& module, Plan& plan) {
                 const auto& statement = block.statements[i];
                 if (statement.kind != mir::StatementKind::Assign || !statement.destination ||
                     !seenDefinitions.insert(statement.destination).second) continue;
+                const auto* declaration = function.local(statement.destination);
+                if (!declaration || !declaration->storageAddress) continue;
                 auto* item = localFacts(facts, statement.destination);
                 if (!item || (item->storage != StorageKind::Stack &&
                               item->storage != StorageKind::AsyncFrame)) continue;
@@ -278,8 +282,8 @@ void LifetimeBoundaryPlanner::run(const mir::Module& module, Plan& plan) {
                     if (!item || (item->storage != StorageKind::Stack &&
                                   item->storage != StorageKind::AsyncFrame)) return;
                     const auto* declaration = function.local(local);
-                    if (declaration && declaration->storageAddress &&
-                        item->needsDrop && item->storageInitialized &&
+                    if (!declaration || !declaration->storageAddress) return;
+                    if (item->needsDrop && item->storageInitialized &&
                         item->escape == EscapeKind::None)
                         addOperation(plan, function, block.id, index + 1, local,
                                      InternalOperationKind::Destroy, statement.sourceIndex + 1);
