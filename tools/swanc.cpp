@@ -31,7 +31,7 @@ struct Options {
     OutputMode mode{OutputMode::Check};
     std::string outputPath;
     std::string targetTriple;
-    std::string cpu{"generic"};
+    std::string cpu;
     std::vector<std::string> moduleSearchPaths;
     unsigned optimizationLevel{2};
     std::vector<std::string> sources;
