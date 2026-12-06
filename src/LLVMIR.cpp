@@ -178,7 +178,28 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
     case ir::Opcode::Store:{auto* p=op(0);auto* x=op(1);if(!p||!x||!p->getType()->isPointerTy())fail(r.diagnostics,"Invalid store",i.location);else if(storageTypes.count(p)&&storageTypes[p]!=x->getType())fail(r.diagnostics,"Stored value type does not match allocated storage type",i.location);else b.CreateStore(x,p);break;}
     case ir::Opcode::Unary:{auto* x=op(0);if(!x)fail(r.diagnostics,"Missing unary operand",i.location);else if(i.text=="-"&&(x->getType()->isFloatingPointTy()||x->getType()->isIntegerTy()))v=x->getType()->isFloatingPointTy()?b.CreateFNeg(x):b.CreateNeg(x);else if(i.text=="!"&&x->getType()->isIntegerTy(1))v=b.CreateNot(x);else fail(r.diagnostics,"Unsupported unary operator '"+i.text+"'",i.location);break;}
     case ir::Opcode::Binary:v=bin(b,i.text,op(0),op(1),r.diagnostics,i.location);break;
-    case ir::Opcode::Call:{auto ftarget=fs.find(i.symbol);if(ftarget==fs.end()){fail(r.diagnostics,"Unresolved function call '"+i.text+"'",i.location);break;}llvm::SmallVector<llvm::Value*,8> as;for(std::size_t n=0;n<i.operands.size();++n){auto* x=op(n);if(!x)fail(r.diagnostics,"Undefined call argument",i.location);else as.push_back(x);}if(as.size()==i.operands.size()){auto* signature=ftarget->second->getFunctionType();bool matches=as.size()==signature->getNumParams();for(std::size_t n=0;matches&&n<as.size();++n)matches=as[n]->getType()==signature->getParamType(static_cast<unsigned>(n));if(!matches)fail(r.diagnostics,"Call argument count or types do not match '"+i.text+"'",i.location);else v=b.CreateCall(ftarget->second,as,ftarget->second->getReturnType()->isVoidTy()?"":"call");}break;}
+    case ir::Opcode::Call:{
+     llvm::Function* callee=nullptr;
+     auto ftarget=fs.find(i.symbol);
+     if(ftarget!=fs.end())callee=ftarget->second;
+     if(!callee&&!i.text.empty())callee=m.getFunction(i.text);
+     if(!callee){fail(r.diagnostics,"Unresolved function call '"+i.text+"'",i.location);break;}
+     llvm::SmallVector<llvm::Value*,8> as;
+     for(std::size_t n=0;n<i.operands.size();++n){
+      auto* x=op(n);
+      if(!x)fail(r.diagnostics,"Undefined call argument",i.location);
+      else as.push_back(x);
+     }
+     if(as.size()==i.operands.size()){
+      auto* signature=callee->getFunctionType();
+      bool matches=as.size()==signature->getNumParams();
+      for(std::size_t n=0;matches&&n<as.size();++n)
+       matches=as[n]->getType()==signature->getParamType(static_cast<unsigned>(n));
+      if(!matches)fail(r.diagnostics,"Call argument count or types do not match '"+i.text+"'",i.location);
+      else v=b.CreateCall(callee,as,callee->getReturnType()->isVoidTy()?"":"call");
+     }
+     break;
+    }
     case ir::Opcode::FunctionReference:{auto ftarget=fs.find(i.symbol);if(ftarget==fs.end())fail(r.diagnostics,"Unresolved function reference",i.location);else v=ftarget->second;break;}
     case ir::Opcode::GetMember:{
      auto* base=op(0);
