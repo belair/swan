@@ -13,11 +13,6 @@
 #include <vector>
 
 #include <llvm/Config/llvm-config.h>
-#include <llvm/ExecutionEngine/Orc/LLJIT.h>
-#include <llvm/ExecutionEngine/Orc/ExecutionUtils.h>
-#include <llvm/Support/MemoryBuffer.h>
-#include <llvm/Support/Error.h>
-#include <llvm/ADT/StringRef.h>
 #if __has_include(<llvm/TargetParser/Triple.h>)
 #include <llvm/TargetParser/Triple.h>
 #else
@@ -30,7 +25,7 @@
 
 namespace {
 
-enum class OutputMode { Check, Object, LLVMIR, Executable, JIT };
+enum class OutputMode { Check, Object, LLVMIR, Executable };
 
 struct Options {
     OutputMode mode{OutputMode::Check};
@@ -50,7 +45,6 @@ void printUsage(std::ostream& output) {
               "  -O0 .. -O3             Set optimization level\n"
               "  -c, --emit-object      Emit a native object file\n"
               "  --emit-llvm            Emit textual LLVM IR\n"
-              "  --jit                  Emit one project .o, load it with LLVM ORC, and run main\n"
               "  -o <path>              Set output path (executable by default)\n"
               "  --target <triple>      Select LLVM target triple\n"
               "  --cpu <name>           Select target CPU\n"
@@ -69,8 +63,6 @@ bool parseOptions(int argc, char** argv, Options& options, bool& showHelp, bool&
             options.mode = OutputMode::Object;
         } else if (argument == "--emit-llvm") {
             options.mode = OutputMode::LLVMIR;
-        } else if (argument == "--jit") {
-            options.mode = OutputMode::JIT;
         } else if (argument == "-o" || argument == "--target" || argument == "--cpu" ||
                    argument == "-I" || argument == "--module-path") {
             if (index + 1 >= argc) {
@@ -219,7 +211,7 @@ int compileSource(const std::string& filename, const Options& options, const cha
     const std::string base = sourcePath.stem().string();
     std::string outputPath = options.outputPath;
     if (outputPath.empty()) {
-        if (options.mode == OutputMode::Object || options.mode == OutputMode::JIT) outputPath = base + ".o";
+        if (options.mode == OutputMode::Object) outputPath = base + ".o";
         else if (options.mode == OutputMode::LLVMIR) outputPath = base + ".ll";
         else {
 #ifdef _WIN32
@@ -251,58 +243,15 @@ int compileSource(const std::string& filename, const Options& options, const cha
         return 1;
     }
 
-    if (options.mode == OutputMode::Object || options.mode == OutputMode::JIT) {
+    if (options.mode == OutputMode::Object) {
         stage = basicc::emitter::Emitter::run(object, outputPath);
         if (!stage.ready()) {
             for (const auto& diagnostic : stage.diagnostics)
                 std::cerr << "swanc: error: [object emission]: " << diagnostic << '\n';
             return 1;
         }
-        std::cout << filename << ": emitted project object to " << outputPath << '\n';
-        if (options.mode == OutputMode::Object) return 0;
-
-        auto jitExpected = llvm::orc::LLJITBuilder().create();
-        if (!jitExpected) {
-            std::cerr << "swanc: JIT initialization failed: "
-                      << llvm::toString(jitExpected.takeError()) << '\n';
-            return 1;
-        }
-        auto jit = std::move(*jitExpected);
-        auto generatorExpected =
-            llvm::orc::DynamicLibrarySearchGenerator::GetForCurrentProcess(
-                jit->getDataLayout().getGlobalPrefix()
-            );
-        if (!generatorExpected) {
-            std::cerr << "swanc: JIT runtime symbol setup failed: "
-                      << llvm::toString(generatorExpected.takeError()) << '\n';
-            return 1;
-        }
-        jit->getMainJITDylib().addGenerator(std::move(*generatorExpected));
-        const auto* bytes = reinterpret_cast<const char*>(object.bytes.data());
-        auto buffer = llvm::MemoryBuffer::getMemBufferCopy(
-            llvm::StringRef(bytes, object.bytes.size()), outputPath
-        );
-        if (auto error = jit->addObjectFile(std::move(buffer))) {
-            std::cerr << "swanc: JIT object loading failed: "
-                      << llvm::toString(std::move(error)) << '\n';
-            return 1;
-        }
-        auto entryExpected = jit->lookup("main");
-        if (!entryExpected) {
-            std::cerr << "swanc: JIT entry point lookup failed: "
-                      << llvm::toString(entryExpected.takeError()) << '\n';
-            return 1;
-        }
-#if LLVM_VERSION_MAJOR >= 17
-        auto entry = entryExpected->toPtr<int (*)()>();
-#else
-        auto entry = reinterpret_cast<int (*)()>(
-            static_cast<std::uintptr_t>(entryExpected->getAddress())
-        );
-#endif
-        const int exitCode = entry();
-        std::cout << filename << ": JIT execution completed (exit " << exitCode << ")\n";
-        return exitCode;
+        std::cout << filename << ": emitted object file to " << outputPath << '\n';
+        return 0;
     }
 
     const auto temporaryNonce =
