@@ -1689,6 +1689,9 @@ GenerationResult IRGenerator::generate(
     collectFunctions(program.statements, functions);
     std::unordered_map<const ast::Stmt*, std::string> qualifiedFunctionNames;
     collectQualifiedFunctionNames(program.statements, "", qualifiedFunctionNames);
+    std::unordered_map<std::string, std::size_t> qualifiedNameCounts;
+    for (const auto& entry : qualifiedFunctionNames)
+        ++qualifiedNameCounts[entry.second];
 
     FunctionParentMap functionParents;
     SymbolOwnerMap symbolOwners;
@@ -1724,8 +1727,11 @@ GenerationResult IRGenerator::generate(
             });
             continue;
         }
+        std::string generatedFunctionName = qualifiedName->second;
+        if (qualifiedNameCounts[generatedFunctionName] > 1)
+            generatedFunctionName += "$" + std::to_string(functionSymbol->id);
         FunctionBuilder builder(
-            qualifiedName->second,
+            generatedFunctionName,
             declaration->isAsync
                 ? makeType(
                     TypeKind::Task,
