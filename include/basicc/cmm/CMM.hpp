@@ -32,6 +32,7 @@ struct LocalFacts {
     std::size_t alignment{1};
     std::size_t offset{static_cast<std::size_t>(-1)};
     bool definitelyInitialized{false};
+    bool storageInitialized{false};
     bool liveAcrossSuspend{false};
     bool borrowedEscape{false};
     std::vector<mir::BlockId> liveBlocks;
