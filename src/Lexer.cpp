@@ -195,7 +195,7 @@ const std::unordered_map<std::string, TokenKind> keywords = {
 }
 
 Lexer::Lexer(std::string source,std::string filename)
-    :source_(std::move(source)),filename_(std::move(filename)),sourceFingerprint_(fingerprintSource(source_)){reset();}
+    :source_(std::move(source)),filename_(std::move(filename)){reset();}
 void Lexer::reset(){
     offset_=0;line_=1;column_=1;atLineStart_=true;finished_=false;
     lastTokenKind_=TokenKind::EndOfFile;indentation_.assign(1,0);
@@ -860,10 +860,13 @@ Token Lexer::nextToken(){
 }
 const Token& Lexer::peekNextToken(){if(!lookahead_)lookahead_=nextToken();return*lookahead_;}
 LexerState Lexer::saveState()const{
-    return{offset_,line_,column_,atLineStart_,finished_,lastTokenKind_,indentation_,delimiters_,pending_,lookahead_,errors_,sourceFingerprint_};
+    // Batch lexing never uses checkpoints. Defer the O(source-size) fingerprint
+    // until a caller explicitly requests one, avoiding a redundant full-source
+    // pass on every ordinary compilation.
+    return{offset_,line_,column_,atLineStart_,finished_,lastTokenKind_,indentation_,delimiters_,pending_,lookahead_,errors_,fingerprintSource(source_)};
 }
 void Lexer::restoreState(const LexerState&s){
-    if (s.sourceFingerprint != sourceFingerprint_ ||
+    if (s.sourceFingerprint != fingerprintSource(source_) ||
         s.offset > source_.size() ||
         s.line == 0 ||
         s.column == 0 ||
