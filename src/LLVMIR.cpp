@@ -213,7 +213,7 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
  }
  for (const auto& symbol : src.symbols) {
   if (symbol.kind != semantic::SymbolKind::Builtin) continue;
-  const auto* bytePointer = llvm::PointerType::getUnqual(c);
+  auto* bytePointer = llvm::PointerType::getUnqual(c);
   llvm::SmallVector<llvm::Type*, 1> parameters{bytePointer};
   llvm::Type* returnType = llvm::Type::getVoidTy(c);
   std::string runtimeName;
