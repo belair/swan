@@ -121,6 +121,45 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
   }
   return ty(c,resolved);
  };
+ auto runtimeFunction = [&](const std::string& name, llvm::Type* returnType,
+                            llvm::ArrayRef<llvm::Type*> parameters,
+                            SourceLocation location) -> llvm::Function* {
+  auto* functionType = llvm::FunctionType::get(returnType, parameters, false);
+  auto* function = m.getFunction(name);
+  if (function) {
+   if (function->getFunctionType() != functionType) {
+    fail(r.diagnostics, "Runtime symbol has an incompatible LLVM signature: " + name, location);
+    return nullptr;
+   }
+   return function;
+  }
+  return llvm::Function::Create(
+   functionType, llvm::GlobalValue::ExternalLinkage, name, m
+  );
+ };
+ auto elementTypeForArray = [&](const ir::Type& arrayType) -> ir::Type {
+  std::string name = arrayType.name;
+  if (name.rfind("Array<", 0) == 0 && name.size() > 7 && name.back() == '>')
+   name = name.substr(6, name.size() - 7);
+  return namedType(name);
+ };
+ auto sourceValueType = [&](const ir::Function& function, ir::ValueId value) -> ir::Type {
+  for (const auto& parameter : function.parameters)
+   if (parameter.value == value) return parameter.type;
+  for (const auto& block : function.blocks) {
+   for (const auto& instruction : block.instructions) {
+    if (instruction.result != value) continue;
+    if (instruction.type.kind == ir::TypeKind::Unknown &&
+        instruction.opcode == ir::Opcode::Load) {
+     auto symbol = std::find_if(src.symbols.begin(), src.symbols.end(),
+      [&](const semantic::SymbolInfo& item) { return item.id == instruction.symbol; });
+     if (symbol != src.symbols.end()) return namedType(symbol->declaredType);
+    }
+    return instruction.type;
+   }
+  }
+  return {};
+ };
  for(const auto& declaration:src.types) {
   auto found=aggregateTypes.find(declaration.name);
   if(found==aggregateTypes.end())continue;
@@ -356,10 +395,135 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
      auto* address=b.CreateStructGEP(aggregateTypes.at(aggregate->name),structPointer,index,i.text+".addr");
      b.CreateStore(value,address);break;
     }
-    case ir::Opcode::ArrayConstruct:case ir::Opcode::EnumConstruct:case ir::Opcode::TaskConstruct:
-    case ir::Opcode::TaskGet:case ir::Opcode::IndirectCall:
-    case ir::Opcode::GetIndex:case ir::Opcode::SetIndex:
-    case ir::Opcode::IteratorBegin:case ir::Opcode::IteratorHasNext:case ir::Opcode::IteratorNext:
+    case ir::Opcode::ArrayConstruct: {
+     ir::Type elementIR = elementTypeForArray(i.type);
+     auto* elementLLVM = lowerType(elementIR);
+     if (!elementLLVM || elementLLVM->isVoidTy()) {
+      fail(r.diagnostics, "Array element type is unsupported", i.location);
+      break;
+     }
+     auto* bytePointer = llvm::PointerType::getUnqual(c);
+     auto* i64 = llvm::Type::getInt64Ty(c);
+     llvm::SmallVector<llvm::Type*, 2> newParameters{i64, i64};
+     auto* createArray = runtimeFunction("__swan_array_new", bytePointer,
+                                          newParameters, i.location);
+     llvm::SmallVector<llvm::Type*, 3> accessParameters{bytePointer, i64, bytePointer};
+     auto* setElement = runtimeFunction("__swan_array_set",
+                                         llvm::Type::getVoidTy(c),
+                                         accessParameters, i.location);
+     if (!createArray || !setElement) break;
+     const auto elementSize = m.getDataLayout().getTypeAllocSize(elementLLVM).getFixedValue();
+     llvm::Value* count = llvm::ConstantInt::get(i64, i.operands.size());
+     llvm::Value* stride = llvm::ConstantInt::get(i64, elementSize);
+     v = b.CreateCall(createArray, {count, stride}, "array");
+     for (std::size_t n = 0; n < i.operands.size(); ++n) {
+      auto* value = op(n);
+      if (!value || value->getType() != elementLLVM) {
+       fail(r.diagnostics, "Array element type does not match its declared element type", i.location);
+       v = nullptr;
+       break;
+      }
+      auto* slot = b.CreateAlloca(elementLLVM, nullptr, "array.element");
+      b.CreateStore(value, slot);
+      auto* bytes = b.CreateBitCast(slot, bytePointer, "array.element.bytes");
+      auto* index = llvm::ConstantInt::get(i64, n);
+      b.CreateCall(setElement, {v, index, bytes});
+     }
+     break;
+    }
+    case ir::Opcode::GetIndex: {
+     auto* array = op(0);
+     auto* index = op(1);
+     auto* elementLLVM = lowerType(i.type);
+     if (!array || !index || !array->getType()->isPointerTy() ||
+         !index->getType()->isIntegerTy() || !elementLLVM || elementLLVM->isVoidTy()) {
+      fail(r.diagnostics, "Invalid array index operation", i.location);
+      break;
+     }
+     auto* bytePointer = llvm::PointerType::getUnqual(c);
+     auto* i64 = llvm::Type::getInt64Ty(c);
+     llvm::SmallVector<llvm::Type*, 3> parameters{bytePointer, i64, bytePointer};
+     auto* getElement = runtimeFunction("__swan_array_get",
+                                        llvm::Type::getVoidTy(c), parameters, i.location);
+     if (!getElement) break;
+     auto* slot = b.CreateAlloca(elementLLVM, nullptr, "array.element.out");
+     auto* bytes = b.CreateBitCast(slot, bytePointer, "array.element.out.bytes");
+     auto* normalizedIndex = b.CreateIntCast(index, i64, true);
+     b.CreateCall(getElement, {array, normalizedIndex, bytes});
+     v = b.CreateLoad(elementLLVM, slot);
+     break;
+    }
+    case ir::Opcode::SetIndex: {
+     auto* array = op(0);
+     auto* index = op(1);
+     auto* value = op(2);
+     if (!array || !index || !value || !array->getType()->isPointerTy() ||
+         !index->getType()->isIntegerTy()) {
+      fail(r.diagnostics, "Invalid array element assignment", i.location);
+      break;
+     }
+     auto* bytePointer = llvm::PointerType::getUnqual(c);
+     auto* i64 = llvm::Type::getInt64Ty(c);
+     llvm::SmallVector<llvm::Type*, 3> parameters{bytePointer, i64, bytePointer};
+     auto* setElement = runtimeFunction("__swan_array_set",
+                                         llvm::Type::getVoidTy(c), parameters, i.location);
+     if (!setElement) break;
+     auto* slot = b.CreateAlloca(value->getType(), nullptr, "array.element.in");
+     b.CreateStore(value, slot);
+     auto* bytes = b.CreateBitCast(slot, bytePointer, "array.element.in.bytes");
+     auto* normalizedIndex = b.CreateIntCast(index, i64, true);
+     b.CreateCall(setElement, {array, normalizedIndex, bytes});
+     break;
+    }
+    case ir::Opcode::IteratorBegin: {
+     auto* array = op(0);
+     if (!array || !array->getType()->isPointerTy()) {
+      fail(r.diagnostics, "Iterator source is not an array value", i.location);
+      break;
+     }
+     auto* bytePointer = llvm::PointerType::getUnqual(c);
+     llvm::SmallVector<llvm::Type*, 1> parameters{bytePointer};
+     auto* begin = runtimeFunction("__swan_iterator_begin", bytePointer,
+                                   parameters, i.location);
+     if (begin) v = b.CreateCall(begin, {array}, "iterator");
+     break;
+    }
+    case ir::Opcode::IteratorHasNext: {
+     auto* iterator = op(0);
+     if (!iterator || !iterator->getType()->isPointerTy()) {
+      fail(r.diagnostics, "Iterator validity check requires an iterator value", i.location);
+      break;
+     }
+     auto* bytePointer = llvm::PointerType::getUnqual(c);
+     llvm::SmallVector<llvm::Type*, 1> parameters{bytePointer};
+     auto* hasNext = runtimeFunction("__swan_iterator_has_next",
+                                     llvm::Type::getInt1Ty(c), parameters, i.location);
+     if (hasNext) v = b.CreateCall(hasNext, {iterator}, "iterator.has.next");
+     break;
+    }
+    case ir::Opcode::IteratorNext: {
+     auto* iterator = op(0);
+     auto* elementLLVM = lowerType(i.type);
+     if (!iterator || !iterator->getType()->isPointerTy() ||
+         !elementLLVM || elementLLVM->isVoidTy()) {
+      fail(r.diagnostics, "Invalid iterator next operation", i.location);
+      break;
+     }
+     auto* bytePointer = llvm::PointerType::getUnqual(c);
+     llvm::SmallVector<llvm::Type*, 2> parameters{bytePointer, bytePointer};
+     auto* next = runtimeFunction("__swan_iterator_next",
+                                  llvm::Type::getVoidTy(c), parameters, i.location);
+     if (!next) break;
+     auto* slot = b.CreateAlloca(elementLLVM, nullptr, "iterator.element.out");
+     auto* bytes = b.CreateBitCast(slot, bytePointer, "iterator.element.out.bytes");
+     b.CreateCall(next, {iterator, bytes});
+     v = b.CreateLoad(elementLLVM, slot);
+     break;
+    }
+    case ir::Opcode::EnumConstruct:
+    case ir::Opcode::TaskConstruct:
+    case ir::Opcode::TaskGet:
+    case ir::Opcode::IndirectCall:
       fail(r.diagnostics,std::string("LLVM lowering does not yet implement opcode '")+ir::opcodeName(i.opcode)+"'",i.location);break;
     default:fail(r.diagnostics,std::string("Opcode requires aggregate/runtime lowering: ")+ir::opcodeName(i.opcode),i.location);break;
     }
