@@ -126,6 +126,20 @@ extern "C" std::uint32_t __swan_enum_tag(void* object) {
     return static_cast<SwanEnum*>(object)->tag;
 }
 
+extern "C" int __swan_enum_equal(void* leftObject, void* rightObject) {
+    if (leftObject == rightObject) return 1;
+    if (!leftObject || !rightObject) return 0;
+    const auto* left = static_cast<const SwanEnum*>(leftObject);
+    const auto* right = static_cast<const SwanEnum*>(rightObject);
+    if (left->tag != right->tag) return 0;
+    // A zero-payload right operand is the compiler's variant-pattern sentinel.
+    if (right->payloadCount == 0) return 1;
+    if (left->payloadCount != right->payloadCount) return 0;
+    for (std::size_t index = 0; index < left->payloadCount; ++index)
+        if (left->payload[index] != right->payload[index]) return 0;
+    return 1;
+}
+
 extern "C" void* __swan_task_new(const void* result, std::uint64_t resultSize,
                                       void (*retain)(void*), void (*release)(void*)) {
     if (resultSize > static_cast<std::uint64_t>(std::numeric_limits<std::size_t>::max()) ||
