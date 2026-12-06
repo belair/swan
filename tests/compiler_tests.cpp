@@ -48,7 +48,7 @@ int main() {
         compiler.compile(genericSource, "generic.swan");
     if (!genericResult.ok()) {
         for (const auto& diagnostic : genericResult.diagnostics)
-            std::cerr << diagnostic.message << "\\n";
+            std::cerr << diagnostic.message << "\n";
     }
     assert(genericResult.ok());
     assert(genericResult.hirModule.root != basicc::hir::InvalidNode);
