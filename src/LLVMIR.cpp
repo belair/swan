@@ -229,7 +229,10 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
    continue;
   }
   auto* function = runtimeFunction(runtimeName, returnType, parameters, {});
-  if (function) fs[symbol.id] = function;
+  if (function) {
+   if (symbol.name == "abort") function->addFnAttr(llvm::Attribute::NoReturn);
+   fs[symbol.id] = function;
+  }
  }
  for(const auto& f:src.functions){
   auto fi=f.symbol==ir::InvalidSymbol?m.getFunction(f.name):(fs.count(f.symbol)?fs[f.symbol]:nullptr);if(!fi||f.external)continue;
