@@ -1,50 +1,47 @@
 extern fn clock() -> int
 extern fn printf(format str, value int) -> int
 
-var values Array<Int> = [91, 7, 42, 3, 88, 16, 55, 1, 73, 29]
-
-fn quicksort(low int, high int)
-    if low >= high
-        return
-
-    var i int = low
-    var j int = high
-    let pivot int = values[low]
-
-    while i <= j
-        while values[i] < pivot
-            i += 1
-        while values[j] > pivot
-            j -= 1
-        if i <= j
-            let temp int = values[i]
-            values[i] = values[j]
-            values[j] = temp
-            i += 1
-            j -= 1
-
-    if low < j
-        quicksort(low, j)
-    if i < high
-        quicksort(i, high)
-
 fn main() -> int
     var count int = 0
     var start int = clock()
     var checksum int = 0
 
     while clock() - start < 10000000
-        values[0] = 91
-        values[1] = 7
-        values[2] = 42
-        values[3] = 3
-        values[4] = 88
-        values[5] = 16
-        values[6] = 55
-        values[7] = 1
-        values[8] = 73
-        values[9] = 29
-        quicksort(0, 9)
+        var values Array<Int> = [91, 7, 42, 3, 88, 16, 55, 1, 73, 29]
+        var low_stack Array<Int> = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        var high_stack Array<Int> = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        var top int = 0
+        low_stack[0] = 0
+        high_stack[0] = 9
+
+        while top >= 0
+            var low int = low_stack[top]
+            var high int = high_stack[top]
+            top -= 1
+
+            var i int = low
+            var j int = high
+            let pivot int = values[low]
+            while i <= j
+                while values[i] < pivot
+                    i += 1
+                while values[j] > pivot
+                    j -= 1
+                if i <= j
+                    let temp int = values[i]
+                    values[i] = values[j]
+                    values[j] = temp
+                    i += 1
+                    j -= 1
+
+            if low < j
+                top += 1
+                low_stack[top] = low
+                high_stack[top] = j
+            if i < high
+                top += 1
+                low_stack[top] = i
+                high_stack[top] = high
 
         var index int = 1
         var valid int = 1
