@@ -143,14 +143,6 @@ void DestructionPlanner::run(const mir::Module& module, Plan& plan) {
                         addOperation(plan, function, block.id, block.statements.size(),
                                      argument, InternalOperationKind::Release);
                 }
-                for (const auto& declaration : function.locals) {
-                    auto* item = localFacts(facts, declaration.id);
-                    if (item && declaration.storageAddress &&
-                        item->ownership == OwnershipKind::Owned &&
-                        item->storageInitialized && item->escape == EscapeKind::None)
-                        addOperation(plan, function, block.id, block.statements.size(),
-                                     declaration.id, InternalOperationKind::Destroy);
-                }
             }
         }
     }
@@ -198,24 +190,26 @@ void LifetimeBoundaryPlanner::run(const mir::Module& module, Plan& plan) {
                 const std::size_t index = reverse - 1;
                 const auto& statement = block.statements[index];
                 const auto liveAfter = live;
+                auto endStorage = [&](mir::LocalId local) {
+                    auto* item = localFacts(facts, local);
+                    if (!item || (item->storage != StorageKind::Stack &&
+                                  item->storage != StorageKind::AsyncFrame)) return;
+                    const auto* declaration = function.local(local);
+                    if (declaration && declaration->storageAddress &&
+                        item->ownership == OwnershipKind::Owned &&
+                        item->storageInitialized && item->escape == EscapeKind::None)
+                        addOperation(plan, function, block.id, index + 1, local,
+                                     InternalOperationKind::Destroy);
+                    addOperation(plan, function, block.id, index + 1, local,
+                                 InternalOperationKind::StorageDead);
+                };
                 if (statement.kind == mir::StatementKind::Assign && statement.destination) {
-                    if (!liveAfter.count(statement.destination)) {
-                        auto* item = localFacts(facts, statement.destination);
-                        if (item && (item->storage == StorageKind::Stack ||
-                                     item->storage == StorageKind::AsyncFrame))
-                            addOperation(plan, function, block.id, index + 1,
-                                         statement.destination, InternalOperationKind::StorageDead);
-                    }
+                    if (!liveAfter.count(statement.destination))
+                        endStorage(statement.destination);
                     live.erase(statement.destination);
                 }
                 for (auto operand : statement.operands) {
-                    if (!liveAfter.count(operand)) {
-                        auto* item = localFacts(facts, operand);
-                        if (item && (item->storage == StorageKind::Stack ||
-                                     item->storage == StorageKind::AsyncFrame))
-                            addOperation(plan, function, block.id, index + 1, operand,
-                                         InternalOperationKind::StorageDead);
-                    }
+                    if (!liveAfter.count(operand)) endStorage(operand);
                     live.insert(operand);
                 }
             }
