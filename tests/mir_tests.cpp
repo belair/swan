@@ -255,4 +255,22 @@ int main() {
     malformed.functions.front().blocks.front().terminator.target = 999;
     malformed.functions.front().blocks.front().terminator.kind = mir::TerminatorKind::Goto;
     assert(!mir::Verifier::verify(malformed).empty());
+
+    malformed = built.module;
+    malformed.functions.front().arguments.push_back(malformed.functions.front().arguments.front());
+    assert(!mir::Verifier::verify(malformed).empty());
+
+    malformed = built.module;
+    malformed.functions.front().nextLocal += 1;
+    assert(!mir::Verifier::verify(malformed).empty());
+
+    ir::Module unterminatedSource;
+    ir::Function unterminatedFunction;
+    unterminatedFunction.name = "unterminated";
+    ir::BasicBlock unterminatedBlock;
+    unterminatedBlock.id = 1;
+    unterminatedBlock.name = "entry";
+    unterminatedFunction.blocks.push_back(unterminatedBlock);
+    unterminatedSource.functions.push_back(unterminatedFunction);
+    assert(!mir::Construction::run(unterminatedSource).ok());
 }
