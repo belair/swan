@@ -3,6 +3,7 @@
 #include "basicc/pipeline/Stages.hpp"
 
 #include <chrono>
+#include <cstdint>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -49,6 +50,7 @@ void printUsage(std::ostream& output) {
               "  -O0 .. -O3             Set optimization level\n"
               "  -c, --emit-object      Emit a native object file\n"
               "  --emit-llvm            Emit textual LLVM IR\n"
+              "  --jit                  Emit one project .o, load it with LLVM ORC, and run main\n"
               "  -o <path>              Set output path (executable by default)\n"
               "  --target <triple>      Select LLVM target triple\n"
               "  --cpu <name>           Select target CPU\n"
