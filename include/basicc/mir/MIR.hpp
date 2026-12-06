@@ -142,31 +142,21 @@ struct OptimizationResult {
 class Construction {
 public:
     static LoweringResult run(const ir::Module& source);
-    static pipeline::StageResult run();
-};
-
-class Lowering {
-public:
-    static pipeline::StageResult run(Module& module);
-    static pipeline::StageResult run();
 };
 
 class DataflowAnalysis {
 public:
     static DataflowResult run(const Function& function);
-    static pipeline::StageResult run();
 };
 
 class Verifier {
 public:
     static std::vector<Diagnostic> verify(const Module& module);
-    static pipeline::StageResult run();
 };
 
 class Optimizer {
 public:
     static OptimizationResult run(Module& module, bool verifyInput = true);
-    static pipeline::StageResult run();
 };
 
 } // namespace basicc::mir
