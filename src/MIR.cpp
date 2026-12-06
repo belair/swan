@@ -30,6 +30,31 @@ const BasicBlock* Function::block(BlockId id) const noexcept {
 
 namespace {
 Type lowerType(const ir::Type& type) { return {type.kind, type.name}; }
+Type namedType(const std::string& name) {
+    if (name == "void" || name == "Void") return {ir::TypeKind::Void, name};
+    if (name == "bool" || name == "Bool" || name == "Boolean") return {ir::TypeKind::Bool, name};
+    if (name == "int" || name == "Int" || name == "Integer" || name == "i8" || name == "i16" || name == "i32" || name == "i64") return {ir::TypeKind::Int, name};
+    if (name == "float" || name == "Float" || name == "Double" || name == "f32" || name == "f64") return {ir::TypeKind::Float, name};
+    if (name == "String" || name == "string" || name == "str" || name == "Str") return {ir::TypeKind::String, name};
+    if (name == "null" || name == "Null") return {ir::TypeKind::Null, name};
+    if (name.rfind("Array<", 0) == 0) return {ir::TypeKind::Array, name};
+    if (name.rfind("Task<", 0) == 0) return {ir::TypeKind::Task, name};
+    if (name.rfind("Iterator<", 0) == 0) return {ir::TypeKind::Iterator, name};
+    return {ir::TypeKind::Pointer, name};
+}
+bool producesValue(const ir::Instruction& i) {
+    switch (i.opcode) {
+    case ir::Opcode::Constant: case ir::Opcode::ArrayConstruct: case ir::Opcode::EnumConstruct:
+    case ir::Opcode::TaskConstruct: case ir::Opcode::FunctionReference: case ir::Opcode::Allocate:
+    case ir::Opcode::Load: case ir::Opcode::Unary: case ir::Opcode::Binary: case ir::Opcode::GetMember:
+    case ir::Opcode::GetIndex: case ir::Opcode::IteratorBegin: case ir::Opcode::IteratorHasNext:
+    case ir::Opcode::IteratorNext: return true;
+    case ir::Opcode::Call: case ir::Opcode::IndirectCall: case ir::Opcode::TaskGet:
+        return i.type.kind != ir::TypeKind::Void;
+    case ir::Opcode::Store: case ir::Opcode::SetMember: case ir::Opcode::SetIndex: return false;
+    }
+    return false;
+}
 
 bool hasSideEffects(ir::Opcode opcode) {
     switch (opcode) {
@@ -57,15 +82,17 @@ bool mayTrap(ir::Opcode opcode, const std::string& operation) {
 struct FunctionBuilder {
     Function output;
     std::unordered_map<ir::ValueId, LocalId> values;
+    std::vector<Diagnostic> diagnostics;
+    const std::vector<semantic::SymbolInfo>* symbols{nullptr};
 
-    LocalId addLocal(const std::string& name, const ir::Type& type, bool argument,
+    LocalId addLocal(const std::string& name, const Type& type, bool argument,
                      ir::SymbolId symbol = ir::InvalidSymbol) {
         if (output.locals.size() >= static_cast<std::size_t>(std::numeric_limits<LocalId>::max() - 1))
             return InvalidLocal;
         LocalDecl local;
         local.id = static_cast<LocalId>(output.locals.size() + 1);
         local.name = name.empty() ? "tmp" + std::to_string(local.id) : name;
-        local.type = lowerType(type);
+        local.type = type;
         local.argument = argument;
         local.mutableValue = true;
         local.symbol = symbol;
@@ -74,25 +101,32 @@ struct FunctionBuilder {
         if (argument) output.arguments.push_back(output.locals.back().id);
         return output.locals.back().id;
     }
-
     LocalId value(ir::ValueId id) const {
         auto it = values.find(id);
         return it == values.end() ? InvalidLocal : it->second;
     }
-
-    void build(const ir::Function& source) {
+    Type instructionType(const ir::Instruction& instruction) const {
+        if (instruction.type.kind != ir::TypeKind::Unknown) return lowerType(instruction.type);
+        if (symbols && instruction.symbol != ir::InvalidSymbol) {
+            auto found = std::find_if(symbols->begin(), symbols->end(),
+                [&](const semantic::SymbolInfo& symbol) { return symbol.id == instruction.symbol; });
+            if (found != symbols->end() && !found->declaredType.empty()) return namedType(found->declaredType);
+        }
+        return lowerType(instruction.type);
+    }
+    void build(const ir::Function& source, const std::vector<semantic::SymbolInfo>& moduleSymbols) {
+        symbols = &moduleSymbols;
         output.symbol = source.symbol;
         output.name = source.name;
         output.returnType = lowerType(source.returnType);
         output.external = source.external;
         output.isAsync = source.isAsync;
-
         for (const auto& parameter : source.parameters) {
-            LocalId local = addLocal(parameter.name, parameter.type, true, parameter.symbol);
+            LocalId local = addLocal(parameter.name, lowerType(parameter.type), true, parameter.symbol);
             if (local) values.emplace(parameter.value, local);
         }
         for (const auto& capture : source.captures) {
-            LocalId local = addLocal(capture.name, capture.type, true, capture.symbol);
+            LocalId local = addLocal(capture.name, lowerType(capture.type), true, capture.symbol);
             if (local) values.emplace(capture.value, local);
         }
         for (const auto& block : source.blocks) {
@@ -101,13 +135,30 @@ struct FunctionBuilder {
             target.name = block.name;
             output.blocks.push_back(std::move(target));
         }
+        // Block layout is not a dominance order; predeclare all result locals first.
+        for (const auto& block : source.blocks) {
+            for (const auto& instruction : block.instructions) {
+                if (!producesValue(instruction) || !instruction.result) continue;
+                if (values.count(instruction.result)) {
+                    diagnostics.push_back({"duplicate source value while constructing MIR", source.name, block.id});
+                    continue;
+                }
+                LocalId destination = addLocal("v" + std::to_string(instruction.result),
+                                                instructionType(instruction), false, instruction.symbol);
+                if (!destination) {
+                    diagnostics.push_back({"MIR local identifier space exhausted", source.name, block.id});
+                    continue;
+                }
+                values.emplace(instruction.result, destination);
+            }
+        }
         for (std::size_t b = 0; b < source.blocks.size(); ++b) {
             const auto& from = source.blocks[b];
             auto& to = output.blocks[b];
             for (const auto& instruction : from.instructions) {
                 Statement statement;
                 statement.sourceOpcode = instruction.opcode;
-                statement.type = lowerType(instruction.type);
+                statement.type = instructionType(instruction);
                 statement.operation = instruction.text;
                 statement.location = instruction.location;
                 statement.sideEffect = hasSideEffects(instruction.opcode);
@@ -115,18 +166,19 @@ struct FunctionBuilder {
                 for (ir::ValueId operand : instruction.operands) {
                     LocalId local = value(operand);
                     if (!local) {
-                        local = addLocal("invalid_operand", ir::Type{}, false);
-                        statement.mayTrap = true;
+                        diagnostics.push_back({"MIR operand references an unmapped IR value", source.name, block.id});
+                        continue;
                     }
                     statement.operands.push_back(local);
                 }
+                if (statement.operands.size() != instruction.operands.size()) continue;
                 if (instruction.result) {
-                    LocalId destination = addLocal("v" + std::to_string(instruction.result),
-                                                    instruction.type, false, instruction.symbol);
-                    if (!destination) continue;
-                    values[instruction.result] = destination;
                     statement.kind = StatementKind::Assign;
-                    statement.destination = destination;
+                    statement.destination = value(instruction.result);
+                    if (!statement.destination) {
+                        diagnostics.push_back({"MIR instruction result was not predeclared", source.name, block.id});
+                        continue;
+                    }
                 } else {
                     statement.kind = StatementKind::Evaluate;
                 }
@@ -173,12 +225,19 @@ LoweringResult Construction::run(const ir::Module& source) {
     LoweringResult result;
     result.module.name = source.name;
     result.module.functions.reserve(source.functions.size());
+    const auto sourceDiagnostics = ir::Verifier{}.verify(source);
+    if (!sourceDiagnostics.empty()) {
+        for (const auto& diagnostic : sourceDiagnostics)
+            result.diagnostics.push_back({diagnostic.message, {}, InvalidBlock, InvalidLocal});
+        return result;
+    }
     for (const auto& function : source.functions) {
         FunctionBuilder builder;
-        builder.build(function);
+        builder.build(function, source.symbols);
+        result.diagnostics.insert(result.diagnostics.end(), builder.diagnostics.begin(), builder.diagnostics.end());
         result.module.functions.push_back(std::move(builder.output));
     }
-    result.diagnostics = Verifier::verify(result.module);
+    if (result.diagnostics.empty()) result.diagnostics = Verifier::verify(result.module);
     return result;
 }
 
