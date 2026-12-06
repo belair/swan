@@ -193,6 +193,10 @@ int main() {
     assert(llvm_backend::Verifier::run(staged).ready());
     assert(llvm_backend::Optimizer::run(staged, 2).ready());
     assert(llvm_backend::Verifier::run(staged).ready());
+    llvm_backend::LLVMObjectResult object;
+    assert(llvm_backend::TargetCodeGenerator::run(staged, object).ready());
+    assert(object.ok());
+    assert(!object.targetTriple.empty());
 
     auto invalidOptimizationLevel = llvm_backend::Optimizer::run(staged, 4);
     assert(invalidOptimizationLevel.state == pipeline::StageState::Failed);
