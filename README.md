@@ -139,6 +139,7 @@ updated when the CMake project links the supported LLVM components.
 
 ## Documentation
 
+- [Swan language learning guide](docs/SWAN_LEARNING_GUIDE.md)
 - [Lexer](LEXER.md)
 - [Parser](PARSER.md)
 - [Semantic analysis](SEMANTIC.md)
