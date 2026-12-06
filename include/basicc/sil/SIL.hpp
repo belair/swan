@@ -54,6 +54,7 @@ struct Function {
     Type returnType{};
     bool isAsync{false};
     bool isGenericTemplate{false};
+    std::uint32_t genericSpecializationOf{0};
     std::vector<std::string> genericParameters;
     std::vector<BasicBlock> blocks;
     ValueId nextValue{1};
