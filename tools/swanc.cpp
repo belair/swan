@@ -99,7 +99,9 @@ basicc::ir::OptimizationLevel irOptimizationLevel(unsigned level) {
 void printDiagnostics(const std::string& filename,
                       const basicc::CompilationResult& result) {
     for (const auto& diagnostic : result.diagnostics) {
-        std::cerr << filename << ':' << diagnostic.location.line << ':'
+        const std::string& sourceName = diagnostic.filename.empty()
+            ? filename : diagnostic.filename;
+        std::cerr << sourceName << ':' << diagnostic.location.line << ':'
                   << diagnostic.location.column << ": error: ["
                   << basicc::compilationStageName(diagnostic.stage) << "]: "
                   << diagnostic.message << '\n';
