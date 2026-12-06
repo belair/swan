@@ -87,6 +87,11 @@ bool requiresDrop(const mir::Module& module, const ir::Type& type,
 
 OwnershipKind ownershipOf(const mir::Module& module, const mir::LocalDecl& local) {
     const ir::Type type = resolvedType(module, local);
+    if (local.originOpcode == ir::Opcode::FunctionReference)
+        return OwnershipKind::Trivial;
+    if (!local.argument && local.originOpcode == ir::Opcode::Constant &&
+        type.kind == ir::TypeKind::String)
+        return OwnershipKind::Borrowed;
     if (local.storageAddress) {
         std::unordered_set<std::string> active;
         return requiresDrop(module, type, active) ? OwnershipKind::Owned
