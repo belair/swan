@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - "benchmarks/pi_search.swan"
+      - "src/LLVMBackend.cpp"
       - ".github/workflows/pi-search-benchmark.yml"
 
 permissions:
