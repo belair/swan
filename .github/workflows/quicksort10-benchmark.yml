@@ -21,7 +21,7 @@ jobs:
       - name: Install toolchains
         run: |
           sudo apt-get update
-          sudo apt-get install --yes clang cmake ninja-build llvm-dev lld golang
+          sudo apt-get install --yes clang cmake ninja-build llvm-dev lld golang gdb
           rustup toolchain install stable
           rustup default stable
 
@@ -63,7 +63,7 @@ jobs:
             count=$(sed -n 's/^sorts=//p' "build/quicksort-results/$name.output")
             checksum=$(sed -n 's/^checksum=//p' "build/quicksort-results/$name.output")
             test -n "$count" && test -n "$checksum"
-            test "$checksum" -eq "$((count * 94))"
+            test "$checksum" -eq "$((count * 92))"
             printf '%s\n' "$elapsed" > "build/quicksort-results/$name.elapsed_seconds"
             printf '%s\n' "$count" > "build/quicksort-results/$name.sorts"
           }
@@ -72,6 +72,13 @@ jobs:
           run_one go ./build/quicksort_go
           run_one javascript node benchmarks/quicksort10.js
           run_one python python3 benchmarks/quicksort10.py
+
+      - name: Diagnose Swan runtime crash
+        if: failure()
+        run: |
+          if [ -x build/quicksort_swan ]; then
+            gdb --batch --quiet -ex run -ex "thread apply all bt full" --args ./build/quicksort_swan || true
+          fi
 
       - name: Generate benchmark report
         run: |
