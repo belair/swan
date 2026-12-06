@@ -11,6 +11,13 @@
 #include <string>
 #include <vector>
 
+#include <llvm/Config/llvm-config.h>
+#if __has_include(<llvm/TargetParser/Triple.h>)
+#include <llvm/TargetParser/Triple.h>
+#else
+#include <llvm/ADT/Triple.h>
+#endif
+
 #ifndef SWAN_VERSION
 #define SWAN_VERSION "0.1.0"
 #endif
@@ -139,7 +146,7 @@ void printDiagnostics(const std::string& filename,
     }
 }
 
-int compileSource(const std::string& filename, const Options& options) {
+int compileSource(const std::string& filename, const Options& options, const char* executablePath) {
     std::ifstream input(filename, std::ios::binary);
     if (!input) {
         std::cerr << "swanc: cannot open '" << filename << "'\n";
@@ -185,8 +192,13 @@ int compileSource(const std::string& filename, const Options& options) {
             std::cerr << filename << ": error: [LLVM verification]: " << diagnostic << '\n';
         return 1;
     }
-    if (!options.targetTriple.empty())
+    if (!options.targetTriple.empty()) {
+#if LLVM_VERSION_MAJOR >= 18
+        llvmModule.module->setTargetTriple(llvm::Triple(options.targetTriple));
+#else
         llvmModule.module->setTargetTriple(options.targetTriple);
+#endif
+    }
     stage = basicc::llvm_backend::Optimizer::run(llvmModule, options.optimizationLevel);
     if (!stage.ready()) {
         for (const auto& diagnostic : stage.diagnostics)
@@ -259,7 +271,7 @@ int compileSource(const std::string& filename, const Options& options) {
 #endif
     request.outputPath = outputPath;
     request.objectFiles.push_back(temporaryObject.string());
-    const std::string runtimeLibrary = findRuntimeLibrary(argv[0]);
+    const std::string runtimeLibrary = findRuntimeLibrary(executablePath);
     if (runtimeLibrary.empty()) {
         std::cerr << "error: Swan runtime library was not found; set SWAN_RUNTIME_LIBRARY\n";
         return 1;
@@ -305,7 +317,7 @@ int main(int argc, char** argv) {
 
     int result = 0;
     for (const auto& source : options.sources) {
-        const int current = compileSource(source, options);
+        const int current = compileSource(source, options, argv[0]);
         if (current == 2) result = 2;
         else if (current == 1 && result == 0) result = 1;
     }
