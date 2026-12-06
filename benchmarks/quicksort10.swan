@@ -1,0 +1,54 @@
+extern fn clock() -> int
+extern fn printf(format str, value int) -> int
+
+fn quicksort(values Array<Int>, low int, high int)
+    if low >= high
+        return
+
+    var i int = low
+    var j int = high
+    let pivot int = values[(low + high) / 2]
+
+    while i <= j
+        while values[i] < pivot
+            i += 1
+        while values[j] > pivot
+            j -= 1
+        if i <= j
+            let temp int = values[i]
+            values[i] = values[j]
+            values[j] = temp
+            i += 1
+            j -= 1
+
+    if low < j
+        quicksort(values, low, j)
+    if i < high
+        quicksort(values, i, high)
+
+fn main() -> int
+    var count int = 0
+    var start int = clock()
+    var checksum int = 0
+
+    while clock() - start < 10000000
+        var values Array<Int> = [91, 7, 42, 3, 88, 16, 55, 1, 73, 29]
+        quicksort(values, 0, 9)
+
+        var index int = 1
+        var valid int = 1
+        while index < 10
+            if values[index - 1] > values[index]
+                valid = 0
+            index += 1
+
+        if valid == 0
+            printf("validation_failed=%lld\n", count)
+            return 1
+
+        checksum += values[0] + values[9]
+        count += 1
+
+    printf("sorts=%lld\n", count)
+    printf("checksum=%lld\n", checksum)
+    return 0
