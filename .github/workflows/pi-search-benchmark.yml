@@ -38,7 +38,7 @@ jobs:
         run: cmake --build build --target swanc --parallel 2
 
       - name: Search 1,000,000 digits of pi with Swan
-        run: |
+        run: >-
           python3 benchmarks/pi_search.py
           --compiler ./build/swanc
           --output build/pi-search-results
