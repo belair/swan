@@ -67,7 +67,7 @@ int main() {
     const auto importedModule = moduleCompiler.compile(
         "import helper\n"
         "fn main() -> Int\n"
-        "    return addOne(41)\n",
+        "    return helper.addOne(41)\n",
         "module-entry.swan"
     );
     if (!importedModule.ok()) {
@@ -85,7 +85,7 @@ int main() {
     const auto mathResult = mathCompiler.compile(
         "import math\n"
         "fn main() -> Int\n"
-        "    return sum([1, 2, 3])\n",
+        "    return math.sum([1, 2, 3])\n",
         "math-entry.swan"
     );
     if (!mathResult.ok()) {
