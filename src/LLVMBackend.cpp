@@ -7,6 +7,7 @@
 #include <llvm/Target/TargetMachine.h>
 #include <llvm/Support/TargetSelect.h>
 #include <llvm/ADT/SmallVector.h>
+#include <llvm/ADT/Triple.h>
 #if __has_include(<llvm/TargetParser/Host.h>)
 #include <llvm/TargetParser/Host.h>
 #else
@@ -134,8 +135,9 @@ pipeline::StageResult TargetCodeGenerator::run(
     }
 
     llvm::TargetOptions options;
+    const llvm::Triple targetTriple(triple);
     std::unique_ptr<llvm::TargetMachine> targetMachine(
-        target->createTargetMachine(triple, cpu, "", options)
+        target->createTargetMachine(targetTriple, cpu, "", options)
     );
     if (!targetMachine) {
         stage.state = pipeline::StageState::Failed;
@@ -143,7 +145,7 @@ pipeline::StageResult TargetCodeGenerator::run(
         return stage;
     }
 
-    result.module->setTargetTriple(triple);
+    result.module->setTargetTriple(targetTriple);
     result.module->setDataLayout(targetMachine->createDataLayout());
 
     std::string verificationMessage;
