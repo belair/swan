@@ -83,6 +83,76 @@ int main() {
     assert(built.module.functions.front().blocks[1].statements.size() == 1);
     assert(built.module.functions.front().blocks[2].statements.size() == 2);
 
+    mir::Module constantsModule;
+    mir::Function choose;
+    choose.name = "choose";
+    choose.returnType = {ir::TypeKind::Int, "int"};
+    choose.locals = {
+        {1, "condition", {ir::TypeKind::Bool, "bool"}, false, false, ir::InvalidSymbol},
+        {2, "left", {ir::TypeKind::Int, "int"}, false, false, ir::InvalidSymbol},
+        {3, "right", {ir::TypeKind::Int, "int"}, false, false, ir::InvalidSymbol},
+        {4, "sum", {ir::TypeKind::Int, "int"}, false, false, ir::InvalidSymbol}
+    };
+    choose.nextLocal = 5;
+
+    mir::BasicBlock chooseEntry;
+    chooseEntry.id = 1;
+    chooseEntry.name = "entry";
+    auto constantStatement = [](mir::LocalId destination, ir::TypeKind kind,
+                                const std::string& type, const std::string& literal) {
+        mir::Statement statement;
+        statement.kind = mir::StatementKind::Assign;
+        statement.destination = destination;
+        statement.sourceOpcode = ir::Opcode::Constant;
+        statement.type = {kind, type};
+        statement.operation = literal;
+        return statement;
+    };
+    chooseEntry.statements.push_back(
+        constantStatement(1, ir::TypeKind::Bool, "bool", "true"));
+    chooseEntry.statements.push_back(
+        constantStatement(2, ir::TypeKind::Int, "int", "20"));
+    chooseEntry.statements.push_back(
+        constantStatement(3, ir::TypeKind::Int, "int", "22"));
+    mir::Statement addition;
+    addition.kind = mir::StatementKind::Assign;
+    addition.destination = 4;
+    addition.sourceOpcode = ir::Opcode::Binary;
+    addition.operands = {2, 3};
+    addition.type = {ir::TypeKind::Int, "int"};
+    addition.operation = "+";
+    chooseEntry.statements.push_back(addition);
+    chooseEntry.terminator.kind = mir::TerminatorKind::Switch;
+    chooseEntry.terminator.condition = 1;
+    chooseEntry.terminator.target = 2;
+    chooseEntry.terminator.otherwise = 3;
+
+    mir::BasicBlock chooseTrue;
+    chooseTrue.id = 2;
+    chooseTrue.name = "true";
+    chooseTrue.terminator.kind = mir::TerminatorKind::Return;
+    chooseTrue.terminator.returnValue = 4;
+
+    mir::BasicBlock chooseFalse;
+    chooseFalse.id = 3;
+    chooseFalse.name = "false";
+    chooseFalse.terminator.kind = mir::TerminatorKind::Return;
+    chooseFalse.terminator.returnValue = 2;
+
+    choose.blocks = {chooseEntry, chooseTrue, chooseFalse};
+    constantsModule.functions.push_back(choose);
+    assert(mir::Verifier::verify(constantsModule).empty());
+    auto folded = mir::Optimizer::run(constantsModule);
+    assert(folded.ok());
+    assert(folded.statistics.constantsFolded == 1);
+    assert(folded.statistics.branchesFolded == 1);
+    assert(folded.statistics.blocksRemoved == 1);
+    assert(constantsModule.functions.front().blocks.size() == 2);
+    assert(constantsModule.functions.front().blocks.front().statements.size() == 1);
+    assert(constantsModule.functions.front().blocks.front().statements.front().sourceOpcode ==
+           ir::Opcode::Constant);
+    assert(constantsModule.functions.front().blocks.front().statements.front().operation == "42");
+
     auto malformed = built.module;
     malformed.functions.front().blocks.front().terminator.target = 999;
     malformed.functions.front().blocks.front().terminator.kind = mir::TerminatorKind::Goto;
