@@ -401,8 +401,10 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
      b.CreateStore(value,address);break;
     }
     case ir::Opcode::ArrayConstruct: {
+     llvm::errs() << "llvm-ir-debug: enter array construct\\n";
      ir::Type elementIR = elementTypeForArray(i.type);
      auto* elementLLVM = lowerType(elementIR);
+     llvm::errs() << "llvm-ir-debug: lowered element type\\n";
      if (!elementLLVM || elementLLVM->isVoidTy()) {
       fail(r.diagnostics, "Array element type is unsupported", i.location);
       break;
@@ -417,12 +419,14 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
      llvm::SmallVector<llvm::Type*, 4> newParameters{
       i64, i64, callbackPointerType, callbackPointerType
      };
+     llvm::errs() << "llvm-ir-debug: declare array runtime\\n";
      auto* createArray = runtimeFunction("__swan_array_new", bytePointer,
                                           newParameters, i.location);
      llvm::SmallVector<llvm::Type*, 3> accessParameters{bytePointer, i64, bytePointer};
      auto* setElement = runtimeFunction("__swan_array_set",
                                          llvm::Type::getVoidTy(c),
                                          accessParameters, i.location);
+     llvm::errs() << "llvm-ir-debug: array runtime declarations ready\\n";
      if (!createArray || !setElement) break;
      llvm::Value* retainCallback =
       llvm::ConstantPointerNull::get(llvm::cast<llvm::PointerType>(callbackPointerType));
@@ -440,7 +444,9 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
      llvm::Value* count = llvm::ConstantInt::get(i64, i.operands.size());
      auto* sizeExpression = llvm::ConstantExpr::getSizeOf(elementLLVM);
      llvm::Value* stride = llvm::ConstantExpr::getPtrToInt(sizeExpression, i64);
+     llvm::errs() << "llvm-ir-debug: create array call\\n";
      v = b.CreateCall(createArray, {count, stride, retainCallback, releaseCallback}, "array");
+     llvm::errs() << "llvm-ir-debug: array call created\\n";
      for (std::size_t n = 0; n < i.operands.size(); ++n) {
       auto* value = op(n);
       if (!value || value->getType() != elementLLVM) {
@@ -453,6 +459,7 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
       auto* bytes = b.CreateBitCast(slot, bytePointer, "array.element.bytes");
       auto* index = llvm::ConstantInt::get(i64, n);
       b.CreateCall(setElement, {v, index, bytes});
+      llvm::errs() << "llvm-ir-debug: array element stored\\n";
      }
      break;
     }
