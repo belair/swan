@@ -485,14 +485,9 @@ LoweringResult Lowering::apply(const mir::Module& mirModule, const Plan& plan,
         case ir::TypeKind::Task:
         case ir::TypeKind::Iterator:
         case ir::TypeKind::Aggregate:
+        case ir::TypeKind::Enum:
             appendRuntimeCall(operation.function, operation.block,
                               operation.sourceInstructionIndex, "__swan_release", objectValue);
-            break;
-        case ir::TypeKind::Enum:
-            result.diagnostics.push_back({
-                "automatic destruction of enum payloads is not yet representable in IR",
-                operation.function, operation.block, operation.local
-            });
             break;
         default:
             break;
@@ -641,10 +636,8 @@ LoweringResult Lowering::apply(const mir::Module& mirModule, const Plan& plan,
             allocation.type.kind == ir::TypeKind::Aggregate) {
             addRelease(storedValue);
         } else if (allocation.type.kind == ir::TypeKind::Enum) {
-            result.diagnostics.push_back({
-                "automatic destruction of enum payloads is not yet representable in IR",
-                allocation.function, allocation.block
-            });
+            result.diagnostics.push_back({"enum drop function must use the runtime enum destructor",
+                                          allocation.function, allocation.block});
             return ir::InvalidSymbol;
         } else {
             result.diagnostics.push_back({"unsupported CMM heap destructor type: " +
