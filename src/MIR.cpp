@@ -209,6 +209,7 @@ struct FunctionBuilder {
                 to.terminator.kind = TerminatorKind::Unreachable;
                 break;
             case ir::Terminator::Kind::None:
+                diagnostics.push_back({"IR basic block has no terminator", source.name, from.id});
                 to.terminator.kind = TerminatorKind::Unreachable;
                 break;
             }
@@ -457,11 +458,20 @@ std::vector<Diagnostic> Verifier::verify(const Module& module) {
             if (!local.id || local.id != i + 1 || !locals.insert(local.id).second)
                 error("local IDs must be unique, nonzero, and densely allocated", function, 0, local.id);
         }
+        std::unordered_set<LocalId> argumentIds;
         for (LocalId argument : function.arguments) {
             const auto* local = function.local(argument);
             if (!local || !local->argument)
                 error("function argument list references a non-argument local", function, 0, argument);
+            if (!argumentIds.insert(argument).second)
+                error("function argument list contains a duplicate local", function, 0, argument);
         }
+        for (const auto& local : function.locals) {
+            if (local.argument && !argumentIds.count(local.id))
+                error("argument local is missing from the function argument list", function, 0, local.id);
+        }
+        if (function.nextLocal != function.locals.size() + 1)
+            error("nextLocal must be the next unused dense local identifier", function);
         std::unordered_set<BlockId> blockIds;
         for (const auto& block : function.blocks) {
             if (!block.id || !blockIds.insert(block.id).second)
@@ -540,6 +550,35 @@ std::vector<Diagnostic> Verifier::verify(const Module& module) {
             checkLocal(block.terminator.returnValue);
             checkLocal(block.terminator.callDestination);
             for (LocalId arg : block.terminator.callArguments) checkLocal(arg);
+            switch (block.terminator.kind) {
+            case TerminatorKind::Goto:
+                if (!block.terminator.target)
+                    error("goto terminator has no target block", function, block.id);
+                break;
+            case TerminatorKind::Switch:
+                if (!block.terminator.target || !block.terminator.otherwise)
+                    error("conditional terminator must have both successor blocks", function, block.id);
+                break;
+            case TerminatorKind::Call:
+                if (!block.terminator.target)
+                    error("call terminator has no continuation block", function, block.id);
+                if (block.terminator.callee.empty())
+                    error("call terminator has no callee", function, block.id);
+                break;
+            case TerminatorKind::Return:
+            case TerminatorKind::Unreachable:
+                break;
+            }
+            if (block.terminator.kind != TerminatorKind::Switch && block.terminator.condition)
+                error("only a conditional terminator may use a condition local", function,
+                      block.id, block.terminator.condition);
+            if (block.terminator.kind != TerminatorKind::Return && block.terminator.returnValue)
+                error("only a return terminator may use a return value", function,
+                      block.id, block.terminator.returnValue);
+            if (block.terminator.kind != TerminatorKind::Call &&
+                (block.terminator.callDestination || !block.terminator.callArguments.empty()))
+                error("only a call terminator may define a call destination or arguments",
+                      function, block.id, block.terminator.callDestination);
             if (block.terminator.kind == TerminatorKind::Switch) {
                 if (!block.terminator.condition)
                     error("switch terminator has no condition local", function, block.id);
@@ -565,8 +604,6 @@ std::vector<Diagnostic> Verifier::verify(const Module& module) {
                     error("return local type does not match function return type", function,
                           block.id, block.terminator.returnValue);
             }
-            if (block.terminator.kind == TerminatorKind::Call && block.terminator.callee.empty())
-                error("call terminator has no callee", function, block.id);
         }
     }
     return errors;
