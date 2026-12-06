@@ -26,6 +26,7 @@ struct LocalDecl {
     bool argument{false};
     bool mutableValue{false};
     ir::SymbolId symbol{ir::InvalidSymbol};
+    bool storageAddress{false};
 };
 
 enum class ProjectionKind { Field, Index, Dereference, Downcast };
