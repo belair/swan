@@ -146,6 +146,7 @@ target_compile_definitions(swanc PRIVATE SWAN_VERSION="${PROJECT_VERSION}")
 add_dependencies(swanc swan_runtime)
 target_compile_definitions(swanc PRIVATE
     SWAN_RUNTIME_LIBRARY_PATH="$<TARGET_FILE:swan_runtime>"
+    SWAN_INSTALL_RUNTIME_LIBRARY_PATH="${CMAKE_INSTALL_FULL_LIBDIR}/${CMAKE_STATIC_LIBRARY_PREFIX}swan_runtime${CMAKE_STATIC_LIBRARY_SUFFIX}"
     SWAN_LINKER_DRIVER="${CMAKE_CXX_COMPILER}"
 )
 
