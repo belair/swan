@@ -575,10 +575,45 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
      v = b.CreateLoad(elementLLVM, slot);
      break;
     }
+    case ir::Opcode::IndirectCall: {
+     auto* calleeValue = op(0);
+     if (!calleeValue || i.operands.empty()) {
+      fail(r.diagnostics, "Indirect call has no callable value", i.location);
+      break;
+     }
+     llvm::FunctionType* signature = nullptr;
+     if (auto* directFunction = llvm::dyn_cast<llvm::Function>(calleeValue))
+      signature = directFunction->getFunctionType();
+     if (!signature) {
+      fail(r.diagnostics,
+           "Indirect calls currently require a direct function reference; closure calls need closure ABI lowering",
+           i.location);
+      break;
+     }
+     llvm::SmallVector<llvm::Value*, 8> arguments;
+     for (std::size_t n = 1; n < i.operands.size(); ++n) {
+      auto* argument = op(n);
+      if (!argument) fail(r.diagnostics, "Indirect call has an undefined argument", i.location);
+      else arguments.push_back(argument);
+     }
+     if (arguments.size() != i.operands.size() - 1) break;
+     bool matches = arguments.size() == signature->getNumParams();
+     for (std::size_t n = 0; matches && n < arguments.size(); ++n)
+      matches = arguments[n]->getType() == signature->getParamType(static_cast<unsigned>(n));
+     auto* expectedReturn = lowerType(i.type);
+     if (i.type.kind == ir::TypeKind::Void) expectedReturn = llvm::Type::getVoidTy(c);
+     if (!matches || signature->getReturnType() != expectedReturn) {
+      fail(r.diagnostics, "Indirect call arguments or return type do not match the function signature",
+           i.location);
+      break;
+     }
+     v = b.CreateCall(signature, calleeValue, arguments,
+                      signature->getReturnType()->isVoidTy() ? "" : "indirect.call");
+     break;
+    }
     case ir::Opcode::EnumConstruct:
     case ir::Opcode::TaskConstruct:
     case ir::Opcode::TaskGet:
-    case ir::Opcode::IndirectCall:
       fail(r.diagnostics,std::string("LLVM lowering does not yet implement opcode '")+ir::opcodeName(i.opcode)+"'",i.location);break;
     default:fail(r.diagnostics,std::string("Opcode requires aggregate/runtime lowering: ")+ir::opcodeName(i.opcode),i.location);break;
     }
