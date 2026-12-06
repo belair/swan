@@ -942,10 +942,18 @@ LexerState Lexer::saveState()const{
     // Batch lexing never uses checkpoints. Defer the O(source-size) fingerprint
     // until a caller explicitly requests one, avoiding a redundant full-source
     // pass on every ordinary compilation.
-    return{offset_,line_,column_,atLineStart_,finished_,lastTokenKind_,indentation_,delimiters_,pending_,lookahead_,errors_,fingerprintSource(source_)};
+    if (!sourceFingerprintReady_) {
+        sourceFingerprint_ = fingerprintSource(source_);
+        sourceFingerprintReady_ = true;
+    }
+    return{offset_,line_,column_,atLineStart_,finished_,lastTokenKind_,indentation_,delimiters_,pending_,lookahead_,errors_,sourceFingerprint_};
 }
 void Lexer::restoreState(const LexerState&s){
-    if (s.sourceFingerprint != fingerprintSource(source_) ||
+    if (!sourceFingerprintReady_) {
+        sourceFingerprint_ = fingerprintSource(source_);
+        sourceFingerprintReady_ = true;
+    }
+    if (s.sourceFingerprint != sourceFingerprint_ ||
         s.offset > source_.size() ||
         s.line == 0 ||
         s.column == 0 ||
