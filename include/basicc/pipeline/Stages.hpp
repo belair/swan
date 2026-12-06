@@ -42,5 +42,17 @@ public:
     );
 };
 }
-namespace basicc::linker { class RuntimeResolver { public: static pipeline::StageResult run(); }; class Linker { public: static pipeline::StageResult run(); }; }
-namespace basicc::emitter { class Emitter { public: static pipeline::StageResult run(); }; }
+namespace basicc::linker {
+class RuntimeResolver { public: static pipeline::StageResult run(); };
+class Linker { public: static pipeline::StageResult run(); };
+}
+namespace basicc::emitter {
+class Emitter {
+public:
+    static pipeline::StageResult run();
+    static pipeline::StageResult run(const llvm_backend::LLVMObjectResult& object,
+                                     const std::string& outputPath);
+    static pipeline::StageResult run(const llvm_backend::LLVMModuleResult& module,
+                                     const std::string& outputPath);
+};
+}
