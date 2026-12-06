@@ -33,6 +33,23 @@ include(GNUInstallDirs)
 
 enable_testing()
 
+add_library(swan_runtime STATIC runtime/src/memory.cpp)
+target_include_directories(swan_runtime PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/runtime/include>
+    $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+)
+target_compile_options(swan_runtime PRIVATE -Wall -Wextra -Wpedantic)
+install(TARGETS swan_runtime
+    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+)
+install(DIRECTORY runtime/include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+
+add_executable(swan_runtime_memory_tests tests/runtime_memory_tests.cpp)
+target_link_libraries(swan_runtime_memory_tests PRIVATE swan_runtime)
+target_compile_options(swan_runtime_memory_tests PRIVATE -UNDEBUG)
+add_test(NAME swan_runtime_memory_tests COMMAND swan_runtime_memory_tests)
+
 add_library(basicc_lexer
     src/Lexer.cpp
 )
