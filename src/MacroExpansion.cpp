@@ -397,14 +397,30 @@ Expander::Expander(ExpansionLimits limits) : limits_(limits) {}
 
 ExpansionResult Expander::expand(const std::vector<Token>& input) const {
     ExpansionResult result;
+
+    // Most source files contain no macro declarations. Detect that case
+    // before allocating the per-token removal bitmap or macro tables.
+    const bool mayContainMacro = std::any_of(
+        input.begin(), input.end(),
+        [](const Token& token) { return isName(token, "macro"); }
+    );
+    if (!mayContainMacro) {
+        result.tokens.reserve(input.size());
+        for (const Token& token : input) {
+            if (token.kind != TokenKind::EndOfFile) result.tokens.push_back(token);
+        }
+        const SourceLocation endLocation = input.empty()
+            ? SourceLocation{} : input.back().location;
+        result.tokens.push_back({TokenKind::EndOfFile, "", endLocation, endLocation});
+        return result;
+    }
+
     std::vector<bool> removed(input.size(), false);
     MacroMap macros;
     collectDefinitions(input, macros, removed, result.diagnostics);
     if (!result.diagnostics.empty()) return result;
 
-    // The common case has no macro definitions, so expansion is just a
-    // single ownership copy. Avoid the filtered-token intermediate vector
-    // and the second full copy into the expansion output.
+    // A 'macro' identifier may also occur in a non-declaration context.
     if (macros.empty()) {
         result.tokens.reserve(input.size());
         for (const Token& token : input) {
