@@ -469,6 +469,31 @@ int main() {
     assert(generatedDrop->blocks.front().instructions.size() == 2);
     assert(generatedDrop->blocks.front().instructions[0].opcode == ir::Opcode::Load);
     assert(generatedDrop->blocks.front().instructions[1].text == "__swan_release");
+    mir::Module borrowedEscapeModule;
+    mir::Function borrowedEscapeFunction;
+    borrowedEscapeFunction.name = "return_borrowed_pointer";
+    borrowedEscapeFunction.returnType = {ir::TypeKind::Pointer, "ptr"};
+    mir::LocalDecl borrowedParameter;
+    borrowedParameter.id = 1;
+    borrowedParameter.name = "borrowed";
+    borrowedParameter.type = {ir::TypeKind::Pointer, "ptr"};
+    borrowedParameter.argument = true;
+    borrowedEscapeFunction.locals.push_back(borrowedParameter);
+    borrowedEscapeFunction.arguments.push_back(1);
+    mir::BasicBlock borrowedEntry;
+    borrowedEntry.id = 1;
+    borrowedEntry.name = "entry";
+    borrowedEntry.terminator.kind = mir::TerminatorKind::Return;
+    borrowedEntry.terminator.returnValue = 1;
+    borrowedEscapeFunction.blocks.push_back(borrowedEntry);
+    borrowedEscapeModule.functions.push_back(borrowedEscapeFunction);
+    auto borrowedEscapePlan = cmm::Pipeline::run(borrowedEscapeModule);
+    assert(!borrowedEscapePlan.ok());
+    assert(std::any_of(borrowedEscapePlan.diagnostics.begin(),
+        borrowedEscapePlan.diagnostics.end(), [](const cmm::Diagnostic& diagnostic) {
+            return diagnostic.message.find("borrowed value escapes") != std::string::npos;
+        }));
+
 
 
 
