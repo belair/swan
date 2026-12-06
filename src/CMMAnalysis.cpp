@@ -265,11 +265,16 @@ void LifetimeAnalysis::run(const mir::Module& module, AnalysisResult& result) {
 }
 
 void BorrowAnalysis::run(const mir::Module& module, AnalysisResult& result) {
-    (void)module;
-    for (auto& function : result.functions) {
-        for (auto& local : function.locals) {
+    for (std::size_t f = 0; f < result.functions.size() && f < module.functions.size(); ++f) {
+        const auto& sourceFunction = module.functions[f];
+        for (auto& local : result.functions[f].locals) {
+            const auto* declaration = sourceFunction.local(local.local);
+            const bool staticStringLiteral = declaration &&
+                declaration->originOpcode == ir::Opcode::Constant &&
+                declaration->type.kind == ir::TypeKind::String;
             local.borrowedEscape = local.ownership == OwnershipKind::Borrowed &&
-                                   local.escape != EscapeKind::None;
+                                   local.escape != EscapeKind::None &&
+                                   !staticStringLiteral;
         }
     }
 }
