@@ -20,7 +20,7 @@ fn main() -> int
         index += 1
 
     # -1 is the expected result for this pattern in the first million digits.
-    printf("match_index=%lld\\n", found)
+    printf("match_index=%lld\n", found)
 
     if found == -1
         return 0
