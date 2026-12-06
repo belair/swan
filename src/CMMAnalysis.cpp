@@ -90,8 +90,12 @@ bool requiresDrop(const mir::Module& module, const ir::Type& type,
 }
 
 OwnershipKind ownershipOf(const mir::Module& module, const mir::LocalDecl& local) {
-    if (local.storageAddress) return OwnershipKind::Borrowed;
     const ir::Type type = resolvedType(module, local);
+    if (local.storageAddress) {
+        std::unordered_set<std::string> active;
+        return requiresDrop(module, type, active) ? OwnershipKind::Owned
+                                                  : OwnershipKind::Trivial;
+    }
     switch (type.kind) {
     case ir::TypeKind::Bool:
     case ir::TypeKind::Int:
