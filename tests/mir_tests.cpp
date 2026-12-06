@@ -289,6 +289,48 @@ int main() {
     assert(runtimeCall->symbol == runtimeDeclaration->symbol);
     assert(std::none_of(loweredInstructions.begin(), loweredInstructions.end(),
         [](const ir::Instruction& item) { return item.opcode == ir::Opcode::Load; }));
+
+    ir::Module escapingStorageIR;
+    semantic::SymbolInfo escapingStorageSymbol;
+    escapingStorageSymbol.id = 10;
+    escapingStorageSymbol.kind = semantic::SymbolKind::Variable;
+    escapingStorageSymbol.name = "escaped";
+    escapingStorageSymbol.declaredType = "String";
+    escapingStorageIR.symbols.push_back(escapingStorageSymbol);
+    ir::Function escapingStorageFunction;
+    escapingStorageFunction.name = "return_storage";
+    escapingStorageFunction.returnType = {ir::TypeKind::Pointer, "ptr"};
+    ir::BasicBlock escapingStorageEntry;
+    escapingStorageEntry.id = 1;
+    escapingStorageEntry.name = "entry";
+    ir::Instruction escapingAllocation;
+    escapingAllocation.opcode = ir::Opcode::Allocate;
+    escapingAllocation.result = 1;
+    escapingAllocation.type = {ir::TypeKind::Pointer, "ptr"};
+    escapingAllocation.text = "escaped";
+    escapingAllocation.symbol = 10;
+    escapingStorageEntry.instructions.push_back(escapingAllocation);
+    escapingStorageEntry.terminator.kind = ir::Terminator::Kind::Return;
+    escapingStorageEntry.terminator.value = 1;
+    escapingStorageFunction.blocks.push_back(escapingStorageEntry);
+    escapingStorageIR.functions.push_back(escapingStorageFunction);
+
+    auto escapingMIR = mir::Construction::run(escapingStorageIR);
+    assert(escapingMIR.ok());
+    auto escapingPlan = cmm::Pipeline::run(escapingMIR.module);
+    assert(escapingPlan.ok());
+    assert(escapingPlan.analysis.functions.front().locals.front().storage ==
+           cmm::StorageKind::Heap);
+    auto escapingLowered = cmm::Lowering::apply(escapingMIR.module, escapingPlan,
+                                                 escapingStorageIR);
+    assert(escapingLowered.ok());
+    const auto& escapingInstructions =
+        escapingStorageIR.functions.front().blocks.front().instructions;
+    assert(escapingInstructions.size() == 2);
+    assert(escapingInstructions[0].opcode == ir::Opcode::Constant);
+    assert(escapingInstructions[1].opcode == ir::Opcode::Call);
+    assert(escapingInstructions[1].text == "__swan_alloc");
+    assert(escapingInstructions[1].result == 1);
     ir::Module runtimeIR;
     runtimeIR.name = "runtime.lowering.test";
     ir::Function runtimeFunction;
