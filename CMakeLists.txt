@@ -252,7 +252,7 @@ if(BASIC_C_ENABLE_FUZZING)
     )
 endif()
 
-install(TARGETS basicc_lexer swan_macro_expansion basicc_parser basicc_semantic basicc_ir basicc_optimizer basicc_codegen basicc_compiler swan_compiler_pipeline swan_sil_optimizer swan_runtime swan-lex swanc
+install(TARGETS basicc_lexer swan_macro_expansion basicc_parser basicc_semantic basicc_ir basicc_optimizer basicc_codegen basicc_compiler swan_runtime swan-lex swanc
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
@@ -339,3 +339,8 @@ add_executable(swan_compiler_pipeline_tests tests/pipeline_skeleton_tests.cpp)
 target_link_libraries(swan_compiler_pipeline_tests PRIVATE swan_compiler_pipeline basicc_semantic)
 target_compile_options(swan_compiler_pipeline_tests PRIVATE -UNDEBUG)
 add_test(NAME swan_compiler_pipeline_tests COMMAND swan_compiler_pipeline_tests)
+
+install(TARGETS swan_sil_optimizer swan_compiler_pipeline
+    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+)
