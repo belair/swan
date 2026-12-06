@@ -13,6 +13,9 @@ void __swan_release(void* object);
 void __swan_destroy(void* object);
 void __swan_print(const char* value);
 void __swan_log(const char* value);
+char* __swan_string_concat(const char* left, const char* right);
+int __swan_string_compare(const char* left, const char* right);
+uint64_t __swan_string_length(const char* value);
 
 #ifdef __cplusplus
 void* __swan_array_new(uint64_t count, uint64_t element_size,
