@@ -2,6 +2,8 @@
 #include "basicc/cmm/CMM.hpp"
 
 #include <cassert>
+#include <string>
+#include <algorithm>
 
 int main() {
     using namespace basicc;
@@ -175,6 +177,46 @@ int main() {
     auto rejectedMemoryPlan = cmm::Pipeline::run(uninitializedModule);
     assert(!rejectedMemoryPlan.ok());
     assert(!rejectedMemoryPlan.analysis.diagnostics.empty());
+
+    mir::Module uninitializedStorageModule;
+    mir::Function uninitializedStorageFunction;
+    uninitializedStorageFunction.name = "uninitialized_storage";
+    uninitializedStorageFunction.returnType = {ir::TypeKind::Int, "int"};
+    uninitializedStorageFunction.locals = {
+        {1, "slot", {ir::TypeKind::Pointer, "ptr"}, false, true,
+         ir::InvalidSymbol, true, ir::Opcode::Allocate},
+        {2, "loaded", {ir::TypeKind::Int, "int"}, false, true,
+         ir::InvalidSymbol, false, ir::Opcode::Load}
+    };
+    uninitializedStorageFunction.nextLocal = 3;
+    mir::BasicBlock uninitializedStorageEntry;
+    uninitializedStorageEntry.id = 1;
+    uninitializedStorageEntry.name = "entry";
+    mir::Statement allocate;
+    allocate.kind = mir::StatementKind::Assign;
+    allocate.destination = 1;
+    allocate.sourceOpcode = ir::Opcode::Allocate;
+    allocate.type = {ir::TypeKind::Pointer, "ptr"};
+    uninitializedStorageEntry.statements.push_back(allocate);
+    mir::Statement load;
+    load.kind = mir::StatementKind::Assign;
+    load.destination = 2;
+    load.sourceOpcode = ir::Opcode::Load;
+    load.operands = {1};
+    load.type = {ir::TypeKind::Int, "int"};
+    uninitializedStorageEntry.statements.push_back(load);
+    uninitializedStorageEntry.terminator.kind = mir::TerminatorKind::Return;
+    uninitializedStorageEntry.terminator.returnValue = 2;
+    uninitializedStorageFunction.blocks.push_back(uninitializedStorageEntry);
+    uninitializedStorageModule.functions.push_back(uninitializedStorageFunction);
+    assert(mir::Verifier::verify(uninitializedStorageModule).empty());
+    auto rejectedStoragePlan = cmm::Pipeline::run(uninitializedStorageModule);
+    assert(!rejectedStoragePlan.ok());
+    assert(std::any_of(rejectedStoragePlan.analysis.diagnostics.begin(),
+                       rejectedStoragePlan.analysis.diagnostics.end(),
+                       [](const cmm::Diagnostic& diagnostic) {
+                           return diagnostic.message.find("before initialization") != std::string::npos;
+                       }));
 
     mir::Module ownedModule;
     mir::Function ownedFunction;
