@@ -1469,9 +1469,10 @@ void collectQualifiedFunctionNames(
             nestedPrefix += statement->name;
         }
         if (statement->kind == ast::Stmt::Kind::Function) {
-            names.emplace(statement.get(),
-                nestedPrefix.empty() ? statement->name
-                                     : nestedPrefix + "." + statement->name);
+            const std::string qualifiedName = nestedPrefix.empty()
+                ? statement->name : nestedPrefix + "." + statement->name;
+            names.emplace(statement.get(), qualifiedName);
+            nestedPrefix = qualifiedName;
         }
         if (statement->kind == ast::Stmt::Kind::Trait) continue;
         collectQualifiedFunctionNames(statement->body, nestedPrefix, names);
