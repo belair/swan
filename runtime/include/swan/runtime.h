@@ -11,6 +11,8 @@ void* __swan_allocate(size_t size, void (*destroy)(void*));
 void __swan_retain(void* object);
 void __swan_release(void* object);
 void __swan_destroy(void* object);
+void __swan_print(const char* value);
+void __swan_log(const char* value);
 
 #ifdef __cplusplus
 void* __swan_array_new(uint64_t count, uint64_t element_size,
