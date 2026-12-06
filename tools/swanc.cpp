@@ -3,6 +3,7 @@
 #include "basicc/pipeline/Stages.hpp"
 
 #include <chrono>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -94,6 +95,24 @@ basicc::ir::OptimizationLevel irOptimizationLevel(unsigned level) {
     if (level == 0) return basicc::ir::OptimizationLevel::None;
     if (level == 1) return basicc::ir::OptimizationLevel::Basic;
     return basicc::ir::OptimizationLevel::Aggressive;
+}
+
+std::string findRuntimeLibrary() {
+    std::vector<std::filesystem::path> candidates;
+#ifdef SWAN_RUNTIME_LIBRARY_PATH
+    candidates.emplace_back(SWAN_RUNTIME_LIBRARY_PATH);
+#endif
+#ifdef SWAN_INSTALL_RUNTIME_LIBRARY_PATH
+    candidates.emplace_back(SWAN_INSTALL_RUNTIME_LIBRARY_PATH);
+#endif
+    if (const char* configured = std::getenv("SWAN_RUNTIME_LIBRARY"))
+        if (*configured) candidates.emplace_back(configured);
+    for (const auto& candidate : candidates) {
+        std::error_code error;
+        if (std::filesystem::is_regular_file(candidate, error) && !error)
+            return std::filesystem::absolute(candidate).lexically_normal().string();
+    }
+    return {};
 }
 
 void printDiagnostics(const std::string& filename,
@@ -228,9 +247,12 @@ int compileSource(const std::string& filename, const Options& options) {
 #endif
     request.outputPath = outputPath;
     request.objectFiles.push_back(temporaryObject.string());
-#ifdef SWAN_RUNTIME_LIBRARY_PATH
-    request.objectFiles.push_back(SWAN_RUNTIME_LIBRARY_PATH);
-#endif
+    const std::string runtimeLibrary = findRuntimeLibrary();
+    if (runtimeLibrary.empty()) {
+        std::cerr << "error: Swan runtime library was not found; set SWAN_RUNTIME_LIBRARY\n";
+        return 1;
+    }
+    request.objectFiles.push_back(runtimeLibrary);
 #ifndef _WIN32
     request.arguments.push_back("-pthread");
 #endif
