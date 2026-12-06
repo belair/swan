@@ -212,6 +212,9 @@ int compileSource(const std::string& filename, const Options& options) {
     basicc::linker::LinkRequest request;
     request.outputPath = outputPath;
     request.objectFiles.push_back(temporaryObject.string());
+#ifdef SWAN_RUNTIME_LIBRARY_PATH
+    request.objectFiles.push_back(SWAN_RUNTIME_LIBRARY_PATH);
+#endif
     if (!options.targetTriple.empty())
         request.arguments.push_back("--target=" + options.targetTriple);
     basicc::linker::LinkResult linkResult;
