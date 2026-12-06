@@ -243,6 +243,7 @@ void LifetimeAnalysis::run(const mir::Module& module, AnalysisResult& result) {
     for (std::size_t f = 0; f < module.functions.size() && f < result.functions.size(); ++f) {
         const auto& function = module.functions[f];
         auto& facts = result.functions[f];
+        if (function.external || function.blocks.empty()) continue;
         auto flow = mir::DataflowAnalysis::run(function);
         if (!flow.ok()) {
             for (const auto& diagnostic : flow.diagnostics)
