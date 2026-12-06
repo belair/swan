@@ -24,7 +24,7 @@ struct SwanIterator {
 
 void destroyArray(void* object) {
     auto* array = static_cast<SwanArray*>(object);
-    if (array->release && array->elementSize == sizeof(void*)) {
+    if (array->elements && array->release && array->elementSize == sizeof(void*)) {
         auto** values = static_cast<void**>(array->elements);
         for (std::size_t index = 0; index < array->length; ++index)
             if (values[index]) array->release(values[index]);
