@@ -28,6 +28,10 @@ int main() {
     assert(valid.hirModule.root != basicc::hir::InvalidNode);
     assert(basicc::hir::Verifier::verify(valid.hirModule).empty());
     assert(valid.statistics.functionCount > 0);
+    assert(!valid.mirModule.functions.empty());
+    assert(valid.statistics.mirBlockCount > 0);
+    assert(valid.statistics.mirLocalCount > 0);
+    assert(basicc::mir::Verifier::verify(valid.mirModule).empty());
 
     const std::string genericSource =
         "fn identity<T>(value T) -> T\n"
