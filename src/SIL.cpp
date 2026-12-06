@@ -218,8 +218,7 @@ VerificationResult Verifier::verify(const Module&m){
         checkUse(instruction.operands[k],pred,predBlock->second->instructions.size());
         auto definition=defs.find(instruction.operands[k]);
         if(definition!=defs.end() &&
-           (definition->second.instruction->type.kind!=instruction.type.kind ||
-            definition->second.instruction->type.name!=instruction.type.name))
+           !sameType(definition->second.instruction->type, instruction.type))
          err("phi incoming value type does not match phi result type",f,b.id,instruction.result);
        }
       }
