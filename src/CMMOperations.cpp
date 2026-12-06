@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <limits>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -425,7 +426,7 @@ LoweringResult Lowering::apply(const mir::Module& mirModule, const Plan& plan,
                     });
                     continue;
                 }
-                if (nextValue >= static_cast<std::uint64_t>(ir::InvalidValue)) {
+                if (nextValue > static_cast<std::uint64_t>(std::numeric_limits<ir::ValueId>::max())) {
                     result.diagnostics.push_back({"IR value identifier space exhausted during CMM destruction",
                                                   operation.function, operation.block, operation.local});
                     return;
