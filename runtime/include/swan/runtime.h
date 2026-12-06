@@ -1,6 +1,7 @@
 #pragma once
 
 #include <stddef.h>
+#include <stdint.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -10,6 +11,15 @@ void* __swan_allocate(size_t size, void (*destroy)(void*));
 void __swan_retain(void* object);
 void __swan_release(void* object);
 void __swan_destroy(void* object);
+
+void* __swan_array_new(uint64_t count, uint64_t element_size);
+void __swan_array_set(void* array, uint64_t index, const void* value);
+void __swan_array_get(void* array, uint64_t index, void* output);
+uint64_t __swan_array_length(void* array);
+
+void* __swan_iterator_begin(void* array);
+int __swan_iterator_has_next(void* iterator);
+void __swan_iterator_next(void* iterator, void* output);
 
 #ifdef __cplusplus
 }
