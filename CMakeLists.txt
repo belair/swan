@@ -16,7 +16,7 @@ if(NOT LLVM_CONFIG_RESULT EQUAL 0)
 endif()
 find_package(LLVM CONFIG REQUIRED PATHS "${LLVM_CMAKE_DIR}" NO_DEFAULT_PATH)
 add_definitions(${LLVM_DEFINITIONS})
-llvm_map_components_to_libnames(SWAN_LLVM_LIBS Core Support Analysis)
+llvm_map_components_to_libnames(SWAN_LLVM_LIBS Core Support Analysis Passes)
 
 # The compiler implementation is C++17. Use the host toolchain to build swanc;
 # Swan source compilation will use LLVM APIs directly, not a compiler driver.
