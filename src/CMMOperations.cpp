@@ -187,23 +187,30 @@ void DestructionPlanner::run(const mir::Module& module, Plan& plan) {
                     if (auto* item = localFacts(facts, operand)) {
                         const auto* declaration = function.local(operand);
                         if (item->ownership == OwnershipKind::Owned && declaration &&
-                            !declaration->storageAddress && !wasLive &&
-                            operand != transferred &&
-                            std::find(function.arguments.begin(), function.arguments.end(),
-                                      operand) == function.arguments.end()) {
-                            const bool movedIntoStorage =
-                                (statement.sourceOpcode == ir::Opcode::Store &&
-                                 statement.operands.size() >= 2 &&
-                                 statement.operands[1] == operand) ||
-                                statement.sourceOpcode == ir::Opcode::ArrayConstruct ||
-                                statement.sourceOpcode == ir::Opcode::EnumConstruct ||
-                                statement.sourceOpcode == ir::Opcode::TaskConstruct ||
-                                statement.sourceOpcode == ir::Opcode::SetMember ||
-                                statement.sourceOpcode == ir::Opcode::SetIndex;
-                            if (!movedIntoStorage)
-                                addOperation(plan, function, block.id, index + 1,
-                                             operand, InternalOperationKind::Release,
-                                             statement.sourceIndex + 1);
+                            !wasLive && operand != transferred) {
+                            if (declaration->storageAddress) {
+                                if (item->storage == StorageKind::Heap &&
+                                    item->escape == EscapeKind::UnknownCall)
+                                    addOperation(plan, function, block.id, index + 1,
+                                                 operand, InternalOperationKind::Release,
+                                                 statement.sourceIndex + 1);
+                            } else if (std::find(function.arguments.begin(),
+                                                function.arguments.end(), operand) ==
+                                       function.arguments.end()) {
+                                const bool movedIntoStorage =
+                                    (statement.sourceOpcode == ir::Opcode::Store &&
+                                     statement.operands.size() >= 2 &&
+                                     statement.operands[1] == operand) ||
+                                    statement.sourceOpcode == ir::Opcode::ArrayConstruct ||
+                                    statement.sourceOpcode == ir::Opcode::EnumConstruct ||
+                                    statement.sourceOpcode == ir::Opcode::TaskConstruct ||
+                                    statement.sourceOpcode == ir::Opcode::SetMember ||
+                                    statement.sourceOpcode == ir::Opcode::SetIndex;
+                                if (!movedIntoStorage)
+                                    addOperation(plan, function, block.id, index + 1,
+                                                 operand, InternalOperationKind::Release,
+                                                 statement.sourceIndex + 1);
+                            }
                         }
                     }
                     live.insert(operand);
