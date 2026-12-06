@@ -403,6 +403,9 @@ void InitializationAnalysis::run(const mir::Module& module, AnalysisResult& resu
                           statement.kind == mir::StatementKind::Deinit) && statement.destination)
                     state.erase(statement.destination);
             }
+            if (block.terminator.kind == mir::TerminatorKind::Call &&
+                block.terminator.callDestination)
+                state.insert(block.terminator.callDestination);
             return state;
         };
 
