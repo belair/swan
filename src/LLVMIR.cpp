@@ -309,7 +309,24 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
       ? sourceValueType(f, i.operands[0]) : ir::Type{};
      const ir::Type rightIR = i.operands.size() > 1
       ? sourceValueType(f, i.operands[1]) : ir::Type{};
-     if (left && right && leftIR.kind == ir::TypeKind::String &&
+     const auto isPayloadEnum = [&](const ir::Type& type) {
+      if (type.kind != ir::TypeKind::Aggregate) return false;
+      return std::any_of(src.types.begin(), src.types.end(), [&](const ir::TypeDeclaration& item) {
+       return item.kind == "enum" && item.name == type.name;
+      });
+     };
+     if (left && right && isPayloadEnum(leftIR) && isPayloadEnum(rightIR) &&
+         left->getType()->isPointerTy() && right->getType()->isPointerTy() &&
+         (i.text == "==" || i.text == "!=")) {
+      auto* bytePointer = llvm::PointerType::getUnqual(c);
+      auto* compare = runtimeFunction("__swan_enum_equal", llvm::Type::getInt32Ty(c),
+                                       {bytePointer, bytePointer}, i.location);
+      if (compare) {
+       auto* equal = b.CreateCall(compare, {left, right}, "enum.equal");
+       auto* zero = llvm::ConstantInt::get(llvm::Type::getInt32Ty(c), 0);
+       v = i.text == "==" ? b.CreateICmpNE(equal, zero) : b.CreateICmpEQ(equal, zero);
+      }
+     } else if (left && right && leftIR.kind == ir::TypeKind::String &&
          rightIR.kind == ir::TypeKind::String) {
       auto* bytePointer = llvm::PointerType::getUnqual(c);
       llvm::SmallVector<llvm::Type*, 2> parameters{bytePointer, bytePointer};
@@ -787,7 +804,7 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
       fail(r.diagnostics, "Unknown enum variant '" + i.text + "'", i.location);
       break;
      }
-     if (variant->payloadTypes.size() != i.operands.size()) {
+     if (!i.operands.empty() && variant->payloadTypes.size() != i.operands.size()) {
       fail(r.diagnostics, "Enum variant payload count does not match its declaration", i.location);
       break;
      }
