@@ -22,6 +22,7 @@ struct Options {
     std::string outputPath;
     std::string targetTriple;
     std::string cpu{"generic"};
+    std::vector<std::string> moduleSearchPaths;
     unsigned optimizationLevel{2};
     std::vector<std::string> sources;
 };
@@ -37,6 +38,7 @@ void printUsage(std::ostream& output) {
               "  -o <path>              Set output path (executable by default)\n"
               "  --target <triple>      Select LLVM target triple\n"
               "  --cpu <name>           Select target CPU\n"
+              "  -I <directory>         Add a module search directory\n"
               "With no output option, swanc validates the compiler pipeline only.\n";
 }
 
@@ -51,7 +53,8 @@ bool parseOptions(int argc, char** argv, Options& options, bool& showHelp, bool&
             options.mode = OutputMode::Object;
         } else if (argument == "--emit-llvm") {
             options.mode = OutputMode::LLVMIR;
-        } else if (argument == "-o" || argument == "--target" || argument == "--cpu") {
+        } else if (argument == "-o" || argument == "--target" || argument == "--cpu" ||
+                   argument == "-I" || argument == "--module-path") {
             if (index + 1 >= argc) {
                 std::cerr << "swanc: missing value for '" << argument << "'\n";
                 return false;
@@ -59,7 +62,8 @@ bool parseOptions(int argc, char** argv, Options& options, bool& showHelp, bool&
             const std::string value = argv[++index];
             if (argument == "-o") options.outputPath = value;
             else if (argument == "--target") options.targetTriple = value;
-            else options.cpu = value;
+            else if (argument == "--cpu") options.cpu = value;
+            else options.moduleSearchPaths.push_back(value);
         } else if (argument.size() == 3 && argument[0] == '-' &&
                    argument[1] == 'O' && argument[2] >= '0' && argument[2] <= '3') {
             options.optimizationLevel = static_cast<unsigned>(argument[2] - '0');
@@ -114,6 +118,7 @@ int compileSource(const std::string& filename, const Options& options) {
 
     basicc::CompilerOptions compilerOptions;
     compilerOptions.optimizationLevel = irOptimizationLevel(options.optimizationLevel);
+    compilerOptions.moduleSearchPaths = options.moduleSearchPaths;
     basicc::Compiler compiler(compilerOptions);
     const auto compilation = compiler.compile(source, filename);
     printDiagnostics(filename, compilation);
