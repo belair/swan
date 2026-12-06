@@ -89,6 +89,25 @@ int main() {
     __swan_task_get(task, nullptr, 0);
     __swan_release(task);
 
+    const std::uint64_t enumPayload[] = {19};
+    const std::uint8_t enumManaged[] = {0};
+    void* enumValue = __swan_enum_new(2, 1, enumPayload, enumManaged);
+    assert(enumValue != nullptr);
+    assert(__swan_enum_tag(enumValue) == 2);
+    __swan_release(enumValue);
+
+    void* enumOwnedPayload = __swan_allocate(sizeof(int), destroyObject);
+    const std::uint64_t managedEnumPayload[] = {
+        static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(enumOwnedPayload))
+    };
+    const std::uint8_t managedEnumMask[] = {1};
+    void* managedEnum = __swan_enum_new(1, 1, managedEnumPayload, managedEnumMask);
+    assert(managedEnum != nullptr);
+    __swan_release(enumOwnedPayload);
+    assert(destroyed == 3);
+    __swan_release(managedEnum);
+    assert(destroyed == 4);
+
     void* ownedTaskValue = __swan_allocate(sizeof(int), destroyObject);
     assert(ownedTaskValue != nullptr);
     void* managedTask = __swan_task_new(
