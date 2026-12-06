@@ -437,9 +437,9 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
       retainCallback = retainFunction;
       releaseCallback = releaseFunction;
      }
-     const auto elementSize = m.getDataLayout().getTypeAllocSize(elementLLVM).getFixedValue();
      llvm::Value* count = llvm::ConstantInt::get(i64, i.operands.size());
-     llvm::Value* stride = llvm::ConstantInt::get(i64, elementSize);
+     auto* sizeExpression = llvm::ConstantExpr::getSizeOf(elementLLVM);
+     llvm::Value* stride = llvm::ConstantExpr::getPtrToInt(sizeExpression, i64);
      v = b.CreateCall(createArray, {count, stride, retainCallback, releaseCallback}, "array");
      for (std::size_t n = 0; n < i.operands.size(); ++n) {
       auto* value = op(n);
