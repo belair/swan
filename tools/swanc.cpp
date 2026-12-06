@@ -1,9 +1,13 @@
 #include "basicc/Compiler.hpp"
+#include "basicc/llvm/LLVMIR.hpp"
+#include "basicc/pipeline/Stages.hpp"
 
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <iterator>
 #include <string>
+#include <vector>
 
 #ifndef SWAN_VERSION
 #define SWAN_VERSION "0.1.0"
@@ -11,97 +15,243 @@
 
 namespace {
 
+enum class OutputMode { Check, Object, LLVMIR, Executable };
+
+struct Options {
+    OutputMode mode{OutputMode::Check};
+    std::string outputPath;
+    std::string targetTriple;
+    std::string cpu{"generic"};
+    unsigned optimizationLevel{2};
+    std::vector<std::string> sources;
+};
+
 void printUsage(std::ostream& output) {
-    output << "Usage: swanc [--help] [--version] <source.bac>...\n"
-              "Run the Swan frontend, semantic analysis, IR generation, "
-              "verification, and optimization.\n";
+    output << "Usage: swanc [options] <source.swan>\n"
+              "Options:\n"
+              "  -h, --help             Show this help\n"
+              "  --version              Show compiler version\n"
+              "  -O0 .. -O3             Set optimization level\n"
+              "  -c, --emit-object      Emit a native object file\n"
+              "  --emit-llvm            Emit textual LLVM IR\n"
+              "  -o <path>              Set output path (executable by default)\n"
+              "  --target <triple>      Select LLVM target triple\n"
+              "  --cpu <name>           Select target CPU\n"
+              "With no output option, swanc validates the compiler pipeline only.\n";
 }
 
-int checkFile(const std::string& filename) {
-    std::ifstream input(filename, std::ios::binary);
-
-    if (!input) {
-        std::cerr << "swanc: cannot open '" << filename << "'\n";
-        return 2;
+bool parseOptions(int argc, char** argv, Options& options, bool& showHelp, bool& showVersion) {
+    for (int index = 1; index < argc; ++index) {
+        const std::string argument = argv[index];
+        if (argument == "--help" || argument == "-h") {
+            showHelp = true;
+        } else if (argument == "--version") {
+            showVersion = true;
+        } else if (argument == "-c" || argument == "--emit-object") {
+            options.mode = OutputMode::Object;
+        } else if (argument == "--emit-llvm") {
+            options.mode = OutputMode::LLVMIR;
+        } else if (argument == "-o" || argument == "--target" || argument == "--cpu") {
+            if (index + 1 >= argc) {
+                std::cerr << "swanc: missing value for '" << argument << "'\n";
+                return false;
+            }
+            const std::string value = argv[++index];
+            if (argument == "-o") options.outputPath = value;
+            else if (argument == "--target") options.targetTriple = value;
+            else options.cpu = value;
+        } else if (argument.size() == 3 && argument[0] == '-' &&
+                   argument[1] == 'O' && argument[2] >= '0' && argument[2] <= '3') {
+            options.optimizationLevel = static_cast<unsigned>(argument[2] - '0');
+        } else if (!argument.empty() && argument.front() == '-') {
+            std::cerr << "swanc: unexpected option '" << argument << "'\n";
+            return false;
+        } else {
+            options.sources.push_back(argument);
+        }
     }
 
-    const std::string source(
-        (std::istreambuf_iterator<char>(input)),
-        std::istreambuf_iterator<char>()
-    );
+    if (options.mode == OutputMode::Check && !options.outputPath.empty())
+        options.mode = OutputMode::Executable;
+    if (showHelp || showVersion) return true;
+    if (options.sources.empty()) {
+        std::cerr << "swanc: no source files were provided\n";
+        return false;
+    }
+    if (options.mode != OutputMode::Check && options.sources.size() != 1) {
+        std::cerr << "swanc: native output currently requires exactly one source file\n";
+        return false;
+    }
+    return true;
+}
 
-    basicc::Compiler compiler;
-    const basicc::CompilationResult result =
-        compiler.compile(source, filename);
+basicc::ir::OptimizationLevel irOptimizationLevel(unsigned level) {
+    if (level == 0) return basicc::ir::OptimizationLevel::None;
+    if (level == 1) return basicc::ir::OptimizationLevel::Basic;
+    return basicc::ir::OptimizationLevel::Aggressive;
+}
 
-    for (const basicc::CompilerDiagnostic& diagnostic : result.diagnostics) {
+void printDiagnostics(const std::string& filename,
+                      const basicc::CompilationResult& result) {
+    for (const auto& diagnostic : result.diagnostics) {
         std::cerr << filename << ':' << diagnostic.location.line << ':'
                   << diagnostic.location.column << ": error: ["
                   << basicc::compilationStageName(diagnostic.stage) << "]: "
                   << diagnostic.message << '\n';
     }
+}
 
-    if (!result.ok()) {
+int compileSource(const std::string& filename, const Options& options) {
+    std::ifstream input(filename, std::ios::binary);
+    if (!input) {
+        std::cerr << "swanc: cannot open '" << filename << "'\n";
+        return 2;
+    }
+    const std::string source(
+        (std::istreambuf_iterator<char>(input)),
+        std::istreambuf_iterator<char>()
+    );
+
+    basicc::CompilerOptions compilerOptions;
+    compilerOptions.optimizationLevel = irOptimizationLevel(options.optimizationLevel);
+    basicc::Compiler compiler(compilerOptions);
+    const auto compilation = compiler.compile(source, filename);
+    printDiagnostics(filename, compilation);
+    if (!compilation.ok()) return 1;
+
+    if (options.mode == OutputMode::Check) {
+        std::cout << filename << ": compiler pipeline OK ("
+                  << compilation.statistics.tokenCount << " tokens, "
+                  << compilation.statistics.topLevelStatementCount
+                  << " top-level statements, "
+                  << compilation.statistics.symbolCount << " symbols, "
+                  << compilation.statistics.functionCount << " IR functions, "
+                  << compilation.statistics.optimization.blocksRemoved
+                  << " unreachable blocks removed, "
+                  << compilation.statistics.optimization.instructionsRemoved
+                  << " dead instructions removed)\n";
+        return 0;
+    }
+
+    basicc::llvm_backend::LLVMModuleResult llvmModule;
+    auto stage = basicc::llvm_backend::Generator::run(compilation.module, llvmModule);
+    if (!stage.ready()) {
+        for (const auto& diagnostic : stage.diagnostics)
+            std::cerr << filename << ": error: [LLVM IR generation]: " << diagnostic << '\n';
+        return 1;
+    }
+    stage = basicc::llvm_backend::Verifier::run(llvmModule);
+    if (!stage.ready()) {
+        for (const auto& diagnostic : stage.diagnostics)
+            std::cerr << filename << ": error: [LLVM verification]: " << diagnostic << '\n';
+        return 1;
+    }
+    stage = basicc::llvm_backend::Optimizer::run(llvmModule, options.optimizationLevel);
+    if (!stage.ready()) {
+        for (const auto& diagnostic : stage.diagnostics)
+            std::cerr << filename << ": error: [LLVM optimization]: " << diagnostic << '\n';
         return 1;
     }
 
-    std::cout << filename << ": compiler pipeline OK ("
-              << result.statistics.tokenCount << " tokens, "
-              << result.statistics.topLevelStatementCount
-              << " top-level statements, "
-              << result.statistics.symbolCount << " symbols, "
-              << result.statistics.functionCount << " IR functions, "
-              << result.statistics.optimization.blocksRemoved
-              << " unreachable blocks removed, "
-              << result.statistics.optimization.instructionsRemoved
-              << " dead instructions removed)\n";
+    const std::filesystem::path sourcePath(filename);
+    const std::string base = sourcePath.stem().string();
+    std::string outputPath = options.outputPath;
+    if (outputPath.empty()) {
+        if (options.mode == OutputMode::Object) outputPath = base + ".o";
+        else if (options.mode == OutputMode::LLVMIR) outputPath = base + ".ll";
+        else {
+#ifdef _WIN32
+            outputPath = base + ".exe";
+#else
+            outputPath = base;
+#endif
+        }
+    }
 
+    if (options.mode == OutputMode::LLVMIR) {
+        stage = basicc::emitter::Emitter::run(llvmModule, outputPath);
+        if (!stage.ready()) {
+            for (const auto& diagnostic : stage.diagnostics)
+                std::cerr << "swanc: error: [emission]: " << diagnostic << '\n';
+            return 1;
+        }
+        std::cout << filename << ": emitted LLVM IR to " << outputPath << '\n';
+        return 0;
+    }
+
+    basicc::llvm_backend::LLVMObjectResult object;
+    stage = basicc::llvm_backend::TargetCodeGenerator::run(
+        llvmModule, object, options.targetTriple, options.cpu
+    );
+    if (!stage.ready()) {
+        for (const auto& diagnostic : stage.diagnostics)
+            std::cerr << "swanc: error: [target code generation]: " << diagnostic << '\n';
+        return 1;
+    }
+
+    if (options.mode == OutputMode::Object) {
+        stage = basicc::emitter::Emitter::run(object, outputPath);
+        if (!stage.ready()) {
+            for (const auto& diagnostic : stage.diagnostics)
+                std::cerr << "swanc: error: [object emission]: " << diagnostic << '\n';
+            return 1;
+        }
+        std::cout << filename << ": emitted object file to " << outputPath << '\n';
+        return 0;
+    }
+
+    const std::filesystem::path temporaryObject =
+        std::filesystem::temp_directory_path() / (base + ".swan-link-input.o");
+    stage = basicc::emitter::Emitter::run(object, temporaryObject.string());
+    if (!stage.ready()) {
+        for (const auto& diagnostic : stage.diagnostics)
+            std::cerr << "swanc: error: [object emission]: " << diagnostic << '\n';
+        return 1;
+    }
+
+    basicc::linker::LinkRequest request;
+    request.outputPath = outputPath;
+    request.objectFiles.push_back(temporaryObject.string());
+    if (!options.targetTriple.empty())
+        request.arguments.push_back("--target=" + options.targetTriple);
+    basicc::linker::LinkResult linkResult;
+    stage = basicc::linker::Linker::run(request, linkResult);
+    std::error_code removeError;
+    std::filesystem::remove(temporaryObject, removeError);
+    if (!stage.ready()) {
+        for (const auto& diagnostic : stage.diagnostics)
+            std::cerr << "swanc: error: [linking]: " << diagnostic << '\n';
+        return 1;
+    }
+
+    std::cout << filename << ": linked executable " << outputPath << '\n';
     return 0;
 }
 
 } // namespace
 
 int main(int argc, char** argv) {
-    if (argc == 2 &&
-        (std::string(argv[1]) == "--help" ||
-         std::string(argv[1]) == "-h")) {
+    Options options;
+    bool showHelp = false;
+    bool showVersion = false;
+    if (!parseOptions(argc, argv, options, showHelp, showVersion)) {
+        printUsage(std::cerr);
+        return 2;
+    }
+    if (showHelp) {
         printUsage(std::cout);
         return 0;
     }
-
-    if (argc == 2 && std::string(argv[1]) == "--version") {
+    if (showVersion) {
         std::cout << "swanc " << SWAN_VERSION << '\n';
         return 0;
     }
 
-    if (argc < 2) {
-        printUsage(std::cerr);
-        return 2;
-    }
-
     int result = 0;
-
-    for (int index = 1; index < argc; ++index) {
-        const std::string argument = argv[index];
-
-        if (argument == "--help" ||
-            argument == "-h" ||
-            argument == "--version" ||
-            (!argument.empty() && argument.front() == '-')) {
-            std::cerr << "swanc: unexpected option '"
-                      << argument << "'\n";
-            printUsage(std::cerr);
-            return 2;
-        }
-
-        const int fileResult = checkFile(argument);
-
-        if (fileResult == 2) {
-            result = 2;
-        } else if (fileResult == 1 && result == 0) {
-            result = 1;
-        }
+    for (const auto& source : options.sources) {
+        const int current = compileSource(source, options);
+        if (current == 2) result = 2;
+        else if (current == 1 && result == 0) result = 1;
     }
-
     return result;
 }
