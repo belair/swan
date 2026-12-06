@@ -149,16 +149,6 @@ struct Layout {
     bool valid{true};
 };
 
-std::size_t alignTo(std::size_t value, std::size_t alignment) {
-    if (alignment <= 1) return value;
-    const std::size_t remainder = value % alignment;
-    if (!remainder) return value;
-    const std::size_t padding = alignment - remainder;
-    if (value > std::numeric_limits<std::size_t>::max() - padding)
-        return std::numeric_limits<std::size_t>::max();
-    return value + padding;
-}
-
 Layout layoutType(const ir::Type& type) {
     switch (type.kind) {
     case ir::TypeKind::Void: return {0, 1, true};
@@ -174,6 +164,7 @@ Layout layoutType(const ir::Type& type) {
     case ir::TypeKind::Unknown: return {8, 8, false};
     case ir::TypeKind::Aggregate: return {8, 8, true};
     case ir::TypeKind::Enum: return {4, 4, true};
+    }
     return {8, 8, false};
 }
 
