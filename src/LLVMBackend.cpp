@@ -97,7 +97,7 @@ pipeline::StageResult Optimizer::run(LLVMModuleResult& result, unsigned optimiza
         return stage;
     }
 #if LLVM_VERSION_MAJOR >= 18
-    result.module->setTargetTriple(targetTriple);
+    result.module->setTargetTriple(triple);
 #else
     result.module->setTargetTriple(targetTriple);
 #endif
@@ -212,7 +212,7 @@ pipeline::StageResult TargetCodeGenerator::run(
             : std::nullopt;
     std::unique_ptr<llvm::TargetMachine> targetMachine(
         target->createTargetMachine(
-            targetTriple,
+            triple,
             cpu.empty()
                 ? (triple == llvm::sys::getDefaultTargetTriple()
                     ? llvm::sys::getHostCPUName().str() : "generic")
