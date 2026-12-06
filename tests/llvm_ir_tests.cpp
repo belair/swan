@@ -291,6 +291,10 @@ int main() {
 
     std::cerr << "llvm-ir-test: array generation\\n";
     auto arrayGenerated = llvm_backend::IRGenerator{}.generate(arraySource);
+    std::cerr << "llvm-ir-test: array generated result=" << arrayGenerated.ok()
+              << " diagnostics=" << arrayGenerated.diagnostics.size() << '\\n';
+    for (const auto& diagnostic : arrayGenerated.diagnostics)
+        std::cerr << diagnostic.message << '\\n';
     assert(arrayGenerated.ok());
     assert(arrayGenerated.module->getFunction("__swan_array_new"));
     assert(arrayGenerated.module->getFunction("__swan_array_get"));
