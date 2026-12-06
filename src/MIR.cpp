@@ -162,8 +162,11 @@ struct FunctionBuilder {
         for (std::size_t b = 0; b < source.blocks.size(); ++b) {
             const auto& from = source.blocks[b];
             auto& to = output.blocks[b];
-            for (const auto& instruction : from.instructions) {
+            for (std::size_t instructionIndex = 0;
+                 instructionIndex < from.instructions.size(); ++instructionIndex) {
+                const auto& instruction = from.instructions[instructionIndex];
                 Statement statement;
+                statement.sourceIndex = instructionIndex;
                 statement.sourceOpcode = instruction.opcode;
                 statement.type = instructionType(instruction);
                 statement.operation = instruction.text;
