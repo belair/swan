@@ -18,7 +18,7 @@ fn main() -> int
                 if found == -1
                     found = index - 6
 
-        index += 1
+        index = index + 1
 
     printf("match_index=%lld\n", found)
 
