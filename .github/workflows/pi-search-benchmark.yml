@@ -146,7 +146,7 @@ jobs:
               "pattern": "8258901",
               "digits_searched": 1000000,
               "input": "Identical shared stdin file for all languages",
-              "algorithm": "Same integer rolling-window recurrence and libc getchar input path",
+              "algorithm": "Same integer rolling-window recurrence and libc unlocked-character input path",
               "runs_per_language": 5,
               "timing_unit": "seconds",
               "results": results,
@@ -174,7 +174,7 @@ jobs:
               lines.append(f"- **{r['language']}:** {values} seconds")
           lines += [
               "",
-              "Compilation includes compiler process startup and native linking. Runtime includes process startup, stdin reading, search, and output.",
+              "Compilation includes compiler process startup and native linking. Runtime includes process startup, unlocked stdin reading, search, and output.",
               "The input-generation step is excluded from both timings.",
               "These are single-runner measurements; compare only on the same runner image and toolchain.",
           ]
