@@ -21,6 +21,7 @@ bool produces(const Instruction& instruction) {
  }
 }
 bool sameType(const Type& left, const Type& right) {
+ if (left.kind == TypeKind::Unknown || right.kind == TypeKind::Unknown) return true;
  if (left.kind != right.kind) {
   const bool leftPointerLike = left.kind == TypeKind::Pointer ||
       left.kind == TypeKind::Aggregate || left.kind == TypeKind::Array ||
