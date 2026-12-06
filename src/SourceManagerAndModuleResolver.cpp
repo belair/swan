@@ -164,23 +164,6 @@ ModuleResolutionResult ModuleResolver::resolve(
         return result;
     }
 
-    struct Edge {
-        std::string name;
-        ModuleId target{0};
-        SourceLocation location{};
-    };
-    std::vector<std::vector<Edge>> edges(modules_.size());
-    for (std::size_t i = 0; i < modules_.size(); ++i) {
-        for (const PendingImport& import : modules_[i].imports) {
-            const auto target = moduleNames_.find(import.name);
-            edges[i].push_back({
-                import.name,
-                target == moduleNames_.end() ? 0 : target->second,
-                import.location
-            });
-        }
-    }
-
     enum class Visit : unsigned char { Unvisited, Visiting, Complete };
     std::vector<Visit> visits(modules_.size(), Visit::Unvisited);
     std::vector<ModuleId> stack;
@@ -193,32 +176,37 @@ ModuleResolutionResult ModuleResolver::resolve(
 
         visits[index] = Visit::Visiting;
         stack.push_back(id);
-        std::unordered_set<std::string> seenImports;
+        std::unordered_set<std::string_view> seenImports;
 
-        for (const Edge& edge : edges[index]) {
-            if (!seenImports.insert(edge.name).second) {
+        // Traverse the stored imports directly. Materializing a second edge
+        // graph copied every import name and allocated one edge vector per
+        // module on every compilation.
+        for (const PendingImport& import : modules_[index].imports) {
+            if (!seenImports.insert(import.name).second) {
                 result.diagnostics.push_back(
                     "Module '" + modules_[index].module.name +
-                    "' imports '" + edge.name + "' more than once"
+                    "' imports '" + import.name + "' more than once"
                 );
                 hasErrors = true;
                 continue;
             }
-            if (edge.target == 0) {
+            const auto target = moduleNames_.find(import.name);
+            if (target == moduleNames_.end()) {
                 const SourceFile* source = sources_.getSource(modules_[index].module.source);
                 const std::string sourceName = source ? source->name : modules_[index].module.name;
                 result.diagnostics.push_back(
-                    sourceName + ":" + std::to_string(edge.location.line) +
-                    ":" + std::to_string(edge.location.column) +
-                    ": cannot resolve imported module '" + edge.name + "'"
+                    sourceName + ":" + std::to_string(import.location.line) +
+                    ":" + std::to_string(import.location.column) +
+                    ": cannot resolve imported module '" + import.name + "'"
                 );
                 hasErrors = true;
                 continue;
             }
 
-            const std::size_t targetIndex = static_cast<std::size_t>(edge.target - 1);
+            const ModuleId targetId = target->second;
+            const std::size_t targetIndex = static_cast<std::size_t>(targetId - 1);
             if (visits[targetIndex] == Visit::Visiting) {
-                auto begin = std::find(stack.begin(), stack.end(), edge.target);
+                auto begin = std::find(stack.begin(), stack.end(), targetId);
                 std::string cycle = "Circular module dependency: ";
                 for (auto it = begin; it != stack.end(); ++it) {
                     if (it != begin) cycle += " -> ";
@@ -229,7 +217,7 @@ ModuleResolutionResult ModuleResolver::resolve(
                 hasErrors = true;
                 continue;
             }
-            visit(edge.target);
+            visit(targetId);
         }
 
         stack.pop_back();
