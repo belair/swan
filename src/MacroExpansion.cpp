@@ -395,6 +395,24 @@ bool expandTokens(const std::vector<Token>& input, std::size_t begin, std::size_
 
 Expander::Expander(ExpansionLimits limits) : limits_(limits) {}
 
+ExpansionResult Expander::expand(std::vector<Token>&& input) const {
+    const bool mayContainMacro = std::any_of(
+        input.begin(), input.end(),
+        [](const Token& token) { return isName(token, "macro"); }
+    );
+    if (mayContainMacro)
+        return expand(static_cast<const std::vector<Token>&>(input));
+
+    ExpansionResult result;
+    result.tokens = std::move(input);
+    if (result.tokens.empty() || result.tokens.back().kind != TokenKind::EndOfFile) {
+        const SourceLocation endLocation = result.tokens.empty()
+            ? SourceLocation{} : result.tokens.back().location;
+        result.tokens.push_back({TokenKind::EndOfFile, "", endLocation, endLocation});
+    }
+    return result;
+}
+
 ExpansionResult Expander::expand(const std::vector<Token>& input) const {
     ExpansionResult result;
 
