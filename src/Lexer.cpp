@@ -196,16 +196,18 @@ const std::unordered_map<std::string, TokenKind> keywords = {
 
 Lexer::Lexer(std::string source,std::string filename)
     :source_(std::move(source)),filename_(std::move(filename)){reset();}
+Lexer::Lexer(const std::string& source, std::string filename, BorrowedSourceTag)
+    :filename_(std::move(filename)),borrowedSource_(&source){reset();}
 void Lexer::reset(){
     offset_=0;line_=1;column_=1;atLineStart_=true;finished_=false;
     lastTokenKind_=TokenKind::EndOfFile;indentation_.assign(1,0);
     pending_.clear();lookahead_.reset();errors_.clear();delimiters_.clear();
 }
-bool Lexer::atEnd()const noexcept{return offset_>=source_.size();}
-char Lexer::peek()const noexcept{return atEnd()?'\0':source_[offset_];}
-char Lexer::peekNext()const noexcept{return offset_+1>=source_.size()?'\0':source_[offset_+1];}
+bool Lexer::atEnd()const noexcept{return offset_>=sourceBuffer().size();}
+char Lexer::peek()const noexcept{return atEnd()?'\0':sourceBuffer()[offset_];}
+char Lexer::peekNext()const noexcept{return offset_+1>=sourceBuffer().size()?'\0':sourceBuffer()[offset_+1];}
 SourceLocation Lexer::location()const noexcept{return{offset_,line_,column_};}
-char Lexer::advance(){if(atEnd())return'\0';++column_;return source_[offset_++];}
+char Lexer::advance(){if(atEnd())return'\0';++column_;return sourceBuffer()[offset_++];}
 bool Lexer::match(char c){if(atEnd()||peek()!=c)return false;advance();return true;}
 bool Lexer::isAsciiAlpha(char c)noexcept{return(c>='a'&&c<='z')||(c>='A'&&c<='Z');}
 bool Lexer::isAsciiDigit(char c)noexcept{return c>='0'&&c<='9';}
@@ -214,8 +216,8 @@ bool Lexer::isIdentifierPart(char c)noexcept{return isIdentifierStart(c)||isAsci
 bool Lexer::startsSwiftRawString() const noexcept {
     if (peek() != '#') return false;
     std::size_t cursor = offset_;
-    while (cursor < source_.size() && source_[cursor] == '#') ++cursor;
-    return cursor < source_.size() && source_[cursor] == '"';
+    while (cursor < sourceBuffer().size() && sourceBuffer()[cursor] == '#') ++cursor;
+    return cursor < sourceBuffer().size() && sourceBuffer()[cursor] == '"';
 }
 bool Lexer::startsComment() const noexcept {
     if (peek() == '#') return !startsSwiftRawString();
@@ -296,14 +298,14 @@ void Lexer::skipBlockComment() {
     if (depth == 0) atLineStart_ = false;
     if (depth != 0) {
         enqueueError("unterminated block comment", start,
-                     source_.substr(start.offset, offset_ - start.offset));
+                     sourceBuffer().substr(start.offset, offset_ - start.offset));
     }
 }
 void Lexer::scanIdentifier(){
     const auto start = location();
     const auto begin = offset_;
     while (!atEnd()) {
-        const unsigned char first = static_cast<unsigned char>(source_[offset_]);
+        const unsigned char first = static_cast<unsigned char>(sourceBuffer()[offset_]);
         // ASCII identifiers dominate source code. Avoid UTF-8 decoding and its
         // validation branches for the common one-byte path.
         if (first < 0x80) {
@@ -312,15 +314,15 @@ void Lexer::scanIdentifier(){
             continue;
         }
 
-        const auto scalar = decodeUtf8(source_, offset_);
+        const auto scalar = decodeUtf8(sourceBuffer(), offset_);
         if (!scalar.valid || !isUnicodeIdentifierContinue(scalar.value)) break;
         for (std::size_t i = 0; i < scalar.width; ++i) advance();
     }
 
     constexpr std::size_t threadKeywordLength = 9;
-    if (source_.compare(begin, threadKeywordLength, "fn-thread") == 0) {
+    if (sourceBuffer().compare(begin, threadKeywordLength, "fn-thread") == 0) {
         const std::size_t boundary = begin + threadKeywordLength;
-        const auto next = decodeUtf8(source_, boundary);
+        const auto next = decodeUtf8(sourceBuffer(), boundary);
         const bool continuesIdentifier = next.valid &&
             (next.value < 0x80
                 ? isIdentifierPart(static_cast<char>(next.value))
@@ -330,7 +332,7 @@ void Lexer::scanIdentifier(){
         }
     }
 
-    std::string text = source_.substr(begin, offset_ - begin);
+    std::string text = sourceBuffer().substr(begin, offset_ - begin);
     const auto found = keywords.find(text);
     enqueue(found == keywords.end() ? TokenKind::Identifier : found->second,
             std::move(text), start);
@@ -431,7 +433,7 @@ void Lexer::scanNumber(){
         }
     }
 
-    std::string spelling = source_.substr(begin, offset_ - begin);
+    std::string spelling = sourceBuffer().substr(begin, offset_ - begin);
     if (!valid) {
         enqueueError("malformed numeric literal '" + spelling + "'", start, std::move(spelling));
         return;
@@ -469,7 +471,7 @@ void Lexer::scanString(){
     };
     while (!atEnd()) {
         if (multiline && peek() == '"' && peekNext() == '"' &&
-            offset_ + 2 < source_.size() && source_[offset_ + 2] == '"') {
+            offset_ + 2 < sourceBuffer().size() && sourceBuffer()[offset_ + 2] == '"') {
             advance();
             advance();
             advance();
@@ -554,7 +556,7 @@ void Lexer::scanString(){
 
     if (!closed) {
         enqueueError("unterminated string literal", start,
-                     source_.substr(begin, offset_ - begin));
+                     sourceBuffer().substr(begin, offset_ - begin));
         return;
     }
     atLineStart_ = false;
@@ -576,7 +578,7 @@ void Lexer::scanRawString() {
             if (delimiter.size() == 16 || ch == ' ' || ch == '\t' ||
                 ch == '\r' || ch == '\n' || ch == '\\' || ch == ')') {
                 enqueueError("invalid C++ raw string delimiter", start,
-                             source_.substr(start.offset, offset_ - start.offset));
+                             sourceBuffer().substr(start.offset, offset_ - start.offset));
                 return;
             }
             delimiter.push_back(advance());
@@ -584,14 +586,14 @@ void Lexer::scanRawString() {
 
         if (atEnd()) {
             enqueueError("unterminated C++ raw string delimiter", start,
-                         source_.substr(start.offset, offset_ - start.offset));
+                         sourceBuffer().substr(start.offset, offset_ - start.offset));
             return;
         }
 
         advance();
         const std::string terminator = ")" + delimiter + "\"";
         while (!atEnd()) {
-            if (source_.compare(offset_, terminator.size(), terminator) == 0) {
+            if (sourceBuffer().compare(offset_, terminator.size(), terminator) == 0) {
                 for (std::size_t i = 0; i < terminator.size(); ++i) advance();
                 closed = true;
                 break;
@@ -625,7 +627,7 @@ void Lexer::scanRawString() {
 
         if (atEnd() || peek() != '"') {
             enqueueError("malformed raw string delimiter", start,
-                         source_.substr(start.offset, offset_ - start.offset));
+                         sourceBuffer().substr(start.offset, offset_ - start.offset));
             return;
         }
 
@@ -639,7 +641,7 @@ void Lexer::scanRawString() {
         const std::string quotes = multiline ? "\"\"\"" : "\"";
         const std::string terminator = quotes + std::string(hashCount, '#');
         while (!atEnd()) {
-            if (source_.compare(offset_, terminator.size(), terminator) == 0) {
+            if (sourceBuffer().compare(offset_, terminator.size(), terminator) == 0) {
                 for (std::size_t i = 0; i < terminator.size(); ++i) advance();
                 closed = true;
                 break;
@@ -660,7 +662,7 @@ void Lexer::scanRawString() {
 
     if (!closed) {
         enqueueError("unterminated raw string literal", start,
-                     source_.substr(start.offset, offset_ - start.offset));
+                     sourceBuffer().substr(start.offset, offset_ - start.offset));
         return;
     }
 
@@ -770,7 +772,7 @@ void Lexer::scanOperator(char first, SourceLocation start) {
     for (std::size_t index = 0; index < candidateCount; ++index) {
         const auto& candidate = candidates[index];
         if (candidate.spelling.front() != first ||
-            source_.compare(start.offset, candidate.spelling.size(), candidate.spelling) != 0) {
+            sourceBuffer().compare(start.offset, candidate.spelling.size(), candidate.spelling) != 0) {
             continue;
         }
         while (offset_ < start.offset + candidate.spelling.size()) advance();
@@ -910,7 +912,7 @@ void Lexer::scanUntilToken() {
         } else if (isIdentifierStart(c)) {
             scanIdentifier();
         } else if (static_cast<unsigned char>(c) >= 0x80) {
-            const auto scalar = decodeUtf8(source_, offset_);
+            const auto scalar = decodeUtf8(sourceBuffer(), offset_);
             if (!scalar.valid) {
                 enqueueError("invalid UTF-8 sequence", location(), std::string(1, c));
                 advance();
@@ -943,18 +945,18 @@ LexerState Lexer::saveState()const{
     // until a caller explicitly requests one, avoiding a redundant full-source
     // pass on every ordinary compilation.
     if (!sourceFingerprintReady_) {
-        sourceFingerprint_ = fingerprintSource(source_);
+        sourceFingerprint_ = fingerprintSource(sourceBuffer());
         sourceFingerprintReady_ = true;
     }
     return{offset_,line_,column_,atLineStart_,finished_,lastTokenKind_,indentation_,delimiters_,pending_,lookahead_,errors_,sourceFingerprint_};
 }
 void Lexer::restoreState(const LexerState&s){
     if (!sourceFingerprintReady_) {
-        sourceFingerprint_ = fingerprintSource(source_);
+        sourceFingerprint_ = fingerprintSource(sourceBuffer());
         sourceFingerprintReady_ = true;
     }
     if (s.sourceFingerprint != sourceFingerprint_ ||
-        s.offset > source_.size() ||
+        s.offset > sourceBuffer().size() ||
         s.line == 0 ||
         s.column == 0 ||
         s.indentation.empty() ||
@@ -963,7 +965,7 @@ void Lexer::restoreState(const LexerState&s){
     }
 
     for (const auto& delimiter : s.delimiters) {
-        if (delimiter.location.offset > source_.size() || delimiter.location.line == 0 || delimiter.location.column == 0 ||
+        if (delimiter.location.offset > sourceBuffer().size() || delimiter.location.line == 0 || delimiter.location.column == 0 ||
             (delimiter.opening != TokenKind::LeftParen && delimiter.opening != TokenKind::LeftBracket && delimiter.opening != TokenKind::LeftBrace)) {
             throw std::invalid_argument("invalid delimiter stack in lexer checkpoint");
         }
@@ -976,10 +978,10 @@ void Lexer::restoreState(const LexerState&s){
     }
 
     const auto validTokenLocation = [this](const Token& token) {
-        return token.location.offset <= source_.size() &&
+        return token.location.offset <= sourceBuffer().size() &&
                token.location.line > 0 &&
                token.location.column > 0 &&
-               token.endLocation.offset <= source_.size() &&
+               token.endLocation.offset <= sourceBuffer().size() &&
                token.endLocation.line > 0 &&
                token.endLocation.column > 0 &&
                token.endLocation.offset >= token.location.offset;
@@ -992,8 +994,8 @@ void Lexer::restoreState(const LexerState&s){
     }
 
     for (const auto& diagnostic : s.errors) {
-        if (diagnostic.location.offset > source_.size() ||
-            diagnostic.endLocation.offset > source_.size() ||
+        if (diagnostic.location.offset > sourceBuffer().size() ||
+            diagnostic.endLocation.offset > sourceBuffer().size() ||
             diagnostic.location.line == 0 || diagnostic.location.column == 0 ||
             diagnostic.endLocation.line == 0 || diagnostic.endLocation.column == 0 ||
             diagnostic.endLocation.offset < diagnostic.location.offset) {
