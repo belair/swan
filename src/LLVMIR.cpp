@@ -242,7 +242,9 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
    auto found=std::find_if(src.symbols.begin(),src.symbols.end(),[&](const semantic::SymbolInfo& info){return info.id==id;});
    return found==src.symbols.end()?nullptr:&*found;
   };
-  VM vals;BM blocks;std::unordered_map<llvm::Value*,llvm::Type*> storageTypes;for(const auto& block:f.blocks)blocks[block.id]=llvm::BasicBlock::Create(c,block.name,fi);
+  VM vals;BM blocks;std::unordered_map<llvm::Value*,llvm::Type*> storageTypes;
+  std::unordered_map<ir::ValueId,llvm::FunctionType*> callableTypes;
+  std::unordered_map<ir::SymbolId,llvm::FunctionType*> storageCallableTypes;for(const auto& block:f.blocks)blocks[block.id]=llvm::BasicBlock::Create(c,block.name,fi);
   auto a=fi->arg_begin();for(const auto& p:f.parameters){if(a==fi->arg_end())break;if(p.value)vals[p.value]=&*a;++a;}
   llvm::IRBuilder<> b(c);
   for(const auto& bb:f.blocks){if(!blocks.count(bb.id))continue;b.SetInsertPoint(blocks[bb.id]);
@@ -270,6 +272,8 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
       if(address->getType()!=expectedPointer)
        address=b.CreateBitCast(address,expectedPointer,"load.address");
       v=b.CreateLoad(t,address);
+      if (i.symbol != ir::InvalidSymbol && storageCallableTypes.count(i.symbol))
+       callableTypes[i.result] = storageCallableTypes[i.symbol];
      }
      break;
     }
@@ -286,6 +290,9 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
       if(address->getType()!=expectedPointer)
        address=b.CreateBitCast(address,expectedPointer,"store.address");
       b.CreateStore(x,address);
+      if (i.symbol != ir::InvalidSymbol && i.operands.size() > 1 &&
+          callableTypes.count(i.operands[1]))
+       storageCallableTypes[i.symbol] = callableTypes[i.operands[1]];
      }
      break;
     }
@@ -328,7 +335,15 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
      }
      break;
     }
-    case ir::Opcode::FunctionReference:{auto ftarget=fs.find(i.symbol);if(ftarget==fs.end())fail(r.diagnostics,"Unresolved function reference",i.location);else v=ftarget->second;break;}
+    case ir::Opcode::FunctionReference:{
+     auto ftarget=fs.find(i.symbol);
+     if(ftarget==fs.end()) fail(r.diagnostics,"Unresolved function reference",i.location);
+     else {
+      v=ftarget->second;
+      if(i.result) callableTypes[i.result]=ftarget->second->getFunctionType();
+     }
+     break;
+    }
     case ir::Opcode::GetMember:{
      auto* base=op(0);
      const ir::Type* baseType=nullptr;
@@ -605,8 +620,12 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
       break;
      }
      llvm::FunctionType* signature = nullptr;
-     if (auto* directFunction = llvm::dyn_cast<llvm::Function>(calleeValue))
-      signature = directFunction->getFunctionType();
+     if (!i.operands.empty() && callableTypes.count(i.operands[0]))
+      signature = callableTypes[i.operands[0]];
+     if (!signature) {
+      if (auto* directFunction = llvm::dyn_cast<llvm::Function>(calleeValue))
+       signature = directFunction->getFunctionType();
+     }
      if (!signature) {
       fail(r.diagnostics,
            "Indirect calls currently require a direct function reference; closure calls need closure ABI lowering",
@@ -617,7 +636,16 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
      for (std::size_t n = 1; n < i.operands.size(); ++n) {
       auto* argument = op(n);
       if (!argument) fail(r.diagnostics, "Indirect call has an undefined argument", i.location);
-      else arguments.push_back(argument);
+      else {
+       const unsigned parameterIndex = static_cast<unsigned>(n - 1);
+       if (parameterIndex < signature->getNumParams()) {
+        auto* expected = signature->getParamType(parameterIndex);
+        if (argument->getType() != expected && argument->getType()->isPointerTy() &&
+            expected->isPointerTy())
+         argument = b.CreateBitCast(argument, expected, "indirect.pointer.argument");
+       }
+       arguments.push_back(argument);
+      }
      }
      if (arguments.size() != i.operands.size() - 1) break;
      bool matches = arguments.size() == signature->getNumParams();
