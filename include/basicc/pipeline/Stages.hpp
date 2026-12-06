@@ -15,6 +15,7 @@ class Specializer { public: static pipeline::StageResult run(ir::Module& module)
 }
 namespace basicc::llvm_backend {
 struct LLVMModuleResult;
+struct LLVMObjectResult;
 class Generator {
 public:
     static pipeline::StageResult run();
