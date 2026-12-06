@@ -75,7 +75,6 @@ bool requiresDrop(const mir::Module& module, const ir::Type& type,
             for (const auto& member : found->members) {
                 for (const auto& payload : member.payloadTypes)
                     result = result || requiresDrop(module, payload, active);
-                result = result || requiresDrop(module, member.type, active);
             }
         }
         active.erase(type.name);
