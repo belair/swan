@@ -1,6 +1,7 @@
 #include "basicc/Compiler.hpp"
 
 #include <cassert>
+#include <iostream>
 #include <string>
 
 int main() {
@@ -45,6 +46,10 @@ int main() {
         "    return number\n";
     const basicc::CompilationResult genericResult =
         compiler.compile(genericSource, "generic.swan");
+    if (!genericResult.ok()) {
+        for (const auto& diagnostic : genericResult.diagnostics)
+            std::cerr << diagnostic.message << "\\n";
+    }
     assert(genericResult.ok());
     assert(genericResult.hirModule.root != basicc::hir::InvalidNode);
     assert(genericResult.thirModule.root != basicc::hir::InvalidNode);
