@@ -8,7 +8,7 @@
 namespace basicc::linker {
 
 struct RuntimeRequest {
-    std::string libraryName{"swanrt"};
+    std::string libraryName{"swan_runtime"};
     std::vector<std::string> searchPaths;
 };
 
