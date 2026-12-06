@@ -2,6 +2,7 @@
 #include "basicc/llvm/LLVMIR.hpp"
 #include "basicc/pipeline/Stages.hpp"
 
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -205,8 +206,11 @@ int compileSource(const std::string& filename, const Options& options) {
         return 0;
     }
 
+    const auto temporaryNonce =
+        std::chrono::steady_clock::now().time_since_epoch().count();
     const std::filesystem::path temporaryObject =
-        std::filesystem::temp_directory_path() / (base + ".swan-link-input.o");
+        std::filesystem::temp_directory_path() /
+        (base + "." + std::to_string(temporaryNonce) + ".swan-link-input.o");
     stage = basicc::emitter::Emitter::run(object, temporaryObject.string());
     if (!stage.ready()) {
         for (const auto& diagnostic : stage.diagnostics)
