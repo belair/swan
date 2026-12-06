@@ -137,9 +137,15 @@ add_executable(swan-lex tools/swan-lex.cpp)
 target_link_libraries(swan-lex PRIVATE basicc_lexer)
 target_compile_definitions(swan-lex PRIVATE SWAN_VERSION="${PROJECT_VERSION}")
 
+add_library(swan_runtime STATIC runtime/Runtime.cpp)
+set_target_properties(swan_runtime PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_compile_options(swan_runtime PRIVATE -Wall -Wextra -Wpedantic)
+
 add_executable(swanc tools/swanc.cpp)
 target_link_libraries(swanc PRIVATE basicc_compiler)
 target_compile_definitions(swanc PRIVATE SWAN_VERSION="${PROJECT_VERSION}")
+add_dependencies(swanc swan_runtime)
+target_compile_definitions(swanc PRIVATE SWAN_RUNTIME_LIBRARY_PATH="$<TARGET_FILE:swan_runtime>")
 
 add_executable(basicc_compiler_tests tests/compiler_tests.cpp)
 target_link_libraries(basicc_compiler_tests PRIVATE basicc_compiler)
@@ -240,6 +246,11 @@ if(BASIC_C_ENABLE_FUZZING)
         -fsanitize=fuzzer,address,undefined
     )
 endif()
+
+install(TARGETS swan_runtime
+    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+)
 
 install(TARGETS basicc_lexer swan_macro_expansion basicc_parser basicc_semantic basicc_ir basicc_optimizer basicc_codegen basicc_compiler swan-lex swanc
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
