@@ -318,14 +318,23 @@ bool expandTokens(const std::vector<Token>& input, std::size_t begin, std::size_
                 // Expand argument token trees before entering the current macro's
                 // recursion frame. A finite nested call such as m!(m!(x)) is not
                 // recursive expansion of the template itself.
-                std::vector<std::vector<Token>> expandedArguments(arguments.size());
+                // Keep all expanded arguments in one contiguous buffer. This
+                // avoids one vector allocation per argument.
+                std::vector<Token> expandedArguments;
+                expandedArguments.reserve(close - (i + 3));
+                std::vector<TokenRange> expandedArgumentRanges;
+                expandedArgumentRanges.reserve(arguments.size());
                 std::size_t argumentExpansionTokens = 0;
-                for (std::size_t p = 0; p < arguments.size(); ++p) {
-                    if (!expandTokens(input, arguments[p].first, arguments[p].second,
+                for (const auto& argumentRange : arguments) {
+                    const std::size_t argumentBegin = expandedArguments.size();
+                    if (!expandTokens(input, argumentRange.first, argumentRange.second,
                                       macros, limits, depth + 1, expansionStack,
-                                      argumentExpansionTokens, expandedArguments[p],
+                                      argumentExpansionTokens, expandedArguments,
                                       diagnostics))
                         return false;
+                    expandedArgumentRanges.emplace_back(
+                        argumentBegin, expandedArguments.size()
+                    );
                 }
 
                 // Macro arity is normally small. A linear lookup avoids building
@@ -348,8 +357,12 @@ bool expandTokens(const std::vector<Token>& input, std::size_t begin, std::size_
                         const auto parameterIndex = static_cast<std::size_t>(
                             parameter - definition.parameters.begin()
                         );
-                        const auto& argument = expandedArguments[parameterIndex];
-                        replacement.insert(replacement.end(), argument.begin(), argument.end());
+                        const auto range = expandedArgumentRanges[parameterIndex];
+                        replacement.insert(
+                            replacement.end(),
+                            expandedArguments.begin() + static_cast<std::ptrdiff_t>(range.first),
+                            expandedArguments.begin() + static_cast<std::ptrdiff_t>(range.second)
+                        );
                         ++t;
                     } else {
                         Token generated = token;
@@ -388,6 +401,20 @@ ExpansionResult Expander::expand(const std::vector<Token>& input) const {
     MacroMap macros;
     collectDefinitions(input, macros, removed, result.diagnostics);
     if (!result.diagnostics.empty()) return result;
+
+    // The common case has no macro definitions, so expansion is just a
+    // single ownership copy. Avoid the filtered-token intermediate vector
+    // and the second full copy into the expansion output.
+    if (macros.empty()) {
+        result.tokens.reserve(input.size());
+        for (const Token& token : input) {
+            if (token.kind != TokenKind::EndOfFile) result.tokens.push_back(token);
+        }
+        const SourceLocation endLocation = input.empty()
+            ? SourceLocation{} : input.back().location;
+        result.tokens.push_back({TokenKind::EndOfFile, "", endLocation, endLocation});
+        return result;
+    }
 
     std::vector<Token> filtered;
     filtered.reserve(input.size());
