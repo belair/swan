@@ -1,6 +1,7 @@
 #include "basicc/semantic/MacroExpansion.hpp"
 
 #include <algorithm>
+#include <array>
 #include <unordered_set>
 #include <utility>
 
@@ -29,6 +30,26 @@ bool matchingClose(TokenKind open, TokenKind close) {
            (open == TokenKind::LeftBrace && close == TokenKind::RightBrace);
 }
 
+class DelimiterStack {
+public:
+    void push(TokenKind kind) {
+        if (overflow_.empty() && size_ < inline_.size()) inline_[size_++] = kind;
+        else overflow_.push_back(kind);
+    }
+    bool empty() const noexcept { return size_ == 0 && overflow_.empty(); }
+    TokenKind back() const noexcept {
+        return overflow_.empty() ? inline_[size_ - 1] : overflow_.back();
+    }
+    void pop() noexcept {
+        if (!overflow_.empty()) overflow_.pop_back();
+        else if (size_ != 0) --size_;
+    }
+private:
+    std::array<TokenKind, 64> inline_{};
+    std::size_t size_{0};
+    std::vector<TokenKind> overflow_;
+};
+
 bool findIndentEnd(const std::vector<Token>& tokens, std::size_t indent,
                    std::size_t end, std::size_t& dedent) {
     if (indent >= end || tokens[indent].kind != TokenKind::Indent) return false;
@@ -49,7 +70,7 @@ bool findIndentEnd(const std::vector<Token>& tokens, std::size_t indent,
 bool findMatching(const std::vector<Token>& tokens, std::size_t open,
                   std::size_t end, std::size_t& close) {
     if (open >= end) return false;
-    std::vector<TokenKind> stack;
+    DelimiterStack stack;
     const TokenKind first = tokens[open].kind;
     if (first != TokenKind::LeftParen && first != TokenKind::LeftBracket &&
         first != TokenKind::LeftBrace) return false;
@@ -208,7 +229,7 @@ bool parseArguments(const std::vector<Token>& tokens, std::size_t open,
                     std::size_t close, std::vector<std::vector<Token>>& arguments) {
     if (open + 1 == close) return true;
     std::size_t start = open + 1;
-    std::vector<TokenKind> stack;
+    DelimiterStack stack;
     for (std::size_t i = start; i < close; ++i) {
         const auto kind = tokens[i].kind;
         if (kind == TokenKind::LeftParen || kind == TokenKind::LeftBracket ||
