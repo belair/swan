@@ -244,15 +244,51 @@ CompilationResult Compiler::compile(
         return result;
     }
 
+    std::unordered_map<std::string, std::string> moduleAliases;
+    for (const auto& loaded : loadedModules) {
+        for (const auto& statement : loaded.program.statements) {
+            if (!statement || statement->kind != ast::Stmt::Kind::Import) continue;
+            const std::string importedName = normalizeImportName(statement->name);
+            const std::string alias = statement->annotation.empty()
+                ? importedName : statement->annotation;
+            const auto inserted = moduleAliases.emplace(importedName, alias);
+            if (!inserted.second && inserted.first->second != alias) {
+                result.diagnostics.push_back({
+                    CompilationStage::ModuleResolution, loaded.filename,
+                    "Module '" + importedName + "' is imported with conflicting aliases",
+                    statement->location
+                });
+            }
+        }
+    }
+    if (!result.diagnostics.empty()) return result;
+
     ast::Program combinedProgram;
     for (const auto moduleId : resolution.dependencyOrder) {
         auto loaded = std::find_if(loadedModules.begin(), loadedModules.end(),
             [&](const LoadedSourceModule& item) { return item.id == moduleId; });
         if (loaded == loadedModules.end()) continue;
+
+        if (moduleId == entryModule) {
+            for (auto& statement : loaded->program.statements) {
+                if (!statement || statement->kind == ast::Stmt::Kind::Import) continue;
+                combinedProgram.statements.push_back(std::move(statement));
+            }
+            continue;
+        }
+
+        auto moduleNamespace = std::make_unique<ast::Stmt>();
+        moduleNamespace->kind = ast::Stmt::Kind::Namespace;
+        const auto alias = moduleAliases.find(loaded->name);
+        moduleNamespace->name = alias == moduleAliases.end()
+            ? loaded->name : alias->second;
+        if (!loaded->program.statements.empty() && loaded->program.statements.front())
+            moduleNamespace->location = loaded->program.statements.front()->location;
         for (auto& statement : loaded->program.statements) {
             if (!statement || statement->kind == ast::Stmt::Kind::Import) continue;
-            combinedProgram.statements.push_back(std::move(statement));
+            moduleNamespace->body.push_back(std::move(statement));
         }
+        combinedProgram.statements.push_back(std::move(moduleNamespace));
     }
 
     // Keep a validated, source-oriented HIR artifact for subsequent typed
