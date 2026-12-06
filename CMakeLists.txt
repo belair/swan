@@ -49,6 +49,11 @@ target_link_libraries(swan_runtime_memory_tests PRIVATE swan_runtime)
 target_compile_options(swan_runtime_memory_tests PRIVATE -UNDEBUG)
 add_test(NAME swan_runtime_memory_tests COMMAND swan_runtime_memory_tests)
 
+add_executable(swan_runtime_api_tests tests/runtime_api_tests.cpp)
+target_link_libraries(swan_runtime_api_tests PRIVATE swan_runtime)
+target_compile_options(swan_runtime_api_tests PRIVATE -UNDEBUG)
+add_test(NAME swan_runtime_api_tests COMMAND swan_runtime_api_tests)
+
 add_library(basicc_lexer
     src/Lexer.cpp
 )
