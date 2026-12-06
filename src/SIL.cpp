@@ -247,8 +247,7 @@ VerificationResult Verifier::verify(const Module&m){
      err("non-void function returns no value",f,b.id);
     else if(t.value&&f.returnType.kind!=TypeKind::Unknown){
      auto returned=defs.find(t.value);
-     if(returned!=defs.end()&&(returned->second.instruction->type.kind!=f.returnType.kind||
-        returned->second.instruction->type.name!=f.returnType.name))
+     if(returned!=defs.end()&&!sameType(returned->second.instruction->type, f.returnType))
       err("return value type does not match function return type",f,b.id,t.value);
     }
    }
