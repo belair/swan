@@ -38,7 +38,7 @@ def make_source(digits: str, expected: int) -> str:
         divisor = 10 ** (9 - offset)
         lines += [
             "        if found == -1",
-            f"            if (current // {divisor}) % 10000000 == {int(PATTERN)}",
+            f"            if (current / {divisor}) % 10000000 == {int(PATTERN)}",
             f"                found = i * {CHUNK_WIDTH} + {offset}",
         ]
     for offset in range(10, 16):
@@ -49,7 +49,7 @@ def make_source(digits: str, expected: int) -> str:
         next_divisor = 10 ** (CHUNK_WIDTH - prefix)
         lines += [
             f"        if i < {count - 1} && found == -1",
-            f"            if ((current % {suffix_mod}) * {prefix_mul} + (next // {next_divisor})) == {int(PATTERN)}",
+            f"            if ((current % {suffix_mod}) * {prefix_mul} + (next / {next_divisor})) == {int(PATTERN)}",
             f"                found = i * {CHUNK_WIDTH} + {offset}",
         ]
     lines += [
