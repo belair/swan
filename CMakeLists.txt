@@ -33,11 +33,12 @@ include(GNUInstallDirs)
 
 enable_testing()
 
-add_library(swan_runtime STATIC runtime/src/memory.cpp)
+add_library(swan_runtime STATIC runtime/src/memory.cpp runtime/Runtime.cpp)
 target_include_directories(swan_runtime PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/runtime/include>
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
 )
+set_target_properties(swan_runtime PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_compile_options(swan_runtime PRIVATE -Wall -Wextra -Wpedantic)
 install(TARGETS swan_runtime
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
@@ -136,10 +137,6 @@ target_compile_options(basicc_compiler PRIVATE -Wall -Wextra -Wpedantic)
 add_executable(swan-lex tools/swan-lex.cpp)
 target_link_libraries(swan-lex PRIVATE basicc_lexer)
 target_compile_definitions(swan-lex PRIVATE SWAN_VERSION="${PROJECT_VERSION}")
-
-add_library(swan_runtime STATIC runtime/Runtime.cpp)
-set_target_properties(swan_runtime PROPERTIES POSITION_INDEPENDENT_CODE ON)
-target_compile_options(swan_runtime PRIVATE -Wall -Wextra -Wpedantic)
 
 add_executable(swanc tools/swanc.cpp)
 target_link_libraries(swanc PRIVATE basicc_compiler)
@@ -249,11 +246,6 @@ if(BASIC_C_ENABLE_FUZZING)
         -fsanitize=fuzzer,address,undefined
     )
 endif()
-
-install(TARGETS swan_runtime
-    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
-    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
-)
 
 install(TARGETS basicc_lexer swan_macro_expansion basicc_parser basicc_semantic basicc_ir basicc_optimizer basicc_codegen basicc_compiler swan-lex swanc
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
