@@ -73,6 +73,8 @@ int main() {
     assert(optimized.ok());
     assert(optimized.statistics.blocksRemoved == 1);
     assert(built.module.functions.front().blocks.size() == 2);
+    assert(built.module.functions.front().blocks.front().statements.size() == 2);
+    assert(built.module.functions.front().blocks.back().statements.size() == 1);
 
     auto malformed = built.module;
     malformed.functions.front().blocks.front().terminator.target = 999;
