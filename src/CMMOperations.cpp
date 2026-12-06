@@ -11,22 +11,10 @@ LocalFacts* localFacts(FunctionFacts& facts, mir::LocalId local) {
     return &facts.locals[static_cast<std::size_t>(local - 1)];
 }
 
-const FunctionFacts* functionFacts(const Plan& plan, const std::string& name) {
-    auto found = std::find_if(plan.analysis.functions.begin(), plan.analysis.functions.end(),
-        [&](const FunctionFacts& facts) { return facts.name == name; });
-    return found == plan.analysis.functions.end() ? nullptr : &*found;
-}
-
 void addOperation(Plan& plan, const mir::Function& function, mir::BlockId block,
                   std::size_t index, mir::LocalId local, InternalOperationKind kind) {
     if (!local) return;
     plan.operations.push_back({function.name, block, index, local, kind});
-}
-
-std::unordered_map<mir::BlockId, const mir::BasicBlock*> blockMap(const mir::Function& function) {
-    std::unordered_map<mir::BlockId, const mir::BasicBlock*> result;
-    for (const auto& block : function.blocks) result.emplace(block.id, &block);
-    return result;
 }
 
 } // namespace
