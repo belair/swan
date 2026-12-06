@@ -41,7 +41,8 @@ public:
     LexResult tokenize();
 private:
     std::string source_, filename_;
-    std::uint64_t sourceFingerprint_ = 0;
+    mutable std::uint64_t sourceFingerprint_ = 0;
+    mutable bool sourceFingerprintReady_ = false;
     std::size_t offset_=0, line_=1, column_=1;
     bool atLineStart_=true, finished_=false;
     TokenKind lastTokenKind_=TokenKind::EndOfFile;
