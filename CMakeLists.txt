@@ -135,6 +135,7 @@ target_link_libraries(basicc_compiler PUBLIC basicc_optimizer swan_macro_expansi
 target_compile_options(basicc_compiler PRIVATE -Wall -Wextra -Wpedantic)
 target_compile_definitions(basicc_compiler PRIVATE
     SWAN_STDLIB_DIR="${CMAKE_CURRENT_SOURCE_DIR}/stdlib"
+    SWAN_INSTALL_STDLIB_DIR="${CMAKE_INSTALL_FULL_DATADIR}/swan/stdlib"
 )
 
 add_executable(swan-lex tools/swan-lex.cpp)
@@ -259,6 +260,7 @@ install(TARGETS basicc_lexer swan_macro_expansion basicc_parser basicc_semantic 
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
 )
 install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+install(DIRECTORY stdlib/ DESTINATION ${CMAKE_INSTALL_DATADIR}/swan/stdlib)
 
 # SIL optimizer is independently buildable and testable.
 add_library(swan_sil_optimizer
