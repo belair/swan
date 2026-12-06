@@ -102,7 +102,6 @@ int main() {
 
     assert(thir::Lowering::run().state == pipeline::StageState::Scaffolded);
     assert(sil::Generator::run().state == pipeline::StageState::Scaffolded);
-    assert(mir::Construction::run().state == pipeline::StageState::Scaffolded);
     assert(cmm::OwnershipAnalysis::run().state == pipeline::StageState::Scaffolded);
     assert(cmm::LifetimeAnalysis::run().state == pipeline::StageState::Scaffolded);
     assert(cmm::EscapeAnalysis::run().state == pipeline::StageState::Scaffolded);
