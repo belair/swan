@@ -357,6 +357,9 @@ LoweringResult Lowering::apply(const mir::Module& mirModule, const Plan& plan,
         std::size_t sourceIndex{0};
         ir::ValueId result{ir::InvalidValue};
         std::size_t size{0};
+        bool needsDrop{false};
+        ir::Type type;
+        ir::SymbolId storageSymbol{ir::InvalidSymbol};
     };
     std::unordered_map<std::string,
         std::unordered_map<mir::BlockId, std::vector<Insertion>>> insertions;
@@ -412,10 +415,11 @@ LoweringResult Lowering::apply(const mir::Module& mirModule, const Plan& plan,
                     }
                     heapAllocations.push_back({
                         function.name, block.id, statement.sourceIndex,
-                        local.sourceValue, localFacts.size
+                        local.sourceValue, localFacts.size, localFacts.needsDrop,
+                        storageType(mirModule, local), local.symbol
                     });
                     foundAllocation = true;
-                    requiredRuntimeFunctions.insert("__swan_alloc");
+                    requiredRuntimeFunctions.insert("__swan_allocate");
                     break;
                 }
                 if (foundAllocation) break;
@@ -582,18 +586,20 @@ LoweringResult Lowering::apply(const mir::Module& mirModule, const Plan& plan,
     for (const auto& runtimeName : requiredRuntimeFunctions) {
         auto existing = std::find_if(irModule.functions.begin(), irModule.functions.end(),
             [&](const ir::Function& function) { return function.name == runtimeName; });
-        const bool allocator = runtimeName == "__swan_alloc";
+        const bool allocator = runtimeName == "__swan_allocate";
         const ir::Type expectedReturn = allocator
             ? ir::Type{ir::TypeKind::Pointer, "ptr"}
             : ir::Type{ir::TypeKind::Void, "void"};
         const ir::Type expectedParameter = allocator
             ? ir::Type{ir::TypeKind::Int, "i64"}
             : ir::Type{ir::TypeKind::Pointer, "ptr"};
+        const std::size_t expectedParameterCount = allocator ? 2 : 1;
         if (existing != irModule.functions.end()) {
             if (!existing->external || !existing->blocks.empty() ||
                 existing->returnType.kind != expectedReturn.kind ||
-                existing->parameters.size() != 1 ||
-                existing->parameters.front().type.kind != expectedParameter.kind) {
+                existing->parameters.size() != expectedParameterCount ||
+                existing->parameters.front().type.kind != expectedParameter.kind ||
+                (allocator && existing->parameters[1].type.kind != ir::TypeKind::Pointer)) {
                 result.diagnostics.push_back({"reserved CMM runtime symbol has an incompatible declaration: " +
                                               runtimeName, runtimeName});
                 continue;
@@ -616,14 +622,17 @@ LoweringResult Lowering::apply(const mir::Module& mirModule, const Plan& plan,
         runtime.parameters.push_back({
             1, ir::InvalidSymbol, allocator ? "size" : "object", expectedParameter
         });
+        if (allocator) runtime.parameters.push_back(
+            {2, ir::InvalidSymbol, "destroy", {ir::TypeKind::Pointer, "ptr"}}
+        );
         runtimeSymbols.emplace(runtimeName, runtime.symbol);
         irModule.functions.push_back(std::move(runtime));
     }
     if (!result.diagnostics.empty()) return result;
 
-    const auto allocatorSymbol = runtimeSymbols.find("__swan_alloc");
+    const auto allocatorSymbol = runtimeSymbols.find("__swan_allocate");
     if (!heapAllocations.empty() && allocatorSymbol == runtimeSymbols.end()) {
-        result.diagnostics.push_back({"heap storage has no __swan_alloc runtime declaration", {}});
+        result.diagnostics.push_back({"heap storage has no __swan_allocate runtime declaration", {}});
         return result;
     }
     for (const auto& allocation : heapAllocations) {
