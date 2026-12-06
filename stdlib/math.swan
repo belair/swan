@@ -50,3 +50,56 @@ fn sum(values Array<Int>) -> Int
     for value in values
         total = total + value
     return total
+
+fn absFloat(value Float) -> Float
+    if value < 0.0
+        return -value
+    return value
+
+fn minFloat(left Float, right Float) -> Float
+    if left < right
+        return left
+    return right
+
+fn maxFloat(left Float, right Float) -> Float
+    if left > right
+        return left
+    return right
+
+fn clampFloat(value Float, lower Float, upper Float) -> Float
+    if value < lower
+        return lower
+    if value > upper
+        return upper
+    return value
+
+fn sqrt(value Float) -> Float
+    if value <= 0.0
+        return 0.0
+    var estimate Float = value
+    var iteration Int = 0
+    while iteration < 32
+        estimate = (estimate + value / estimate) / 2.0
+        iteration = iteration + 1
+    return estimate
+
+fn powFloat(base Float, exponent Int) -> Float
+    if exponent < 0
+        return 1.0 / powFloat(base, -exponent)
+    var result Float = 1.0
+    var index Int = 0
+    while index < exponent
+        result = result * base
+        index = index + 1
+    return result
+
+fn sumFloat(values Array<Float>) -> Float
+    var total Float = 0.0
+    for value in values
+        total = total + value
+    return total
+
+fn mean(values Array<Float>) -> Float
+    if values.count == 0
+        return 0.0
+    return sumFloat(values) / values.count
