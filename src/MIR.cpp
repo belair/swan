@@ -317,15 +317,68 @@ std::vector<Diagnostic> Verifier::verify(const Module& module) {
                     error("statement or terminator references an unknown local", function, block.id, id);
             };
             for (const auto& statement : block.statements) {
-                if (statement.kind == StatementKind::Assign) checkLocal(statement.destination);
+                if (statement.kind == StatementKind::Assign) {
+                    checkLocal(statement.destination);
+                    if (!statement.destination)
+                        error("assignment has no destination local", function, block.id);
+                    const auto* destination = function.local(statement.destination);
+                    if (destination &&
+                        (destination->type.kind != statement.type.kind ||
+                         destination->type.name != statement.type.name))
+                        error("assignment type does not match destination local", function,
+                              block.id, statement.destination);
+                } else if (statement.destination) {
+                    error("non-assignment statement defines a destination local", function,
+                          block.id, statement.destination);
+                }
                 for (LocalId operand : statement.operands) checkLocal(operand);
+
+                std::size_t expected = std::numeric_limits<std::size_t>::max();
+                switch (statement.sourceOpcode) {
+                case ir::Opcode::Constant:
+                case ir::Opcode::Allocate:
+                case ir::Opcode::FunctionReference:
+                    expected = 0; break;
+                case ir::Opcode::Load:
+                case ir::Opcode::Unary:
+                case ir::Opcode::GetMember:
+                case ir::Opcode::GetIndex:
+                case ir::Opcode::IteratorBegin:
+                case ir::Opcode::IteratorHasNext:
+                case ir::Opcode::IteratorNext:
+                case ir::Opcode::TaskGet:
+                    expected = 1; break;
+                case ir::Opcode::Store:
+                case ir::Opcode::Binary:
+                case ir::Opcode::SetMember:
+                case ir::Opcode::SetIndex:
+                    expected = 2; break;
+                case ir::Opcode::ArrayConstruct:
+                case ir::Opcode::EnumConstruct:
+                case ir::Opcode::TaskConstruct:
+                case ir::Opcode::Call:
+                case ir::Opcode::IndirectCall:
+                    break;
+                }
+                if (expected != std::numeric_limits<std::size_t>::max() &&
+                    statement.operands.size() != expected)
+                    error("instruction operand count is invalid for its opcode", function,
+                          block.id, statement.destination);
             }
             checkLocal(block.terminator.condition);
             checkLocal(block.terminator.returnValue);
             checkLocal(block.terminator.callDestination);
             for (LocalId arg : block.terminator.callArguments) checkLocal(arg);
-            if (block.terminator.kind == TerminatorKind::Switch && !block.terminator.condition)
-                error("switch terminator has no condition local", function, block.id);
+            if (block.terminator.kind == TerminatorKind::Switch) {
+                if (!block.terminator.condition)
+                    error("switch terminator has no condition local", function, block.id);
+                else {
+                    const auto* condition = function.local(block.terminator.condition);
+                    if (condition && condition->type.kind != ir::TypeKind::Bool)
+                        error("switch condition local is not boolean", function, block.id,
+                              block.terminator.condition);
+                }
+            }
             if (block.terminator.kind == TerminatorKind::Return &&
                 function.returnType.kind != ir::TypeKind::Void &&
                 function.returnType.kind != ir::TypeKind::Unknown &&
@@ -335,6 +388,16 @@ std::vector<Diagnostic> Verifier::verify(const Module& module) {
                 function.returnType.kind == ir::TypeKind::Void &&
                 block.terminator.returnValue)
                 error("void function returns a value", function, block.id, block.terminator.returnValue);
+            if (block.terminator.kind == TerminatorKind::Return && block.terminator.returnValue) {
+                const auto* returned = function.local(block.terminator.returnValue);
+                if (returned && function.returnType.kind != ir::TypeKind::Unknown &&
+                    (returned->type.kind != function.returnType.kind ||
+                     returned->type.name != function.returnType.name))
+                    error("return local type does not match function return type", function,
+                          block.id, block.terminator.returnValue);
+            }
+            if (block.terminator.kind == TerminatorKind::Call && block.terminator.callee.empty())
+                error("call terminator has no callee", function, block.id);
         }
     }
     return errors;
