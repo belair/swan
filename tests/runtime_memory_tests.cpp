@@ -61,6 +61,25 @@ int main() {
     for (auto& worker : workers) worker.join();
     __swan_release(shared);
 
+    // Concurrent independent allocation lifetimes exercise registry sharding,
+    // not only contention on one shared object's reference counter.
+    workers.clear();
+    constexpr int allocationsPerThread = 2500;
+    for (int t = 0; t < threadCount; ++t) {
+        workers.emplace_back([] {
+            for (int i = 0; i < allocationsPerThread; ++i) {
+                void* item = __swan_allocate(
+                    static_cast<std::uint64_t>((i % 64) + 1), nullptr
+                );
+                assert(item);
+                __swan_retain(item);
+                __swan_release(item);
+                __swan_release(item);
+            }
+        });
+    }
+    for (auto& worker : workers) worker.join();
+
     // Allocation/release churn catches leaks and runaway live-byte accounting.
     __swan_memory_stats_reset_peak();
     for (int i = 0; i < 20000; ++i) {
