@@ -279,8 +279,8 @@ void LifetimeBoundaryPlanner::run(const mir::Module& module, Plan& plan) {
                                   item->storage != StorageKind::AsyncFrame)) return;
                     const auto* declaration = function.local(local);
                     if (declaration && declaration->storageAddress &&
-                        item->ownership == OwnershipKind::Owned &&
-                        item->storageInitialized && item->escape == EscapeKind::None)
+                        item->needsDrop && item->storageInitialized &&
+                        item->escape == EscapeKind::None)
                         addOperation(plan, function, block.id, index + 1, local,
                                      InternalOperationKind::Destroy, statement.sourceIndex + 1);
                     addOperation(plan, function, block.id, index + 1, local,
