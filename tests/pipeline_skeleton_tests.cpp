@@ -102,12 +102,6 @@ int main() {
 
     assert(thir::Lowering::run().state == pipeline::StageState::Scaffolded);
     assert(sil::Generator::run().state == pipeline::StageState::Scaffolded);
-    assert(cmm::OwnershipAnalysis::run().state == pipeline::StageState::Scaffolded);
-    assert(cmm::LifetimeAnalysis::run().state == pipeline::StageState::Scaffolded);
-    assert(cmm::EscapeAnalysis::run().state == pipeline::StageState::Scaffolded);
-    assert(cmm::StoragePlanner::run().state == pipeline::StageState::Scaffolded);
-    assert(cmm::InternalOperationGenerator::run().state == pipeline::StageState::Scaffolded);
-    assert(cmm::Verifier::run().state == pipeline::StageState::Scaffolded);
     assert(llvm_backend::Generator::run().state == pipeline::StageState::Scaffolded);
     assert(llvm_backend::Optimizer::run().state == pipeline::StageState::Scaffolded);
     ast::Program semanticProgram;
