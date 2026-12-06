@@ -13,36 +13,26 @@ permissions:
 
 jobs:
   pi-pattern-search:
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
 
       - name: Install LLVM toolchain
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes clang cmake ninja-build llvm-dev lld
+        run: sudo apt-get update && sudo apt-get install --yes clang cmake ninja-build llvm-dev lld
 
       - name: Install pi digit generator
         run: python3 -m pip install --user --break-system-packages mpmath
 
       - name: Configure Swan
-        run: >-
-          cmake -S . -B build -G Ninja
-          -DCMAKE_C_COMPILER=clang
-          -DCMAKE_CXX_COMPILER=clang++
-          -DCMAKE_BUILD_TYPE=Release
+        run: cmake -S . -B build -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Release
 
       - name: Build Swan compiler and runtime
         run: cmake --build build --target swanc --parallel 2
 
       - name: Search 1,000,000 digits of pi with Swan
-        run: >-
-          python3 benchmarks/pi_search.py
-          --compiler ./build/swanc
-          --output build/pi-search-results
-          --runs 5
+        run: python3 benchmarks/pi_search.py --compiler ./build/swanc --output build/pi-search-results --runs 5
 
       - name: Upload benchmark result
         uses: actions/upload-artifact@v4
