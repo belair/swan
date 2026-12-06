@@ -50,8 +50,8 @@ pipeline::StageResult Optimizer::run(LLVMModuleResult& result, unsigned optimiza
         stage.diagnostics.emplace_back("LLVM target initialization failed before optimization");
         return stage;
     }
-#if LLVM_VERSION_MAJOR >= 18
-    const std::string moduleTargetTriple = result.module->getTargetTriple();
+#if LLVM_VERSION_MAJOR >= 21
+    const std::string moduleTargetTriple = result.module->getTargetTriple().str();
 #else
     const std::string moduleTargetTriple = result.module->getTargetTriple();
 #endif
@@ -68,10 +68,10 @@ pipeline::StageResult Optimizer::run(LLVMModuleResult& result, unsigned optimiza
         return stage;
     }
     llvm::TargetOptions targetOptions;
-#if LLVM_VERSION_MAJOR >= 18
+#if LLVM_VERSION_MAJOR >= 21
     std::unique_ptr<llvm::TargetMachine> optimizationTarget(
         selectedTarget->createTargetMachine(
-            targetTriple,
+            llvm::Triple(targetTriple),
             targetTriple == llvm::sys::getDefaultTargetTriple()
                 ? llvm::sys::getHostCPUName().str() : "generic",
             "", targetOptions,
@@ -96,8 +96,8 @@ pipeline::StageResult Optimizer::run(LLVMModuleResult& result, unsigned optimiza
         );
         return stage;
     }
-#if LLVM_VERSION_MAJOR >= 18
-    result.module->setTargetTriple(targetTriple);
+#if LLVM_VERSION_MAJOR >= 21
+    result.module->setTargetTriple(llvm::Triple(targetTriple));
 #else
     result.module->setTargetTriple(targetTriple);
 #endif
@@ -212,7 +212,11 @@ pipeline::StageResult TargetCodeGenerator::run(
             : std::nullopt;
     std::unique_ptr<llvm::TargetMachine> targetMachine(
         target->createTargetMachine(
-            triple,
+#if LLVM_VERSION_MAJOR >= 21
+            targetTriple, 
+#else
+            triple, 
+#endif
             cpu.empty()
                 ? (triple == llvm::sys::getDefaultTargetTriple()
                     ? llvm::sys::getHostCPUName().str() : "generic")
@@ -244,8 +248,8 @@ pipeline::StageResult TargetCodeGenerator::run(
         return stage;
     }
 
-#if LLVM_VERSION_MAJOR >= 18
-    result.module->setTargetTriple(triple);
+#if LLVM_VERSION_MAJOR >= 21
+    result.module->setTargetTriple(targetTriple);
 #else
     result.module->setTargetTriple(triple);
 #endif
