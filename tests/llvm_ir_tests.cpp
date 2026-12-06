@@ -295,6 +295,25 @@ int main() {
     assert(arrayGenerated.module->getFunction("__swan_iterator_has_next"));
     assert(arrayGenerated.module->getFunction("__swan_iterator_next"));
 
+    ir::Instruction stringElement;
+    stringElement.opcode = ir::Opcode::Constant;
+    stringElement.result = 10;
+    stringElement.type = {ir::TypeKind::String, "string"};
+    stringElement.text = "managed";
+    arrayEntry.instructions.insert(arrayEntry.instructions.end() - 1, stringElement);
+    ir::Instruction stringArray;
+    stringArray.opcode = ir::Opcode::ArrayConstruct;
+    stringArray.result = 11;
+    stringArray.type = {ir::TypeKind::Array, "string"};
+    stringArray.operands = {10};
+    arrayEntry.instructions.insert(arrayEntry.instructions.end() - 1, stringArray);
+    arrayMain.blocks.front() = arrayEntry;
+    arraySource.functions.front() = arrayMain;
+    auto pointerArrayGenerated = llvm_backend::IRGenerator{}.generate(arraySource);
+    assert(pointerArrayGenerated.ok());
+    assert(pointerArrayGenerated.module->getFunction("__swan_retain"));
+    assert(pointerArrayGenerated.module->getFunction("__swan_release"));
+
     ir::Module indirectSource;
     semantic::SymbolInfo targetSymbol;
     targetSymbol.id = 20;
