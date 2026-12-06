@@ -2,6 +2,9 @@
 #include "basicc/pipeline/Stages.hpp"
 
 #include <algorithm>
+#include <cerrno>
+#include <climits>
+#include <cstdlib>
 #include <deque>
 #include <limits>
 #include <set>
@@ -208,6 +211,104 @@ struct FunctionBuilder {
         }
     }
 };
+
+struct ConstantValue {
+    Type type;
+    std::string literal;
+};
+
+bool parseInteger(const std::string& text, long long& value) {
+    if (text.empty()) return false;
+    char* end = nullptr;
+    errno = 0;
+    value = std::strtoll(text.c_str(), &end, 10);
+    return errno != ERANGE && end == text.c_str() + text.size();
+}
+
+bool foldStatement(Statement& statement,
+                   const std::unordered_map<LocalId, ConstantValue>& constants,
+                   std::string& literal) {
+    if (statement.mayTrap || statement.kind != StatementKind::Assign ||
+        !statement.destination) return false;
+
+    if (statement.sourceOpcode == ir::Opcode::Unary && statement.operands.size() == 1) {
+        auto found = constants.find(statement.operands[0]);
+        if (found == constants.end() || found->second.type.kind != statement.type.kind)
+            return false;
+        if (statement.type.kind == ir::TypeKind::Int) {
+            long long value = 0;
+            if (!parseInteger(found->second.literal, value)) return false;
+            if (statement.operation == "+") literal = std::to_string(value);
+            else if (statement.operation == "-") {
+                if (value == LLONG_MIN) return false;
+                literal = std::to_string(-value);
+            } else return false;
+            return true;
+        }
+        if (statement.type.kind == ir::TypeKind::Bool && statement.operation == "!") {
+            if (found->second.literal == "true" || found->second.literal == "1")
+                literal = "false";
+            else if (found->second.literal == "false" || found->second.literal == "0")
+                literal = "true";
+            else return false;
+            return true;
+        }
+        return false;
+    }
+
+    if (statement.sourceOpcode != ir::Opcode::Binary || statement.operands.size() != 2)
+        return false;
+    auto left = constants.find(statement.operands[0]);
+    auto right = constants.find(statement.operands[1]);
+    if (left == constants.end() || right == constants.end() ||
+        left->second.type.kind != right->second.type.kind) return false;
+
+    const std::string& op = statement.operation;
+    const bool comparison = op == "==" || op == "!=" || op == "<" ||
+                            op == "<=" || op == ">" || op == ">=";
+    if (left->second.type.kind == ir::TypeKind::Bool) {
+        if (statement.type.kind != ir::TypeKind::Bool) return false;
+        auto boolean = [](const std::string& value, bool& out) {
+            if (value == "true" || value == "1") { out = true; return true; }
+            if (value == "false" || value == "0") { out = false; return true; }
+            return false;
+        };
+        bool a = false, b = false;
+        if (!boolean(left->second.literal, a) || !boolean(right->second.literal, b))
+            return false;
+        if (op == "&&" || op == "and") literal = (a && b) ? "true" : "false";
+        else if (op == "||" || op == "or") literal = (a || b) ? "true" : "false";
+        else if (op == "^^") literal = (a != b) ? "true" : "false";
+        else if (op == "==") literal = (a == b) ? "true" : "false";
+        else if (op == "!=") literal = (a != b) ? "true" : "false";
+        else return false;
+        return true;
+    }
+
+    if (left->second.type.kind != ir::TypeKind::Int) return false;
+    long long a = 0, b = 0, value = 0;
+    if (!parseInteger(left->second.literal, a) ||
+        !parseInteger(right->second.literal, b)) return false;
+
+    if (comparison) {
+        if (statement.type.kind != ir::TypeKind::Bool) return false;
+        const bool result = op == "==" ? a == b : op == "!=" ? a != b :
+                            op == "<" ? a < b : op == "<=" ? a <= b :
+                            op == ">" ? a > b : a >= b;
+        literal = result ? "true" : "false";
+        return true;
+    }
+    if (statement.type.kind != ir::TypeKind::Int) return false;
+    if (op == "+") { if (__builtin_add_overflow(a, b, &value)) return false; }
+    else if (op == "-") { if (__builtin_sub_overflow(a, b, &value)) return false; }
+    else if (op == "*") { if (__builtin_mul_overflow(a, b, &value)) return false; }
+    else if (op == "/" || op == "%") {
+        if (!b || (a == LLONG_MIN && b == -1)) return false;
+        value = op == "/" ? a / b : a % b;
+    } else return false;
+    literal = std::to_string(value);
+    return true;
+}
 
 std::vector<BlockId> successors(const BasicBlock& block) {
     switch (block.terminator.kind) {
@@ -476,50 +577,109 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
             return result;
         }
     }
+
     for (auto& function : module.functions) {
         if (function.external || function.blocks.empty()) continue;
-        ++result.statistics.passesExecuted;
-        const auto analysis = DataflowAnalysis::run(function);
-        if (!analysis.ok()) {
-            result.diagnostics.insert(result.diagnostics.end(),
-                                      analysis.diagnostics.begin(), analysis.diagnostics.end());
-            continue;
-        }
-        std::unordered_set<BlockId> reachable(analysis.reachableBlocks.begin(),
-                                               analysis.reachableBlocks.end());
-        const auto oldBlocks = function.blocks.size();
-        function.blocks.erase(std::remove_if(function.blocks.begin(), function.blocks.end(),
-            [&](const BasicBlock& block) { return !reachable.count(block.id); }), function.blocks.end());
-        result.statistics.blocksRemoved += oldBlocks - function.blocks.size();
+        bool changed = true;
+        while (changed) {
+            changed = false;
+            ++result.statistics.passesExecuted;
 
-        for (auto& block : function.blocks) {
-            std::unordered_set<LocalId> needed;
-            auto facts = std::find_if(analysis.blocks.begin(), analysis.blocks.end(),
-                [&](const BlockDataflow& item) { return item.block == block.id; });
-            if (facts != analysis.blocks.end())
-                needed.insert(facts->liveOut.begin(), facts->liveOut.end());
-            if (block.terminator.condition) needed.insert(block.terminator.condition);
-            if (block.terminator.returnValue) needed.insert(block.terminator.returnValue);
-            for (LocalId arg : block.terminator.callArguments) needed.insert(arg);
-            for (auto it = block.statements.rbegin(); it != block.statements.rend(); ++it) {
-                const bool defines = it->kind == StatementKind::Assign && it->destination;
-                const bool observable = it->sideEffect || it->mayTrap || it->kind == StatementKind::Evaluate;
-                const bool keep = observable || !defines || needed.count(it->destination);
-                if (!keep) {
-                    it->kind = StatementKind::Nop;
-                    it->operands.clear();
-                    ++result.statistics.statementsRemoved;
-                } else {
-                    if (defines) needed.erase(it->destination);
-                    needed.insert(it->operands.begin(), it->operands.end());
+            // Forward constant propagation within each block. Constants are
+            // invalidated by every non-constant write to the same local.
+            for (auto& block : function.blocks) {
+                std::unordered_map<LocalId, ConstantValue> constants;
+                for (auto& statement : block.statements) {
+                    std::string folded;
+                    if (foldStatement(statement, constants, folded)) {
+                        statement.sourceOpcode = ir::Opcode::Constant;
+                        statement.operation = std::move(folded);
+                        statement.operands.clear();
+                        statement.sideEffect = false;
+                        statement.mayTrap = false;
+                        ++result.statistics.constantsFolded;
+                        changed = true;
+                    }
+                    if (statement.kind != StatementKind::Assign || !statement.destination)
+                        continue;
+                    if (statement.sourceOpcode == ir::Opcode::Constant) {
+                        constants[statement.destination] = {statement.type, statement.operation};
+                    } else {
+                        constants.erase(statement.destination);
+                    }
+                }
+
+                if (block.terminator.kind == TerminatorKind::Switch &&
+                    block.terminator.condition) {
+                    auto condition = constants.find(block.terminator.condition);
+                    if (condition != constants.end() &&
+                        condition->second.type.kind == ir::TypeKind::Bool) {
+                        const auto& literal = condition->second.literal;
+                        if (literal == "true" || literal == "false" ||
+                            literal == "1" || literal == "0") {
+                            const bool takeFirst = literal == "true" || literal == "1";
+                            block.terminator.kind = TerminatorKind::Goto;
+                            block.terminator.target = takeFirst
+                                ? block.terminator.target : block.terminator.otherwise;
+                            block.terminator.otherwise = InvalidBlock;
+                            block.terminator.condition = InvalidLocal;
+                            ++result.statistics.branchesFolded;
+                            changed = true;
+                        }
+                    }
                 }
             }
-            block.statements.erase(std::remove_if(block.statements.begin(), block.statements.end(),
-                [](const Statement& statement) { return statement.kind == StatementKind::Nop; }),
-                block.statements.end());
+
+            const auto analysis = DataflowAnalysis::run(function);
+            if (!analysis.ok()) {
+                result.diagnostics.insert(result.diagnostics.end(),
+                                          analysis.diagnostics.begin(), analysis.diagnostics.end());
+                break;
+            }
+            std::unordered_set<BlockId> reachable(analysis.reachableBlocks.begin(),
+                                                   analysis.reachableBlocks.end());
+            const auto oldBlocks = function.blocks.size();
+            function.blocks.erase(std::remove_if(function.blocks.begin(), function.blocks.end(),
+                [&](const BasicBlock& block) { return !reachable.count(block.id); }),
+                function.blocks.end());
+            const auto removedBlocks = oldBlocks - function.blocks.size();
+            result.statistics.blocksRemoved += removedBlocks;
+            if (removedBlocks) changed = true;
+
+            for (auto& block : function.blocks) {
+                std::unordered_set<LocalId> needed;
+                auto facts = std::find_if(analysis.blocks.begin(), analysis.blocks.end(),
+                    [&](const BlockDataflow& item) { return item.block == block.id; });
+                if (facts != analysis.blocks.end())
+                    needed.insert(facts->liveOut.begin(), facts->liveOut.end());
+                if (block.terminator.condition) needed.insert(block.terminator.condition);
+                if (block.terminator.returnValue) needed.insert(block.terminator.returnValue);
+                for (LocalId arg : block.terminator.callArguments) needed.insert(arg);
+
+                for (auto it = block.statements.rbegin(); it != block.statements.rend(); ++it) {
+                    const bool defines = it->kind == StatementKind::Assign && it->destination;
+                    const bool observable = it->sideEffect || it->mayTrap ||
+                                            it->kind == StatementKind::Evaluate;
+                    const bool keep = observable || !defines || needed.count(it->destination);
+                    if (!keep) {
+                        it->kind = StatementKind::Nop;
+                        it->operands.clear();
+                        ++result.statistics.statementsRemoved;
+                        changed = true;
+                    } else {
+                        if (defines) needed.erase(it->destination);
+                        needed.insert(it->operands.begin(), it->operands.end());
+                    }
+                }
+                block.statements.erase(std::remove_if(block.statements.begin(), block.statements.end(),
+                    [](const Statement& statement) { return statement.kind == StatementKind::Nop; }),
+                    block.statements.end());
+            }
         }
     }
-    result.diagnostics = Verifier::verify(module);
+
+    if (result.diagnostics.empty())
+        result.diagnostics = Verifier::verify(module);
     return result;
 }
 
