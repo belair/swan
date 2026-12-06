@@ -181,7 +181,7 @@ int main() {
     ownedFunction.name = "owned_lifetime";
     ownedFunction.returnType = {ir::TypeKind::Void, "void"};
     ownedFunction.locals.push_back(
-        {1, "message", {ir::TypeKind::String, "String"}, false, true, ir::InvalidSymbol});
+        {1, "items", {ir::TypeKind::Array, "Array<Int>"}, false, true, ir::InvalidSymbol});
     ownedFunction.nextLocal = 2;
     mir::BasicBlock ownedEntry;
     ownedEntry.id = 1;
@@ -189,9 +189,9 @@ int main() {
     mir::Statement stringValue;
     stringValue.kind = mir::StatementKind::Assign;
     stringValue.destination = 1;
-    stringValue.sourceOpcode = ir::Opcode::Constant;
-    stringValue.type = {ir::TypeKind::String, "String"};
-    stringValue.operation = "hello";
+    stringValue.sourceOpcode = ir::Opcode::ArrayConstruct;
+    stringValue.type = {ir::TypeKind::Array, "Array<Int>"};
+    stringValue.operation = "array";
     ownedEntry.statements.push_back(stringValue);
     mir::Statement consume;
     consume.kind = mir::StatementKind::Evaluate;
