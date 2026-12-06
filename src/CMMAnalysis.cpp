@@ -112,6 +112,7 @@ OwnershipKind ownershipOf(const mir::Module& module, const mir::LocalDecl& local
     case ir::TypeKind::Iterator:
         return OwnershipKind::Owned;
     case ir::TypeKind::Pointer:
+        if (local.argument) return OwnershipKind::Borrowed;
         if (local.originOpcode == ir::Opcode::Call ||
             local.originOpcode == ir::Opcode::IndirectCall)
             return OwnershipKind::Owned;
