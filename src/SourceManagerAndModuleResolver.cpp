@@ -92,7 +92,12 @@ std::string ModuleResolver::normalizeModuleName(const std::string& input) {
     for (char ch : input) {
         name.push_back(ch == '\\' ? '/' : ch);
     }
-    while (name.compare(0, 2, "./") == 0) name.erase(0, 2);
+    std::size_t prefix = 0;
+    while (prefix + 1 < name.size() &&
+           name[prefix] == '.' && name[prefix + 1] == '/') {
+        prefix += 2;
+    }
+    if (prefix != 0) name.erase(0, prefix);
     if (name.size() >= 5 &&
         name.compare(name.size() - 5, 5, ".swan") == 0) {
         name.resize(name.size() - 5);
