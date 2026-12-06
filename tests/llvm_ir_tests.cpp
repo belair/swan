@@ -622,6 +622,67 @@ int main() {
     assert(payloadEnumGenerated.module->getFunction("__swan_enum_new"));
     assert(payloadEnumGenerated.module->getFunction("__swan_enum_equal"));
 
+    ir::Module overloadSource;
+    ir::Function integerOverload;
+    integerOverload.symbol = 101;
+    integerOverload.name = "convert";
+    integerOverload.returnType = {ir::TypeKind::Int, "i64"};
+    ir::BasicBlock integerOverloadEntry;
+    integerOverloadEntry.id = 1;
+    integerOverloadEntry.name = "entry";
+    ir::Instruction integerOverloadValue;
+    integerOverloadValue.opcode = ir::Opcode::Constant;
+    integerOverloadValue.result = 1;
+    integerOverloadValue.type = {ir::TypeKind::Int, "i64"};
+    integerOverloadValue.text = "8";
+    integerOverloadEntry.instructions.push_back(integerOverloadValue);
+    integerOverloadEntry.terminator.kind = ir::Terminator::Kind::Return;
+    integerOverloadEntry.terminator.value = 1;
+    integerOverload.blocks.push_back(integerOverloadEntry);
+    overloadSource.functions.push_back(integerOverload);
+
+    ir::Function floatOverload;
+    floatOverload.symbol = 102;
+    floatOverload.name = "convert";
+    floatOverload.returnType = {ir::TypeKind::Float, "f64"};
+    ir::BasicBlock floatOverloadEntry;
+    floatOverloadEntry.id = 2;
+    floatOverloadEntry.name = "entry";
+    ir::Instruction floatOverloadValue;
+    floatOverloadValue.opcode = ir::Opcode::Constant;
+    floatOverloadValue.result = 2;
+    floatOverloadValue.type = {ir::TypeKind::Float, "f64"};
+    floatOverloadValue.text = "8.5";
+    floatOverloadEntry.instructions.push_back(floatOverloadValue);
+    floatOverloadEntry.terminator.kind = ir::Terminator::Kind::Return;
+    floatOverloadEntry.terminator.value = 2;
+    floatOverload.blocks.push_back(floatOverloadEntry);
+    overloadSource.functions.push_back(floatOverload);
+
+    ir::Function overloadCaller;
+    overloadCaller.name = "call_integer_convert";
+    overloadCaller.returnType = {ir::TypeKind::Int, "i64"};
+    ir::BasicBlock overloadCallerEntry;
+    overloadCallerEntry.id = 3;
+    overloadCallerEntry.name = "entry";
+    ir::Instruction callIntegerOverload;
+    callIntegerOverload.opcode = ir::Opcode::Call;
+    callIntegerOverload.result = 3;
+    callIntegerOverload.type = {ir::TypeKind::Int, "i64"};
+    callIntegerOverload.symbol = 101;
+    callIntegerOverload.text = "convert";
+    overloadCallerEntry.instructions.push_back(callIntegerOverload);
+    overloadCallerEntry.terminator.kind = ir::Terminator::Kind::Return;
+    overloadCallerEntry.terminator.value = 3;
+    overloadCaller.blocks.push_back(overloadCallerEntry);
+    overloadSource.functions.push_back(overloadCaller);
+
+    auto overloadGenerated = llvm_backend::IRGenerator{}.generate(overloadSource);
+    assert(overloadGenerated.ok());
+    assert(overloadGenerated.module->getFunction("convert$overload$101"));
+    assert(overloadGenerated.module->getFunction("convert$overload$102"));
+    assert(overloadGenerated.module->getFunction("call_integer_convert"));
+
     ir::Module invalidAsync = source;
     invalidAsync.functions.front().isAsync = true;
     const auto rejectedAsync = llvm_backend::IRGenerator{}.generate(invalidAsync);
