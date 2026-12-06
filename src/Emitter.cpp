@@ -1,6 +1,8 @@
 #include "basicc/pipeline/Stages.hpp"
 #include "basicc/llvm/LLVMIR.hpp"
 
+#include <atomic>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <limits>
@@ -35,7 +37,12 @@ pipeline::StageResult writeArtifact(const std::string& outputPath,
         if (error) return failure("cannot create artifact directory: " + error.message());
     }
 
-    const std::filesystem::path temporary(outputPath + ".tmp");
+    static std::atomic<std::uint64_t> temporarySequence{0};
+    const auto nonce = std::chrono::steady_clock::now().time_since_epoch().count();
+    const std::string suffix = ".tmp." + std::to_string(nonce) + "." +
+        std::to_string(temporarySequence.fetch_add(1, std::memory_order_relaxed));
+    const std::filesystem::path temporary(outputPath + suffix);
+    const std::filesystem::path backup(outputPath + suffix + ".backup");
     {
         std::ofstream stream(temporary, std::ios::binary | std::ios::trunc);
         if (!stream) return failure("cannot open temporary artifact '" + temporary.string() + "'");
@@ -50,16 +57,35 @@ pipeline::StageResult writeArtifact(const std::string& outputPath,
 
     std::filesystem::rename(temporary, destination, error);
     if (error) {
-        // Windows does not replace an existing destination during rename.
-        std::error_code removeError;
-        std::filesystem::remove(destination, removeError);
+        // Preserve the previous artifact while retrying replacement on platforms
+        // whose rename operation cannot overwrite an existing destination.
+        std::error_code backupError;
+        const bool destinationExists = std::filesystem::exists(destination, backupError) &&
+                                       !backupError;
+        if (destinationExists)
+            std::filesystem::rename(destination, backup, backupError);
+        if (backupError) {
+            std::error_code cleanupError;
+            std::filesystem::remove(temporary, cleanupError);
+            return failure("cannot preserve existing artifact '" + outputPath +
+                           "': " + backupError.message());
+        }
+
         error.clear();
         std::filesystem::rename(temporary, destination, error);
-    }
-    if (error) {
-        std::error_code removeError;
-        std::filesystem::remove(temporary, removeError);
-        return failure("cannot finalize artifact '" + outputPath + "': " + error.message());
+        if (error) {
+            if (destinationExists) {
+                std::error_code restoreError;
+                std::filesystem::rename(backup, destination, restoreError);
+            }
+            std::error_code cleanupError;
+            std::filesystem::remove(temporary, cleanupError);
+            return failure("cannot finalize artifact '" + outputPath + "': " + error.message());
+        }
+        if (destinationExists) {
+            std::error_code cleanupError;
+            std::filesystem::remove(backup, cleanupError);
+        }
     }
 
     pipeline::StageResult result;
