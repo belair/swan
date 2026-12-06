@@ -194,8 +194,8 @@ int compileSource(const std::string& filename, const Options& options, const cha
         return 1;
     }
     if (!options.targetTriple.empty()) {
-#if LLVM_VERSION_MAJOR >= 18
-        llvmModule.module->setTargetTriple(options.targetTriple);
+#if LLVM_VERSION_MAJOR >= 21
+        llvmModule.module->setTargetTriple(llvm::Triple(options.targetTriple));
 #else
         llvmModule.module->setTargetTriple(options.targetTriple);
 #endif
