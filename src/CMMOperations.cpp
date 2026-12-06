@@ -351,8 +351,16 @@ LoweringResult Lowering::apply(const mir::Module& mirModule, const Plan& plan,
         std::string runtimeName;
         ir::Instruction instruction;
     };
+    struct HeapAllocation {
+        std::string function;
+        mir::BlockId block{mir::InvalidBlock};
+        std::size_t sourceIndex{0};
+        ir::ValueId result{ir::InvalidValue};
+        std::size_t size{0};
+    };
     std::unordered_map<std::string,
         std::unordered_map<mir::BlockId, std::vector<Insertion>>> insertions;
+    std::vector<HeapAllocation> heapAllocations;
     std::unordered_set<std::string> requiredRuntimeFunctions;
 
     std::uint64_t nextValue = 1;
@@ -378,6 +386,48 @@ LoweringResult Lowering::apply(const mir::Module& mirModule, const Plan& plan,
             {index, runtimeName, std::move(call)});
         requiredRuntimeFunctions.insert(runtimeName);
     };
+
+    for (std::size_t functionIndex = 0;
+         functionIndex < mirModule.functions.size(); ++functionIndex) {
+        const auto& function = mirModule.functions[functionIndex];
+        if (function.external || functionIndex >= plan.analysis.functions.size()) continue;
+        const auto& facts = plan.analysis.functions[functionIndex];
+        for (const auto& local : function.locals) {
+            if (!local.storageAddress || !local.sourceValue ||
+                static_cast<std::size_t>(local.id) > facts.locals.size()) continue;
+            const auto& localFacts = facts.locals[static_cast<std::size_t>(local.id - 1)];
+            if (localFacts.storage != StorageKind::Heap) continue;
+            bool foundAllocation = false;
+            for (const auto& block : function.blocks) {
+                for (const auto& statement : block.statements) {
+                    if (statement.kind != mir::StatementKind::Assign ||
+                        statement.destination != local.id ||
+                        statement.sourceOpcode != ir::Opcode::Allocate) continue;
+                    if (statement.sourceIndex == static_cast<std::size_t>(-1)) {
+                        result.diagnostics.push_back({
+                            "heap allocation is missing its source IR position",
+                            function.name, block.id, local.id
+                        });
+                        continue;
+                    }
+                    heapAllocations.push_back({
+                        function.name, block.id, statement.sourceIndex,
+                        local.sourceValue, localFacts.size
+                    });
+                    foundAllocation = true;
+                    requiredRuntimeFunctions.insert("__swan_alloc");
+                    break;
+                }
+                if (foundAllocation) break;
+            }
+            if (!foundAllocation && result.diagnostics.empty()) {
+                result.diagnostics.push_back({
+                    "heap-planned storage has no corresponding allocate instruction",
+                    function.name, mir::InvalidBlock, local.id
+                });
+            }
+        }
+    }
 
     for (const auto& operation : plan.operations) {
         if (operation.kind == InternalOperationKind::Initialize ||
@@ -530,13 +580,18 @@ LoweringResult Lowering::apply(const mir::Module& mirModule, const Plan& plan,
 
     std::unordered_map<std::string, ir::SymbolId> runtimeSymbols;
     for (const auto& runtimeName : requiredRuntimeFunctions) {
-        auto existing = std::find_if(irModule.functions.begin(), irModule.functions.end(),
-            [&](const ir::Function& function) { return function.name == runtimeName; });
+        const bool allocator = runtimeName == "__swan_alloc";
+        const ir::Type expectedReturn = allocator
+            ? ir::Type{ir::TypeKind::Pointer, "ptr"}
+            : ir::Type{ir::TypeKind::Void, "void"};
+        const ir::Type expectedParameter = allocator
+            ? ir::Type{ir::TypeKind::Int, "i64"}
+            : ir::Type{ir::TypeKind::Pointer, "ptr"};
         if (existing != irModule.functions.end()) {
             if (!existing->external || !existing->blocks.empty() ||
-                existing->returnType.kind != ir::TypeKind::Void ||
+                existing->returnType.kind != expectedReturn.kind ||
                 existing->parameters.size() != 1 ||
-                existing->parameters.front().type.kind != ir::TypeKind::Pointer) {
+                existing->parameters.front().type.kind != expectedParameter.kind) {
                 result.diagnostics.push_back({"reserved CMM runtime symbol has an incompatible declaration: " +
                                               runtimeName, runtimeName});
                 continue;
@@ -554,13 +609,62 @@ LoweringResult Lowering::apply(const mir::Module& mirModule, const Plan& plan,
         ir::Function runtime;
         runtime.symbol = static_cast<ir::SymbolId>(nextSymbol++);
         runtime.name = runtimeName;
-        runtime.returnType = {ir::TypeKind::Void, "void"};
+        runtime.returnType = expectedReturn;
         runtime.external = true;
         runtime.parameters.push_back({
-            1, ir::InvalidSymbol, "object", {ir::TypeKind::Pointer, "ptr"}
+            1, ir::InvalidSymbol, allocator ? "size" : "object", expectedParameter
         });
         runtimeSymbols.emplace(runtimeName, runtime.symbol);
         irModule.functions.push_back(std::move(runtime));
+    }
+    if (!result.diagnostics.empty()) return result;
+
+    const auto allocatorSymbol = runtimeSymbols.find("__swan_alloc");
+    if (!heapAllocations.empty() && allocatorSymbol == runtimeSymbols.end()) {
+        result.diagnostics.push_back({"heap storage has no __swan_alloc runtime declaration", {}});
+        return result;
+    }
+    for (const auto& allocation : heapAllocations) {
+        auto function = std::find_if(irModule.functions.begin(), irModule.functions.end(),
+            [&](const ir::Function& item) { return item.name == allocation.function; });
+        if (function == irModule.functions.end()) {
+            result.diagnostics.push_back({"heap allocation references an unknown IR function",
+                                          allocation.function, allocation.block});
+            continue;
+        }
+        auto block = std::find_if(function->blocks.begin(), function->blocks.end(),
+            [&](const ir::BasicBlock& item) { return item.id == allocation.block; });
+        if (block == function->blocks.end() ||
+            allocation.sourceIndex >= block->instructions.size()) {
+            result.diagnostics.push_back({"heap allocation source position is outside its IR block",
+                                          allocation.function, allocation.block});
+            continue;
+        }
+        auto& original = block->instructions[allocation.sourceIndex];
+        if (original.opcode != ir::Opcode::Allocate || original.result != allocation.result) {
+            result.diagnostics.push_back({"heap allocation no longer matches its source IR instruction",
+                                          allocation.function, allocation.block});
+            continue;
+        }
+        if (nextValue >= static_cast<std::uint64_t>(std::numeric_limits<ir::ValueId>::max())) {
+            result.diagnostics.push_back({"IR value identifier space exhausted during heap allocation lowering",
+                                          allocation.function, allocation.block});
+            continue;
+        }
+        const ir::ValueId sizeValue = static_cast<ir::ValueId>(nextValue++);
+        ir::Instruction sizeConstant;
+        sizeConstant.opcode = ir::Opcode::Constant;
+        sizeConstant.result = sizeValue;
+        sizeConstant.type = {ir::TypeKind::Int, "i64"};
+        sizeConstant.text = std::to_string(allocation.size);
+        insertions[allocation.function][allocation.block].push_back(
+            {allocation.sourceIndex, {}, std::move(sizeConstant)}
+        );
+        original.opcode = ir::Opcode::Call;
+        original.type = {ir::TypeKind::Pointer, "ptr"};
+        original.operands = {sizeValue};
+        original.text = "__swan_alloc";
+        original.symbol = allocatorSymbol->second;
     }
     if (!result.diagnostics.empty()) return result;
 
