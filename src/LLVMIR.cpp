@@ -277,7 +277,11 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
     llvm::Value* v=nullptr;
     switch(i.opcode){
     case ir::Opcode::Constant:v=constant(b,c,i,r.diagnostics);break;
-    case ir::Opcode::Allocate:{const auto* info=symbolInfo(i.symbol);ir::Type t=info?namedType(info->declaredType):ir::Type{};auto* at=lowerType(t);if(!info||!at||at->isVoidTy())fail(r.diagnostics,"Cannot determine declared storage type for '"+i.text+"'",i.location);else {v=b.CreateAlloca(at,nullptr,i.text);storageTypes[v]=at;}break;}
+    case ir::Opcode::Allocate:{const auto* info=symbolInfo(i.symbol);ir::Type t=info?namedType(info->declaredType):ir::Type{};auto* at=lowerType(t);if(!info||!at||at->isVoidTy())fail(r.diagnostics,"Cannot determine declared storage type for '"+i.text+"'",i.location);else {
+      v=b.CreateAlloca(at,nullptr,i.text);
+      storageTypes[v]=at;
+      b.CreateStore(llvm::Constant::getNullValue(at), v);
+     }break;}
     case ir::Opcode::Load:{
      auto* p=op(0);
      ir::Type loadType=i.type;
@@ -315,6 +319,14 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
       llvm::Value* address=p;
       if(address->getType()!=expectedPointer)
        address=b.CreateBitCast(address,expectedPointer,"store.address");
+      if (x->getType()->isPointerTy()) {
+       auto* previous = b.CreateLoad(x->getType(), address, "store.previous");
+       auto* bytePointer = llvm::PointerType::getUnqual(c);
+       auto* release = runtimeFunction("__swan_release", llvm::Type::getVoidTy(c),
+                                        {bytePointer}, i.location);
+       if (release)
+        b.CreateCall(release, {b.CreateBitCast(previous, bytePointer)});
+      }
       b.CreateStore(x,address);
       if (i.symbol != ir::InvalidSymbol && i.operands.size() > 1 &&
           callableTypes.count(i.operands[1]))
@@ -509,6 +521,13 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
       base,llvm::PointerType::getUnqual(aggregateTypes.at(aggregate->name)),i.text+".base"
      );
      auto* address=b.CreateStructGEP(aggregateTypes.at(aggregate->name),structPointer,index,i.text+".addr");
+     if (fieldType->isPointerTy()) {
+      auto* previous = b.CreateLoad(fieldType, address, i.text + ".previous");
+      auto* bytePointer = llvm::PointerType::getUnqual(c);
+      auto* release = runtimeFunction("__swan_release", llvm::Type::getVoidTy(c),
+                                      {bytePointer}, i.location);
+      if (release) b.CreateCall(release, {b.CreateBitCast(previous, bytePointer)});
+     }
      b.CreateStore(value,address);break;
     }
     case ir::Opcode::ArrayConstruct: {
