@@ -25,7 +25,11 @@ public:
     static pipeline::StageResult run();
     static pipeline::StageResult run(const LLVMModuleResult& module);
 };
-class Optimizer { public: static pipeline::StageResult run(); };
+class Optimizer {
+public:
+    static pipeline::StageResult run();
+    static pipeline::StageResult run(LLVMModuleResult& module, unsigned optimizationLevel = 2);
+};
 class TargetCodeGenerator { public: static pipeline::StageResult run(); };
 }
 namespace basicc::linker { class RuntimeResolver { public: static pipeline::StageResult run(); }; class Linker { public: static pipeline::StageResult run(); }; }
