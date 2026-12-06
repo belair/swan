@@ -52,8 +52,12 @@ void InitializationPlanner::run(const mir::Module& module, Plan& plan) {
                         ? InternalOperationKind::Retain : InternalOperationKind::Initialize;
                     addOperation(plan, function, block.id, i + 1, statement.destination, kind);
                 }
-                if (statement.sourceOpcode == ir::Opcode::Store &&
-                    statement.operands.size() >= 2) {
+                const bool writesStorage =
+                    (statement.sourceOpcode == ir::Opcode::Store && statement.operands.size() >= 2) ||
+                    ((statement.sourceOpcode == ir::Opcode::SetMember ||
+                      statement.sourceOpcode == ir::Opcode::SetIndex) &&
+                     !statement.operands.empty());
+                if (writesStorage) {
                     const auto* destination = function.local(statement.operands[0]);
                     if (!destination || !destination->storageAddress ||
                         !initializedStorage.insert(destination->id).second) continue;
