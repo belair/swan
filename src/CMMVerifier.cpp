@@ -120,7 +120,8 @@ std::vector<Diagnostic> Verifier::verify(const mir::Module& module, const Plan& 
         }
         const std::string key = operation.function + ":" + std::to_string(operation.block) + ":" +
             std::to_string(operation.statementIndex) + ":" + std::to_string(operation.local) + ":" +
-            std::to_string(static_cast<int>(operation.kind));
+            std::to_string(static_cast<int>(operation.kind)) + ":" +
+            std::to_string(operation.ordinal);
         if (!operationKeys.insert(key).second)
             report("duplicate compiler-managed internal operation", operation.function,
                    operation.block, operation.local);
