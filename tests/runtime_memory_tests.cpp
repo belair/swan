@@ -80,6 +80,15 @@ int main() {
     __swan_release(pointerArray);
     assert(destroyed == 3);
 
+    int taskValue = 73;
+    void* task = __swan_task_new(&taskValue, sizeof(taskValue), nullptr, nullptr);
+    assert(task != nullptr);
+    int awaitedValue = 0;
+    __swan_task_get(task, &awaitedValue, sizeof(awaitedValue));
+    assert(awaitedValue == taskValue);
+    __swan_task_get(task, nullptr, 0);
+    __swan_release(task);
+
     char* joined = __swan_string_concat("swan", "lang");
     assert(joined != nullptr);
     assert(__swan_string_length(joined) == 8);
