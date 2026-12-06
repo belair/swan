@@ -38,6 +38,8 @@ ir::Type typeByName(const mir::Module& module, const std::string& name) {
 }
 
 ir::Type storageType(const mir::Module& module, const mir::LocalDecl& local) {
+    if (local.originOpcode == ir::Opcode::TaskConstruct)
+        return {ir::TypeKind::Task, "Task<" + local.type.name + ">"};
     if (local.storageAddress && local.symbol != ir::InvalidSymbol) {
         auto symbol = std::find_if(module.symbols.begin(), module.symbols.end(),
             [&](const semantic::SymbolInfo& item) { return item.id == local.symbol; });
