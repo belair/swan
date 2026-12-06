@@ -30,6 +30,13 @@ struct SwanTask {
     void (*release)(void*);
 };
 
+struct SwanEnum {
+    std::uint32_t tag;
+    std::size_t payloadCount;
+    std::uint64_t* payload;
+    std::uint8_t* managed;
+};
+
 void destroyArray(void* object) {
     auto* array = static_cast<SwanArray*>(object);
     if (array->elements && array->release && array->elementSize == sizeof(void*)) {
@@ -39,6 +46,21 @@ void destroyArray(void* object) {
     }
     std::free(array->elements);
     array->elements = nullptr;
+}
+
+void destroyEnum(void* object) {
+    auto* value = static_cast<SwanEnum*>(object);
+    if (value->payload && value->managed) {
+        for (std::size_t index = 0; index < value->payloadCount; ++index) {
+            if (!value->managed[index]) continue;
+            void* payload = reinterpret_cast<void*>(static_cast<std::uintptr_t>(value->payload[index]));
+            if (payload) __swan_release(payload);
+        }
+    }
+    std::free(value->payload);
+    std::free(value->managed);
+    value->payload = nullptr;
+    value->managed = nullptr;
 }
 
 void destroyTask(void* object) {
@@ -68,6 +90,41 @@ SwanArray* checkedArray(void* object) {
 }
 
 } // namespace
+
+extern "C" void* __swan_enum_new(std::uint64_t tag, std::uint64_t payloadCount,
+                                      const std::uint64_t* payload, const std::uint8_t* managed) {
+    if (tag > std::numeric_limits<std::uint32_t>::max() ||
+        payloadCount > static_cast<std::uint64_t>(std::numeric_limits<std::size_t>::max()) ||
+        (payloadCount && (!payload || !managed)) ||
+        payloadCount > std::numeric_limits<std::size_t>::max() / sizeof(std::uint64_t))
+        return nullptr;
+    auto* value = static_cast<SwanEnum*>(__swan_allocate(sizeof(SwanEnum), destroyEnum));
+    if (!value) return nullptr;
+    value->tag = static_cast<std::uint32_t>(tag);
+    value->payloadCount = static_cast<std::size_t>(payloadCount);
+    if (!value->payloadCount) return value;
+    value->payload = static_cast<std::uint64_t*>(
+        std::malloc(value->payloadCount * sizeof(std::uint64_t))
+    );
+    value->managed = static_cast<std::uint8_t*>(std::malloc(value->payloadCount));
+    if (!value->payload || !value->managed) {
+        __swan_release(value);
+        return nullptr;
+    }
+    std::memcpy(value->payload, payload, value->payloadCount * sizeof(std::uint64_t));
+    std::memcpy(value->managed, managed, value->payloadCount);
+    for (std::size_t index = 0; index < value->payloadCount; ++index) {
+        if (!value->managed[index]) continue;
+        void* item = reinterpret_cast<void*>(static_cast<std::uintptr_t>(value->payload[index]));
+        if (item) __swan_retain(item);
+    }
+    return value;
+}
+
+extern "C" std::uint32_t __swan_enum_tag(void* object) {
+    if (!object) std::abort();
+    return static_cast<SwanEnum*>(object)->tag;
+}
 
 extern "C" void* __swan_task_new(const void* result, std::uint64_t resultSize,
                                       void (*retain)(void*), void (*release)(void*)) {
