@@ -17,9 +17,10 @@ LocalFacts* localFacts(FunctionFacts& facts, mir::LocalId local) {
 
 void addOperation(Plan& plan, const mir::Function& function, mir::BlockId block,
                   std::size_t index, mir::LocalId local, InternalOperationKind kind,
-                  std::size_t sourceIndex = static_cast<std::size_t>(-1)) {
+                  std::size_t sourceIndex = static_cast<std::size_t>(-1),
+                  std::size_t ordinal = 0) {
     if (!local) return;
-    plan.operations.push_back({function.name, block, index, local, kind, sourceIndex});
+    plan.operations.push_back({function.name, block, index, local, kind, sourceIndex, ordinal});
 }
 
 ir::Type typeByName(const mir::Module& module, const std::string& name) {
@@ -110,11 +111,14 @@ void InitializationPlanner::run(const mir::Module& module, Plan& plan) {
 
                 if (statement.sourceOpcode == ir::Opcode::Call ||
                     statement.sourceOpcode == ir::Opcode::IndirectCall) {
-                    for (mir::LocalId argument : statement.operands) {
+                    for (std::size_t argumentIndex = 0;
+                         argumentIndex < statement.operands.size(); ++argumentIndex) {
+                        const mir::LocalId argument = statement.operands[argumentIndex];
                         auto* argumentFacts = localFacts(facts, argument);
                         if (argumentFacts && argumentFacts->ownership == OwnershipKind::Owned)
                             addOperation(plan, function, block.id, i, argument,
-                                         InternalOperationKind::Retain, statement.sourceIndex);
+                                         InternalOperationKind::Retain, statement.sourceIndex,
+                                         argumentIndex + 1);
                     }
                 }
 
