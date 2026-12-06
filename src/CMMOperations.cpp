@@ -1,6 +1,7 @@
 #include "basicc/cmm/CMM.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <limits>
 #include <limits>
 #include <unordered_map>
