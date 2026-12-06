@@ -6,6 +6,7 @@
 #include <llvm/MC/TargetRegistry.h>
 #include <llvm/Target/TargetMachine.h>
 #include <llvm/Support/TargetSelect.h>
+#include <llvm/Support/CodeGen.h>
 #include <llvm/ADT/SmallVector.h>
 #if __has_include(<llvm/TargetParser/Triple.h>)
 #include <llvm/TargetParser/Triple.h>
@@ -195,17 +196,28 @@ pipeline::StageResult TargetCodeGenerator::run(
 
     llvm::TargetOptions options;
     const llvm::Triple targetTriple(triple);
+// ELF objects must be position-independent because modern Linux toolchains
+    // link PIE executables by default. Static relocations otherwise fail at the
+    // final link step even though LLVM object emission itself succeeds.
 #if LLVM_VERSION_MAJOR >= 18
+    const std::optional<llvm::Reloc::Model> relocationModel =
+        targetTriple.isOSBinFormatELF()
+            ? std::optional<llvm::Reloc::Model>(llvm::Reloc::PIC_)
+            : std::nullopt;
     std::unique_ptr<llvm::TargetMachine> targetMachine(
         target->createTargetMachine(
-            targetTriple, cpu, "", options, std::nullopt, std::nullopt,
+            targetTriple, cpu, "", options, relocationModel, std::nullopt,
             llvm::CodeGenOptLevel::Default, false
         )
     );
 #else
+    const llvm::Optional<llvm::Reloc::Model> relocationModel =
+        targetTriple.isOSBinFormatELF()
+            ? llvm::Optional<llvm::Reloc::Model>(llvm::Reloc::PIC_)
+            : llvm::None;
     std::unique_ptr<llvm::TargetMachine> targetMachine(
         target->createTargetMachine(
-            triple, cpu, "", options, llvm::None,
+            triple, cpu, "", options, relocationModel,
             llvm::CodeModel::Default, llvm::CodeGenOpt::Default
         )
     );
