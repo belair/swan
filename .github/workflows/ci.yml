@@ -88,10 +88,10 @@ jobs:
           -DSWAN_ENABLE_RUNTIME_SANITIZERS=ON
 
       - name: Build sanitized runtime stress tests
-        run: cmake --build build-runtime-sanitized --target swan_runtime_memory_tests --parallel 2
+        run: cmake --build build-runtime-sanitized --target swan_runtime_memory_tests swan_runtime_api_tests --parallel 2
 
       - name: Run AddressSanitizer and UndefinedBehaviorSanitizer runtime tests
-        run: ctest --test-dir build-runtime-sanitized -R swan_runtime_memory_tests --output-on-failure
+        run: ctest --test-dir build-runtime-sanitized -R 'swan_runtime_(memory|api)_tests' --output-on-failure
 
       - name: Configure lexer and parser fuzz targets
         run: >-
