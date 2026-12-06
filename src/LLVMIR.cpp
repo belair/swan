@@ -299,7 +299,40 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
      break;
     }
     case ir::Opcode::Unary:{auto* x=op(0);if(!x)fail(r.diagnostics,"Missing unary operand",i.location);else if(i.text=="-"&&(x->getType()->isFloatingPointTy()||x->getType()->isIntegerTy()))v=x->getType()->isFloatingPointTy()?b.CreateFNeg(x):b.CreateNeg(x);else if(i.text=="!"&&x->getType()->isIntegerTy(1))v=b.CreateNot(x);else fail(r.diagnostics,"Unsupported unary operator '"+i.text+"'",i.location);break;}
-    case ir::Opcode::Binary:v=bin(b,i.text,op(0),op(1),r.diagnostics,i.location);break;
+    case ir::Opcode::Binary: {
+     auto* left = op(0);
+     auto* right = op(1);
+     const ir::Type leftIR = i.operands.size() > 0
+      ? sourceValueType(f, i.operands[0]) : ir::Type{};
+     const ir::Type rightIR = i.operands.size() > 1
+      ? sourceValueType(f, i.operands[1]) : ir::Type{};
+     if (left && right && leftIR.kind == ir::TypeKind::String &&
+         rightIR.kind == ir::TypeKind::String) {
+      auto* bytePointer = llvm::PointerType::getUnqual(c);
+      llvm::SmallVector<llvm::Type*, 2> parameters{bytePointer, bytePointer};
+      if (i.text == "+") {
+       auto* concatenate = runtimeFunction("__swan_string_concat", bytePointer,
+                                            parameters, i.location);
+       if (concatenate) v = b.CreateCall(concatenate, {left, right}, "string.concat");
+      } else {
+       auto* compare = runtimeFunction("__swan_string_compare",
+                                       llvm::Type::getInt32Ty(c), parameters, i.location);
+       if (!compare) break;
+       auto* result = b.CreateCall(compare, {left, right}, "string.compare");
+       auto* zero = llvm::ConstantInt::get(llvm::Type::getInt32Ty(c), 0);
+       if (i.text == "==") v = b.CreateICmpEQ(result, zero);
+       else if (i.text == "!=") v = b.CreateICmpNE(result, zero);
+       else if (i.text == "<") v = b.CreateICmpSLT(result, zero);
+       else if (i.text == "<=") v = b.CreateICmpSLE(result, zero);
+       else if (i.text == ">") v = b.CreateICmpSGT(result, zero);
+       else if (i.text == ">=") v = b.CreateICmpSGE(result, zero);
+       else fail(r.diagnostics, "Unsupported string operator '" + i.text + "'", i.location);
+      }
+     } else {
+      v = bin(b, i.text, left, right, r.diagnostics, i.location);
+     }
+     break;
+    }
     case ir::Opcode::Call:{
      llvm::Function* callee=nullptr;
      auto ftarget=fs.find(i.symbol);
