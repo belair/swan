@@ -93,6 +93,8 @@ struct Function {
 
 struct Module {
     std::string name{"swan.mir"};
+    std::vector<semantic::SymbolInfo> symbols;
+    std::vector<ir::TypeDeclaration> types;
     std::vector<Function> functions;
 };
 
