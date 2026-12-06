@@ -43,9 +43,16 @@ const SourceFile* SourceManager::getSource(SourceFileId id) const noexcept {
 const SourceFile* SourceManager::findSource(std::string_view name) const noexcept {
     // Source names are already indexed for uniqueness during insertion.
     // Reuse that index rather than linearly scanning every loaded file.
-    const auto found = names_.find(std::string(name));
-    if (found == names_.end()) return nullptr;
-    return getSource(found->second);
+    try {
+        const auto found = names_.find(std::string(name));
+        return found == names_.end() ? nullptr : getSource(found->second);
+    } catch (...) {
+        // Preserve the noexcept lookup contract if constructing the temporary
+        // map key fails under memory pressure.
+        for (const SourceFile& file : files_)
+            if (file.name == name) return &file;
+        return nullptr;
+    }
 }
 
 std::optional<SourceLocation> SourceManager::getLocation(
