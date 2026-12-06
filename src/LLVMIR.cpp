@@ -183,8 +183,13 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
  }
  m.setTargetTriple(llvm::Triple(llvm::sys::getDefaultTargetTriple()));
  auto ve=ir::Verifier{}.verify(src);if(!ve.empty()){r.diagnostics=ve;r.module.reset();return r;}
+ std::unordered_map<std::string, std::size_t> overloadCounts;
+ for (const auto& function : src.functions)
+  if (!function.isGenericTemplate) ++overloadCounts[function.name];
  std::unordered_map<ir::SymbolId,llvm::Function*> fs;
- for(const auto& f:src.functions){
+ std::unordered_map<const ir::Function*,llvm::Function*> generatedFunctions;
+ for (std::size_t functionIndex = 0; functionIndex < src.functions.size(); ++functionIndex) {
+  const auto& f = src.functions[functionIndex];
   if(f.isGenericTemplate){fail(r.diagnostics,"Unmonomorphized generic function '"+f.name+"'");continue;}
   if(!f.captures.empty()){fail(r.diagnostics,"Closure capture lowering is not implemented for function '"+f.name+"'");continue;}
 
@@ -193,6 +198,10 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
   auto* ret=f.isAsync ? static_cast<llvm::Type*>(llvm::PointerType::getUnqual(c)) : lowerType(f.returnType);
   if (f.name == "main" && f.isAsync) {
    fail(r.diagnostics, "Async main entry points are not supported");
+   continue;
+  }
+  if (f.name == "main" && overloadCounts[f.name] > 1) {
+   fail(r.diagnostics, "The main entry point cannot be overloaded");
    continue;
   }
   if (f.name == "main" &&
@@ -209,11 +218,21 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
    fail(r.diagnostics, "Swan main currently cannot declare parameters");
    continue;
   }
+  std::string llvmName = f.name;
+  if (overloadCounts[f.name] > 1) {
+   const std::string discriminator = f.symbol == ir::InvalidSymbol
+    ? std::to_string(functionIndex) : std::to_string(f.symbol);
+   llvmName += "$overload$" + discriminator;
+  }
   const bool exported=std::find(src.exports.begin(),src.exports.end(),f.name)!=src.exports.end();
   const auto linkage=(f.external||f.name=="main"||exported)?llvm::GlobalValue::ExternalLinkage:llvm::GlobalValue::InternalLinkage;
-  if(m.getFunction(f.name)){fail(r.diagnostics,"Duplicate LLVM function symbol '"+f.name+"' (overload mangling must run before LLVM lowering)");continue;}
-  auto* fn=llvm::Function::Create(llvm::FunctionType::get(ret,ps,false),linkage,f.name,m);
-  if(f.symbol!=ir::InvalidSymbol)fs[f.symbol]=fn;
+  if(m.getFunction(llvmName)){fail(r.diagnostics,"Duplicate LLVM function symbol '"+llvmName+"'");continue;}
+  auto* fn=llvm::Function::Create(llvm::FunctionType::get(ret,ps,false),linkage,llvmName,m);
+  generatedFunctions.emplace(&f, fn);
+  if(f.symbol!=ir::InvalidSymbol) {
+   if (!fs.emplace(f.symbol, fn).second)
+    fail(r.diagnostics, "Duplicate semantic function symbol while lowering '" + f.name + "'");
+  }
   auto a=fn->arg_begin();for(const auto& p:f.parameters){if(a==fn->arg_end())break;a->setName(p.name);++a;}
  }
  for (const auto& symbol : src.symbols) {
@@ -240,7 +259,9 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
   }
  }
  for(const auto& f:src.functions){
-  auto fi=f.symbol==ir::InvalidSymbol?m.getFunction(f.name):(fs.count(f.symbol)?fs[f.symbol]:nullptr);if(!fi||f.external)continue;
+  auto generated = generatedFunctions.find(&f);
+  llvm::Function* fi = generated == generatedFunctions.end() ? nullptr : generated->second;
+  if(!fi||f.external)continue;
   auto symbolInfo=[&](ir::SymbolId id)->const semantic::SymbolInfo*{
    auto found=std::find_if(src.symbols.begin(),src.symbols.end(),[&](const semantic::SymbolInfo& info){return info.id==id;});
    return found==src.symbols.end()?nullptr:&*found;
