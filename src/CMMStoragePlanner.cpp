@@ -36,6 +36,10 @@ void StoragePlanner::run(const mir::Module& module, Plan& plan) {
     for (std::size_t f = 0; f < module.functions.size() && f < plan.analysis.functions.size(); ++f) {
         const auto& function = module.functions[f];
         auto& facts = plan.analysis.functions[f];
+        if (function.external) {
+            for (auto& local : facts.locals) local.storage = StorageKind::Register;
+            continue;
+        }
         for (const auto& local : function.locals) {
             auto& item = facts.locals[static_cast<std::size_t>(local.id - 1)];
             const bool escapes = item.escape != EscapeKind::None;
