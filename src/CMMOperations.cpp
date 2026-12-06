@@ -442,6 +442,9 @@ LoweringResult Lowering::apply(const mir::Module& mirModule, const Plan& plan,
                     {operation.sourceInstructionIndex, {}, std::move(getMember)});
                 if (member.type.kind == ir::TypeKind::Aggregate) {
                     self(member.type, memberValue, self);
+                    appendRuntimeCall(operation.function, operation.block,
+                                      operation.sourceInstructionIndex,
+                                      "__swan_release", memberValue);
                 } else {
                     appendRuntimeCall(operation.function, operation.block,
                                       operation.sourceInstructionIndex,
