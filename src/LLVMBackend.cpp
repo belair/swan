@@ -84,6 +84,11 @@ pipeline::StageResult Optimizer::run(LLVMModuleResult& result, unsigned optimiza
         );
         return stage;
     }
+#if LLVM_VERSION_MAJOR >= 18
+    result.module->setTargetTriple(llvm::Triple(targetTriple));
+#else
+    result.module->setTargetTriple(targetTriple);
+#endif
     result.module->setDataLayout(optimizationTarget->createDataLayout());
 
     std::string verificationMessage;
