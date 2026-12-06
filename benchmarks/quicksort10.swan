@@ -7,7 +7,7 @@ fn quicksort(values Array<Int>, low int, high int)
 
     var i int = low
     var j int = high
-    let pivot int = values[(low + high) / 2]
+    let pivot int = values[low]
 
     while i <= j
         while values[i] < pivot
