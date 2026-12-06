@@ -93,7 +93,7 @@ CompilationResult Compiler::compile(
     }
 
     macro::Expander macroExpander;
-    macro::ExpansionResult expanded = macroExpander.expand(lexed.tokens);
+    macro::ExpansionResult expanded = macroExpander.expand(std::move(lexed.tokens));
     if (!expanded.ok()) {
         for (const macro::Diagnostic& diagnostic : expanded.diagnostics) {
             result.diagnostics.push_back({
@@ -211,7 +211,7 @@ CompilationResult Compiler::compile(
                 continue;
             }
             macro::Expander moduleMacroExpander;
-            auto moduleExpanded = moduleMacroExpander.expand(moduleLexed.tokens);
+            auto moduleExpanded = moduleMacroExpander.expand(std::move(moduleLexed.tokens));
             if (!moduleExpanded.ok()) {
                 for (const auto& diagnostic : moduleExpanded.diagnostics) {
                     result.diagnostics.push_back({
