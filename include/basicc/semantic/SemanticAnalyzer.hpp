@@ -21,7 +21,7 @@ struct Diagnostic {
 struct AnalysisOptions {
     // Names provided by the Basic-C runtime and therefore available without
     // an import or user declaration.
-    std::vector<std::string> builtins{"log", "print", "len"};
+    std::vector<std::string> builtins{"log", "print", "len", "abort"};
     std::vector<std::string> builtinTypes{
         "Int", "int", "Float", "float", "String", "string",
         "Bool", "bool", "Void", "void", "Str", "str", "Function", "Error"
