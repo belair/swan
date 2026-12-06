@@ -65,6 +65,7 @@ bool requiresDrop(const mir::Module& module, const ir::Type& type,
     case ir::TypeKind::Iterator:
         return true;
     case ir::TypeKind::Aggregate:
+        return true;
     case ir::TypeKind::Enum: {
         if (!active.insert(type.name).second) return true;
         auto found = std::find_if(module.types.begin(), module.types.end(),
