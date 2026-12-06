@@ -37,5 +37,31 @@ int main() {
     __swan_retain(nullptr);
     assert(destroyed == 2);
 
+    void* array = __swan_array_new(3, sizeof(int));
+    assert(array != nullptr);
+    const int first = 11;
+    const int secondValue = 22;
+    const int third = 33;
+    __swan_array_set(array, 0, &first);
+    __swan_array_set(array, 1, &secondValue);
+    __swan_array_set(array, 2, &third);
+    assert(__swan_array_length(array) == 3);
+    int readValue = 0;
+    __swan_array_get(array, 1, &readValue);
+    assert(readValue == secondValue);
+
+    void* iterator = __swan_iterator_begin(array);
+    assert(iterator != nullptr);
+    __swan_release(array);
+    assert(__swan_iterator_has_next(iterator));
+    __swan_iterator_next(iterator, &readValue);
+    assert(readValue == first);
+    __swan_iterator_next(iterator, &readValue);
+    assert(readValue == secondValue);
+    __swan_iterator_next(iterator, &readValue);
+    assert(readValue == third);
+    assert(!__swan_iterator_has_next(iterator));
+    __swan_release(iterator);
+
     return 0;
 }
