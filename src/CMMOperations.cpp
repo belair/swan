@@ -550,6 +550,7 @@ LoweringResult Lowering::apply(const mir::Module& mirModule, const Plan& plan,
                     });
                     continue;
                 }
+                if (insertion.runtimeName.empty()) continue;
                 const auto symbol = runtimeSymbols.find(insertion.runtimeName);
                 if (symbol == runtimeSymbols.end()) {
                     result.diagnostics.push_back({
