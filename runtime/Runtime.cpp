@@ -75,7 +75,8 @@ void destroyTask(void* object) {
 }
 
 void destroyString(void* value) {
-    std::free(value);
+    // __swan_allocate owns the payload and frees it with the allocation header.
+    (void)value;
 }
 
 void destroyIterator(void* object) {
