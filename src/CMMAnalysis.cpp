@@ -457,6 +457,105 @@ void InitializationAnalysis::run(const mir::Module& module, AnalysisResult& resu
             for (auto argument : block.terminator.callArguments)
                 checkUse(argument, state, block.id);
         }
+
+        Set storageLocals;
+        for (const auto& local : function.locals)
+            if (local.storageAddress) storageLocals.insert(local.id);
+        std::unordered_map<mir::BlockId, Set> storageIn, storageOut;
+        for (auto block : reachable) {
+            storageIn[block] = block == function.blocks.front().id ? Set{} : storageLocals;
+            storageOut[block] = storageLocals;
+        }
+        auto storageTransfer = [&](const mir::BasicBlock& block, Set state) {
+            for (const auto& statement : block.statements) {
+                if (statement.sourceOpcode == ir::Opcode::Store &&
+                    !statement.operands.empty() && storageLocals.count(statement.operands[0]))
+                    state.insert(statement.operands[0]);
+                if ((statement.kind == mir::StatementKind::StorageLive ||
+                     statement.kind == mir::StatementKind::StorageDead ||
+                     statement.kind == mir::StatementKind::Deinit) &&
+                    statement.destination && storageLocals.count(statement.destination))
+                    state.erase(statement.destination);
+            }
+            return state;
+        };
+        changed = true;
+        while (changed) {
+            changed = false;
+            for (const auto& block : function.blocks) {
+                if (!reachable.count(block.id)) continue;
+                Set nextIn;
+                if (block.id != function.blocks.front().id) {
+                    auto pred = predecessors.find(block.id);
+                    if (pred != predecessors.end() && !pred->second.empty()) {
+                        nextIn = storageOut[pred->second.front()];
+                        for (std::size_t i = 1; i < pred->second.size(); ++i) {
+                            const auto& incoming = storageOut[pred->second[i]];
+                            for (auto it = nextIn.begin(); it != nextIn.end();) {
+                                if (!incoming.count(*it)) it = nextIn.erase(it);
+                                else ++it;
+                            }
+                        }
+                    }
+                }
+                Set nextOut = storageTransfer(block, nextIn);
+                if (nextIn != storageIn[block.id] || nextOut != storageOut[block.id]) {
+                    storageIn[block.id] = std::move(nextIn);
+                    storageOut[block.id] = std::move(nextOut);
+                    changed = true;
+                }
+            }
+        }
+
+        for (auto& local : facts.locals) {
+            if (local.local) local.storageInitialized = false;
+        }
+        bool hasReturn = false;
+        for (const auto& block : function.blocks) {
+            if (!reachable.count(block.id) ||
+                block.terminator.kind != mir::TerminatorKind::Return) continue;
+            hasReturn = true;
+            for (auto local : storageLocals) {
+                if (storageOut[block.id].count(local)) {
+                    if (auto* item = findFacts(facts, local)) item->storageInitialized = true;
+                }
+            }
+        }
+        if (hasReturn) {
+            for (auto local : storageLocals) {
+                auto* item = findFacts(facts, local);
+                if (!item) continue;
+                bool initializedOnEveryReturn = true;
+                for (const auto& block : function.blocks) {
+                    if (reachable.count(block.id) &&
+                        block.terminator.kind == mir::TerminatorKind::Return &&
+                        !storageOut[block.id].count(local))
+                        initializedOnEveryReturn = false;
+                }
+                item->storageInitialized = initializedOnEveryReturn;
+            }
+        }
+
+        for (const auto& block : function.blocks) {
+            if (!reachable.count(block.id)) continue;
+            Set state = storageIn[block.id];
+            for (const auto& statement : block.statements) {
+                if (statement.sourceOpcode == ir::Opcode::Load &&
+                    !statement.operands.empty() &&
+                    storageLocals.count(statement.operands[0]) &&
+                    !state.count(statement.operands[0]))
+                    addDiagnostic(result, "read of allocated storage before initialization",
+                                  function, block.id, statement.operands[0]);
+                if (statement.sourceOpcode == ir::Opcode::Store &&
+                    !statement.operands.empty() && storageLocals.count(statement.operands[0]))
+                    state.insert(statement.operands[0]);
+                if ((statement.kind == mir::StatementKind::StorageLive ||
+                     statement.kind == mir::StatementKind::StorageDead ||
+                     statement.kind == mir::StatementKind::Deinit) &&
+                    statement.destination && storageLocals.count(statement.destination))
+                    state.erase(statement.destination);
+            }
+        }
     }
 }
 
