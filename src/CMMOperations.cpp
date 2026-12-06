@@ -666,12 +666,25 @@ LoweringResult Lowering::apply(const mir::Module& mirModule, const Plan& plan,
         drop.symbol = static_cast<ir::SymbolId>(nextSymbol++);
         drop.name = name;
         drop.returnType = {ir::TypeKind::Void, "void"};
-        const ir::Type parameterType = allocation.type.kind == ir::TypeKind::Aggregate
-            ? allocation.type : ir::Type{ir::TypeKind::Pointer, "ptr"};
+        const ir::Type parameterType{ir::TypeKind::Pointer, "ptr"};
         drop.parameters.push_back({1, ir::InvalidSymbol, "storage", parameterType});
         ir::BasicBlock entry;
         entry.id = 1;
         entry.name = "entry";
+
+        if (nextValue > static_cast<std::uint64_t>(std::numeric_limits<ir::ValueId>::max())) {
+            result.diagnostics.push_back({"IR value identifier space exhausted in CMM drop function",
+                                          allocation.function, allocation.block});
+            return ir::InvalidSymbol;
+        }
+        const ir::ValueId storedValue = static_cast<ir::ValueId>(nextValue++);
+        ir::Instruction loadStorage;
+        loadStorage.opcode = ir::Opcode::Load;
+        loadStorage.result = storedValue;
+        loadStorage.type = allocation.type;
+        loadStorage.operands = {1};
+        loadStorage.text = "stored_value";
+        entry.instructions.push_back(std::move(loadStorage));
 
         auto releaseSymbol = runtimeSymbols.find("__swan_release");
         if (releaseSymbol == runtimeSymbols.end()) {
@@ -698,15 +711,7 @@ LoweringResult Lowering::apply(const mir::Module& mirModule, const Plan& plan,
                                               allocation.function, allocation.block});
                 return ir::InvalidSymbol;
             }
-            const ir::ValueId value = static_cast<ir::ValueId>(nextValue++);
-            ir::Instruction load;
-            load.opcode = ir::Opcode::Load;
-            load.result = value;
-            load.type = allocation.type;
-            load.operands = {1};
-            load.text = "value";
-            entry.instructions.push_back(std::move(load));
-            addRelease(value);
+            addRelease(storedValue);
         } else if (allocation.type.kind == ir::TypeKind::Aggregate) {
             auto declaration = std::find_if(mirModule.types.begin(), mirModule.types.end(),
                 [&](const ir::TypeDeclaration& item) {
@@ -740,7 +745,7 @@ LoweringResult Lowering::apply(const mir::Module& mirModule, const Plan& plan,
                 getMember.opcode = ir::Opcode::GetMember;
                 getMember.result = value;
                 getMember.type = member.type;
-                getMember.operands = {1};
+                getMember.operands = {storedValue};
                 getMember.text = member.name;
                 entry.instructions.push_back(std::move(getMember));
                 addRelease(value);
