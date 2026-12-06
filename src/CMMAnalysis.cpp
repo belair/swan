@@ -94,6 +94,11 @@ OwnershipKind ownershipOf(const mir::Module& module, const mir::LocalDecl& local
     const ir::Type type = resolvedType(module, local);
     if (local.originOpcode == ir::Opcode::FunctionReference)
         return OwnershipKind::Trivial;
+    // Raw pointer parameters are borrowed by default. The current MIR ABI has
+    // no explicit ownership qualifier, so treating them as owned would permit
+    // a callee to return a caller-owned address without an escape diagnostic.
+    if (local.argument && type.kind == ir::TypeKind::Pointer)
+        return OwnershipKind::Borrowed;
     if (!local.argument && local.originOpcode == ir::Opcode::Constant &&
         type.kind == ir::TypeKind::String)
         return OwnershipKind::Borrowed;
