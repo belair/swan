@@ -580,6 +580,8 @@ LoweringResult Lowering::apply(const mir::Module& mirModule, const Plan& plan,
 
     std::unordered_map<std::string, ir::SymbolId> runtimeSymbols;
     for (const auto& runtimeName : requiredRuntimeFunctions) {
+        auto existing = std::find_if(irModule.functions.begin(), irModule.functions.end(),
+            [&](const ir::Function& function) { return function.name == runtimeName; });
         const bool allocator = runtimeName == "__swan_alloc";
         const ir::Type expectedReturn = allocator
             ? ir::Type{ir::TypeKind::Pointer, "ptr"}
