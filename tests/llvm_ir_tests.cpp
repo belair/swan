@@ -1,6 +1,7 @@
 #include "basicc/llvm/LLVMIR.hpp"
 #include "basicc/pipeline/Stages.hpp"
 #include <cassert>
+#include <filesystem>
 
 int main() {
     using namespace basicc;
@@ -197,6 +198,15 @@ int main() {
     assert(llvm_backend::TargetCodeGenerator::run(staged, object).ready());
     assert(object.ok());
     assert(!object.targetTriple.empty());
+    const auto objectPath = std::filesystem::temp_directory_path() / "swan-llvm-backend-test.o";
+    assert(emitter::Emitter::run(object, objectPath.string()).ready());
+    assert(std::filesystem::file_size(objectPath) == object.bytes.size());
+    std::filesystem::remove(objectPath);
+
+    const auto irPath = std::filesystem::temp_directory_path() / "swan-llvm-backend-test.ll";
+    assert(emitter::Emitter::run(staged, irPath.string()).ready());
+    assert(std::filesystem::file_size(irPath) > 0);
+    std::filesystem::remove(irPath);
 
     auto invalidOptimizationLevel = llvm_backend::Optimizer::run(staged, 4);
     assert(invalidOptimizationLevel.state == pipeline::StageState::Failed);
