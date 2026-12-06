@@ -269,4 +269,130 @@ void StorageReleasePlanner::run(const mir::Module& module, Plan& plan) {
         }), plan.operations.end());
 }
 
+
+LoweringResult Lowering::apply(const mir::Module& mirModule, const Plan& plan,
+                               ir::Module& irModule) {
+    LoweringResult result;
+    if (!plan.ok()) {
+        result.diagnostics.push_back({"cannot lower an invalid CMM plan", {}});
+        return result;
+    }
+
+    struct Insertion {
+        std::size_t index;
+        ir::Instruction instruction;
+    };
+    std::unordered_map<std::string,
+        std::unordered_map<mir::BlockId, std::vector<Insertion>>> insertions;
+    std::unordered_set<std::string> requiredRuntimeFunctions;
+
+    for (const auto& operation : plan.operations) {
+        std::string runtimeName;
+        switch (operation.kind) {
+        case InternalOperationKind::Retain: runtimeName = "__swan_retain"; break;
+        case InternalOperationKind::Release: runtimeName = "__swan_release"; break;
+        case InternalOperationKind::Destroy: runtimeName = "__swan_destroy"; break;
+        case InternalOperationKind::Initialize:
+        case InternalOperationKind::StorageLive:
+        case InternalOperationKind::StorageDead:
+            continue;
+        }
+        auto function = std::find_if(mirModule.functions.begin(), mirModule.functions.end(),
+            [&](const mir::Function& item) { return item.name == operation.function; });
+        if (function == mirModule.functions.end()) {
+            result.diagnostics.push_back({"CMM operation references an unknown MIR function",
+                                          operation.function, operation.block, operation.local});
+            continue;
+        }
+        const auto* local = function->local(operation.local);
+        if (!local || local->sourceValue == ir::InvalidValue) {
+            result.diagnostics.push_back({"CMM operation has no corresponding source IR value",
+                                          operation.function, operation.block, operation.local});
+            continue;
+        }
+        if (operation.sourceInstructionIndex == static_cast<std::size_t>(-1)) {
+            result.diagnostics.push_back({"CMM operation is missing its original IR position",
+                                          operation.function, operation.block, operation.local});
+            continue;
+        }
+        ir::Instruction instruction;
+        instruction.opcode = ir::Opcode::Call;
+        instruction.type = {ir::TypeKind::Void, "void"};
+        instruction.operands = {local->sourceValue};
+        instruction.text = runtimeName;
+        instruction.symbol = ir::InvalidSymbol;
+        insertions[operation.function][operation.block].push_back(
+            {operation.sourceInstructionIndex, std::move(instruction)});
+        requiredRuntimeFunctions.insert(runtimeName);
+    }
+
+    if (!result.diagnostics.empty()) return result;
+
+    for (const auto& runtimeName : requiredRuntimeFunctions) {
+        auto existing = std::find_if(irModule.functions.begin(), irModule.functions.end(),
+            [&](const ir::Function& function) { return function.name == runtimeName; });
+        if (existing != irModule.functions.end()) {
+            if (!existing->external || !existing->blocks.empty() ||
+                existing->returnType.kind != ir::TypeKind::Void ||
+                existing->parameters.size() != 1 ||
+                existing->parameters.front().type.kind != ir::TypeKind::Pointer) {
+                result.diagnostics.push_back({"reserved CMM runtime symbol has an incompatible declaration: " +
+                                              runtimeName, runtimeName});
+            }
+            continue;
+        }
+        ir::Function runtime;
+        runtime.name = runtimeName;
+        runtime.returnType = {ir::TypeKind::Void, "void"};
+        runtime.external = true;
+        runtime.parameters.push_back({
+            1, ir::InvalidSymbol, "object", {ir::TypeKind::Pointer, "ptr"}
+        });
+        irModule.functions.push_back(std::move(runtime));
+    }
+    if (!result.diagnostics.empty()) return result;
+
+    for (auto& function : irModule.functions) {
+        auto functionInsertions = insertions.find(function.name);
+        if (functionInsertions == insertions.end()) continue;
+        for (auto& block : function.blocks) {
+            auto blockInsertions = functionInsertions->second.find(block.id);
+            if (blockInsertions == functionInsertions->second.end()) continue;
+            auto& pending = blockInsertions->second;
+            std::stable_sort(pending.begin(), pending.end(),
+                [](const Insertion& left, const Insertion& right) {
+                    return left.index < right.index;
+                });
+            for (const auto& insertion : pending) {
+                if (insertion.index > block.instructions.size()) {
+                    result.diagnostics.push_back({
+                        "CMM runtime operation lies outside its source IR block",
+                        function.name, block.id
+                    });
+                }
+            }
+            if (!result.diagnostics.empty()) continue;
+
+            std::vector<ir::Instruction> lowered;
+            lowered.reserve(block.instructions.size() + pending.size());
+            std::size_t next = 0;
+            for (std::size_t index = 0; index <= block.instructions.size(); ++index) {
+                while (next < pending.size() && pending[next].index == index) {
+                    lowered.push_back(std::move(pending[next].instruction));
+                    ++next;
+                }
+                if (index < block.instructions.size())
+                    lowered.push_back(std::move(block.instructions[index]));
+            }
+            block.instructions = std::move(lowered);
+        }
+    }
+    if (!result.diagnostics.empty()) return result;
+
+    const auto irErrors = ir::Verifier{}.verify(irModule);
+    for (const auto& error : irErrors)
+        result.diagnostics.push_back({error.message, {}, mir::InvalidBlock, mir::InvalidLocal});
+    return result;
+}
+
 } // namespace basicc::cmm
