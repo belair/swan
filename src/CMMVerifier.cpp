@@ -159,7 +159,7 @@ Plan Pipeline::run(const mir::Module& module) {
     StorageReleasePlanner::run(module, plan);
 
     const auto errors = Verifier::verify(module, plan);
-    plan.diagnostics.insert(plan.diagnostics.end(), errors.begin(), errors.end());
+    plan.diagnostics = errors;
     return plan;
 }
 
