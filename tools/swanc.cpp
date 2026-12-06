@@ -99,14 +99,14 @@ basicc::ir::OptimizationLevel irOptimizationLevel(unsigned level) {
 
 std::string findRuntimeLibrary(const char* executablePath) {
     std::vector<std::filesystem::path> candidates;
+    if (const char* configured = std::getenv("SWAN_RUNTIME_LIBRARY"))
+        if (*configured) candidates.emplace_back(configured);
 #ifdef SWAN_RUNTIME_LIBRARY_PATH
     candidates.emplace_back(SWAN_RUNTIME_LIBRARY_PATH);
 #endif
 #ifdef SWAN_INSTALL_RUNTIME_LIBRARY_PATH
     candidates.emplace_back(SWAN_INSTALL_RUNTIME_LIBRARY_PATH);
 #endif
-    if (const char* configured = std::getenv("SWAN_RUNTIME_LIBRARY"))
-        if (*configured) candidates.emplace_back(configured);
 #ifdef SWAN_RUNTIME_LIBRARY_FILENAME
     if (executablePath && *executablePath) {
         std::error_code executableError;
