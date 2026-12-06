@@ -169,6 +169,14 @@ void LifetimeBoundaryPlanner::run(const mir::Module& module, Plan& plan) {
             liveOut[blockFacts.block] = std::unordered_set<mir::LocalId>(
                 blockFacts.liveOut.begin(), blockFacts.liveOut.end());
 
+        for (auto argument : function.arguments) {
+            auto* item = localFacts(facts, argument);
+            if (item && (item->storage == StorageKind::Stack ||
+                         item->storage == StorageKind::AsyncFrame))
+                addOperation(plan, function, function.blocks.front().id, 0, argument,
+                             InternalOperationKind::StorageLive);
+        }
+
         for (const auto& block : function.blocks) {
             std::unordered_set<mir::LocalId> seenDefinitions;
             for (std::size_t i = 0; i < block.statements.size(); ++i) {
@@ -189,10 +197,19 @@ void LifetimeBoundaryPlanner::run(const mir::Module& module, Plan& plan) {
             for (std::size_t reverse = block.statements.size(); reverse > 0; --reverse) {
                 const std::size_t index = reverse - 1;
                 const auto& statement = block.statements[index];
-                if (statement.kind == mir::StatementKind::Assign && statement.destination)
+                const auto liveAfter = live;
+                if (statement.kind == mir::StatementKind::Assign && statement.destination) {
+                    if (!liveAfter.count(statement.destination)) {
+                        auto* item = localFacts(facts, statement.destination);
+                        if (item && (item->storage == StorageKind::Stack ||
+                                     item->storage == StorageKind::AsyncFrame))
+                            addOperation(plan, function, block.id, index + 1,
+                                         statement.destination, InternalOperationKind::StorageDead);
+                    }
                     live.erase(statement.destination);
+                }
                 for (auto operand : statement.operands) {
-                    if (!live.count(operand)) {
+                    if (!liveAfter.count(operand)) {
                         auto* item = localFacts(facts, operand);
                         if (item && (item->storage == StorageKind::Stack ||
                                      item->storage == StorageKind::AsyncFrame))
@@ -200,6 +217,16 @@ void LifetimeBoundaryPlanner::run(const mir::Module& module, Plan& plan) {
                                          InternalOperationKind::StorageDead);
                     }
                     live.insert(operand);
+                }
+            }
+            if (block.terminator.kind == mir::TerminatorKind::Return) {
+                for (auto argument : function.arguments) {
+                    if (argument == block.terminator.returnValue) continue;
+                    auto* item = localFacts(facts, argument);
+                    if (item && (item->storage == StorageKind::Stack ||
+                                 item->storage == StorageKind::AsyncFrame))
+                        addOperation(plan, function, block.id, block.statements.size(),
+                                     argument, InternalOperationKind::StorageDead);
                 }
             }
         }
