@@ -30,6 +30,24 @@ const BasicBlock* Function::block(BlockId id) const noexcept {
 
 namespace {
 Type lowerType(const ir::Type& type) { return {type.kind, type.name}; }
+
+bool compatibleTypes(const Type& left, const Type& right) {
+    if (left.kind == ir::TypeKind::Unknown || right.kind == ir::TypeKind::Unknown)
+        return true;
+    if (left.kind != right.kind) return false;
+    switch (left.kind) {
+    case ir::TypeKind::Pointer:
+    case ir::TypeKind::Array:
+    case ir::TypeKind::Iterator:
+    case ir::TypeKind::Task:
+    case ir::TypeKind::Aggregate:
+    case ir::TypeKind::Enum:
+        return left.name == right.name;
+    default:
+        // Primitive aliases (int/Int/i64, String/string, etc.) share a kind.
+        return true;
+    }
+}
 bool producesValue(const ir::Instruction& i) {
     switch (i.opcode) {
     case ir::Opcode::Constant: case ir::Opcode::ArrayConstruct: case ir::Opcode::EnumConstruct:
@@ -363,10 +381,7 @@ std::vector<Diagnostic> Verifier::verify(const Module& module) {
                     if (!statement.destination)
                         error("assignment has no destination local", function, block.id);
                     const auto* destination = function.local(statement.destination);
-                    if (destination && statement.type.kind != ir::TypeKind::Unknown &&
-                        destination->type.kind != ir::TypeKind::Unknown &&
-                        (destination->type.kind != statement.type.kind ||
-                         destination->type.name != statement.type.name))
+                    if (destination && !compatibleTypes(destination->type, statement.type))
                         error("assignment type does not match destination local", function,
                               block.id, statement.destination);
                 } else if (statement.destination) {
@@ -441,10 +456,7 @@ std::vector<Diagnostic> Verifier::verify(const Module& module) {
                 error("void function returns a value", function, block.id, block.terminator.returnValue);
             if (block.terminator.kind == TerminatorKind::Return && block.terminator.returnValue) {
                 const auto* returned = function.local(block.terminator.returnValue);
-                if (returned && returned->type.kind != ir::TypeKind::Unknown &&
-                    function.returnType.kind != ir::TypeKind::Unknown &&
-                    (returned->type.kind != function.returnType.kind ||
-                     returned->type.name != function.returnType.name))
+                if (returned && !compatibleTypes(returned->type, function.returnType))
                     error("return local type does not match function return type", function,
                           block.id, block.terminator.returnValue);
             }
