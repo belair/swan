@@ -92,11 +92,7 @@ OwnershipKind ownershipOf(const mir::Module& module, const mir::LocalDecl& local
     if (!local.argument && local.originOpcode == ir::Opcode::Constant &&
         type.kind == ir::TypeKind::String)
         return OwnershipKind::Borrowed;
-    if (local.storageAddress) {
-        std::unordered_set<std::string> active;
-        return requiresDrop(module, type, active) ? OwnershipKind::Owned
-                                                  : OwnershipKind::Trivial;
-    }
+    if (local.storageAddress) return OwnershipKind::Owned;
     switch (type.kind) {
     case ir::TypeKind::Bool:
     case ir::TypeKind::Int:
@@ -115,7 +111,9 @@ OwnershipKind ownershipOf(const mir::Module& module, const mir::LocalDecl& local
     case ir::TypeKind::Iterator:
         return OwnershipKind::Owned;
     case ir::TypeKind::Pointer:
-        return OwnershipKind::Borrowed;
+        return local.originOpcode == ir::Opcode::Call ||
+               local.originOpcode == ir::Opcode::IndirectCall
+            ? OwnershipKind::Owned : OwnershipKind::Borrowed;
     case ir::TypeKind::Void:
         return OwnershipKind::Trivial;
     case ir::TypeKind::Unknown:
@@ -235,6 +233,8 @@ void OwnershipAnalysis::run(const mir::Module& module, AnalysisResult& result) {
             auto& item = facts.locals[static_cast<std::size_t>(local.id - 1)];
             item.local = local.id;
             item.ownership = ownershipOf(module, local);
+            std::unordered_set<std::string> active;
+            item.needsDrop = requiresDrop(module, resolvedType(module, local), active);
         }
         result.functions.push_back(std::move(facts));
     }
