@@ -64,7 +64,7 @@ jobs:
             start=$(date +%s%N)
             ./build/pi_search < build/pi_digits.txt > build/pi-search-output.txt
             finish=$(date +%s%N)
-            awk -v start="$start" -v finish="$finish" 'BEGIN { printf "%.6f\\n", (finish-start)/1000000000 }' >> build/runtime-seconds.txt
+            awk -v start="$start" -v finish="$finish" 'BEGIN { printf "%.6f\n", (finish-start)/1000000000 }' >> build/runtime-seconds.txt
             grep -Fx "match_index=-1" build/pi-search-output.txt
           done
 
