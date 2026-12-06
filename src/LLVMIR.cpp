@@ -150,7 +150,15 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
   if(f.isAsync){fail(r.diagnostics,"Async task ABI lowering is not implemented for function '"+f.name+"'");continue;}
   llvm::SmallVector<llvm::Type*,8> ps;bool valid=true;
   for(const auto& p:f.parameters){auto* t=lowerType(p.type);if(!t||t->isVoidTy()){valid=false;break;}ps.push_back(t);}
-  auto* ret=lowerType(f.returnType);if(!valid||!ret){fail(r.diagnostics,"Unsupported signature for '"+f.name+"'");continue;}
+  auto* ret=lowerType(f.returnType);
+  if (f.name == "main" && f.returnType.kind == ir::TypeKind::Void)
+   ret = llvm::Type::getInt32Ty(c);
+  if (!valid || !ret) { fail(r.diagnostics, "Unsupported signature for '" + f.name + "'"); continue; }
+  if (f.name == "main" && f.returnType.kind != ir::TypeKind::Void &&
+      f.returnType.kind != ir::TypeKind::Int) {
+   fail(r.diagnostics, "Swan main must return void or int");
+   continue;
+  }
   const bool exported=std::find(src.exports.begin(),src.exports.end(),f.name)!=src.exports.end();
   const auto linkage=(f.external||f.name=="main"||exported)?llvm::GlobalValue::ExternalLinkage:llvm::GlobalValue::InternalLinkage;
   if(m.getFunction(f.name)){fail(r.diagnostics,"Duplicate LLVM function symbol '"+f.name+"' (overload mangling must run before LLVM lowering)");continue;}
@@ -314,7 +322,19 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
    switch(t.kind){
    case ir::Terminator::Kind::Branch:if(blocks.count(t.first))b.CreateBr(blocks[t.first]);else fail(r.diagnostics,"Missing branch target",t.location);break;
    case ir::Terminator::Kind::ConditionalBranch:if(vals.count(t.condition)&&blocks.count(t.first)&&blocks.count(t.second)&&vals[t.condition]->getType()->isIntegerTy(1))b.CreateCondBr(vals[t.condition],blocks[t.first],blocks[t.second]);else fail(r.diagnostics,"Malformed conditional branch (condition must be bool and targets must exist)",t.location);break;
-   case ir::Terminator::Kind::Return:if(t.value==ir::InvalidValue){if(!fi->getReturnType()->isVoidTy())fail(r.diagnostics,"Void return in non-void function",t.location);else b.CreateRetVoid();}else if(vals.count(t.value)){if(fi->getReturnType()!=vals[t.value]->getType())fail(r.diagnostics,"Return value type does not match function signature",t.location);else b.CreateRet(vals[t.value]);}else fail(r.diagnostics,"Undefined return value",t.location);break;
+   case ir::Terminator::Kind::Return:
+    if (t.value == ir::InvalidValue) {
+     if (f.name == "main" && f.returnType.kind == ir::TypeKind::Void)
+      b.CreateRet(llvm::ConstantInt::get(llvm::Type::getInt32Ty(c), 0));
+     else if (!fi->getReturnType()->isVoidTy())
+      fail(r.diagnostics, "Void return in non-void function", t.location);
+     else b.CreateRetVoid();
+    } else if (vals.count(t.value)) {
+     if (fi->getReturnType() != vals[t.value]->getType())
+      fail(r.diagnostics, "Return value type does not match function signature", t.location);
+     else b.CreateRet(vals[t.value]);
+    } else fail(r.diagnostics, "Undefined return value", t.location);
+    break;
    case ir::Terminator::Kind::Unreachable:b.CreateUnreachable();break;
    case ir::Terminator::Kind::None:fail(r.diagnostics,"Unterminated block '"+bb.name+"'");break;
    }
