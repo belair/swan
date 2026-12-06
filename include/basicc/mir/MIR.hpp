@@ -109,8 +109,15 @@ struct LoweringResult {
     bool ok() const noexcept { return diagnostics.empty(); }
 };
 
+struct BlockDataflow {
+    BlockId block{InvalidBlock};
+    std::vector<LocalId> liveIn;
+    std::vector<LocalId> liveOut;
+};
+
 struct DataflowResult {
     std::vector<BlockId> reachableBlocks;
+    std::vector<BlockDataflow> blocks;
     std::vector<LocalId> liveIn;
     std::vector<LocalId> liveOut;
     std::vector<Diagnostic> diagnostics;
