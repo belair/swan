@@ -125,13 +125,27 @@ OwnershipKind ownershipOf(const mir::Module& module, const mir::LocalDecl& local
 }
 
 std::vector<mir::BlockId> successors(const mir::BasicBlock& block) {
+    std::vector<mir::BlockId> result;
+    auto append = [&](mir::BlockId target) {
+        if (target && std::find(result.begin(), result.end(), target) == result.end())
+            result.push_back(target);
+    };
     switch (block.terminator.kind) {
-    case mir::TerminatorKind::Goto: return {block.terminator.target};
+    case mir::TerminatorKind::Goto:
+        append(block.terminator.target);
+        break;
     case mir::TerminatorKind::Switch:
-        return {block.terminator.target, block.terminator.otherwise};
-    case mir::TerminatorKind::Call: return {block.terminator.target};
-    default: return {};
+        append(block.terminator.target);
+        append(block.terminator.otherwise);
+        for (const auto& target : block.terminator.targets) append(target.target);
+        break;
+    case mir::TerminatorKind::Call:
+        append(block.terminator.target);
+        break;
+    default:
+        break;
     }
+    return result;
 }
 
 void addDiagnostic(AnalysisResult& result, std::string message,
