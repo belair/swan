@@ -1,6 +1,8 @@
 #pragma once
 
 #include "basicc/pipeline/Stage.hpp"
+#include "basicc/ir/IR.hpp"
+#include "basicc/thir/THIR.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -12,13 +14,14 @@ using BlockId = std::uint32_t;
 constexpr ValueId InvalidValue = 0;
 constexpr BlockId InvalidBlock = 0;
 
-enum class TypeKind { Void, Bool, Int, Float, String, Aggregate, Pointer, Unknown };
+enum class TypeKind { Void, Bool, Int, Float, String, Aggregate, Pointer, Array, Enum, Task, Iterator, Null, Function, Unknown };
 struct Type { TypeKind kind{TypeKind::Unknown}; std::string name; };
 
 enum class Opcode {
     Constant, Parameter, Undef, Unary, Binary, Cast, Phi, Call,
     Load, Store, Allocate, GetField, SetField, GetIndex, SetIndex,
-    Array, Tuple, ReturnValue
+    Array, Tuple, Enum, TaskConstruct, TaskGet, FunctionReference,
+    IndirectCall, IteratorBegin, IteratorHasNext, IteratorNext, ReturnValue
 };
 struct Instruction {
     Opcode opcode{Opcode::Undef};
@@ -30,6 +33,7 @@ struct Instruction {
     std::string literal;
     bool sideEffect{false};
     bool mayTrap{false};
+    std::uint32_t symbol{0};
 };
 struct Terminator {
     enum class Kind { None, Branch, Conditional, Return, Unreachable };
@@ -78,6 +82,10 @@ public:
     static OptimizationResult run(Module& module, bool verifyInput = true); static pipeline::StageResult run(); static pipeline::StageResult runStage(Module& module, bool verifyInput = true);
 };
 class Generator {
-public: static pipeline::StageResult run();
+public:
+    static pipeline::StageResult run();
+    static pipeline::StageResult run(const ir::Module& source, Module& output);
+    static pipeline::StageResult run(const thir::Module& typed,
+                                     const ir::Module& source, Module& output);
 };
 } // namespace basicc::sil
