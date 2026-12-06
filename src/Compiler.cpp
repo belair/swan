@@ -82,6 +82,10 @@ CompilationResult Compiler::compile(
     const std::string& filename
 ) const {
     CompilationResult result;
+    // AST nodes use a per-compilation arena instead of one general-purpose
+    // heap allocation per Expr/Stmt. All AST owners are local to this call.
+    ast::Arena astArena;
+    ast::ArenaScope astArenaScope(astArena);
 
     // Keep the lexer's owned source copy scoped to tokenization. Retaining it
     // until compile() returns needlessly overlaps it with every later IR stage.
