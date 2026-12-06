@@ -87,8 +87,12 @@ int main() {
     int awaitedValue = 0;
     __swan_task_get(task, &awaitedValue, sizeof(awaitedValue));
     assert(awaitedValue == taskValue);
-    __swan_task_get(task, nullptr, 0);
     __swan_release(task);
+
+    void* emptyTask = __swan_task_new(nullptr, 0, nullptr, nullptr);
+    assert(emptyTask != nullptr);
+    __swan_task_get(emptyTask, nullptr, 0);
+    __swan_release(emptyTask);
 
     const std::uint64_t enumPayload[] = {19};
     const std::uint8_t enumManaged[] = {0};
