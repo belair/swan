@@ -303,13 +303,17 @@ void Lexer::scanIdentifier(){
     const auto start = location();
     const auto begin = offset_;
     while (!atEnd()) {
-        const auto scalar = decodeUtf8(source_, offset_);
-        if (!scalar.valid) break;
-        if (scalar.value < 0x80) {
-            if (!isIdentifierPart(static_cast<char>(scalar.value))) break;
-        } else if (!isUnicodeIdentifierContinue(scalar.value)) {
-            break;
+        const unsigned char first = static_cast<unsigned char>(source_[offset_]);
+        // ASCII identifiers dominate source code. Avoid UTF-8 decoding and its
+        // validation branches for the common one-byte path.
+        if (first < 0x80) {
+            if (!isIdentifierPart(static_cast<char>(first))) break;
+            advance();
+            continue;
         }
+
+        const auto scalar = decodeUtf8(source_, offset_);
+        if (!scalar.valid || !isUnicodeIdentifierContinue(scalar.value)) break;
         for (std::size_t i = 0; i < scalar.width; ++i) advance();
     }
 
