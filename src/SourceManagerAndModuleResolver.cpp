@@ -23,9 +23,13 @@ SourceFileId SourceManager::addSource(
     file.id.value = static_cast<std::uint32_t>(files_.size() + 1);
     file.name = std::move(name);
     file.contents = std::move(contents);
-    file.lineStarts.push_back(0);
-    for (std::size_t i = 0; i < file.contents.size(); ++i) {
-        if (file.contents[i] == '\n') file.lineStarts.push_back(i + 1);
+    // Empty placeholder buffers are used by the compiler's module graph.
+    // Avoid allocating a one-element line table when there are no bytes.
+    if (!file.contents.empty()) {
+        file.lineStarts.push_back(0);
+        for (std::size_t i = 0; i < file.contents.size(); ++i) {
+            if (file.contents[i] == '\n') file.lineStarts.push_back(i + 1);
+        }
     }
 
     const SourceFileId id = file.id;
@@ -52,6 +56,13 @@ std::optional<SourceLocation> SourceManager::getLocation(
 ) const noexcept {
     const SourceFile* file = getSource(id);
     if (file == nullptr || byteOffset > file->contents.size()) return std::nullopt;
+    if (file->lineStarts.empty()) {
+        SourceLocation location;
+        location.offset = byteOffset;
+        location.line = 1;
+        location.column = byteOffset + 1;
+        return location;
+    }
 
     const auto line = std::upper_bound(
         file->lineStarts.begin(), file->lineStarts.end(), byteOffset
