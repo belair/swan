@@ -264,13 +264,23 @@ CompilationResult Compiler::compile(
     if (!result.diagnostics.empty()) return result;
 
     ast::Program combinedProgram;
+    std::size_t combinedStatementCapacity = 0;
+    for (const auto& loaded : loadedModules)
+        combinedStatementCapacity += loaded.program.statements.size();
+    combinedProgram.statements.reserve(combinedStatementCapacity);
+
+    // Module IDs are assigned densely in insertion order, and every
+    // successfully registered module is appended to loadedModules in that
+    // same order. Resolve dependency IDs directly instead of rescanning the
+    // entire module vector for every dependency (quadratic on large graphs).
     for (const auto moduleId : resolution.dependencyOrder) {
-        auto loaded = std::find_if(loadedModules.begin(), loadedModules.end(),
-            [&](const LoadedSourceModule& item) { return item.id == moduleId; });
-        if (loaded == loadedModules.end()) continue;
+        if (moduleId == 0 || static_cast<std::size_t>(moduleId) > loadedModules.size())
+            continue;
+        auto& loaded = loadedModules[static_cast<std::size_t>(moduleId) - 1];
+        if (loaded.id != moduleId) continue;
 
         if (moduleId == entryModule) {
-            for (auto& statement : loaded->program.statements) {
+            for (auto& statement : loaded.program.statements) {
                 if (!statement || statement->kind == ast::Stmt::Kind::Import) continue;
                 combinedProgram.statements.push_back(std::move(statement));
             }
@@ -279,12 +289,12 @@ CompilationResult Compiler::compile(
 
         auto moduleNamespace = std::make_unique<ast::Stmt>();
         moduleNamespace->kind = ast::Stmt::Kind::Namespace;
-        const auto alias = moduleAliases.find(loaded->name);
+        const auto alias = moduleAliases.find(loaded.name);
         moduleNamespace->name = alias == moduleAliases.end()
-            ? loaded->name : alias->second;
-        if (!loaded->program.statements.empty() && loaded->program.statements.front())
-            moduleNamespace->location = loaded->program.statements.front()->location;
-        for (auto& statement : loaded->program.statements) {
+            ? loaded.name : alias->second;
+        if (!loaded.program.statements.empty() && loaded.program.statements.front())
+            moduleNamespace->location = loaded.program.statements.front()->location;
+        for (auto& statement : loaded.program.statements) {
             if (!statement || statement->kind == ast::Stmt::Kind::Import) continue;
             moduleNamespace->body.push_back(std::move(statement));
         }
