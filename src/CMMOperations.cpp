@@ -87,9 +87,7 @@ void InitializationPlanner::run(const mir::Module& module, Plan& plan) {
                     if (declaration->storageAddress) continue;
                     const bool copiesOwnedValue =
                         statement.sourceOpcode == ir::Opcode::Load ||
-                        statement.sourceOpcode == ir::Opcode::GetMember ||
-                        statement.sourceOpcode == ir::Opcode::GetIndex ||
-                        statement.sourceOpcode == ir::Opcode::IteratorNext;
+                        statement.sourceOpcode == ir::Opcode::GetMember;
                     const auto kind = copiesOwnedValue
                         ? InternalOperationKind::Retain : InternalOperationKind::Initialize;
                     addOperation(plan, function, block.id, i + 1, statement.destination, kind, statement.sourceIndex + 1);
@@ -181,7 +179,6 @@ void DestructionPlanner::run(const mir::Module& module, Plan& plan) {
                                                 function.arguments.end(), operand) ==
                                        function.arguments.end()) {
                                 const bool movedIntoStorage =
-                                    statement.sourceOpcode == ir::Opcode::ArrayConstruct ||
                                     statement.sourceOpcode == ir::Opcode::EnumConstruct ||
                                     statement.sourceOpcode == ir::Opcode::TaskConstruct;
                                 if (!movedIntoStorage)
