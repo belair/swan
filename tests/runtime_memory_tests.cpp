@@ -63,5 +63,22 @@ int main() {
     assert(!__swan_iterator_has_next(iterator));
     __swan_release(iterator);
 
+    void* element = __swan_allocate(sizeof(int), destroyObject);
+    assert(element != nullptr);
+    void* pointerArray = __swan_array_new(
+        1, sizeof(void*), __swan_retain, __swan_release
+    );
+    assert(pointerArray != nullptr);
+    __swan_array_set(pointerArray, 0, &element);
+    __swan_release(element);
+    assert(destroyed == 2);
+    void* borrowedElement = nullptr;
+    __swan_array_get(pointerArray, 0, &borrowedElement);
+    assert(borrowedElement != nullptr);
+    __swan_release(borrowedElement);
+    assert(destroyed == 2);
+    __swan_release(pointerArray);
+    assert(destroyed == 3);
+
     return 0;
 }
