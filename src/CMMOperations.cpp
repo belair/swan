@@ -402,8 +402,16 @@ LoweringResult Lowering::apply(const mir::Module& mirModule, const Plan& plan,
         }
 
         const ir::Type type = storageType(mirModule, *local);
+        std::unordered_set<std::string> dropStack;
         auto appendMemberDrop = [&](const ir::Type& aggregateType, ir::ValueId baseValue,
                                     auto&& self) -> void {
+            if (!dropStack.insert(aggregateType.name).second) {
+                result.diagnostics.push_back({
+                    "recursive by-value aggregate destruction cannot be lowered",
+                    operation.function, operation.block, operation.local
+                });
+                return;
+            }
             auto declaration = std::find_if(mirModule.types.begin(), mirModule.types.end(),
                 [&](const ir::TypeDeclaration& item) {
                     return item.name == aggregateType.name && item.kind == "struct";
@@ -414,6 +422,7 @@ LoweringResult Lowering::apply(const mir::Module& mirModule, const Plan& plan,
                         aggregateType.name,
                     operation.function, operation.block, operation.local
                 });
+                dropStack.erase(aggregateType.name);
                 return;
             }
             for (const auto& member : declaration->members) {
@@ -451,6 +460,7 @@ LoweringResult Lowering::apply(const mir::Module& mirModule, const Plan& plan,
                                       "__swan_release", memberValue);
                 }
             }
+            dropStack.erase(aggregateType.name);
         };
 
         if (type.kind == ir::TypeKind::String || type.kind == ir::TypeKind::Array ||
