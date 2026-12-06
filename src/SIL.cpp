@@ -15,7 +15,7 @@ bool produces(const Instruction& instruction) {
  switch (instruction.opcode) {
  case Opcode::Store: case Opcode::SetField: case Opcode::SetIndex:
  case Opcode::ReturnValue: return false;
- case Opcode::Call: case Opcode::IndirectCall:
+ case Opcode::Call: case Opcode::IndirectCall: case Opcode::TaskGet:
      return instruction.type.kind != TypeKind::Void;
  default: return true;
  }
@@ -384,7 +384,9 @@ pipeline::StageResult Generator::run(const ir::Module& source, Module& output) {
         Function function;
         function.symbol = sourceFunction.symbol;
         function.name = sourceFunction.name;
-        function.returnType = lowerType(sourceFunction.returnType);
+        function.returnType = sourceFunction.isAsync
+            ? Type{TypeKind::Task, "Task<" + sourceFunction.returnType.name + ">"}
+            : lowerType(sourceFunction.returnType);
         function.isAsync = sourceFunction.isAsync;
         function.isGenericTemplate = sourceFunction.isGenericTemplate;
         function.genericSpecializationOf = sourceFunction.genericSpecializationOf;
@@ -430,7 +432,9 @@ pipeline::StageResult Generator::run(const ir::Module& source, Module& output) {
                 Instruction instruction;
                 instruction.opcode = opcode;
                 instruction.result = sourceInstruction.result;
-                instruction.type = lowerType(sourceInstruction.type);
+                instruction.type = sourceInstruction.opcode == ir::Opcode::TaskConstruct
+                    ? Type{TypeKind::Task, "Task<" + sourceInstruction.type.name + ">"}
+                    : lowerType(sourceInstruction.type);
                 instruction.operands = sourceInstruction.operands;
                 instruction.operation = sourceInstruction.text;
                 if (sourceInstruction.opcode == ir::Opcode::Constant)
