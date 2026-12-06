@@ -83,6 +83,61 @@ These numbers are a reference for this runner image, not a cross-machine
 performance guarantee. The JSON result is attached to the
 [`swan-pi-pattern-search` workflow artifact](https://github.com/lstudiolab/swan/actions/runs/47644390682).
 
+## Cross-language runtime and compilation comparison
+
+The cross-language benchmark uses four independently written native source
+files with the same algorithm and C standard-library input/output path:
+
+- [Swan](benchmarks/pi_search.swan)
+- [Rust](benchmarks/pi_search.rs)
+- [C](benchmarks/pi_search.c)
+- [C++](benchmarks/pi_search.cpp)
+
+All four read the exact same generated one-million-digit pi file from stdin,
+search for `8258901` with the same integer rolling-window recurrence, and
+print the zero-based match index. The benchmark compiles Swan with
+`swanc -O2`, Rust with `rustc -C opt-level=2`, C with `clang -O2`, and
+C++ with `clang++ -O2`. Each executable is run five times. Every run must
+report `match_index=-1` or the workflow fails.
+
+### Verified result
+
+<sub>GitHub Actions run 14 · 2026-12-06 · Ubuntu 26.04 · LLVM/Clang 21 · Rust stable</sub>
+
+| Language | Compile + link (s) | Runtime median (s) | Runtime min (s) | Runtime max (s) |
+| --- | ---: | ---: | ---: | ---: |
+| **Swan** | **0.074230** | **0.010907** | 0.010748 | 0.016693 |
+| Rust | 0.852363 | 0.010106 | 0.010008 | 0.010218 |
+| C | 0.063146 | **0.010012** | **0.009898** | 0.010109 |
+| C++ | 0.135438 | 0.010562 | 0.010512 | 0.010640 |
+
+Individual runtime measurements (seconds):
+
+| Language | Run 1 | Run 2 | Run 3 | Run 4 | Run 5 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Swan | 0.016693 | 0.010907 | 0.010910 | 0.010760 | 0.010748 |
+| Rust | 0.010018 | 0.010008 | 0.010218 | 0.010129 | 0.010106 |
+| C | 0.009987 | 0.009898 | 0.010109 | 0.010051 | 0.010012 |
+| C++ | 0.010562 | 0.010640 | 0.010579 | 0.010512 | 0.010530 |
+
+All 20 executions passed result validation. On this runner, Swan's median
+runtime was approximately 8.9% slower than C, 7.9% slower than Rust, and
+3.3% slower than C++. The absolute differences are small (less than one
+millisecond). The first Swan run was an outlier, so the median is the more
+useful central estimate.
+
+Compilation and linking took 0.074230 seconds for Swan: about 17.6% longer
+than C, but substantially shorter than this single-file Rust and C++
+invocation. Compile-time comparisons are compiler-invocation measurements,
+not a language-independent measure of compiler throughput; toolchain startup,
+standard-library linking, and compiler implementation differ.
+
+The [comparison workflow](.github/workflows/pi-search-benchmark.yml) uploads
+the JSON and Markdown reports as the
+[`swan-rust-c-cpp-pi-comparison` artifact](https://github.com/lstudiolab/swan/actions/runs/47645089663).
+The input generation and report formatting are outside the measured compile
+and runtime intervals.
+
 ## Measurement method and interpretation
 
 - Keep frontend compilation and native runtime measurements separate.
