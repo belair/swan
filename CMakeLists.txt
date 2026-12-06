@@ -16,7 +16,7 @@ if(NOT LLVM_CONFIG_RESULT EQUAL 0)
 endif()
 find_package(LLVM CONFIG REQUIRED PATHS "${LLVM_CMAKE_DIR}" NO_DEFAULT_PATH)
 add_definitions(${LLVM_DEFINITIONS})
-llvm_map_components_to_libnames(SWAN_LLVM_LIBS Core Support Analysis Passes OrcJIT ExecutionEngine RuntimeDyld Object native)
+llvm_map_components_to_libnames(SWAN_LLVM_LIBS Core Support Analysis Passes native)
 
 # The compiler implementation is C++17. Use the host toolchain to build swanc;
 # Swan source compilation will use LLVM APIs directly, not a compiler driver.
@@ -142,12 +142,6 @@ target_compile_definitions(swan-lex PRIVATE SWAN_VERSION="${PROJECT_VERSION}")
 
 add_executable(swanc tools/swanc.cpp)
 target_link_libraries(swanc PRIVATE basicc_compiler)
-if(UNIX AND NOT APPLE)
-    target_link_libraries(swanc PRIVATE "-Wl,--whole-archive" swan_runtime "-Wl,--no-whole-archive" ${CMAKE_DL_LIBS})
-    target_link_options(swanc PRIVATE -Wl,--export-dynamic)
-else()
-    target_link_libraries(swanc PRIVATE swan_runtime ${CMAKE_DL_LIBS})
-endif()
 target_compile_definitions(swanc PRIVATE SWAN_VERSION="${PROJECT_VERSION}")
 add_dependencies(swanc swan_runtime)
 target_compile_definitions(swanc PRIVATE
