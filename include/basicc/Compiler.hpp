@@ -5,6 +5,7 @@
 #include "basicc/ir/IR.hpp"
 #include "basicc/ir/Optimizer.hpp"
 #include "basicc/mir/MIR.hpp"
+#include "basicc/cmm/CMM.hpp"
 
 #include <cstddef>
 #include <string>
@@ -28,7 +29,10 @@ enum class CompilationStage {
     Optimization,
     MIRConstruction,
     MIRVerification,
-    MIROptimization
+    MIROptimization,
+    CMMAnalysis,
+    CMMPlanning,
+    CMMVerification
 };
 
 struct CompilerDiagnostic {
@@ -52,6 +56,9 @@ struct CompilationStatistics {
     std::size_t functionCount{0};
     std::size_t mirBlockCount{0};
     std::size_t mirLocalCount{0};
+    std::size_t cmmOperationCount{0};
+    std::size_t stackFrameBytes{0};
+    std::size_t asyncFrameBytes{0};
     ir::OptimizationStatistics optimization;
 };
 
@@ -60,6 +67,7 @@ struct CompilationResult {
     thir::Module thirModule;
     ir::Module module;
     mir::Module mirModule;
+    cmm::Plan cmmPlan;
     std::vector<CompilerDiagnostic> diagnostics;
     CompilationStatistics statistics;
 
