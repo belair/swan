@@ -80,5 +80,12 @@ int main() {
     __swan_release(pointerArray);
     assert(destroyed == 3);
 
+    char* joined = __swan_string_concat("swan", "lang");
+    assert(joined != nullptr);
+    assert(__swan_string_length(joined) == 8);
+    assert(__swan_string_compare(joined, "swanlang") == 0);
+    assert(__swan_string_compare(joined, "swan") > 0);
+    __swan_release(joined);
+
     return 0;
 }
