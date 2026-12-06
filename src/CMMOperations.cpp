@@ -58,7 +58,7 @@ bool typeNeedsDrop(const mir::Module& module, const ir::Type& type,
         if (!active.insert(type.name).second) return true;
         auto declaration = std::find_if(module.types.begin(), module.types.end(),
             [&](const ir::TypeDeclaration& item) { return item.name == type.name; });
-        bool result = false;
+        bool result = type.kind == ir::TypeKind::Aggregate;
         if (declaration != module.types.end()) {
             for (const auto& member : declaration->members) {
                 result = result || typeNeedsDrop(module, member.type, active);
