@@ -295,6 +295,59 @@ int main() {
     assert(arrayGenerated.module->getFunction("__swan_iterator_has_next"));
     assert(arrayGenerated.module->getFunction("__swan_iterator_next"));
 
+    ir::Module indirectSource;
+    semantic::SymbolInfo targetSymbol;
+    targetSymbol.id = 20;
+    targetSymbol.kind = semantic::SymbolKind::Function;
+    targetSymbol.name = "increment";
+    indirectSource.symbols.push_back(targetSymbol);
+    ir::Function increment;
+    increment.symbol = 20;
+    increment.name = "increment";
+    increment.returnType = {ir::TypeKind::Int, "i64"};
+    increment.parameters.push_back({1, ir::InvalidSymbol, "value",
+                                     {ir::TypeKind::Int, "i64"}});
+    ir::BasicBlock incrementEntry;
+    incrementEntry.id = 1;
+    incrementEntry.name = "entry";
+    incrementEntry.terminator.kind = ir::Terminator::Kind::Return;
+    incrementEntry.terminator.value = 1;
+    increment.blocks.push_back(incrementEntry);
+    indirectSource.functions.push_back(increment);
+
+    ir::Function indirectMain;
+    indirectMain.name = "main";
+    indirectMain.returnType = {ir::TypeKind::Int, "i64"};
+    ir::BasicBlock indirectEntry;
+    indirectEntry.id = 1;
+    indirectEntry.name = "entry";
+    ir::Instruction indirectArgument;
+    indirectArgument.opcode = ir::Opcode::Constant;
+    indirectArgument.result = 1;
+    indirectArgument.type = {ir::TypeKind::Int, "i64"};
+    indirectArgument.text = "41";
+    indirectEntry.instructions.push_back(indirectArgument);
+    ir::Instruction functionReference;
+    functionReference.opcode = ir::Opcode::FunctionReference;
+    functionReference.result = 2;
+    functionReference.type = {ir::TypeKind::Pointer, "function"};
+    functionReference.symbol = 20;
+    functionReference.text = "increment";
+    indirectEntry.instructions.push_back(functionReference);
+    ir::Instruction indirectCall;
+    indirectCall.opcode = ir::Opcode::IndirectCall;
+    indirectCall.result = 3;
+    indirectCall.type = {ir::TypeKind::Int, "i64"};
+    indirectCall.operands = {2, 1};
+    indirectEntry.instructions.push_back(indirectCall);
+    indirectEntry.terminator.kind = ir::Terminator::Kind::Return;
+    indirectEntry.terminator.value = 3;
+    indirectMain.blocks.push_back(indirectEntry);
+    indirectSource.functions.push_back(indirectMain);
+
+    auto indirectGenerated = llvm_backend::IRGenerator{}.generate(indirectSource);
+    assert(indirectGenerated.ok());
+
     llvm_backend::LLVMModuleResult staged;
     const auto generationStage = llvm_backend::Generator::run(source, staged);
     assert(generationStage.ready());
