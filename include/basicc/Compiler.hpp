@@ -6,6 +6,7 @@
 #include "basicc/ir/Optimizer.hpp"
 #include "basicc/mir/MIR.hpp"
 #include "basicc/cmm/CMM.hpp"
+#include "basicc/sil/SIL.hpp"
 
 #include <cstddef>
 #include <string>
@@ -24,6 +25,9 @@ enum class CompilationStage {
     THIRVerification,
     TraitResolution,
     IRGeneration,
+    SILGeneration,
+    SILVerification,
+    SILOptimization,
     Monomorphization,
     IRVerification,
     ModuleResolution,
@@ -57,6 +61,8 @@ struct CompilationStatistics {
     std::size_t thirNodeCount{0};
     std::size_t symbolCount{0};
     std::size_t functionCount{0};
+    std::size_t silFunctionCount{0};
+    std::size_t silBlockCount{0};
     std::size_t mirBlockCount{0};
     std::size_t mirLocalCount{0};
     std::size_t cmmOperationCount{0};
@@ -70,6 +76,7 @@ struct CompilationResult {
     hir::Module hirModule;
     thir::Module thirModule;
     ir::Module module;
+    sil::Module silModule;
     mir::Module mirModule;
     cmm::Plan cmmPlan;
     std::vector<CompilerDiagnostic> diagnostics;
