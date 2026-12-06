@@ -66,3 +66,28 @@ String indexing is byte-oriented, not Unicode-scalar-oriented. Embedded NUL byte
 are therefore not preserved by string length, comparison, concatenation, or print
 operations. A length-carrying string representation is required before those
 semantics can be implemented correctly.
+
+
+## Runtime memory diagnostics and hardening
+
+The reference-counted runtime tracks live allocation bytes/objects, peak bytes/objects,
+allocation failures, invalid retain/release attempts, and reference-count saturation.
+The C ABI exposes snapshots through `__swan_memory_stats` and resets peak counters
+to the current live baseline through `__swan_memory_stats_reset_peak`. These counters
+are intended for diagnostics, stress tests, and runtime monitoring; they do not replace
+a process-wide allocator profiler.
+
+The allocation registry uses shared locking for concurrent retain lookups and exclusive
+locking for allocation/final release. Reference-count saturation is fail-safe: a
+saturated object is never decremented or freed, avoiding premature destruction at the
+cost of a detectable leak. AddressSanitizer and UndefinedBehaviorSanitizer can be
+enabled for the runtime test target with `-DSWAN_ENABLE_RUNTIME_SANITIZERS=ON`.
+
+## Whole-project object output
+
+The source passed to `swanc` is the project entry module. Its import graph is resolved,
+dependency-ordered, combined into one compiler module, and passed through one LLVM
+module/code-generation invocation. Therefore `swanc -c -O2 -o project.o src/main.swan`
+emits one object containing the entry module and all supported imported Swan modules.
+This is ahead-of-time object generation, not JIT execution. The object can be linked with
+the Swan runtime when producing an executable.
