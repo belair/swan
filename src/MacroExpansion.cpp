@@ -74,16 +74,16 @@ bool findMatching(const std::vector<Token>& tokens, std::size_t open,
     const TokenKind first = tokens[open].kind;
     if (first != TokenKind::LeftParen && first != TokenKind::LeftBracket &&
         first != TokenKind::LeftBrace) return false;
-    stack.push_back(first);
+    stack.push(first);
     for (std::size_t i = open + 1; i < end; ++i) {
         const auto kind = tokens[i].kind;
         if (kind == TokenKind::LeftParen || kind == TokenKind::LeftBracket ||
             kind == TokenKind::LeftBrace) {
-            stack.push_back(kind);
+            stack.push(kind);
         } else if (kind == TokenKind::RightParen || kind == TokenKind::RightBracket ||
                    kind == TokenKind::RightBrace) {
             if (stack.empty() || !matchingClose(stack.back(), kind)) return false;
-            stack.pop_back();
+            stack.pop();
             if (stack.empty()) {
                 close = i;
                 return true;
@@ -225,8 +225,10 @@ bool collectDefinitions(const std::vector<Token>& input, MacroMap& macros,
     return valid;
 }
 
+using TokenRange = std::pair<std::size_t, std::size_t>;
+
 bool parseArguments(const std::vector<Token>& tokens, std::size_t open,
-                    std::size_t close, std::vector<std::vector<Token>>& arguments) {
+                    std::size_t close, std::vector<TokenRange>& arguments) {
     if (open + 1 == close) return true;
     std::size_t start = open + 1;
     DelimiterStack stack;
@@ -234,45 +236,41 @@ bool parseArguments(const std::vector<Token>& tokens, std::size_t open,
         const auto kind = tokens[i].kind;
         if (kind == TokenKind::LeftParen || kind == TokenKind::LeftBracket ||
             kind == TokenKind::LeftBrace) {
-            stack.push_back(kind);
+            stack.push(kind);
         } else if (kind == TokenKind::RightParen || kind == TokenKind::RightBracket ||
                    kind == TokenKind::RightBrace) {
-            if (!stack.empty() && matchingClose(stack.back(), kind)) stack.pop_back();
+            if (!stack.empty() && matchingClose(stack.back(), kind)) stack.pop();
         } else if (kind == TokenKind::Comma && stack.empty()) {
-            arguments.emplace_back(tokens.begin() + static_cast<std::ptrdiff_t>(start),
-                                   tokens.begin() + static_cast<std::ptrdiff_t>(i));
+            arguments.emplace_back(start, i);
             start = i + 1;
         }
     }
-    if (start < close) {
-        arguments.emplace_back(tokens.begin() + static_cast<std::ptrdiff_t>(start),
-                               tokens.begin() + static_cast<std::ptrdiff_t>(close));
-    }
+    if (start < close) arguments.emplace_back(start, close);
     return true;
 }
 
-bool expandTokens(const std::vector<Token>& input, const MacroMap& macros,
-                  const ExpansionLimits& limits, std::size_t depth,
-                  std::vector<std::string>& expansionStack,
+bool expandTokens(const std::vector<Token>& input, std::size_t begin, std::size_t end,
+                  const MacroMap& macros, const ExpansionLimits& limits,
+                  std::size_t depth, std::vector<std::string>& expansionStack,
                   std::size_t& emitted, std::vector<Token>& output,
                   std::vector<Diagnostic>& diagnostics) {
     if (depth > limits.maxDepth) {
-        report(diagnostics, "Macro expansion exceeded maximum recursion depth", 
-               input.empty() ? SourceLocation{} : input.front().location);
+        report(diagnostics, "Macro expansion exceeded maximum recursion depth",
+               begin < end ? input[begin].location : SourceLocation{});
         return false;
     }
-    for (std::size_t i = 0; i < input.size();) {
+    for (std::size_t i = begin; i < end;) {
         if (input[i].kind == TokenKind::EndOfFile) {
             ++i;
             continue;
         }
-        if (input[i].kind == TokenKind::Identifier && i + 2 < input.size() &&
+        if (input[i].kind == TokenKind::Identifier && i + 2 < end &&
             input[i + 1].kind == TokenKind::Bang &&
             input[i + 2].kind == TokenKind::LeftParen) {
             const auto found = macros.find(input[i].lexeme);
             if (found != macros.end()) {
                 std::size_t close = 0;
-                if (!findMatching(input, i + 2, input.size(), close)) {
+                if (!findMatching(input, i + 2, end, close)) {
                     report(diagnostics, "Unterminated invocation of macro '" + input[i].lexeme + "'",
                            input[i].location);
                     return false;
@@ -283,7 +281,8 @@ bool expandTokens(const std::vector<Token>& input, const MacroMap& macros,
                            input[i].location);
                     return false;
                 }
-                std::vector<std::vector<Token>> arguments;
+                std::vector<TokenRange> arguments;
+                arguments.reserve(found->second.parameters.size());
                 parseArguments(input, i + 2, close, arguments);
                 const auto& definition = found->second;
                 if (arguments.size() != definition.parameters.size()) {
@@ -298,9 +297,10 @@ bool expandTokens(const std::vector<Token>& input, const MacroMap& macros,
                 std::vector<std::vector<Token>> expandedArguments(arguments.size());
                 std::size_t argumentExpansionTokens = 0;
                 for (std::size_t p = 0; p < arguments.size(); ++p) {
-                    if (!expandTokens(arguments[p], macros, limits, depth + 1,
-                                      expansionStack, argumentExpansionTokens,
-                                      expandedArguments[p], diagnostics))
+                    if (!expandTokens(input, arguments[p].first, arguments[p].second,
+                                      macros, limits, depth + 1, expansionStack,
+                                      argumentExpansionTokens, expandedArguments[p],
+                                      diagnostics))
                         return false;
                 }
 
