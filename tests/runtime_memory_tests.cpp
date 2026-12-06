@@ -1,5 +1,6 @@
 #include "swan/runtime.h"
 
+#include <cstdint>
 #include <cassert>
 #include <cstddef>
 
