@@ -1,6 +1,8 @@
 #include "swan/runtime.h"
 
 #include <cstdio>
+#include <cstdint>
+#include <limits>
 #include <cstdlib>
 #include <cstring>
 
