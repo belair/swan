@@ -69,9 +69,11 @@ void InitializationPlanner::run(const mir::Module& module, Plan& plan) {
                     if (!destination || !destination->storageAddress ||
                         !initializedStorage.insert(destination->id).second) continue;
                     auto* item = localFacts(facts, destination->id);
-                    if (item && item->ownership == OwnershipKind::Owned)
+                    if (item && item->ownership == OwnershipKind::Owned) {
+                        item->storageInitialized = true;
                         addOperation(plan, function, block.id, i + 1, destination->id,
                                      InternalOperationKind::Initialize);
+                    }
                 }
             }
         }
@@ -156,7 +158,7 @@ void DestructionPlanner::run(const mir::Module& module, Plan& plan) {
                     auto* item = localFacts(facts, declaration.id);
                     if (item && declaration.storageAddress &&
                         item->ownership == OwnershipKind::Owned &&
-                        item->escape == EscapeKind::None)
+                        item->storageInitialized && item->escape == EscapeKind::None)
                         addOperation(plan, function, block.id, block.statements.size(),
                                      declaration.id, InternalOperationKind::Destroy);
                 }
