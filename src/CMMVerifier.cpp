@@ -1,4 +1,166 @@
-#include "basicc/pipeline/Stages.hpp"
+#include "basicc/cmm/CMM.hpp"
+
+#include <algorithm>
+#include <unordered_set>
+
 namespace basicc::cmm {
-pipeline::StageResult Verifier::run() { return pipeline::scaffolded("CMM verifier"); }
+
+std::vector<Diagnostic> Verifier::verify(const mir::Module& module, const Plan& plan) {
+    std::vector<Diagnostic> diagnostics;
+    auto report = [&](const std::string& message, const std::string& function,
+                      mir::BlockId block = mir::InvalidBlock,
+                      mir::LocalId local = mir::InvalidLocal) {
+        diagnostics.push_back({message, function, block, local});
+    };
+
+    for (const auto& error : mir::Verifier::verify(module))
+        report("invalid MIR input: " + error.message, error.function, error.block, error.local);
+
+    if (plan.analysis.functions.size() != module.functions.size()) {
+        report("CMM analysis does not cover every MIR function", {});
+        return diagnostics;
+    }
+
+    for (std::size_t f = 0; f < module.functions.size(); ++f) {
+        const auto& function = module.functions[f];
+        const auto& facts = plan.analysis.functions[f];
+        if (facts.name != function.name || facts.locals.size() != function.locals.size()) {
+            report("CMM local facts do not match the MIR function", function.name);
+            continue;
+        }
+
+        for (const auto& local : function.locals) {
+            if (!local.id || static_cast<std::size_t>(local.id) > facts.locals.size()) {
+                report("CMM plan references an invalid local declaration", function.name,
+                       mir::InvalidBlock, local.id);
+                continue;
+            }
+            const auto& item = facts.locals[static_cast<std::size_t>(local.id - 1)];
+            if (item.local != local.id) {
+                report("CMM local fact ID does not match its MIR declaration", function.name,
+                       mir::InvalidBlock, local.id);
+                continue;
+            }
+            if (!item.alignment || (item.alignment & (item.alignment - 1)) != 0)
+                report("CMM local alignment must be a nonzero power of two", function.name,
+                       mir::InvalidBlock, local.id);
+            if (!item.size)
+                report("CMM local has a zero-sized storage layout", function.name,
+                       mir::InvalidBlock, local.id);
+            if (item.borrowedEscape && local.storageAddress && item.storage != StorageKind::Heap)
+                report("borrowed stack storage escapes without promotion", function.name,
+                       mir::InvalidBlock, local.id);
+
+            if (item.storage == StorageKind::Stack) {
+                if (item.offset == static_cast<std::size_t>(-1) ||
+                    item.offset > facts.stackSize ||
+                    item.size > facts.stackSize - item.offset)
+                    report("stack local lies outside its planned frame", function.name,
+                           mir::InvalidBlock, local.id);
+            } else if (item.storage == StorageKind::AsyncFrame) {
+                if (item.offset == static_cast<std::size_t>(-1) ||
+                    item.offset > facts.asyncFrameSize ||
+                    item.size > facts.asyncFrameSize - item.offset)
+                    report("async local lies outside its planned frame", function.name,
+                           mir::InvalidBlock, local.id);
+            } else if (item.offset != static_cast<std::size_t>(-1)) {
+                report("register or heap local unexpectedly has a frame offset", function.name,
+                       mir::InvalidBlock, local.id);
+            }
+            if (item.storage == StorageKind::AsyncFrame && !function.isAsync)
+                report("non-async function local is assigned to an async frame", function.name,
+                       mir::InvalidBlock, local.id);
+            if (item.storage == StorageKind::Stack && item.escape != EscapeKind::None &&
+                local.storageAddress)
+                report("escaping address remains in stack storage", function.name,
+                       mir::InvalidBlock, local.id);
+        }
+    }
+
+    std::unordered_set<std::string> operationKeys;
+    for (const auto& operation : plan.operations) {
+        auto function = std::find_if(module.functions.begin(), module.functions.end(),
+            [&](const mir::Function& item) { return item.name == operation.function; });
+        if (function == module.functions.end()) {
+            report("internal operation references an unknown function", operation.function,
+                   operation.block, operation.local);
+            continue;
+        }
+        const auto* block = function->block(operation.block);
+        if (!block || operation.statementIndex > block->statements.size()) {
+            report("internal operation references an invalid MIR position", operation.function,
+                   operation.block, operation.local);
+            continue;
+        }
+        if (!function->local(operation.local)) {
+            report("internal operation references an unknown local", operation.function,
+                   operation.block, operation.local);
+            continue;
+        }
+        const auto facts = std::find_if(plan.analysis.functions.begin(),
+                                        plan.analysis.functions.end(),
+            [&](const FunctionFacts& item) { return item.name == operation.function; });
+        if (facts != plan.analysis.functions.end()) {
+            const auto& localFacts = facts->locals[static_cast<std::size_t>(operation.local - 1)];
+            const bool ownershipOperation =
+                operation.kind == InternalOperationKind::Initialize ||
+                operation.kind == InternalOperationKind::Destroy ||
+                operation.kind == InternalOperationKind::Retain ||
+                operation.kind == InternalOperationKind::Release;
+            if (ownershipOperation && localFacts.ownership != OwnershipKind::Owned)
+                report("ownership operation targets a non-owned local", operation.function,
+                       operation.block, operation.local);
+            const bool storageOperation =
+                operation.kind == InternalOperationKind::StorageLive ||
+                operation.kind == InternalOperationKind::StorageDead;
+            if (storageOperation && localFacts.storage != StorageKind::Stack &&
+                localFacts.storage != StorageKind::AsyncFrame)
+                report("storage boundary targets a local without frame storage",
+                       operation.function, operation.block, operation.local);
+        }
+        const std::string key = operation.function + ":" + std::to_string(operation.block) + ":" +
+            std::to_string(operation.statementIndex) + ":" + std::to_string(operation.local) + ":" +
+            std::to_string(static_cast<int>(operation.kind));
+        if (!operationKeys.insert(key).second)
+            report("duplicate compiler-managed internal operation", operation.function,
+                   operation.block, operation.local);
+    }
+
+    if (!plan.analysis.diagnostics.empty()) {
+        for (const auto& error : plan.analysis.diagnostics)
+            report(error.message, error.function, error.block, error.local);
+    }
+    if (!plan.diagnostics.empty()) {
+        for (const auto& error : plan.diagnostics)
+            report(error.message, error.function, error.block, error.local);
+    }
+    return diagnostics;
 }
+
+Plan Pipeline::run(const mir::Module& module) {
+    Plan plan;
+    const auto mirErrors = mir::Verifier::verify(module);
+    if (!mirErrors.empty()) {
+        for (const auto& error : mirErrors)
+            plan.diagnostics.push_back({"invalid MIR input: " + error.message,
+                                        error.function, error.block, error.local});
+        return plan;
+    }
+
+    StoragePlanner::run(module, plan);
+    RegisterPlanner::run(module, plan);
+    StaticStoragePlanner::run(module, plan);
+    AsyncStoragePlanner::run(module, plan);
+    ABIStoragePlanner::run(module, plan);
+    InternalOperationGenerator::run(module, plan);
+    InitializationPlanner::run(module, plan);
+    DestructionPlanner::run(module, plan);
+    LifetimeBoundaryPlanner::run(module, plan);
+    StorageReleasePlanner::run(module, plan);
+
+    const auto errors = Verifier::verify(module, plan);
+    plan.diagnostics.insert(plan.diagnostics.end(), errors.begin(), errors.end());
+    return plan;
+}
+
+} // namespace basicc::cmm
