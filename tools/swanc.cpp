@@ -97,7 +97,7 @@ basicc::ir::OptimizationLevel irOptimizationLevel(unsigned level) {
     return basicc::ir::OptimizationLevel::Aggressive;
 }
 
-std::string findRuntimeLibrary() {
+std::string findRuntimeLibrary(const char* executablePath) {
     std::vector<std::filesystem::path> candidates;
 #ifdef SWAN_RUNTIME_LIBRARY_PATH
     candidates.emplace_back(SWAN_RUNTIME_LIBRARY_PATH);
@@ -107,6 +107,18 @@ std::string findRuntimeLibrary() {
 #endif
     if (const char* configured = std::getenv("SWAN_RUNTIME_LIBRARY"))
         if (*configured) candidates.emplace_back(configured);
+#ifdef SWAN_RUNTIME_LIBRARY_FILENAME
+    if (executablePath && *executablePath) {
+        std::error_code executableError;
+        const auto executable = std::filesystem::absolute(executablePath, executableError);
+        if (!executableError) {
+#ifdef SWAN_INSTALL_LIBDIR
+            candidates.push_back(executable.parent_path().parent_path() /
+                SWAN_INSTALL_LIBDIR / SWAN_RUNTIME_LIBRARY_FILENAME);
+#endif
+        }
+    }
+#endif
     for (const auto& candidate : candidates) {
         std::error_code error;
         if (std::filesystem::is_regular_file(candidate, error) && !error)
@@ -247,7 +259,7 @@ int compileSource(const std::string& filename, const Options& options) {
 #endif
     request.outputPath = outputPath;
     request.objectFiles.push_back(temporaryObject.string());
-    const std::string runtimeLibrary = findRuntimeLibrary();
+    const std::string runtimeLibrary = findRuntimeLibrary(argv[0]);
     if (runtimeLibrary.empty()) {
         std::cerr << "error: Swan runtime library was not found; set SWAN_RUNTIME_LIBRARY\n";
         return 1;
