@@ -198,7 +198,7 @@ int main() {
     bool sawCapturedLoad = false;
     bool sawNestedCaptures = false;
     for (const auto& function : nestedClosureIR.module.functions) {
-        if (function.name == "inner") {
+        if (function.name == "inner" || function.name == "outer.inner") {
             sawNestedCaptures = function.captures.size() == 2;
         }
         for (const auto& block : function.blocks) {
