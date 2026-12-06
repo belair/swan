@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -39,6 +40,13 @@ struct SourceFile {
     std::vector<std::size_t> lineStarts;
 };
 
+struct TransparentStringHash {
+    using is_transparent = void;
+    std::size_t operator()(std::string_view value) const noexcept {
+        return std::hash<std::string_view>{}(value);
+    }
+};
+
 class SourceManager {
 public:
     // Adds an immutable source buffer. Names must be non-empty and unique
@@ -63,7 +71,7 @@ public:
 private:
     // deque keeps SourceFile addresses stable as more files are registered.
     std::deque<SourceFile> files_;
-    std::unordered_map<std::string, SourceFileId> names_;
+    std::unordered_map<std::string, SourceFileId, TransparentStringHash, std::equal_to<>> names_;
 };
 
 } // namespace basicc::frontend
