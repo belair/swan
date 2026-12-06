@@ -219,16 +219,6 @@ void LifetimeBoundaryPlanner::run(const mir::Module& module, Plan& plan) {
                     live.insert(operand);
                 }
             }
-            if (block.terminator.kind == mir::TerminatorKind::Return) {
-                for (auto argument : function.arguments) {
-                    if (argument == block.terminator.returnValue) continue;
-                    auto* item = localFacts(facts, argument);
-                    if (item && (item->storage == StorageKind::Stack ||
-                                 item->storage == StorageKind::AsyncFrame))
-                        addOperation(plan, function, block.id, block.statements.size(),
-                                     argument, InternalOperationKind::StorageDead);
-                }
-            }
         }
     }
 }
