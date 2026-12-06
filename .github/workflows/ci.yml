@@ -79,6 +79,43 @@ jobs:
       - name: Run tests
         run: ctest --test-dir build --output-on-failure
 
+      - name: Configure runtime memory sanitizers
+        run: >-
+          cmake -S . -B build-runtime-sanitized -G Ninja
+          -DCMAKE_C_COMPILER=clang
+          -DCMAKE_CXX_COMPILER=clang++
+          -DCMAKE_BUILD_TYPE=Debug
+          -DSWAN_ENABLE_RUNTIME_SANITIZERS=ON
+
+      - name: Build sanitized runtime stress tests
+        run: cmake --build build-runtime-sanitized --target swan_runtime_memory_tests --parallel 2
+
+      - name: Run AddressSanitizer and UndefinedBehaviorSanitizer runtime tests
+        run: >-
+          ctest --test-dir build-runtime-sanitized
+          -R '^swan_runtime_memory_tests
+      - name: Configure lexer fuzz target
+        run: >-
+          cmake -S . -B build-fuzz -G Ninja
+          -DCMAKE_C_COMPILER=clang
+          -DCMAKE_CXX_COMPILER=clang++
+          -DCMAKE_BUILD_TYPE=Debug
+          -DBASIC_C_ENABLE_FUZZING=ON
+
+      - name: Build lexer fuzz target
+        run: cmake --build build-fuzz --target basicc_lexer_fuzz --parallel 2
+
+      - name: Build parser fuzz target
+        run: cmake --build build-fuzz --target basicc_parser_fuzz --parallel 2
+
+      - name: Smoke-test lexer fuzz target
+        run: ./build-fuzz/basicc_lexer_fuzz -runs=1000 -max_len=2048
+
+      - name: Smoke-test parser fuzz target
+        run: ./build-fuzz/basicc_parser_fuzz -runs=1000 -max_len=2048 tests/parser_fuzz_corpus
+
+          --output-on-failure
+
       - name: Configure lexer fuzz target
         run: >-
           cmake -S . -B build-fuzz -G Ninja
