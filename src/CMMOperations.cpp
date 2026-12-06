@@ -99,6 +99,18 @@ void InitializationPlanner::run(const mir::Module& module, Plan& plan) {
                     ((statement.sourceOpcode == ir::Opcode::SetMember ||
                       statement.sourceOpcode == ir::Opcode::SetIndex) &&
                      !statement.operands.empty());
+                if ((statement.sourceOpcode == ir::Opcode::Store &&
+                     statement.operands.size() >= 2) ||
+                    ((statement.sourceOpcode == ir::Opcode::SetMember ||
+                      statement.sourceOpcode == ir::Opcode::SetIndex) &&
+                     !statement.operands.empty())) {
+                    const mir::LocalId storedValue = statement.operands.back();
+                    auto* valueFacts = localFacts(facts, storedValue);
+                    if (valueFacts && valueFacts->ownership == OwnershipKind::Owned)
+                        addOperation(plan, function, block.id, i, storedValue,
+                                     InternalOperationKind::Retain, statement.sourceIndex);
+                }
+
                 if (writesStorage) {
                     const auto* destination = function.local(statement.operands[0]);
                     if (!destination || !destination->storageAddress ||
@@ -170,13 +182,9 @@ void DestructionPlanner::run(const mir::Module& module, Plan& plan) {
                                                 function.arguments.end(), operand) ==
                                        function.arguments.end()) {
                                 const bool movedIntoStorage =
-                                    (statement.sourceOpcode == ir::Opcode::Store &&
-                                     statement.operands.size() >= 2 &&
-                                     statement.operands[1] == operand) ||
                                     statement.sourceOpcode == ir::Opcode::ArrayConstruct ||
                                     statement.sourceOpcode == ir::Opcode::EnumConstruct ||
                                     statement.sourceOpcode == ir::Opcode::TaskConstruct ||
-                                    statement.sourceOpcode == ir::Opcode::SetMember ||
                                     statement.sourceOpcode == ir::Opcode::SetIndex;
                                 if (!movedIntoStorage)
                                     addOperation(plan, function, block.id, index + 1,
