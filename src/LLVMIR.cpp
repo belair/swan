@@ -186,7 +186,11 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
   }
   if(fields.size()==declaration.members.size())found->second->setBody(fields,false);
  }
+#if LLVM_VERSION_MAJOR >= 21
+ m.setTargetTriple(llvm::Triple(llvm::sys::getDefaultTargetTriple()));
+#else
  m.setTargetTriple(llvm::sys::getDefaultTargetTriple());
+#endif
  auto ve=ir::Verifier{}.verify(src);if(!ve.empty()){r.diagnostics=ve;r.module.reset();return r;}
  std::unordered_map<std::string, std::size_t> overloadCounts;
  for (const auto& function : src.functions)
