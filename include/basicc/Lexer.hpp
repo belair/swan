@@ -6,6 +6,8 @@
 #include <string>
 #include <vector>
 namespace basicc {
+struct BorrowedSourceTag {};
+
 struct LexError { std::string message; SourceLocation location; std::string filename; SourceLocation endLocation; };
 struct LexResult {
     std::vector<Token> tokens;
@@ -32,6 +34,8 @@ struct LexerState {
 class Lexer {
 public:
     explicit Lexer(std::string source, std::string filename="<memory>");
+    // The caller must keep source alive for the entire Lexer lifetime.
+    Lexer(const std::string& source, std::string filename, BorrowedSourceTag);
     Token nextToken();
     const Token& peekNextToken();
     LexerState saveState() const;
@@ -41,6 +45,10 @@ public:
     LexResult tokenize();
 private:
     std::string source_, filename_;
+    const std::string* borrowedSource_ = nullptr;
+    const std::string& sourceBuffer() const noexcept {
+        return borrowedSource_ ? *borrowedSource_ : source_;
+    }
     mutable std::uint64_t sourceFingerprint_ = 0;
     mutable bool sourceFingerprintReady_ = false;
     std::size_t offset_=0, line_=1, column_=1;
