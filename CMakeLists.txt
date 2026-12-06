@@ -254,7 +254,7 @@ if(BASIC_C_ENABLE_FUZZING)
     )
 endif()
 
-install(TARGETS basicc_lexer swan_macro_expansion basicc_parser basicc_semantic basicc_ir basicc_optimizer basicc_codegen basicc_compiler swan-lex swanc
+install(TARGETS basicc_lexer swan_macro_expansion basicc_parser basicc_semantic basicc_ir basicc_optimizer basicc_codegen basicc_compiler swan_compiler_pipeline swan_sil_optimizer swan_runtime swan-lex swanc
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
@@ -277,9 +277,9 @@ install(TARGETS swan_sil_optimizer
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
 )
 
-# Modular compiler pipeline scaffold. These stage APIs intentionally report
-# Scaffolded until each subsystem is implemented and verified.
-add_library(swan_pipeline_skeleton
+# Modular compiler pipeline stages. Each input-bearing API performs the corresponding
+# lowering, analysis, verification, optimization, or backend operation.
+add_library(swan_compiler_pipeline
     src/SourceManagerAndModuleResolver.cpp
     src/HIR.cpp
     src/THIR.cpp
@@ -295,18 +295,18 @@ add_library(swan_pipeline_skeleton
     src/Emitter.cpp
     src/PassManager.cpp
 )
-target_include_directories(swan_pipeline_skeleton PUBLIC
+target_include_directories(swan_compiler_pipeline PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
 )
-target_include_directories(swan_pipeline_skeleton SYSTEM PUBLIC ${LLVM_INCLUDE_DIRS})
-target_compile_options(swan_pipeline_skeleton PRIVATE -Wall -Wextra -Wpedantic)
-target_compile_definitions(swan_pipeline_skeleton PRIVATE SWAN_HAS_LLVM=1)
-target_link_libraries(swan_pipeline_skeleton PUBLIC ${SWAN_LLVM_LIBS} swan_sil_optimizer basicc_ir)
-target_link_libraries(basicc_compiler PUBLIC swan_pipeline_skeleton)
+target_include_directories(swan_compiler_pipeline SYSTEM PUBLIC ${LLVM_INCLUDE_DIRS})
+target_compile_options(swan_compiler_pipeline PRIVATE -Wall -Wextra -Wpedantic)
+target_compile_definitions(swan_compiler_pipeline PRIVATE SWAN_HAS_LLVM=1)
+target_link_libraries(swan_compiler_pipeline PUBLIC ${SWAN_LLVM_LIBS} swan_sil_optimizer basicc_ir)
+target_link_libraries(basicc_compiler PUBLIC swan_compiler_pipeline)
 
 add_executable(swan_llvm_ir_tests tests/llvm_ir_tests.cpp)
-target_link_libraries(swan_llvm_ir_tests PRIVATE swan_pipeline_skeleton)
+target_link_libraries(swan_llvm_ir_tests PRIVATE swan_compiler_pipeline)
 target_compile_options(swan_llvm_ir_tests PRIVATE -UNDEBUG)
 add_test(NAME swan_llvm_ir_tests COMMAND swan_llvm_ir_tests)
 
@@ -317,17 +317,17 @@ target_compile_options(swan_macro_expansion_tests PRIVATE -UNDEBUG)
 add_test(NAME swan_macro_expansion_tests COMMAND swan_macro_expansion_tests)
 
 add_executable(swan_source_manager_tests tests/source_manager_tests.cpp)
-target_link_libraries(swan_source_manager_tests PRIVATE swan_pipeline_skeleton)
+target_link_libraries(swan_source_manager_tests PRIVATE swan_compiler_pipeline)
 target_compile_options(swan_source_manager_tests PRIVATE -UNDEBUG)
 add_test(NAME swan_source_manager_tests COMMAND swan_source_manager_tests)
 
 add_executable(swan_module_resolver_tests tests/module_resolver_tests.cpp)
-target_link_libraries(swan_module_resolver_tests PRIVATE swan_pipeline_skeleton)
+target_link_libraries(swan_module_resolver_tests PRIVATE swan_compiler_pipeline)
 target_compile_options(swan_module_resolver_tests PRIVATE -UNDEBUG)
 add_test(NAME swan_module_resolver_tests COMMAND swan_module_resolver_tests)
 
 add_executable(swan_monomorphization_tests tests/monomorphization_tests.cpp)
-target_link_libraries(swan_monomorphization_tests PRIVATE swan_pipeline_skeleton)
+target_link_libraries(swan_monomorphization_tests PRIVATE swan_compiler_pipeline)
 target_compile_options(swan_monomorphization_tests PRIVATE -UNDEBUG)
 add_test(NAME swan_monomorphization_tests COMMAND swan_monomorphization_tests)
 
@@ -337,11 +337,11 @@ target_compile_options(swan_sil_optimizer_tests PRIVATE -UNDEBUG)
 add_test(NAME swan_sil_optimizer_tests COMMAND swan_sil_optimizer_tests)
 
 add_executable(swan_mir_tests tests/mir_tests.cpp)
-target_link_libraries(swan_mir_tests PRIVATE swan_pipeline_skeleton)
+target_link_libraries(swan_mir_tests PRIVATE swan_compiler_pipeline)
 target_compile_options(swan_mir_tests PRIVATE -UNDEBUG)
 add_test(NAME swan_mir_tests COMMAND swan_mir_tests)
 
-add_executable(swan_pipeline_skeleton_tests tests/pipeline_skeleton_tests.cpp)
-target_link_libraries(swan_pipeline_skeleton_tests PRIVATE swan_pipeline_skeleton basicc_semantic)
-target_compile_options(swan_pipeline_skeleton_tests PRIVATE -UNDEBUG)
-add_test(NAME swan_pipeline_skeleton_tests COMMAND swan_pipeline_skeleton_tests)
+add_executable(swan_compiler_pipeline_tests tests/pipeline_skeleton_tests.cpp)
+target_link_libraries(swan_compiler_pipeline_tests PRIVATE swan_compiler_pipeline basicc_semantic)
+target_compile_options(swan_compiler_pipeline_tests PRIVATE -UNDEBUG)
+add_test(NAME swan_compiler_pipeline_tests COMMAND swan_compiler_pipeline_tests)
