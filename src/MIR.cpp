@@ -30,18 +30,6 @@ const BasicBlock* Function::block(BlockId id) const noexcept {
 
 namespace {
 Type lowerType(const ir::Type& type) { return {type.kind, type.name}; }
-Type namedType(const std::string& name) {
-    if (name == "void" || name == "Void") return {ir::TypeKind::Void, name};
-    if (name == "bool" || name == "Bool" || name == "Boolean") return {ir::TypeKind::Bool, name};
-    if (name == "int" || name == "Int" || name == "Integer" || name == "i8" || name == "i16" || name == "i32" || name == "i64") return {ir::TypeKind::Int, name};
-    if (name == "float" || name == "Float" || name == "Double" || name == "f32" || name == "f64") return {ir::TypeKind::Float, name};
-    if (name == "String" || name == "string" || name == "str" || name == "Str") return {ir::TypeKind::String, name};
-    if (name == "null" || name == "Null") return {ir::TypeKind::Null, name};
-    if (name.rfind("Array<", 0) == 0) return {ir::TypeKind::Array, name};
-    if (name.rfind("Task<", 0) == 0) return {ir::TypeKind::Task, name};
-    if (name.rfind("Iterator<", 0) == 0) return {ir::TypeKind::Iterator, name};
-    return {ir::TypeKind::Pointer, name};
-}
 bool producesValue(const ir::Instruction& i) {
     switch (i.opcode) {
     case ir::Opcode::Constant: case ir::Opcode::ArrayConstruct: case ir::Opcode::EnumConstruct:
@@ -83,7 +71,6 @@ struct FunctionBuilder {
     Function output;
     std::unordered_map<ir::ValueId, LocalId> values;
     std::vector<Diagnostic> diagnostics;
-    const std::vector<semantic::SymbolInfo>* symbols{nullptr};
 
     LocalId addLocal(const std::string& name, const Type& type, bool argument,
                      ir::SymbolId symbol = ir::InvalidSymbol) {
@@ -106,16 +93,9 @@ struct FunctionBuilder {
         return it == values.end() ? InvalidLocal : it->second;
     }
     Type instructionType(const ir::Instruction& instruction) const {
-        if (instruction.type.kind != ir::TypeKind::Unknown) return lowerType(instruction.type);
-        if (symbols && instruction.symbol != ir::InvalidSymbol) {
-            auto found = std::find_if(symbols->begin(), symbols->end(),
-                [&](const semantic::SymbolInfo& symbol) { return symbol.id == instruction.symbol; });
-            if (found != symbols->end() && !found->declaredType.empty()) return namedType(found->declaredType);
-        }
         return lowerType(instruction.type);
     }
-    void build(const ir::Function& source, const std::vector<semantic::SymbolInfo>& moduleSymbols) {
-        symbols = &moduleSymbols;
+    void build(const ir::Function& source) {
         output.symbol = source.symbol;
         output.name = source.name;
         output.returnType = lowerType(source.returnType);
@@ -224,6 +204,8 @@ std::vector<BlockId> successors(const BasicBlock& block) {
 LoweringResult Construction::run(const ir::Module& source) {
     LoweringResult result;
     result.module.name = source.name;
+    result.module.symbols = source.symbols;
+    result.module.types = source.types;
     result.module.functions.reserve(source.functions.size());
     const auto sourceDiagnostics = ir::Verifier{}.verify(source);
     if (!sourceDiagnostics.empty()) {
@@ -233,7 +215,7 @@ LoweringResult Construction::run(const ir::Module& source) {
     }
     for (const auto& function : source.functions) {
         FunctionBuilder builder;
-        builder.build(function, source.symbols);
+        builder.build(function);
         result.diagnostics.insert(result.diagnostics.end(), builder.diagnostics.begin(), builder.diagnostics.end());
         result.module.functions.push_back(std::move(builder.output));
     }
