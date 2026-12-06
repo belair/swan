@@ -633,12 +633,9 @@ LoweringResult Lowering::apply(const mir::Module& mirModule, const Plan& plan,
             allocation.type.kind == ir::TypeKind::Array ||
             allocation.type.kind == ir::TypeKind::Task ||
             allocation.type.kind == ir::TypeKind::Iterator ||
-            allocation.type.kind == ir::TypeKind::Aggregate) {
+            allocation.type.kind == ir::TypeKind::Aggregate ||
+            allocation.type.kind == ir::TypeKind::Enum) {
             addRelease(storedValue);
-        } else if (allocation.type.kind == ir::TypeKind::Enum) {
-            result.diagnostics.push_back({"enum drop function must use the runtime enum destructor",
-                                          allocation.function, allocation.block});
-            return ir::InvalidSymbol;
         } else {
             result.diagnostics.push_back({"unsupported CMM heap destructor type: " +
                                           allocation.type.name,
