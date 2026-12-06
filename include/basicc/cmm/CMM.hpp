@@ -26,6 +26,7 @@ struct Diagnostic {
 struct LocalFacts {
     mir::LocalId local{mir::InvalidLocal};
     OwnershipKind ownership{OwnershipKind::Unknown};
+    bool needsDrop{false};
     EscapeKind escape{EscapeKind::None};
     StorageKind storage{StorageKind::Stack};
     std::size_t size{0};
