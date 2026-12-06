@@ -1,0 +1,52 @@
+fn abs(value Int) -> Int
+    if value < 0
+        return -value
+    return value
+
+fn min(left Int, right Int) -> Int
+    if left < right
+        return left
+    return right
+
+fn max(left Int, right Int) -> Int
+    if left > right
+        return left
+    return right
+
+fn clamp(value Int, lower Int, upper Int) -> Int
+    if value < lower
+        return lower
+    if value > upper
+        return upper
+    return value
+
+fn pow(base Int, exponent Int) -> Int
+    var result Int = 1
+    var index Int = 0
+    while index < exponent
+        result = result * base
+        index = index + 1
+    return result
+
+fn factorial(value Int) -> Int
+    var result Int = 1
+    var index Int = 2
+    while index <= value
+        result = result * index
+        index = index + 1
+    return result
+
+fn gcd(left Int, right Int) -> Int
+    var a Int = abs(left)
+    var b Int = abs(right)
+    while b != 0
+        let remainder Int = a % b
+        a = b
+        b = remainder
+    return a
+
+fn sum(values Array<Int>) -> Int
+    var total Int = 0
+    for value in values
+        total = total + value
+    return total
