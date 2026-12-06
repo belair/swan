@@ -132,8 +132,8 @@ extern "C" int __swan_enum_equal(void* leftObject, void* rightObject) {
     const auto* left = static_cast<const SwanEnum*>(leftObject);
     const auto* right = static_cast<const SwanEnum*>(rightObject);
     if (left->tag != right->tag) return 0;
-    // A zero-payload right operand is the compiler's variant-pattern sentinel.
-    if (right->payloadCount == 0) return 1;
+    // A zero-payload value is the compiler's variant-pattern sentinel.
+    if (left->payloadCount == 0 || right->payloadCount == 0) return 1;
     if (left->payloadCount != right->payloadCount) return 0;
     for (std::size_t index = 0; index < left->payloadCount; ++index)
         if (left->payload[index] != right->payload[index]) return 0;
