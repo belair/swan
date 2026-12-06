@@ -18,7 +18,7 @@ CHUNK_WIDTH = 16
 
 
 def make_source(digits: str, expected: int) -> str:
-    chunks = [str(int(digits[i:i + CHUNK_WIDTH])) for i in range(0, len(digits), CHUNK_WIDTH)]
+    chunks = [str(int("1" + digits[i:i + CHUNK_WIDTH])) for i in range(0, len(digits), CHUNK_WIDTH)]
     # The decimal digit count is divisible by 16; retain this guard for future scale changes.
     if len(digits) % CHUNK_WIDTH:
         chunks[-1] = str(int(digits[-(len(digits) % CHUNK_WIDTH):]))
@@ -29,13 +29,13 @@ def make_source(digits: str, expected: int) -> str:
         "    var found int = -1",
         "    var i int = 0",
         f"    while i < {count} && found == -1",
-        "        let current int = chunks[i]",
+        f"        let current int = chunks[i] - {10 ** CHUNK_WIDTH}",
         "        var next int = 0",
         f"        if i < {count - 1}",
-        "            next = chunks[i + 1]",
+        f"            next = chunks[i + 1] - {10 ** CHUNK_WIDTH}",
     ]
     for offset in range(10):
-        divisor = 10 ** (9 - offset)
+        divisor = 10 ** (CHUNK_WIDTH - 1 - offset)
         lines += [
             "        if found == -1",
             f"            if (current / {divisor}) % 10000000 == {int(PATTERN)}",
