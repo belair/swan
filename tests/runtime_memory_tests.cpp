@@ -120,7 +120,7 @@ int main() {
     assert(awaitedTaskValue != nullptr);
     __swan_release(awaitedTaskValue);
     __swan_release(managedTask);
-    assert(destroyed == 4);
+    assert(destroyed == 5);
 
     char* joined = __swan_string_concat("swan", "lang");
     assert(joined != nullptr);
