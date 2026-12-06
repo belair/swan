@@ -234,9 +234,10 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
       for(const auto& candidate:f.blocks)for(const auto& instruction:candidate.instructions)
        if(instruction.result==i.operands[0]) {
         baseType=&instruction.type;
-        if(baseType->kind==ir::TypeKind::Unknown&&instruction.opcode==ir::Opcode::Load) {
+        if(instruction.opcode==ir::Opcode::Allocate ||
+           instruction.opcode==ir::Opcode::Load) {
          const auto* info=symbolInfo(instruction.symbol);
-         if(info) {
+         if(info && !info->declaredType.empty()) {
           inferredBaseType=namedType(info->declaredType);
           baseType=&inferredBaseType;
          }
