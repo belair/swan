@@ -1,6 +1,6 @@
 # Pi digit search benchmark.
-# The benchmark workload is Swan; the input stream contains exactly 1,000,000
-# decimal digits after the decimal point, one byte per digit.
+# The benchmark workload is Swan; stdin contains exactly 1,000,000 decimal
+# digits after the decimal point, one byte per digit.
 
 extern fn getchar() -> int
 extern fn printf(format str, value int) -> int
