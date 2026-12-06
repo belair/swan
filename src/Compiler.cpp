@@ -286,7 +286,7 @@ CompilationResult Compiler::compile(
         return result;
     }
     result.statistics.cmmOperationCount = result.cmmPlan.operations.size();
-    const cmmLowered = cmm::Lowering::apply(result.mirModule, result.cmmPlan, result.module);
+    const auto cmmLowered = cmm::Lowering::apply(result.mirModule, result.cmmPlan, result.module);
     if (!cmmLowered.ok()) {
         for (const cmm::Diagnostic& diagnostic : cmmLowered.diagnostics) {
             result.diagnostics.push_back({
