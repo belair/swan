@@ -72,8 +72,13 @@ CompilationResult Compiler::compile(
 ) const {
     CompilationResult result;
 
-    Lexer lexer(source, filename);
-    LexResult lexed = lexer.tokenize();
+    // Keep the lexer's owned source copy scoped to tokenization. Retaining it
+    // until compile() returns needlessly overlaps it with every later IR stage.
+    LexResult lexed;
+    {
+        Lexer lexer(source, filename);
+        lexed = lexer.tokenize();
+    }
     result.statistics.tokenCount = lexed.tokens.size();
     if (!lexed.ok()) {
         for (const LexError& error : lexed.errors) {
@@ -189,9 +194,12 @@ CompilationResult Compiler::compile(
             );
             const std::string moduleFilename = modulePath->string();
 
-            // Transfer the file buffer into the lexer instead of making a second full copy.
-            Lexer moduleLexer(std::move(moduleSource), moduleFilename);
-            LexResult moduleLexed = moduleLexer.tokenize();
+            // Transfer the file buffer and release it as soon as tokenization ends.
+            LexResult moduleLexed;
+            {
+                Lexer moduleLexer(std::move(moduleSource), moduleFilename);
+                moduleLexed = moduleLexer.tokenize();
+            }
             result.statistics.tokenCount += moduleLexed.tokens.size();
             if (!moduleLexed.ok()) {
                 for (const LexError& error : moduleLexed.errors) {
