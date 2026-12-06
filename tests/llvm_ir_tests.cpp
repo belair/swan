@@ -180,6 +180,10 @@ int main() {
 
     std::cerr << "llvm-ir-test: base module generation\n";
     auto generated = llvm_backend::IRGenerator{}.generate(source);
+    if (!generated.ok()) {
+        for (const auto& diagnostic : generated.diagnostics)
+            std::cerr << "llvm-ir-test: " << diagnostic.message << "\n";
+    }
     assert(generated.ok());
     assert(generated.module);
     assert(generated.module->getFunction("main"));
