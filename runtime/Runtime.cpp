@@ -6,6 +6,7 @@
 #include <limits>
 #include <cstdlib>
 #include <cstring>
+#include <cstring>
 
 namespace {
 
@@ -31,6 +32,10 @@ void destroyArray(void* object) {
     }
     std::free(array->elements);
     array->elements = nullptr;
+}
+
+void destroyString(void* value) {
+    std::free(value);
 }
 
 void destroyIterator(void* object) {
@@ -144,4 +149,32 @@ extern "C" void __swan_iterator_next(void* object, void* output) {
     if (!__swan_iterator_has_next(object) || !output) std::abort();
     auto* iterator = static_cast<SwanIterator*>(object);
     __swan_array_get(iterator->array, iterator->index++, output);
+}
+
+extern "C" char* __swan_string_concat(const char* left, const char* right) {
+    if (!left) left = "";
+    if (!right) right = "";
+    const std::size_t leftLength = std::strlen(left);
+    const std::size_t rightLength = std::strlen(right);
+    if (rightLength > std::numeric_limits<std::size_t>::max() - leftLength - 1)
+        return nullptr;
+    const std::size_t length = leftLength + rightLength;
+    auto* result = static_cast<char*>(
+        __swan_allocate(length + 1, destroyString)
+    );
+    if (!result) return nullptr;
+    std::memcpy(result, left, leftLength);
+    std::memcpy(result + leftLength, right, rightLength);
+    result[length] = '\0';
+    return result;
+}
+
+extern "C" int __swan_string_compare(const char* left, const char* right) {
+    if (!left) left = "";
+    if (!right) right = "";
+    return std::strcmp(left, right);
+}
+
+extern "C" std::uint64_t __swan_string_length(const char* value) {
+    return value ? static_cast<std::uint64_t>(std::strlen(value)) : 0;
 }
