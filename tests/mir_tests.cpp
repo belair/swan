@@ -250,6 +250,43 @@ int main() {
     assert(ownedPlan.operations.size() == 2);
     assert(ownedPlan.operations[0].kind == cmm::InternalOperationKind::Initialize);
     assert(ownedPlan.operations[1].kind == cmm::InternalOperationKind::Release);
+
+    ir::Module runtimeLoweringIR;
+    ir::Function runtimeLoweringFunction;
+    runtimeLoweringFunction.name = "owned_runtime_lowering";
+    runtimeLoweringFunction.returnType = {ir::TypeKind::Void, "void"};
+    ir::BasicBlock runtimeLoweringEntry;
+    runtimeLoweringEntry.id = 1;
+    runtimeLoweringEntry.name = "entry";
+    ir::Instruction runtimeArray;
+    runtimeArray.opcode = ir::Opcode::ArrayConstruct;
+    runtimeArray.result = 1;
+    runtimeArray.type = {ir::TypeKind::Array, "Array<Int>"};
+    runtimeLoweringEntry.instructions.push_back(runtimeArray);
+    runtimeLoweringEntry.terminator.kind = ir::Terminator::Kind::Return;
+    runtimeLoweringFunction.blocks.push_back(runtimeLoweringEntry);
+    runtimeLoweringIR.functions.push_back(runtimeLoweringFunction);
+
+    auto runtimeMIR = mir::Construction::run(runtimeLoweringIR);
+    assert(runtimeMIR.ok());
+    auto runtimePlan = cmm::Pipeline::run(runtimeMIR.module);
+    assert(runtimePlan.ok());
+    auto runtimeLowered = cmm::Lowering::apply(runtimeMIR.module, runtimePlan,
+                                                runtimeLoweringIR);
+    assert(runtimeLowered.ok());
+    auto runtimeDeclaration = std::find_if(
+        runtimeLoweringIR.functions.begin(), runtimeLoweringIR.functions.end(),
+        [](const ir::Function& item) { return item.name == "__swan_release"; });
+    assert(runtimeDeclaration != runtimeLoweringIR.functions.end());
+    assert(runtimeDeclaration->external);
+    assert(runtimeDeclaration->symbol != ir::InvalidSymbol);
+    const auto& loweredInstructions = runtimeLoweringIR.functions.front().blocks.front().instructions;
+    auto runtimeCall = std::find_if(loweredInstructions.begin(), loweredInstructions.end(),
+        [](const ir::Instruction& item) {
+            return item.opcode == ir::Opcode::Call && item.text == "__swan_release";
+        });
+    assert(runtimeCall != loweredInstructions.end());
+    assert(runtimeCall->symbol == runtimeDeclaration->symbol);
     ir::Module runtimeIR;
     runtimeIR.name = "runtime.lowering.test";
     ir::Function runtimeFunction;
