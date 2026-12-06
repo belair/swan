@@ -328,7 +328,8 @@ void StorageReleasePlanner::run(const mir::Module& module, Plan& plan) {
 
 
 LoweringResult Lowering::apply(const mir::Module& mirModule, const Plan& plan,
-                               ir::Module& irModule) {
+                               ir::Module& output) {
+    ir::Module output = output;
     LoweringResult result;
     if (!plan.ok()) {
         result.diagnostics.push_back({"cannot lower an invalid CMM plan", {}});
@@ -360,7 +361,7 @@ LoweringResult Lowering::apply(const mir::Module& mirModule, const Plan& plan,
         if (value != ir::InvalidValue)
             nextValue = std::max(nextValue, static_cast<std::uint64_t>(value) + 1);
     };
-    for (const auto& function : irModule.functions) {
+    for (const auto& function : output.functions) {
         for (const auto& parameter : function.parameters) observeValue(parameter.value);
         for (const auto& capture : function.captures) observeValue(capture.value);
         for (const auto& block : function.blocks)
@@ -504,9 +505,9 @@ LoweringResult Lowering::apply(const mir::Module& mirModule, const Plan& plan,
         if (symbol != ir::InvalidSymbol)
             nextSymbol = std::max(nextSymbol, static_cast<std::uint64_t>(symbol) + 1);
     };
-    for (const auto& symbol : irModule.symbols) observeSymbol(symbol.id);
-    for (const auto& function : irModule.functions) observeSymbol(function.symbol);
-    for (const auto& type : irModule.types) {
+    for (const auto& symbol : output.symbols) observeSymbol(symbol.id);
+    for (const auto& function : output.functions) observeSymbol(function.symbol);
+    for (const auto& type : output.types) {
         observeSymbol(type.symbol);
         for (const auto& member : type.members) observeSymbol(member.symbol);
     }
@@ -517,7 +518,7 @@ LoweringResult Lowering::apply(const mir::Module& mirModule, const Plan& plan,
 
     std::unordered_map<std::string, ir::SymbolId> runtimeSymbols;
     for (const auto& runtimeName : requiredRuntimeFunctions) {
-        auto existing = std::find_if(irModule.functions.begin(), irModule.functions.end(),
+        auto existing = std::find_if(output.functions.begin(), output.functions.end(),
             [&](const ir::Function& function) { return function.name == runtimeName; });
         const bool allocator = runtimeName == "__swan_allocate";
         const ir::Type expectedReturn = allocator
@@ -527,7 +528,7 @@ LoweringResult Lowering::apply(const mir::Module& mirModule, const Plan& plan,
             ? ir::Type{ir::TypeKind::Int, "i64"}
             : ir::Type{ir::TypeKind::Pointer, "ptr"};
         const std::size_t expectedParameterCount = allocator ? 2 : 1;
-        if (existing != irModule.functions.end()) {
+        if (existing != output.functions.end()) {
             if (!existing->external || !existing->blocks.empty() ||
                 existing->returnType.kind != expectedReturn.kind ||
                 existing->parameters.size() != expectedParameterCount ||
@@ -559,7 +560,7 @@ LoweringResult Lowering::apply(const mir::Module& mirModule, const Plan& plan,
             {2, ir::InvalidSymbol, "destroy", {ir::TypeKind::Pointer, "ptr"}}
         );
         runtimeSymbols.emplace(runtimeName, runtime.symbol);
-        irModule.functions.push_back(std::move(runtime));
+        output.functions.push_back(std::move(runtime));
     }
     if (!result.diagnostics.empty()) return result;
 
@@ -580,9 +581,9 @@ LoweringResult Lowering::apply(const mir::Module& mirModule, const Plan& plan,
             suffix.push_back(std::isalnum(ch) ? static_cast<char>(ch) : '_');
         if (suffix.empty()) suffix = "opaque";
         const std::string name = "__swan_drop_" + suffix;
-        auto existing = std::find_if(irModule.functions.begin(), irModule.functions.end(),
+        auto existing = std::find_if(output.functions.begin(), output.functions.end(),
             [&](const ir::Function& item) { return item.name == name; });
-        if (existing != irModule.functions.end()) {
+        if (existing != output.functions.end()) {
             result.diagnostics.push_back({"reserved CMM drop symbol already exists: " + name,
                                           allocation.function, allocation.block});
             return ir::InvalidSymbol;
@@ -654,7 +655,7 @@ LoweringResult Lowering::apply(const mir::Module& mirModule, const Plan& plan,
         entry.terminator.kind = ir::Terminator::Kind::Return;
         drop.blocks.push_back(std::move(entry));
         const ir::SymbolId symbol = drop.symbol;
-        irModule.functions.push_back(std::move(drop));
+        output.functions.push_back(std::move(drop));
         dropFunctionSymbols.emplace(key, symbol);
         return symbol;
     };
@@ -665,9 +666,9 @@ LoweringResult Lowering::apply(const mir::Module& mirModule, const Plan& plan,
             dropSymbol = createDropFunction(allocation);
             if (dropSymbol == ir::InvalidSymbol) continue;
         }
-        auto function = std::find_if(irModule.functions.begin(), irModule.functions.end(),
+        auto function = std::find_if(output.functions.begin(), output.functions.end(),
             [&](const ir::Function& item) { return item.name == allocation.function; });
-        if (function == irModule.functions.end()) {
+        if (function == output.functions.end()) {
             result.diagnostics.push_back({"heap allocation references an unknown IR function",
                                           allocation.function, allocation.block});
             continue;
@@ -712,9 +713,9 @@ LoweringResult Lowering::apply(const mir::Module& mirModule, const Plan& plan,
         if (dropSymbol != ir::InvalidSymbol) {
             dropReference.opcode = ir::Opcode::FunctionReference;
             dropReference.symbol = dropSymbol;
-            auto dropFunction = std::find_if(irModule.functions.begin(), irModule.functions.end(),
+            auto dropFunction = std::find_if(output.functions.begin(), output.functions.end(),
                 [&](const ir::Function& item) { return item.symbol == dropSymbol; });
-            if (dropFunction != irModule.functions.end()) dropReference.text = dropFunction->name;
+            if (dropFunction != output.functions.end()) dropReference.text = dropFunction->name;
         } else {
             dropReference.opcode = ir::Opcode::Constant;
             dropReference.type = {ir::TypeKind::Null, "null"};
@@ -732,7 +733,7 @@ LoweringResult Lowering::apply(const mir::Module& mirModule, const Plan& plan,
     }
     if (!result.diagnostics.empty()) return result;
 
-    for (auto& function : irModule.functions) {
+    for (auto& function : output.functions) {
         auto functionInsertions = insertions.find(function.name);
         if (functionInsertions == insertions.end()) continue;
         for (auto& block : function.blocks) {
@@ -781,9 +782,10 @@ LoweringResult Lowering::apply(const mir::Module& mirModule, const Plan& plan,
     }
     if (!result.diagnostics.empty()) return result;
 
-    const auto irErrors = ir::Verifier{}.verify(irModule);
+    const auto irErrors = ir::Verifier{}.verify(output);
     for (const auto& error : irErrors)
         result.diagnostics.push_back({error.message, {}, mir::InvalidBlock, mir::InvalidLocal});
+    if (result.diagnostics.empty()) irModule = std::move(output);
     return result;
 }
 
