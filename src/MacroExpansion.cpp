@@ -50,6 +50,29 @@ private:
     std::vector<TokenKind> overflow_;
 };
 
+class ExpansionStack {
+public:
+    bool contains(std::string_view name) const noexcept {
+        for (std::size_t i = 0; i < size_; ++i)
+            if (inline_[i] == name) return true;
+        for (const auto value : overflow_)
+            if (value == name) return true;
+        return false;
+    }
+    void push(std::string_view name) {
+        if (overflow_.empty() && size_ < inline_.size()) inline_[size_++] = name;
+        else overflow_.push_back(name);
+    }
+    void pop() noexcept {
+        if (!overflow_.empty()) overflow_.pop_back();
+        else if (size_ != 0) --size_;
+    }
+private:
+    std::array<std::string_view, 64> inline_{};
+    std::size_t size_{0};
+    std::vector<std::string_view> overflow_;
+};
+
 bool findIndentEnd(const std::vector<Token>& tokens, std::size_t indent,
                    std::size_t end, std::size_t& dedent) {
     if (indent >= end || tokens[indent].kind != TokenKind::Indent) return false;
@@ -103,7 +126,7 @@ bool collectDefinitions(const std::vector<Token>& input, MacroMap& macros,
                         std::vector<Diagnostic>& diagnostics) {
     bool valid = true;
     std::size_t indentationDepth = 0;
-    std::vector<TokenKind> delimiters;
+    DelimiterStack delimiters;
     for (std::size_t i = 0; i < input.size();) {
         const bool atModuleScope = indentationDepth == 0 && delimiters.empty();
         const bool macroHeaderShape = i + 2 < input.size() &&
@@ -116,12 +139,12 @@ bool collectDefinitions(const std::vector<Token>& input, MacroMap& macros,
             else if (input[i].kind == TokenKind::LeftParen ||
                      input[i].kind == TokenKind::LeftBracket ||
                      input[i].kind == TokenKind::LeftBrace)
-                delimiters.push_back(input[i].kind);
+                delimiters.push(input[i].kind);
             else if ((input[i].kind == TokenKind::RightParen ||
                       input[i].kind == TokenKind::RightBracket ||
                       input[i].kind == TokenKind::RightBrace) && !delimiters.empty() &&
                      matchingClose(delimiters.back(), input[i].kind))
-                delimiters.pop_back();
+                delimiters.pop();
             ++i;
             continue;
         }
@@ -251,7 +274,7 @@ bool parseArguments(const std::vector<Token>& tokens, std::size_t open,
 
 bool expandTokens(const std::vector<Token>& input, std::size_t begin, std::size_t end,
                   const MacroMap& macros, const ExpansionLimits& limits,
-                  std::size_t depth, std::vector<std::string>& expansionStack,
+                  std::size_t depth, ExpansionStack& expansionStack,
                   std::size_t& emitted, std::vector<Token>& output,
                   std::vector<Diagnostic>& diagnostics) {
     if (depth > limits.maxDepth) {
@@ -275,8 +298,8 @@ bool expandTokens(const std::vector<Token>& input, std::size_t begin, std::size_
                            input[i].location);
                     return false;
                 }
-                const std::string name = input[i].lexeme;
-                if (std::find(expansionStack.begin(), expansionStack.end(), name) != expansionStack.end()) {
+                const std::string& name = input[i].lexeme;
+                if (expansionStack.contains(name)) {
                     report(diagnostics, "Recursive macro expansion detected for '" + name + "'",
                            input[i].location);
                     return false;
@@ -334,11 +357,11 @@ bool expandTokens(const std::vector<Token>& input, std::size_t begin, std::size_
                         replacement.push_back(std::move(generated));
                     }
                 }
-                expansionStack.push_back(name);
+                expansionStack.push(name);
                 const bool ok = expandTokens(replacement, 0, replacement.size(),
                                              macros, limits, depth + 1, expansionStack,
                                              emitted, output, diagnostics);
-                expansionStack.pop_back();
+                expansionStack.pop();
                 if (!ok) return false;
                 i = close + 1;
                 continue;
@@ -371,8 +394,7 @@ ExpansionResult Expander::expand(const std::vector<Token>& input) const {
         if (!removed[i] && input[i].kind != TokenKind::EndOfFile)
             filtered.push_back(input[i]);
     }
-    std::vector<std::string> stack;
-    stack.reserve(limits_.maxDepth);
+    ExpansionStack stack;
     std::size_t emitted = 0;
     result.tokens.reserve(filtered.size());
     if (!expandTokens(filtered, 0, filtered.size(), macros, limits_, 0, stack,
