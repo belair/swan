@@ -4,7 +4,10 @@
 #include <stdint.h>
 
 #ifdef __cplusplus
+#define SWAN_NORETURN [[noreturn]]
 extern "C" {
+#else
+#define SWAN_NORETURN _Noreturn
 #endif
 
 void* __swan_allocate(uint64_t size, void (*destroy)(void*));
@@ -20,7 +23,7 @@ void* __swan_task_new(const void* result, uint64_t result_size,
 void __swan_task_get(void* task, void* output, uint64_t result_size);
 void __swan_print(const char* value);
 void __swan_log(const char* value);
-void __swan_panic(const char* message);
+SWAN_NORETURN void __swan_panic(const char* message);
 char* __swan_string_concat(const char* left, const char* right);
 int __swan_string_compare(const char* left, const char* right);
 uint64_t __swan_string_length(const char* value);
@@ -44,3 +47,4 @@ void __swan_iterator_next(void* iterator, void* output);
 #ifdef __cplusplus
 }
 #endif
+#undef SWAN_NORETURN
