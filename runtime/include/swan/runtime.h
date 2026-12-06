@@ -11,6 +11,9 @@ void* __swan_allocate(uint64_t size, void (*destroy)(void*));
 void __swan_retain(void* object);
 void __swan_release(void* object);
 void __swan_destroy(void* object);
+void* __swan_task_new(const void* result, uint64_t result_size,
+                      void (*retain)(void*), void (*release)(void*));
+void __swan_task_get(void* task, void* output, uint64_t result_size);
 void __swan_print(const char* value);
 void __swan_log(const char* value);
 void __swan_panic(const char* message);
