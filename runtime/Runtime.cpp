@@ -1,10 +1,8 @@
 #include "swan/runtime.h"
 
 #include <cstdio>
-#include <cstdint>
 #include <cstdlib>
 #include <cstring>
-#include <limits>
 
 namespace {
 
@@ -56,11 +54,6 @@ extern "C" void __swan_log(const char* value) {
     std::fflush(stderr);
 }
 
-extern "C" void* __swan_alloc(std::uint64_t size) noexcept {
-    if (size > static_cast<std::uint64_t>(std::numeric_limits<std::size_t>::max()))
-        return nullptr;
-    return __swan_allocate(static_cast<std::size_t>(size), nullptr);
-}
 
 extern "C" void* __swan_array_new(std::uint64_t count, std::uint64_t elementSize,
                                       void (*retain)(void*), void (*release)(void*)) {
