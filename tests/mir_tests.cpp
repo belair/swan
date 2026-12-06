@@ -326,11 +326,13 @@ int main() {
     assert(escapingLowered.ok());
     const auto& escapingInstructions =
         escapingStorageIR.functions.front().blocks.front().instructions;
-    assert(escapingInstructions.size() == 2);
+    assert(escapingInstructions.size() == 3);
     assert(escapingInstructions[0].opcode == ir::Opcode::Constant);
-    assert(escapingInstructions[1].opcode == ir::Opcode::Call);
-    assert(escapingInstructions[1].text == "__swan_alloc");
-    assert(escapingInstructions[1].result == 1);
+    assert(escapingInstructions[1].opcode == ir::Opcode::FunctionReference);
+    assert(escapingInstructions[2].opcode == ir::Opcode::Call);
+    assert(escapingInstructions[2].text == "__swan_allocate");
+    assert(escapingInstructions[2].result == 1);
+    assert(escapingInstructions[2].operands.size() == 2);
     ir::Module runtimeIR;
     runtimeIR.name = "runtime.lowering.test";
     ir::Function runtimeFunction;
