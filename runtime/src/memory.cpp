@@ -158,10 +158,10 @@ extern "C" void __swan_release(void* object) {
     ObjectHeader* header = nullptr;
     bool finalRelease = false;
     {
-        // The shared lookup path is sufficient: the atomic count arbitrates
-        // concurrent owners. Exclusive locking is reserved for final removal.
+        // Serialize registry lookup and reference-count transitions. The
+        // atomic count still arbitrates ownership across independent callers.
         auto& shard = allocationShard(object);
-        std::shared_lock<std::shared_mutex> lock(shard.mutex);
+        std::lock_guard<RegistryMutex> lock(shard.mutex);
         const auto found = shard.entries.find(object);
         if (found == shard.entries.end()) {
             invalidReferenceOperations.fetch_add(1, std::memory_order_relaxed);
@@ -189,7 +189,7 @@ extern "C" void __swan_release(void* object) {
 
     {
         auto& shard = allocationShard(object);
-        std::unique_lock<std::shared_mutex> lock(shard.mutex);
+        std::lock_guard<RegistryMutex> lock(shard.mutex);
         const auto found = shard.entries.find(object);
         if (found == shard.entries.end() || found->second != header) return;
         // The zero reference count prevents new retains/releases from touching
