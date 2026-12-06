@@ -246,17 +246,38 @@ void LifetimeAnalysis::run(const mir::Module& module, AnalysisResult& result) {
             propagated = false;
             for (const auto& block : function.blocks) {
                 for (const auto& statement : block.statements) {
-                    if (statement.sourceOpcode != ir::Opcode::Store ||
-                        statement.operands.size() < 2) continue;
-                    const auto* destination = function.local(statement.operands[0]);
-                    if (!destination || !destination->storageAddress) continue;
-                    auto* destinationFacts = findFacts(facts, destination->id);
-                    auto* valueFacts = findFacts(facts, statement.operands[1]);
-                    if (!destinationFacts || !valueFacts ||
-                        destinationFacts->escape == EscapeKind::None) continue;
-                    const auto previous = valueFacts->escape;
-                    promoteEscape(*valueFacts, destinationFacts->escape);
-                    propagated = propagated || previous != valueFacts->escape;
+                    if (statement.sourceOpcode == ir::Opcode::Store &&
+                        statement.operands.size() >= 2) {
+                        const auto* destination = function.local(statement.operands[0]);
+                        if (destination && destination->storageAddress) {
+                            auto* destinationFacts = findFacts(facts, destination->id);
+                            auto* valueFacts = findFacts(facts, statement.operands[1]);
+                            if (destinationFacts && valueFacts &&
+                                destinationFacts->escape != EscapeKind::None) {
+                                const auto previous = valueFacts->escape;
+                                promoteEscape(*valueFacts, destinationFacts->escape);
+                                propagated = propagated || previous != valueFacts->escape;
+                            }
+                        }
+                    }
+                    if (statement.sourceOpcode == ir::Opcode::Load &&
+                        statement.destination && !statement.operands.empty()) {
+                        auto* loadedFacts = findFacts(facts, statement.destination);
+                        if (!loadedFacts || loadedFacts->escape == EscapeKind::None) continue;
+                        const mir::LocalId sourceStorage = statement.operands.front();
+                        for (const auto& ownerBlock : function.blocks) {
+                            for (const auto& store : ownerBlock.statements) {
+                                if (store.sourceOpcode != ir::Opcode::Store ||
+                                    store.operands.size() < 2 ||
+                                    store.operands.front() != sourceStorage) continue;
+                                auto* storedFacts = findFacts(facts, store.operands[1]);
+                                if (!storedFacts) continue;
+                                const auto previous = storedFacts->escape;
+                                promoteEscape(*storedFacts, loadedFacts->escape);
+                                propagated = propagated || previous != storedFacts->escape;
+                            }
+                        }
+                    }
                 }
             }
         }
