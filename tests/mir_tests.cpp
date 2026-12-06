@@ -469,25 +469,25 @@ int main() {
     assert(generatedDrop->blocks.front().instructions.size() == 2);
     assert(generatedDrop->blocks.front().instructions[0].opcode == ir::Opcode::Load);
     assert(generatedDrop->blocks.front().instructions[1].text == "__swan_release");
-    mir::Module borrowedEscapeModule;
-    mir::Function borrowedEscapeFunction;
-    borrowedEscapeFunction.name = "return_borrowed_pointer";
+    mir::Module ownedPointerModule;
+    mir::Function ownedPointerFunction;
+    borrowedEscapeFunction.name = "return_owned_pointer";
     borrowedEscapeFunction.returnType = {ir::TypeKind::Pointer, "ptr"};
-    mir::LocalDecl borrowedParameter;
+    mir::LocalDecl ownedParameter;
     borrowedParameter.id = 1;
     borrowedParameter.name = "borrowed";
     borrowedParameter.type = {ir::TypeKind::Pointer, "ptr"};
     borrowedParameter.argument = true;
     borrowedEscapeFunction.locals.push_back(borrowedParameter);
     borrowedEscapeFunction.arguments.push_back(1);
-    mir::BasicBlock borrowedEntry;
+    mir::BasicBlock ownedEntry;
     borrowedEntry.id = 1;
     borrowedEntry.name = "entry";
     borrowedEntry.terminator.kind = mir::TerminatorKind::Return;
     borrowedEntry.terminator.returnValue = 1;
     borrowedEscapeFunction.blocks.push_back(borrowedEntry);
     borrowedEscapeModule.functions.push_back(borrowedEscapeFunction);
-    auto borrowedEscapePlan = cmm::Pipeline::run(borrowedEscapeModule);
+    auto ownedPointerPlan = cmm::Pipeline::run(borrowedEscapeModule);
     assert(!borrowedEscapePlan.ok());
     assert(std::any_of(borrowedEscapePlan.diagnostics.begin(),
         borrowedEscapePlan.diagnostics.end(), [](const cmm::Diagnostic& diagnostic) {
