@@ -213,28 +213,21 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
  }
  for (const auto& symbol : src.symbols) {
   if (symbol.kind != semantic::SymbolKind::Builtin) continue;
+  const auto* bytePointer = llvm::PointerType::getUnqual(c);
+  llvm::SmallVector<llvm::Type*, 1> parameters{bytePointer};
+  llvm::Type* returnType = llvm::Type::getVoidTy(c);
   std::string runtimeName;
   if (symbol.name == "print") runtimeName = "__swan_print";
   else if (symbol.name == "log") runtimeName = "__swan_log";
-  else {
+  else if (symbol.name == "len") {
+   runtimeName = "__swan_array_length";
+   returnType = llvm::Type::getInt64Ty(c);
+  } else {
    fail(r.diagnostics, "No LLVM runtime ABI is registered for builtin '" + symbol.name + "'");
    continue;
   }
-  auto* runtimeType = llvm::FunctionType::get(
-   llvm::Type::getVoidTy(c),
-   {llvm::PointerType::getUnqual(c)},
-   false
-  );
-  auto* runtimeFunction = m.getFunction(runtimeName);
-  if (!runtimeFunction)
-   runtimeFunction = llvm::Function::Create(
-    runtimeType, llvm::GlobalValue::ExternalLinkage, runtimeName, m
-   );
-  else if (runtimeFunction->getFunctionType() != runtimeType) {
-   fail(r.diagnostics, "Builtin runtime symbol has an incompatible LLVM declaration: " + runtimeName);
-   continue;
-  }
-  fs[symbol.id] = runtimeFunction;
+  auto* function = runtimeFunction(runtimeName, returnType, parameters, {});
+  if (function) fs[symbol.id] = function;
  }
  for(const auto& f:src.functions){
   auto fi=f.symbol==ir::InvalidSymbol?m.getFunction(f.name):(fs.count(f.symbol)?fs[f.symbol]:nullptr);if(!fi||f.external)continue;
@@ -335,9 +328,18 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
     }
     case ir::Opcode::Call:{
      llvm::Function* callee=nullptr;
-     auto ftarget=fs.find(i.symbol);
-     if(ftarget!=fs.end())callee=ftarget->second;
-     if(!callee&&!i.text.empty())callee=m.getFunction(i.text);
+     if (i.text == "len" && i.operands.size() == 1) {
+      const ir::Type argumentType = sourceValueType(f, i.operands.front());
+      const std::string runtimeName = argumentType.kind == ir::TypeKind::String
+       ? "__swan_string_length" : "__swan_array_length";
+      llvm::SmallVector<llvm::Type*, 1> parameters{llvm::PointerType::getUnqual(c)};
+      callee = runtimeFunction(runtimeName, llvm::Type::getInt64Ty(c),
+                               parameters, i.location);
+     } else {
+      auto ftarget=fs.find(i.symbol);
+      if(ftarget!=fs.end())callee=ftarget->second;
+      if(!callee&&!i.text.empty())callee=m.getFunction(i.text);
+     }
      if(!callee){fail(r.diagnostics,"Unresolved function call '"+i.text+"'",i.location);break;}
      llvm::SmallVector<llvm::Value*,8> as;
      for(std::size_t n=0;n<i.operands.size();++n){
