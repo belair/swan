@@ -51,7 +51,7 @@ pipeline::StageResult Optimizer::run(LLVMModuleResult& result, unsigned optimiza
         return stage;
     }
 #if LLVM_VERSION_MAJOR >= 18
-    const std::string moduleTargetTriple = result.module->getTargetTriple().str();
+    const std::string moduleTargetTriple = result.module->getTargetTriple();
 #else
     const std::string moduleTargetTriple = result.module->getTargetTriple();
 #endif
@@ -97,7 +97,7 @@ pipeline::StageResult Optimizer::run(LLVMModuleResult& result, unsigned optimiza
         return stage;
     }
 #if LLVM_VERSION_MAJOR >= 18
-    result.module->setTargetTriple(triple);
+    result.module->setTargetTriple(targetTriple);
 #else
     result.module->setTargetTriple(targetTriple);
 #endif
@@ -245,7 +245,7 @@ pipeline::StageResult TargetCodeGenerator::run(
     }
 
 #if LLVM_VERSION_MAJOR >= 18
-    result.module->setTargetTriple(targetTriple);
+    result.module->setTargetTriple(triple);
 #else
     result.module->setTargetTriple(triple);
 #endif
