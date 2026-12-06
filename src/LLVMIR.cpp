@@ -158,6 +158,31 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
   if(f.symbol!=ir::InvalidSymbol)fs[f.symbol]=fn;
   auto a=fn->arg_begin();for(const auto& p:f.parameters){if(a==fn->arg_end())break;a->setName(p.name);++a;}
  }
+ for (const auto& symbol : src.symbols) {
+  if (symbol.kind != semantic::SymbolKind::Builtin) continue;
+  std::string runtimeName;
+  if (symbol.name == "print") runtimeName = "__swan_print";
+  else if (symbol.name == "log") runtimeName = "__swan_log";
+  else {
+   fail(r.diagnostics, "No LLVM runtime ABI is registered for builtin '" + symbol.name + "'");
+   continue;
+  }
+  auto* runtimeType = llvm::FunctionType::get(
+   llvm::Type::getVoidTy(c),
+   {llvm::PointerType::getUnqual(c)},
+   false
+  );
+  auto* runtimeFunction = m.getFunction(runtimeName);
+  if (!runtimeFunction)
+   runtimeFunction = llvm::Function::Create(
+    runtimeType, llvm::GlobalValue::ExternalLinkage, runtimeName, m
+   );
+  else if (runtimeFunction->getFunctionType() != runtimeType) {
+   fail(r.diagnostics, "Builtin runtime symbol has an incompatible LLVM declaration: " + runtimeName);
+   continue;
+  }
+  fs[symbol.id] = runtimeFunction;
+ }
  for(const auto& f:src.functions){
   auto fi=f.symbol==ir::InvalidSymbol?m.getFunction(f.name):(fs.count(f.symbol)?fs[f.symbol]:nullptr);if(!fi||f.external)continue;
   auto symbolInfo=[&](ir::SymbolId id)->const semantic::SymbolInfo*{
