@@ -32,7 +32,8 @@ enum class CompilationStage {
     MIROptimization,
     CMMAnalysis,
     CMMPlanning,
-    CMMVerification
+    CMMVerification,
+    CMMLowering
 };
 
 struct CompilerDiagnostic {
@@ -57,6 +58,7 @@ struct CompilationStatistics {
     std::size_t mirBlockCount{0};
     std::size_t mirLocalCount{0};
     std::size_t cmmOperationCount{0};
+    std::size_t cmmRuntimeCallCount{0};
     std::size_t stackFrameBytes{0};
     std::size_t asyncFrameBytes{0};
     ir::OptimizationStatistics optimization;
