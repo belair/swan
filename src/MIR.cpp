@@ -322,7 +322,8 @@ std::vector<Diagnostic> Verifier::verify(const Module& module) {
                     if (!statement.destination)
                         error("assignment has no destination local", function, block.id);
                     const auto* destination = function.local(statement.destination);
-                    if (destination &&
+                    if (destination && statement.type.kind != ir::TypeKind::Unknown &&
+                        destination->type.kind != ir::TypeKind::Unknown &&
                         (destination->type.kind != statement.type.kind ||
                          destination->type.name != statement.type.name))
                         error("assignment type does not match destination local", function,
@@ -390,7 +391,8 @@ std::vector<Diagnostic> Verifier::verify(const Module& module) {
                 error("void function returns a value", function, block.id, block.terminator.returnValue);
             if (block.terminator.kind == TerminatorKind::Return && block.terminator.returnValue) {
                 const auto* returned = function.local(block.terminator.returnValue);
-                if (returned && function.returnType.kind != ir::TypeKind::Unknown &&
+                if (returned && returned->type.kind != ir::TypeKind::Unknown &&
+                    function.returnType.kind != ir::TypeKind::Unknown &&
                     (returned->type.kind != function.returnType.kind ||
                      returned->type.name != function.returnType.name))
                     error("return local type does not match function return type", function,
