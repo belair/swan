@@ -140,13 +140,13 @@ struct FunctionBuilder {
             for (const auto& instruction : block.instructions) {
                 if (!producesValue(instruction) || !instruction.result) continue;
                 if (values.count(instruction.result)) {
-                    diagnostics.push_back({"duplicate source value while constructing MIR", source.name, block.id});
+                    diagnostics.push_back({"duplicate source value while constructing MIR", source.name, from.id});
                     continue;
                 }
                 LocalId destination = addLocal("v" + std::to_string(instruction.result),
                                                 instructionType(instruction), false, instruction.symbol);
                 if (!destination) {
-                    diagnostics.push_back({"MIR local identifier space exhausted", source.name, block.id});
+                    diagnostics.push_back({"MIR local identifier space exhausted", source.name, from.id});
                     continue;
                 }
                 values.emplace(instruction.result, destination);
@@ -166,7 +166,7 @@ struct FunctionBuilder {
                 for (ir::ValueId operand : instruction.operands) {
                     LocalId local = value(operand);
                     if (!local) {
-                        diagnostics.push_back({"MIR operand references an unmapped IR value", source.name, block.id});
+                        diagnostics.push_back({"MIR operand references an unmapped IR value", source.name, from.id});
                         continue;
                     }
                     statement.operands.push_back(local);
@@ -176,7 +176,7 @@ struct FunctionBuilder {
                     statement.kind = StatementKind::Assign;
                     statement.destination = value(instruction.result);
                     if (!statement.destination) {
-                        diagnostics.push_back({"MIR instruction result was not predeclared", source.name, block.id});
+                        diagnostics.push_back({"MIR instruction result was not predeclared", source.name, from.id});
                         continue;
                     }
                 } else {
