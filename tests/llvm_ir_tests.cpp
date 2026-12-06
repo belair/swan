@@ -191,6 +191,11 @@ int main() {
     const auto generationStage = llvm_backend::Generator::run(source, staged);
     assert(generationStage.ready());
     assert(llvm_backend::Verifier::run(staged).ready());
+    assert(llvm_backend::Optimizer::run(staged, 2).ready());
+    assert(llvm_backend::Verifier::run(staged).ready());
+
+    auto invalidOptimizationLevel = llvm_backend::Optimizer::run(staged, 4);
+    assert(invalidOptimizationLevel.state == pipeline::StageState::Failed);
 
     ir::Module invalidStructMember = source;
     auto& invalidMember = invalidStructMember.functions.back().blocks.front().instructions.front();
