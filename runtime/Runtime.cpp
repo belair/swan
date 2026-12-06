@@ -303,7 +303,7 @@ extern "C" std::uint64_t __swan_string_length(const char* value) {
     return value ? static_cast<std::uint64_t>(std::strlen(value)) : 0;
 }
 
-extern "C" [[noreturn]] void __swan_panic(const char* message) {
+extern "C" void __swan_panic(const char* message) {
     __swan_log(message ? message : "Swan panic");
     std::abort();
 }
