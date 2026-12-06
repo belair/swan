@@ -271,7 +271,7 @@ target_include_directories(swan_pipeline_skeleton PUBLIC
 target_include_directories(swan_pipeline_skeleton SYSTEM PUBLIC ${LLVM_INCLUDE_DIRS})
 target_compile_options(swan_pipeline_skeleton PRIVATE -Wall -Wextra -Wpedantic)
 target_compile_definitions(swan_pipeline_skeleton PRIVATE SWAN_HAS_LLVM=1)
-target_link_libraries(swan_pipeline_skeleton PUBLIC ${SWAN_LLVM_LIBS} swan_sil_optimizer)
+target_link_libraries(swan_pipeline_skeleton PUBLIC ${SWAN_LLVM_LIBS} swan_sil_optimizer basicc_ir)
 target_link_libraries(basicc_compiler PUBLIC swan_pipeline_skeleton)
 
 add_executable(swan_llvm_ir_tests tests/llvm_ir_tests.cpp)
