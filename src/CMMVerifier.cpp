@@ -29,6 +29,20 @@ std::vector<Diagnostic> Verifier::verify(const mir::Module& module, const Plan& 
             continue;
         }
 
+        // Raw pointer parameters have borrowed semantics in the current MIR
+        // ABI. Reject direct returns independently of dataflow annotations.
+        for (const auto& local : function.locals) {
+            if (!local.argument || local.type.kind != ir::TypeKind::Pointer) continue;
+            for (const auto& block : function.blocks) {
+                if (block.terminator.kind == mir::TerminatorKind::Return &&
+                    block.terminator.returnValue == local.id) {
+                    report("borrowed value escapes its proven lifetime",
+                           function.name, block.id, local.id);
+                    break;
+                }
+            }
+        }
+
         for (const auto& local : function.locals) {
             if (!local.id || static_cast<std::size_t>(local.id) > facts.locals.size()) {
                 report("CMM plan references an invalid local declaration", function.name,
