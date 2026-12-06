@@ -22,7 +22,9 @@ std::unordered_map<void*, ObjectHeader*> allocations;
 
 } // namespace
 
-extern "C" void* __swan_allocate(std::size_t size, void (*destroy)(void*)) {
+extern "C" void* __swan_allocate(std::uint64_t requestedSize, void (*destroy)(void*)) {
+    if (requestedSize > std::numeric_limits<std::size_t>::max()) return nullptr;
+    const std::size_t size = static_cast<std::size_t>(requestedSize);
     if (size > std::numeric_limits<std::size_t>::max() - sizeof(ObjectHeader))
         return nullptr;
     void* allocation = std::malloc(sizeof(ObjectHeader) + size);
