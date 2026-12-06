@@ -270,6 +270,26 @@ CompilationResult Compiler::compile(
         result.statistics.mirLocalCount += function.locals.size();
         result.statistics.mirBlockCount += function.blocks.size();
     }
+
+    result.cmmPlan = cmm::Pipeline::run(result.mirModule);
+    if (!result.cmmPlan.ok()) {
+        for (const cmm::Diagnostic& diagnostic : result.cmmPlan.diagnostics) {
+            result.diagnostics.push_back({
+                CompilationStage::CMMPlanning,
+                filename,
+                diagnostic.message,
+                {}
+            });
+        }
+        result.mirModule = mir::Module{};
+        result.cmmPlan = cmm::Plan{};
+        return result;
+    }
+    result.statistics.cmmOperationCount = result.cmmPlan.operations.size();
+    for (const auto& function : result.cmmPlan.analysis.functions) {
+        result.statistics.stackFrameBytes += function.stackSize;
+        result.statistics.asyncFrameBytes += function.asyncFrameSize;
+    }
     return result;
 }
 
@@ -291,6 +311,9 @@ const char* compilationStageName(CompilationStage stage) noexcept {
     case CompilationStage::MIRConstruction: return "MIR construction";
     case CompilationStage::MIRVerification: return "MIR verification";
     case CompilationStage::MIROptimization: return "MIR optimization";
+    case CompilationStage::CMMAnalysis: return "CMM analysis";
+    case CompilationStage::CMMPlanning: return "CMM planning";
+    case CompilationStage::CMMVerification: return "CMM verification";
     }
     return "unknown";
 }
