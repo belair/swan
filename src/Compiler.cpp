@@ -311,7 +311,7 @@ CompilationResult Compiler::compile(
 
     result.statistics.symbolCount = analyzed.model.symbols.size();
 
-    thir::LoweringResult typed = thir::Lowering::run(parsed.program, analyzed.model);
+    thir::LoweringResult typed = thir::Lowering::run(combinedProgram, analyzed.model);
     if (!typed.ok()) {
         for (const thir::Diagnostic& diagnostic : typed.diagnostics) {
             result.diagnostics.push_back({
