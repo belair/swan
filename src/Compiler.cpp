@@ -220,6 +220,56 @@ CompilationResult Compiler::compile(
     }
 
     result.statistics.functionCount = result.module.functions.size();
+
+    mir::LoweringResult mirBuilt = mir::Construction::run(result.module);
+    if (!mirBuilt.ok()) {
+        for (const mir::Diagnostic& diagnostic : mirBuilt.diagnostics) {
+            result.diagnostics.push_back({
+                CompilationStage::MIRConstruction,
+                filename,
+                diagnostic.message,
+                {}
+            });
+        }
+        result.module = ir::Module{};
+        return result;
+    }
+    result.mirModule = std::move(mirBuilt.module);
+
+    if (options_.verifyIR) {
+        const std::vector<mir::Diagnostic> mirErrors = mir::Verifier::verify(result.mirModule);
+        if (!mirErrors.empty()) {
+            for (const mir::Diagnostic& diagnostic : mirErrors) {
+                result.diagnostics.push_back({
+                    CompilationStage::MIRVerification,
+                    filename,
+                    diagnostic.message,
+                    {}
+                });
+            }
+            result.mirModule = mir::Module{};
+            return result;
+        }
+    }
+
+    mir::OptimizationResult mirOptimized = mir::Optimizer::run(
+        result.mirModule, options_.verifyIR);
+    if (!mirOptimized.ok()) {
+        for (const mir::Diagnostic& diagnostic : mirOptimized.diagnostics) {
+            result.diagnostics.push_back({
+                CompilationStage::MIROptimization,
+                filename,
+                diagnostic.message,
+                {}
+            });
+        }
+        result.mirModule = mir::Module{};
+        return result;
+    }
+    for (const auto& function : result.mirModule.functions) {
+        result.statistics.mirLocalCount += function.locals.size();
+        result.statistics.mirBlockCount += function.blocks.size();
+    }
     return result;
 }
 
@@ -238,6 +288,9 @@ const char* compilationStageName(CompilationStage stage) noexcept {
     case CompilationStage::Monomorphization: return "monomorphization";
     case CompilationStage::IRVerification: return "IR verification";
     case CompilationStage::Optimization: return "optimization";
+    case CompilationStage::MIRConstruction: return "MIR construction";
+    case CompilationStage::MIRVerification: return "MIR verification";
+    case CompilationStage::MIROptimization: return "MIR optimization";
     }
     return "unknown";
 }
