@@ -30,7 +30,16 @@ public:
     static pipeline::StageResult run();
     static pipeline::StageResult run(LLVMModuleResult& module, unsigned optimizationLevel = 2);
 };
-class TargetCodeGenerator { public: static pipeline::StageResult run(); };
+class TargetCodeGenerator {
+public:
+    static pipeline::StageResult run();
+    static pipeline::StageResult run(
+        LLVMModuleResult& module,
+        LLVMObjectResult& output,
+        const std::string& targetTriple = {},
+        const std::string& cpu = "generic"
+    );
+};
 }
 namespace basicc::linker { class RuntimeResolver { public: static pipeline::StageResult run(); }; class Linker { public: static pipeline::StageResult run(); }; }
 namespace basicc::emitter { class Emitter { public: static pipeline::StageResult run(); }; }
