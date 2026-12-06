@@ -59,11 +59,12 @@ llvm::Value* bin(llvm::IRBuilder<>& b,const std::string& op,llvm::Value* x,llvm:
  bool integer=x->getType()->isIntegerTy()&&!x->getType()->isIntegerTy(1);
  bool boolean=x->getType()->isIntegerTy(1);
  const bool arithmetic=op=="+"||op=="-"||op=="*"||op=="/"||op=="%";
+ const bool shift=op=="<<"||op==">>"||op==">>>";
  const bool logical=op=="&&"||op=="and"||op=="||"||op=="or"||op=="^^";
  const bool ordering=op=="<"||op=="<="||op==">"||op==">=";
  const bool equality=op=="=="||op=="!=";
  if((arithmetic&&!(f||integer))||
-    (logical&&!boolean)||
+    (shift&&!integer)||\n    (logical&&!boolean)||
     (ordering&&!(f||integer))||
     (equality&&!(f||integer||boolean))){
   fail(d,"LLVM operator '"+op+"' is invalid for this operand type",l);return nullptr;
@@ -73,6 +74,9 @@ llvm::Value* bin(llvm::IRBuilder<>& b,const std::string& op,llvm::Value* x,llvm:
  if(op=="*")return f?b.CreateFMul(x,y):b.CreateMul(x,y);
  if(op=="/")return f?b.CreateFDiv(x,y):b.CreateSDiv(x,y);
  if(op=="%")return f?b.CreateFRem(x,y):b.CreateSRem(x,y);
+ if(op=="<<")return b.CreateShl(x,y);
+ if(op==">>")return b.CreateAShr(x,y);
+ if(op==">>>")return b.CreateLShr(x,y);
  if(op=="&&"||op=="and")return b.CreateAnd(x,y);
  if(op=="||"||op=="or")return b.CreateOr(x,y);
  if(op=="^^")return b.CreateXor(x,y);
