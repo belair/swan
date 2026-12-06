@@ -245,6 +245,25 @@ void LifetimeAnalysis::run(const mir::Module& module, AnalysisResult& result) {
             local.liveBlocks.erase(std::unique(local.liveBlocks.begin(), local.liveBlocks.end()),
                                    local.liveBlocks.end());
         }
+        bool propagated = true;
+        while (propagated) {
+            propagated = false;
+            for (const auto& block : function.blocks) {
+                for (const auto& statement : block.statements) {
+                    if (statement.sourceOpcode != ir::Opcode::Store ||
+                        statement.operands.size() < 2) continue;
+                    const auto* destination = function.local(statement.operands[0]);
+                    if (!destination || !destination->storageAddress) continue;
+                    auto* destinationFacts = findFacts(facts, destination->id);
+                    auto* valueFacts = findFacts(facts, statement.operands[1]);
+                    if (!destinationFacts || !valueFacts ||
+                        destinationFacts->escape == EscapeKind::None) continue;
+                    const auto previous = valueFacts->escape;
+                    promoteEscape(*valueFacts, destinationFacts->escape);
+                    propagated = propagated || previous != valueFacts->escape;
+                }
+            }
+        }
     }
 }
 
