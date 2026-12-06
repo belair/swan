@@ -113,7 +113,12 @@ void InitializationPlanner::run(const mir::Module& module, Plan& plan) {
                     auto* item = localFacts(facts, statement.destination);
                     if (!declaration || !item || item->ownership != OwnershipKind::Owned) continue;
                     if (declaration->storageAddress) continue;
-                    const auto kind = statement.sourceOpcode == ir::Opcode::Load
+                    const bool copiesOwnedValue =
+                        statement.sourceOpcode == ir::Opcode::Load ||
+                        statement.sourceOpcode == ir::Opcode::GetMember ||
+                        statement.sourceOpcode == ir::Opcode::GetIndex ||
+                        statement.sourceOpcode == ir::Opcode::IteratorNext;
+                    const auto kind = copiesOwnedValue
                         ? InternalOperationKind::Retain : InternalOperationKind::Initialize;
                     addOperation(plan, function, block.id, i + 1, statement.destination, kind, statement.sourceIndex + 1);
                 }
