@@ -193,6 +193,13 @@ add_test(NAME basicc_parser_smoke COMMAND basicc_parser_smoke)
 add_test(NAME swanc_valid_source
     COMMAND swanc ${CMAKE_CURRENT_SOURCE_DIR}/examples/hello.swan
 )
+add_test(NAME swanc_jit_valid_source
+    COMMAND swanc --jit -o ${CMAKE_CURRENT_BINARY_DIR}/hello-jit.o
+        ${CMAKE_CURRENT_SOURCE_DIR}/examples/hello.swan
+)
+set_tests_properties(swanc_jit_valid_source PROPERTIES
+    PASS_REGULAR_EXPRESSION "JIT execution completed"
+)
 add_test(NAME swanc_multiple_sources
     COMMAND swanc
         ${CMAKE_CURRENT_SOURCE_DIR}/examples/hello.swan
