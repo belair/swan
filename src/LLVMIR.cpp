@@ -470,8 +470,13 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
       releaseCallback = releaseFunction;
      }
      llvm::Value* count = llvm::ConstantInt::get(i64, i.operands.size());
-     auto* sizeExpression = llvm::ConstantExpr::getSizeOf(elementLLVM);
-     llvm::Value* stride = llvm::ConstantExpr::getPtrToInt(sizeExpression, i64);
+     const llvm::TypeSize elementSize = module.getDataLayout().getTypeAllocSize(elementLLVM);
+     if (elementSize.isScalable()) {
+      errors.push_back("scalable array element types are not supported by the runtime ABI");
+      break;
+     }
+     llvm::Value* stride = llvm::ConstantInt::get(i64, elementSize.getFixedValue());
+     llvm::errs() << "llvm-ir-debug: array stride computed\\n";
      llvm::errs() << "llvm-ir-debug: create array call\\n";
      v = b.CreateCall(createArray, {count, stride, retainCallback, releaseCallback}, "array");
      llvm::errs() << "llvm-ir-debug: array call created\\n";
