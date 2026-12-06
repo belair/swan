@@ -8,6 +8,7 @@
 #include "basicc/pipeline/Stages.hpp"
 #include "basicc/frontend/ModuleResolver.hpp"
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -20,7 +21,7 @@ namespace basicc {
 namespace {
 
 std::string normalizeImportName(std::string name) {
-    std::replace(name.begin(), name.end(), '\\\\', '/');
+    std::replace(name.begin(), name.end(), '\\', '/');
     while (name.compare(0, 2, "./") == 0) name.erase(0, 2);
     if (name.size() >= 5 && name.compare(name.size() - 5, 5, ".swan") == 0)
         name.resize(name.size() - 5);
