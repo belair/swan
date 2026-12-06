@@ -377,8 +377,12 @@ pipeline::StageResult Generator::run(const ir::Module& source, Module& output) {
             continue;
         }
         Function function;
+        function.symbol = sourceFunction.symbol;
         function.name = sourceFunction.name;
         function.returnType = lowerType(sourceFunction.returnType);
+        function.isAsync = sourceFunction.isAsync;
+        function.isGenericTemplate = sourceFunction.isGenericTemplate;
+        function.genericParameters = sourceFunction.genericParameters;
         function.blocks.reserve(sourceFunction.blocks.size());
         for (const auto& sourceBlock : sourceFunction.blocks) {
             BasicBlock block;
