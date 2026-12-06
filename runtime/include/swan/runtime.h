@@ -11,6 +11,9 @@ void* __swan_allocate(uint64_t size, void (*destroy)(void*));
 void __swan_retain(void* object);
 void __swan_release(void* object);
 void __swan_destroy(void* object);
+void* __swan_enum_new(uint64_t tag, uint64_t payload_count,
+                       const uint64_t* payload, const uint8_t* managed);
+uint32_t __swan_enum_tag(void* value);
 void* __swan_task_new(const void* result, uint64_t result_size,
                       void (*retain)(void*), void (*release)(void*));
 void __swan_task_get(void* task, void* output, uint64_t result_size);
