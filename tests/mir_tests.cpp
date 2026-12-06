@@ -380,6 +380,36 @@ int main() {
     assert(loweredRuntimeFunction != runtimeIR.functions.end());
     assert(loweredRuntimeFunction->blocks.front().instructions.size() == 3);
     assert(loweredRuntimeFunction->blocks.front().instructions.back().text == "__swan_release");
+    ir::Module heapIR;
+    ir::Function heapFunction;
+    heapFunction.name = "return_allocated_slot";
+    heapFunction.returnType = {ir::TypeKind::Pointer, "ptr"};
+    ir::BasicBlock heapEntry;
+    heapEntry.id = 1;
+    heapEntry.name = "entry";
+    ir::Instruction heapAllocate;
+    heapAllocate.opcode = ir::Opcode::Allocate;
+    heapAllocate.result = 1;
+    heapAllocate.type = {ir::TypeKind::Pointer, "ptr"};
+    heapEntry.instructions.push_back(heapAllocate);
+    heapEntry.terminator.kind = ir::Terminator::Kind::Return;
+    heapEntry.terminator.value = 1;
+    heapFunction.blocks.push_back(heapEntry);
+    heapIR.functions.push_back(heapFunction);
+
+    auto heapMIR = mir::Construction::run(heapIR);
+    assert(heapMIR.ok());
+    auto heapPlan = cmm::Pipeline::run(heapMIR.module);
+    assert(heapPlan.ok());
+    assert(heapPlan.analysis.functions.front().locals.front().storage == cmm::StorageKind::Heap);
+    auto heapLowering = cmm::Lowering::apply(heapMIR.module, heapPlan, heapIR);
+    assert(heapLowering.ok());
+    const auto heapFunctionIR = std::find_if(heapIR.functions.begin(), heapIR.functions.end(),
+        [](const ir::Function& item) { return item.name == "return_allocated_slot"; });
+    assert(heapFunctionIR != heapIR.functions.end());
+    assert(heapFunctionIR->blocks.front().instructions.size() == 3);
+    assert(heapFunctionIR->blocks.front().instructions.back().text == "__swan_allocate");
+
 
 
     auto malformed = built.module;
