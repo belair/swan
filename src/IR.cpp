@@ -786,6 +786,17 @@ struct IRGenerator::FunctionBuilder {
 
         case Kind::Member: {
             const SymbolId memberSymbol = referenceId(expression);
+            const semantic::SymbolInfo* memberInfo = semanticModel.find(memberSymbol);
+            if (memberInfo && memberInfo->kind == semantic::SymbolKind::Function) {
+                return emitValue(
+                    Opcode::FunctionReference,
+                    makeType(TypeKind::Pointer, "function"),
+                    {},
+                    memberInfo->name,
+                    expression.location,
+                    memberSymbol
+                );
+            }
             Type enumType;
             std::size_t ordinal = 0;
             if (memberSymbol != InvalidSymbol &&
