@@ -94,6 +94,15 @@ int main() {
     void* enumValue = __swan_enum_new(2, 1, enumPayload, enumManaged);
     assert(enumValue != nullptr);
     assert(__swan_enum_tag(enumValue) == 2);
+    void* sameTagPattern = __swan_enum_new(2, 0, nullptr, nullptr);
+    assert(sameTagPattern != nullptr);
+    assert(__swan_enum_equal(enumValue, sameTagPattern));
+    assert(__swan_enum_equal(sameTagPattern, enumValue));
+    void* differentTagPattern = __swan_enum_new(1, 0, nullptr, nullptr);
+    assert(differentTagPattern != nullptr);
+    assert(!__swan_enum_equal(enumValue, differentTagPattern));
+    __swan_release(differentTagPattern);
+    __swan_release(sameTagPattern);
     __swan_release(enumValue);
 
     void* enumOwnedPayload = __swan_allocate(sizeof(int), destroyObject);
