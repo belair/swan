@@ -187,10 +187,14 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
  for(const auto& f:src.functions){
   if(f.isGenericTemplate){fail(r.diagnostics,"Unmonomorphized generic function '"+f.name+"'");continue;}
   if(!f.captures.empty()){fail(r.diagnostics,"Closure capture lowering is not implemented for function '"+f.name+"'");continue;}
-  if(f.isAsync){fail(r.diagnostics,"Async task ABI lowering is not implemented for function '"+f.name+"'");continue;}
+
   llvm::SmallVector<llvm::Type*,8> ps;bool valid=true;
   for(const auto& p:f.parameters){auto* t=lowerType(p.type);if(!t||t->isVoidTy()){valid=false;break;}ps.push_back(t);}
-  auto* ret=lowerType(f.returnType);
+  auto* ret=f.isAsync ? static_cast<llvm::Type*>(llvm::PointerType::getUnqual(c)) : lowerType(f.returnType);
+  if (f.name == "main" && f.isAsync) {
+   fail(r.diagnostics, "Async main entry points are not supported");
+   continue;
+  }
   if (f.name == "main" &&
       (f.returnType.kind == ir::TypeKind::Void ||
        f.returnType.kind == ir::TypeKind::Int))
@@ -706,14 +710,72 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
                       signature->getReturnType()->isVoidTy() ? "" : "indirect.call");
      break;
     }
+    case ir::Opcode::TaskConstruct: {
+     auto* bytePointer = llvm::PointerType::getUnqual(c);
+     auto* i64 = llvm::Type::getInt64Ty(c);
+     auto* callbackType = llvm::FunctionType::get(llvm::Type::getVoidTy(c), {bytePointer}, false);
+     auto* callbackPointer = llvm::PointerType::getUnqual(callbackType);
+     llvm::SmallVector<llvm::Type*, 4> parameters{bytePointer, i64, callbackPointer, callbackPointer};
+     auto* createTask = runtimeFunction("__swan_task_new", bytePointer, parameters, i.location);
+     if (!createTask) break;
+     llvm::Value* data = llvm::ConstantPointerNull::get(bytePointer);
+     llvm::Value* size = llvm::ConstantInt::get(i64, 0);
+     llvm::Value* retainCallback = llvm::ConstantPointerNull::get(callbackPointer);
+     llvm::Value* releaseCallback = llvm::ConstantPointerNull::get(callbackPointer);
+     if (!i.operands.empty()) {
+      auto* value = op(0);
+      if (!value) { fail(r.diagnostics, "Task construction has an undefined result value", i.location); break; }
+      auto* slot = b.CreateAlloca(value->getType(), nullptr, "task.result");
+      b.CreateStore(value, slot);
+      data = b.CreateBitCast(slot, bytePointer, "task.result.bytes");
+      const llvm::TypeSize valueSize = m.getDataLayout().getTypeAllocSize(value->getType());
+      if (valueSize.isScalable()) { fail(r.diagnostics, "Scalable task result types are not supported", i.location); break; }
+      size = llvm::ConstantInt::get(i64, valueSize.getFixedValue());
+      const ir::Type valueType = sourceValueType(f, i.operands.front());
+      const bool managed = valueType.kind == ir::TypeKind::String ||
+       valueType.kind == ir::TypeKind::Array || valueType.kind == ir::TypeKind::Task ||
+       valueType.kind == ir::TypeKind::Iterator || valueType.kind == ir::TypeKind::Aggregate ||
+       valueType.kind == ir::TypeKind::Enum;
+      if (managed && value->getType()->isPointerTy()) {
+       auto* retain = runtimeFunction("__swan_retain", llvm::Type::getVoidTy(c), {bytePointer}, i.location);
+       auto* release = runtimeFunction("__swan_release", llvm::Type::getVoidTy(c), {bytePointer}, i.location);
+       if (!retain || !release) break;
+       retainCallback = retain;
+       releaseCallback = release;
+      }
+     }
+     v = b.CreateCall(createTask, {data, size, retainCallback, releaseCallback}, "task");
+     break;
+    }
+    case ir::Opcode::TaskGet: {
+     auto* task = op(0);
+     auto* bytePointer = llvm::PointerType::getUnqual(c);
+     auto* i64 = llvm::Type::getInt64Ty(c);
+     if (!task || !task->getType()->isPointerTy()) { fail(r.diagnostics, "Await requires a valid task value", i.location); break; }
+     auto* resultType = lowerType(i.type);
+     if (!resultType) { fail(r.diagnostics, "Await result type is unsupported", i.location); break; }
+     llvm::Value* output = llvm::ConstantPointerNull::get(bytePointer);
+     llvm::Value* size = llvm::ConstantInt::get(i64, 0);
+     llvm::AllocaInst* slot = nullptr;
+     if (!resultType->isVoidTy()) {
+      slot = b.CreateAlloca(resultType, nullptr, "task.await.result");
+      output = b.CreateBitCast(slot, bytePointer, "task.await.bytes");
+      const llvm::TypeSize resultSize = m.getDataLayout().getTypeAllocSize(resultType);
+      if (resultSize.isScalable()) { fail(r.diagnostics, "Scalable await result types are not supported", i.location); break; }
+      size = llvm::ConstantInt::get(i64, resultSize.getFixedValue());
+     }
+     auto* getTask = runtimeFunction("__swan_task_get", llvm::Type::getVoidTy(c), {bytePointer, bytePointer, i64}, i.location);
+     if (!getTask) break;
+     b.CreateCall(getTask, {b.CreateBitCast(task, bytePointer), output, size});
+     if (slot) v = b.CreateLoad(resultType, slot, "await.value");
+     break;
+    }
     case ir::Opcode::EnumConstruct:
-    case ir::Opcode::TaskConstruct:
-    case ir::Opcode::TaskGet:
       fail(r.diagnostics,std::string("LLVM lowering does not yet implement opcode '")+ir::opcodeName(i.opcode)+"'",i.location);break;
     default:fail(r.diagnostics,std::string("Opcode requires aggregate/runtime lowering: ")+ir::opcodeName(i.opcode),i.location);break;
     }
     if(i.result!=ir::InvalidValue&&v){
-     auto* expected=lowerType(i.type);
+     auto* expected=i.opcode==ir::Opcode::TaskConstruct ? static_cast<llvm::Type*>(llvm::PointerType::getUnqual(c)) : lowerType(i.type);
      const bool pointerCompatible=expected&&expected->isPointerTy()&&v->getType()->isPointerTy();
      if(expected&&expected!=v->getType()&&!pointerCompatible)fail(r.diagnostics,"Lowered instruction result type does not match its declared IR type",i.location);
      else vals[i.result]=v;
