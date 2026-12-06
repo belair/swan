@@ -183,14 +183,14 @@ CompilationResult Compiler::compile(
 
             std::ifstream moduleInput(*modulePath, std::ios::binary);
             if (!moduleInput) continue;
-            const std::string moduleSource(
+            std::string moduleSource(
                 (std::istreambuf_iterator<char>(moduleInput)),
                 std::istreambuf_iterator<char>()
             );
             const std::string moduleFilename = modulePath->string();
 
             // Transfer the file buffer into the lexer instead of making a second full copy.
-    Lexer moduleLexer(std::move(moduleSource), moduleFilename);
+            Lexer moduleLexer(std::move(moduleSource), moduleFilename);
             LexResult moduleLexed = moduleLexer.tokenize();
             result.statistics.tokenCount += moduleLexed.tokens.size();
             if (!moduleLexed.ok()) {
