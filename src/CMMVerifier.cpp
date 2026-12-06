@@ -47,8 +47,8 @@ std::vector<Diagnostic> Verifier::verify(const mir::Module& module, const Plan& 
             if (!item.size)
                 report("CMM local has a zero-sized storage layout", function.name,
                        mir::InvalidBlock, local.id);
-            if (item.borrowedEscape && local.storageAddress && item.storage != StorageKind::Heap)
-                report("borrowed stack storage escapes without promotion", function.name,
+            if (item.borrowedEscape && item.escape != EscapeKind::None)
+                report("borrowed value escapes its proven lifetime", function.name,
                        mir::InvalidBlock, local.id);
 
             if (item.storage == StorageKind::Stack) {
