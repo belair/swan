@@ -2,6 +2,7 @@
 #include "basicc/pipeline/Stages.hpp"
 #include <cassert>
 #include <filesystem>
+#include <iostream>
 #include <llvm/IR/Instructions.h>
 
 int main() {
@@ -177,6 +178,7 @@ int main() {
     source.functions.push_back(pointAccess);
     source.exports.push_back("point_x");
 
+    std::cerr << "llvm-ir-test: base module generation\\n";
     auto generated = llvm_backend::IRGenerator{}.generate(source);
     assert(generated.ok());
     assert(generated.module);
@@ -220,6 +222,7 @@ int main() {
     builtinMain.blocks.push_back(builtinEntry);
     builtinSource.functions.push_back(builtinMain);
 
+    std::cerr << "llvm-ir-test: builtin generation\\n";
     auto builtinGenerated = llvm_backend::IRGenerator{}.generate(builtinSource);
     assert(builtinGenerated.ok());
     assert(builtinGenerated.module->getFunction("__swan_print"));
@@ -286,6 +289,7 @@ int main() {
     arrayMain.blocks.push_back(arrayEntry);
     arraySource.functions.push_back(arrayMain);
 
+    std::cerr << "llvm-ir-test: array generation\\n";
     auto arrayGenerated = llvm_backend::IRGenerator{}.generate(arraySource);
     assert(arrayGenerated.ok());
     assert(arrayGenerated.module->getFunction("__swan_array_new"));
@@ -309,6 +313,7 @@ int main() {
     arrayEntry.instructions.insert(arrayEntry.instructions.end() - 1, stringArray);
     arrayMain.blocks.front() = arrayEntry;
     arraySource.functions.front() = arrayMain;
+    std::cerr << "llvm-ir-test: pointer array generation\\n";
     auto pointerArrayGenerated = llvm_backend::IRGenerator{}.generate(arraySource);
     assert(pointerArrayGenerated.ok());
     assert(pointerArrayGenerated.module->getFunction("__swan_retain"));
@@ -364,20 +369,25 @@ int main() {
     indirectMain.blocks.push_back(indirectEntry);
     indirectSource.functions.push_back(indirectMain);
 
+    std::cerr << "llvm-ir-test: indirect call generation\\n";
     auto indirectGenerated = llvm_backend::IRGenerator{}.generate(indirectSource);
     assert(indirectGenerated.ok());
 
+    std::cerr << "llvm-ir-test: staged generation and backend\\n";
     llvm_backend::LLVMModuleResult staged;
     const auto generationStage = llvm_backend::Generator::run(source, staged);
     assert(generationStage.ready());
     assert(llvm_backend::Verifier::run(staged).ready());
+    std::cerr << "llvm-ir-test: optimize\\n";
     assert(llvm_backend::Optimizer::run(staged, 2).ready());
     assert(llvm_backend::Verifier::run(staged).ready());
     llvm_backend::LLVMObjectResult object;
+    std::cerr << "llvm-ir-test: target codegen\\n";
     assert(llvm_backend::TargetCodeGenerator::run(staged, object).ready());
     assert(object.ok());
     assert(!object.targetTriple.empty());
     const auto objectPath = std::filesystem::temp_directory_path() / "swan-llvm-backend-test.o";
+    std::cerr << "llvm-ir-test: emit object\\n";
     assert(emitter::Emitter::run(object, objectPath.string()).ready());
     assert(std::filesystem::file_size(objectPath) == object.bytes.size());
     std::filesystem::remove(objectPath);
