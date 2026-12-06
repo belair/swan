@@ -460,6 +460,16 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
       fail(r.diagnostics, "Invalid array index operation", i.location);
       break;
      }
+     const ir::Type arrayIRType = sourceValueType(f, i.operands[0]);
+     if (arrayIRType.kind != ir::TypeKind::Array) {
+      fail(r.diagnostics, "Indexing requires an array-typed value", i.location);
+      break;
+     }
+     auto* expectedElement = lowerType(elementTypeForArray(arrayIRType));
+     if (expectedElement && expectedElement != elementLLVM) {
+      fail(r.diagnostics, "Array index result type does not match the array element type", i.location);
+      break;
+     }
      auto* bytePointer = llvm::PointerType::getUnqual(c);
      auto* i64 = llvm::Type::getInt64Ty(c);
      llvm::SmallVector<llvm::Type*, 3> parameters{bytePointer, i64, bytePointer};
@@ -511,6 +521,11 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
       fail(r.diagnostics, "Iterator source is not an array value", i.location);
       break;
      }
+     const ir::Type arrayIRType = sourceValueType(f, i.operands[0]);
+     if (arrayIRType.kind != ir::TypeKind::Array) {
+      fail(r.diagnostics, "Iterator source must have an array type", i.location);
+      break;
+     }
      auto* bytePointer = llvm::PointerType::getUnqual(c);
      llvm::SmallVector<llvm::Type*, 1> parameters{bytePointer};
      auto* begin = runtimeFunction("__swan_iterator_begin", bytePointer,
@@ -541,6 +556,12 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
      if (!iterator || !iterator->getType()->isPointerTy() ||
          !elementLLVM || elementLLVM->isVoidTy()) {
       fail(r.diagnostics, "Invalid iterator next operation", i.location);
+      break;
+     }
+     const ir::Type iteratorIRType = sourceValueType(f, i.operands[0]);
+     if (iteratorIRType.kind != ir::TypeKind::Iterator ||
+         lowerType(namedType(iteratorIRType.name)) != elementLLVM) {
+      fail(r.diagnostics, "Iterator next type does not match its iterator element type", i.location);
       break;
      }
      auto* bytePointer = llvm::PointerType::getUnqual(c);
