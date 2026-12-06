@@ -1,6 +1,7 @@
 #include "basicc/parser/Parser.hpp"
 
 #include <algorithm>
+#include <array>
 #include <iterator>
 #include <utility>
 
