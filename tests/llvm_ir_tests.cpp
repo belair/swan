@@ -188,6 +188,44 @@ int main() {
     assert(generated.module->getFunction("point_x"));
     assert(generated.module->getFunction("point_x")->getEntryBlock().size() >= 4);
 
+    ir::Module builtinSource;
+    builtinSource.name = "builtin.runtime.test";
+    semantic::SymbolInfo printBuiltin;
+    printBuiltin.id = 0;
+    printBuiltin.kind = semantic::SymbolKind::Builtin;
+    printBuiltin.name = "print";
+    builtinSource.symbols.push_back(printBuiltin);
+
+    ir::Function builtinMain;
+    builtinMain.name = "main";
+    builtinMain.returnType = {ir::TypeKind::Void, "void"};
+    ir::BasicBlock builtinEntry;
+    builtinEntry.id = 1;
+    builtinEntry.name = "entry";
+    ir::Instruction message;
+    message.opcode = ir::Opcode::Constant;
+    message.result = 1;
+    message.type = {ir::TypeKind::String, "String"};
+    message.text = "runtime";
+    builtinEntry.instructions.push_back(message);
+    ir::Instruction printCall;
+    printCall.opcode = ir::Opcode::Call;
+    printCall.type = {ir::TypeKind::Void, "void"};
+    printCall.operands = {1};
+    printCall.text = "print";
+    printCall.symbol = 0;
+    builtinEntry.instructions.push_back(printCall);
+    builtinEntry.terminator.kind = ir::Terminator::Kind::Return;
+    builtinMain.blocks.push_back(builtinEntry);
+    builtinSource.functions.push_back(builtinMain);
+
+    auto builtinGenerated = llvm_backend::IRGenerator{}.generate(builtinSource);
+    assert(builtinGenerated.ok());
+    assert(builtinGenerated.module->getFunction("__swan_print"));
+    assert(builtinGenerated.module->getFunction("main")->getReturnType()->isIntegerTy(32));
+    assert(builtinGenerated.module->getFunction("main")->getEntryBlock().getTerminator()->getOpcode()
+           == llvm::Instruction::Ret);
+
     llvm_backend::LLVMModuleResult staged;
     const auto generationStage = llvm_backend::Generator::run(source, staged);
     assert(generationStage.ready());
