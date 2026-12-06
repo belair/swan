@@ -6,7 +6,7 @@ int main(void) {
     long long found = -1;
 
     while (index < 1000000) {
-        int digit = getchar();
+        int digit = getchar_unlocked();
         window = (window % 1000000) * 10 + digit - 48;
 
         if (index >= 6 && window == 8258901 && found == -1) {
