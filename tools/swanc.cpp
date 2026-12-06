@@ -227,6 +227,9 @@ int compileSource(const std::string& filename, const Options& options) {
 #ifdef SWAN_RUNTIME_LIBRARY_PATH
     request.objectFiles.push_back(SWAN_RUNTIME_LIBRARY_PATH);
 #endif
+#ifndef _WIN32
+    request.arguments.push_back("-pthread");
+#endif
     if (!options.targetTriple.empty())
         request.arguments.push_back("--target=" + options.targetTriple);
     basicc::linker::LinkResult linkResult;
