@@ -264,7 +264,8 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
      auto* t=lowerType(loadType);
      if(!p||!p->getType()->isPointerTy()||!t||t->isVoidTy())
       fail(r.diagnostics,"Invalid load or unresolved loaded type",i.location);
-     else if(storageTypes.count(p)&&storageTypes[p]!=t)
+     else if(storageTypes.count(p)&&storageTypes[p]!=t &&
+             !(storageTypes[p]->isPointerTy() && t->isPointerTy()))
       fail(r.diagnostics,"Load type does not match allocated storage type",i.location);
      else {
       llvm::Value* address=p;
@@ -282,7 +283,8 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
      auto* x=op(1);
      if(!p||!x||!p->getType()->isPointerTy())
       fail(r.diagnostics,"Invalid store",i.location);
-     else if(storageTypes.count(p)&&storageTypes[p]!=x->getType())
+     else if(storageTypes.count(p)&&storageTypes[p]!=x->getType() &&
+             !(storageTypes[p]->isPointerTy() && x->getType()->isPointerTy()))
       fail(r.diagnostics,"Stored value type does not match allocated storage type",i.location);
      else {
       auto* expectedPointer=llvm::PointerType::getUnqual(x->getType());
@@ -658,6 +660,9 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
            i.location);
       break;
      }
+     auto* expectedCalleeType = llvm::PointerType::getUnqual(signature);
+     if (calleeValue->getType() != expectedCalleeType)
+      calleeValue = b.CreateBitCast(calleeValue, expectedCalleeType, "indirect.callee");
      v = b.CreateCall(signature, calleeValue, arguments,
                       signature->getReturnType()->isVoidTy() ? "" : "indirect.call");
      break;
