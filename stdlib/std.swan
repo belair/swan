@@ -7,7 +7,7 @@ fn debug(value String)
 
 fn assert(condition Bool)
     if !condition
-        log("Assertion failed")
+        panic("Assertion failed")
 
 fn panic(message String)
-    log(message)
+    abort(message)
