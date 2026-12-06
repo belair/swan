@@ -222,6 +222,8 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
   else if (symbol.name == "len") {
    runtimeName = "__swan_array_length";
    returnType = llvm::Type::getInt64Ty(c);
+  } else if (symbol.name == "abort") {
+   runtimeName = "__swan_panic";
   } else {
    fail(r.diagnostics, "No LLVM runtime ABI is registered for builtin '" + symbol.name + "'");
    continue;
