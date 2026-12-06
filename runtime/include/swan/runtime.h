@@ -10,6 +10,19 @@ extern "C" {
 #define SWAN_NORETURN _Noreturn
 #endif
 
+typedef struct SwanMemoryStats {
+    uint64_t live_bytes;
+    uint64_t live_objects;
+    uint64_t peak_bytes;
+    uint64_t peak_objects;
+    uint64_t allocation_failures;
+    uint64_t invalid_reference_operations;
+    uint64_t reference_overflows;
+} SwanMemoryStats;
+
+void __swan_memory_stats(SwanMemoryStats* output);
+void __swan_memory_stats_reset_peak(void);
+
 void* __swan_allocate(uint64_t size, void (*destroy)(void*));
 void __swan_retain(void* object);
 void __swan_release(void* object);
