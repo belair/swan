@@ -8,7 +8,7 @@
 #include <limits>
 #include <mutex>
 #include <new>
-#include <shared_mutex>
+#include <thread>
 #include <unordered_map>
 
 namespace {
@@ -19,8 +19,31 @@ struct alignas(std::max_align_t) ObjectHeader {
     void (*destroy)(void*){nullptr};
 };
 
+// A small C++-runtime-independent lock. The generated Swan executable links
+// this runtime as a static archive; using pthread-backed shared_mutex here
+// exposed an initialization-order failure in that link path. atomic_flag has
+// a valid constant initializer and remains safe for concurrent registry access.
+class RegistryMutex {
+public:
+    RegistryMutex() noexcept : flag_(ATOMIC_FLAG_INIT) {}
+    RegistryMutex(const RegistryMutex&) = delete;
+    RegistryMutex& operator=(const RegistryMutex&) = delete;
+
+    void lock() noexcept {
+        while (flag_.test_and_set(std::memory_order_acquire))
+            std::this_thread::yield();
+    }
+
+    void unlock() noexcept {
+        flag_.clear(std::memory_order_release);
+    }
+
+private:
+    std::atomic_flag flag_;
+};
+
 struct AllocationShard {
-    std::shared_mutex mutex;
+    RegistryMutex mutex;
     std::unordered_map<void*, ObjectHeader*> entries;
 };
 
@@ -78,7 +101,7 @@ extern "C" void* __swan_allocate(std::uint64_t requestedSize, void (*destroy)(vo
 
     auto& shard = allocationShard(payload);
     try {
-        std::unique_lock<std::shared_mutex> lock(shard.mutex);
+        std::lock_guard<RegistryMutex> lock(shard.mutex);
         const auto inserted = shard.entries.emplace(payload, header).second;
         if (!inserted) {
             header->~ObjectHeader();
@@ -103,7 +126,7 @@ extern "C" void* __swan_allocate(std::uint64_t requestedSize, void (*destroy)(vo
 extern "C" void __swan_retain(void* object) {
     if (!object) return;
     auto& shard = allocationShard(object);
-    std::shared_lock<std::shared_mutex> lock(shard.mutex);
+    std::lock_guard<RegistryMutex> lock(shard.mutex);
     const auto found = shard.entries.find(object);
     if (found == shard.entries.end()) {
         invalidReferenceOperations.fetch_add(1, std::memory_order_relaxed);
