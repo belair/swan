@@ -232,6 +232,11 @@ int main() {
 
     ir::Module arraySource;
     arraySource.name = "llvm.array.test";
+    semantic::SymbolInfo lenBuiltin;
+    lenBuiltin.id = 0;
+    lenBuiltin.kind = semantic::SymbolKind::Builtin;
+    lenBuiltin.name = "len";
+    arraySource.symbols.push_back(lenBuiltin);
     ir::Function arrayMain;
     arrayMain.name = "main";
     arrayMain.returnType = {ir::TypeKind::Int, "i64"};
@@ -315,6 +320,22 @@ int main() {
     stringArray.type = {ir::TypeKind::Array, "string"};
     stringArray.operands = {10};
     arrayEntry.instructions.insert(arrayEntry.instructions.end() - 1, stringArray);
+    ir::Instruction arrayLength;
+    arrayLength.opcode = ir::Opcode::Call;
+    arrayLength.result = 12;
+    arrayLength.type = {ir::TypeKind::Int, "i64"};
+    arrayLength.operands = {3};
+    arrayLength.text = "len";
+    arrayLength.symbol = 0;
+    arrayEntry.instructions.insert(arrayEntry.instructions.end() - 1, arrayLength);
+    ir::Instruction stringLength;
+    stringLength.opcode = ir::Opcode::Call;
+    stringLength.result = 13;
+    stringLength.type = {ir::TypeKind::Int, "i64"};
+    stringLength.operands = {10};
+    stringLength.text = "len";
+    stringLength.symbol = 0;
+    arrayEntry.instructions.insert(arrayEntry.instructions.end() - 1, stringLength);
     arrayMain.blocks.front() = arrayEntry;
     arraySource.functions.front() = arrayMain;
     std::cerr << "llvm-ir-test: pointer array generation\n";
@@ -322,6 +343,8 @@ int main() {
     assert(pointerArrayGenerated.ok());
     assert(pointerArrayGenerated.module->getFunction("__swan_retain"));
     assert(pointerArrayGenerated.module->getFunction("__swan_release"));
+    assert(pointerArrayGenerated.module->getFunction("__swan_array_length"));
+    assert(pointerArrayGenerated.module->getFunction("__swan_string_length"));
 
     ir::Module indirectSource;
     semantic::SymbolInfo targetSymbol;
