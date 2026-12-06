@@ -173,51 +173,8 @@ Layout layoutType(const mir::Module& module, const ir::Type& type,
     case ir::TypeKind::Task:
     case ir::TypeKind::Null: return {8, 8, true};
     case ir::TypeKind::Unknown: return {8, 8, false};
-    case ir::TypeKind::Aggregate:
-    case ir::TypeKind::Enum: {
-        auto declaration = std::find_if(module.types.begin(), module.types.end(),
-            [&](const ir::TypeDeclaration& item) { return item.name == type.name; });
-        if (declaration == module.types.end()) return {8, 8, true};
-        if (!active.insert(type.name).second) return {0, 1, false};
-        Layout result{0, 1, true};
-        if (declaration->kind == "enum") {
-            std::size_t largestPayload = 0;
-            std::size_t payloadAlignment = 1;
-            for (const auto& member : declaration->members) {
-                std::size_t payloadSize = 0;
-                std::size_t memberAlignment = 1;
-                for (const auto& payload : member.payloadTypes) {
-                    Layout item = layoutType(module, payload, active);
-                    if (!item.valid) result.valid = false;
-                    payloadSize = alignTo(payloadSize, item.alignment);
-                    payloadSize += item.size;
-                    memberAlignment = std::max(memberAlignment, item.alignment);
-                }
-                largestPayload = std::max(largestPayload, payloadSize);
-                payloadAlignment = std::max(payloadAlignment, memberAlignment);
-            }
-            result.alignment = std::max<std::size_t>(4, payloadAlignment);
-            result.size = alignTo(4, payloadAlignment) + largestPayload;
-            result.size = alignTo(result.size, result.alignment);
-        } else {
-            for (const auto& member : declaration->members) {
-                Layout item = layoutType(module, member.type, active);
-                if (!item.valid) result.valid = false;
-                result.size = alignTo(result.size, item.alignment);
-                if (result.size > std::numeric_limits<std::size_t>::max() - item.size) {
-                    result.valid = false;
-                    result.size = 0;
-                    break;
-                }
-                result.size += item.size;
-                result.alignment = std::max(result.alignment, item.alignment);
-            }
-            result.size = alignTo(result.size, result.alignment);
-        }
-        active.erase(type.name);
-        return result;
-    }
-    }
+    case ir::TypeKind::Aggregate: return {8, 8, true};
+    case ir::TypeKind::Enum: return {4, 4, true};
     return {8, 8, false};
 }
 
