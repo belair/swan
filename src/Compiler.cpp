@@ -129,6 +129,9 @@ CompilationResult Compiler::compile(
 #ifdef SWAN_STDLIB_DIR
     globalSearchRoots.emplace_back(SWAN_STDLIB_DIR);
 #endif
+#ifdef SWAN_INSTALL_STDLIB_DIR
+    globalSearchRoots.emplace_back(SWAN_INSTALL_STDLIB_DIR);
+#endif
 
     auto mainSourceId = sourceManager.addSource(filename, source);
     const frontend::ModuleId entryModule = moduleResolver.addModule(
