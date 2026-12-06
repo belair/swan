@@ -479,6 +479,7 @@ int main() {
     borrowedParameter.type = {ir::TypeKind::Pointer, "ptr"};
     borrowedParameter.argument = true;
     borrowedEscapeFunction.locals.push_back(borrowedParameter);
+    borrowedEscapeFunction.nextLocal = 2;
     borrowedEscapeFunction.arguments.push_back(1);
     mir::BasicBlock borrowedEntry;
     borrowedEntry.id = 1;
