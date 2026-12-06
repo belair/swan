@@ -280,6 +280,17 @@ void BorrowAnalysis::run(const mir::Module& module, AnalysisResult& result) {
             local.borrowedEscape = local.ownership == OwnershipKind::Borrowed &&
                                    local.escape != EscapeKind::None &&
                                    !staticStringLiteral;
+            if (declaration && declaration->argument &&
+                resolvedType(module, *declaration).kind == ir::TypeKind::Pointer) {
+                for (const auto& block : sourceFunction.blocks) {
+                    if (block.terminator.kind != mir::TerminatorKind::Return ||
+                        block.terminator.returnValue != local.local) continue;
+                    local.borrowedEscape = true;
+                    addDiagnostic(result, "borrowed value escapes its proven lifetime",
+                                  sourceFunction, block.id, local.local);
+                    break;
+                }
+            }
         }
     }
 }
