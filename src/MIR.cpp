@@ -150,6 +150,8 @@ struct FunctionBuilder {
                     continue;
                 }
                 values.emplace(instruction.result, destination);
+                if (auto* local = output.local(destination))
+                    local->originOpcode = instruction.opcode;
                 if (instruction.opcode == ir::Opcode::Allocate) {
                     if (auto* local = output.local(destination)) local->storageAddress = true;
                 }
