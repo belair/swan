@@ -93,17 +93,16 @@ extern "C" void __swan_array_set(void* object, std::uint64_t index, const void* 
     if (!value || index >= array->length || !array->elementSize) std::abort();
     auto* slot = static_cast<unsigned char*>(array->elements) +
         static_cast<std::size_t>(index) * array->elementSize;
-    if (array->release && array->elementSize == sizeof(void*)) {
+    if (array->retain && array->release &&
+        array->elementSize == sizeof(void*)) {
+        void* next = nullptr;
         void* previous = nullptr;
+        std::memcpy(&next, value, sizeof(void*));
         std::memcpy(&previous, slot, sizeof(void*));
+        if (next) array->retain(next);
         if (previous) array->release(previous);
     }
     std::memcpy(slot, value, array->elementSize);
-    if (array->retain && array->elementSize == sizeof(void*)) {
-        void* next = nullptr;
-        std::memcpy(&next, slot, sizeof(void*));
-        if (next) array->retain(next);
-    }
 }
 
 extern "C" void __swan_array_get(void* object, std::uint64_t index, void* output) {
