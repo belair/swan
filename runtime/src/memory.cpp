@@ -1,6 +1,7 @@
 #include "swan/runtime.h"
 
 #include <atomic>
+#include <cstddef>
 #include <cstdlib>
 #include <cstring>
 #include <limits>
