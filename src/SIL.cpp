@@ -278,7 +278,6 @@ Type lowerType(const ir::Type& type) {
     case ir::TypeKind::Task: return {TypeKind::Task, type.name};
     case ir::TypeKind::Iterator: return {TypeKind::Iterator, type.name};
     case ir::TypeKind::Null: return {TypeKind::Null, type.name};
-    case ir::TypeKind::Function: return {TypeKind::Function, type.name};
     default: return {TypeKind::Unknown, type.name};
     }
 }
