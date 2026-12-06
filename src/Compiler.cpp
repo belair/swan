@@ -6,10 +6,58 @@
 #include "basicc/semantic/TraitResolution.hpp"
 #include "basicc/semantic/MacroExpansion.hpp"
 #include "basicc/pipeline/Stages.hpp"
+#include "basicc/frontend/ModuleResolver.hpp"
 
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <optional>
+#include <unordered_map>
+#include <unordered_set>
 #include <utility>
 
 namespace basicc {
+namespace {
+
+std::string normalizeImportName(std::string name) {
+    std::replace(name.begin(), name.end(), '\\\\', '/');
+    while (name.compare(0, 2, "./") == 0) name.erase(0, 2);
+    if (name.size() >= 5 && name.compare(name.size() - 5, 5, ".swan") == 0)
+        name.resize(name.size() - 5);
+    return name;
+}
+
+std::optional<std::filesystem::path> locateModule(
+    const std::string& moduleName,
+    const std::vector<std::filesystem::path>& roots
+) {
+    std::string relative = normalizeImportName(moduleName);
+    std::replace(relative.begin(), relative.end(), '.', '/');
+    const std::filesystem::path modulePath(relative);
+    std::vector<std::filesystem::path> candidates;
+    candidates.push_back(modulePath.string() + ".swan");
+    candidates.push_back(modulePath / "mod.swan");
+    candidates.push_back(modulePath / "main.swan");
+
+    for (const auto& root : roots) {
+        for (const auto& candidate : candidates) {
+            const auto path = root / candidate;
+            std::error_code error;
+            if (std::filesystem::is_regular_file(path, error) && !error)
+                return std::filesystem::weakly_canonical(path, error);
+        }
+    }
+    return std::nullopt;
+}
+
+struct LoadedSourceModule {
+    frontend::ModuleId id{0};
+    std::string name;
+    std::string filename;
+    ast::Program program;
+};
+
+} // namespace
 
 Compiler::Compiler(CompilerOptions options)
     : options_(std::move(options)) {}
@@ -65,9 +113,146 @@ CompilationResult Compiler::compile(
 
     result.statistics.topLevelStatementCount = parsed.program.statements.size();
 
+    frontend::SourceManager sourceManager;
+    frontend::ModuleResolver moduleResolver(sourceManager);
+    std::vector<LoadedSourceModule> loadedModules;
+    std::unordered_map<std::string, frontend::ModuleId> moduleIds;
+    std::vector<std::filesystem::path> globalSearchRoots;
+    if (filename != "<memory>") {
+        const auto parent = std::filesystem::path(filename).parent_path();
+        if (!parent.empty()) globalSearchRoots.push_back(parent);
+    }
+    for (const auto& path : options_.moduleSearchPaths)
+        if (!path.empty()) globalSearchRoots.emplace_back(path);
+#ifdef SWAN_STDLIB_DIR
+    globalSearchRoots.emplace_back(SWAN_STDLIB_DIR);
+#endif
+
+    auto mainSourceId = sourceManager.addSource(filename, source);
+    const frontend::ModuleId entryModule = moduleResolver.addModule(
+        "__swan_entry__", mainSourceId, parsed.program
+    );
+    if (!entryModule) {
+        result.diagnostics.push_back({
+            CompilationStage::ModuleResolution, filename,
+            "Unable to register the entry module", {}
+        });
+        return result;
+    }
+    moduleIds.emplace("__swan_entry__", entryModule);
+    loadedModules.push_back({
+        entryModule, "__swan_entry__", filename, std::move(parsed.program)
+    });
+
+    std::function<void(std::size_t)> loadImports = [&](std::size_t moduleIndex) {
+        std::vector<std::string> imports;
+        for (const auto& statement : loadedModules[moduleIndex].program.statements) {
+            if (statement && statement->kind == ast::Stmt::Kind::Import)
+                imports.push_back(statement->name);
+        }
+        std::vector<std::filesystem::path> roots;
+        const auto parent = std::filesystem::path(loadedModules[moduleIndex].filename).parent_path();
+        if (!parent.empty()) roots.push_back(parent);
+        roots.insert(roots.end(), globalSearchRoots.begin(), globalSearchRoots.end());
+
+        for (const auto& rawImport : imports) {
+            const std::string importName = normalizeImportName(rawImport);
+            if (importName.empty() || moduleIds.count(importName)) continue;
+            const auto modulePath = locateModule(importName, roots);
+            if (!modulePath) continue; // ModuleResolver reports unresolved imports and their source locations.
+
+            std::ifstream moduleInput(*modulePath, std::ios::binary);
+            if (!moduleInput) continue;
+            const std::string moduleSource(
+                (std::istreambuf_iterator<char>(moduleInput)),
+                std::istreambuf_iterator<char>()
+            );
+            const std::string moduleFilename = modulePath->string();
+
+            Lexer moduleLexer(moduleSource, moduleFilename);
+            LexResult moduleLexed = moduleLexer.tokenize();
+            result.statistics.tokenCount += moduleLexed.tokens.size();
+            if (!moduleLexed.ok()) {
+                for (const LexError& error : moduleLexed.errors) {
+                    result.diagnostics.push_back({
+                        CompilationStage::Lexing, moduleFilename,
+                        error.message, error.location
+                    });
+                }
+                continue;
+            }
+            macro::Expander moduleMacroExpander;
+            auto moduleExpanded = moduleMacroExpander.expand(moduleLexed.tokens);
+            if (!moduleExpanded.ok()) {
+                for (const auto& diagnostic : moduleExpanded.diagnostics) {
+                    result.diagnostics.push_back({
+                        CompilationStage::MacroExpansion, moduleFilename,
+                        diagnostic.message, diagnostic.location
+                    });
+                }
+                continue;
+            }
+            parser::Parser moduleParser(std::move(moduleExpanded.tokens));
+            auto moduleParsed = moduleParser.parse();
+            if (!moduleParsed.ok()) {
+                for (const auto& diagnostic : moduleParsed.diagnostics) {
+                    result.diagnostics.push_back({
+                        CompilationStage::Parsing, moduleFilename,
+                        diagnostic.message, diagnostic.location
+                    });
+                }
+                continue;
+            }
+
+            frontend::SourceFileId sourceId;
+            if (const auto* existing = sourceManager.findSource(moduleFilename))
+                sourceId = existing->id;
+            else
+                sourceId = sourceManager.addSource(moduleFilename, moduleSource);
+            const auto moduleId = moduleResolver.addModule(
+                importName, sourceId, moduleParsed.program
+            );
+            if (!moduleId) {
+                result.diagnostics.push_back({
+                    CompilationStage::ModuleResolution, moduleFilename,
+                    "Unable to register imported module '" + importName + "'", {}
+                });
+                continue;
+            }
+            moduleIds.emplace(importName, moduleId);
+            loadedModules.push_back({
+                moduleId, importName, moduleFilename, std::move(moduleParsed.program)
+            });
+            loadImports(loadedModules.size() - 1);
+        }
+    };
+    loadImports(0);
+
+    if (!result.diagnostics.empty()) return result;
+    const auto resolution = moduleResolver.resolve("__swan_entry__");
+    if (!resolution.ok) {
+        for (const auto& diagnostic : resolution.diagnostics) {
+            result.diagnostics.push_back({
+                CompilationStage::ModuleResolution, filename, diagnostic, {}
+            });
+        }
+        return result;
+    }
+
+    ast::Program combinedProgram;
+    for (const auto moduleId : resolution.dependencyOrder) {
+        auto loaded = std::find_if(loadedModules.begin(), loadedModules.end(),
+            [&](const LoadedSourceModule& item) { return item.id == moduleId; });
+        if (loaded == loadedModules.end()) continue;
+        for (auto& statement : loaded->program.statements) {
+            if (!statement || statement->kind == ast::Stmt::Kind::Import) continue;
+            combinedProgram.statements.push_back(std::move(statement));
+        }
+    }
+
     // Keep a validated, source-oriented HIR artifact for subsequent typed
     // lowering passes while the existing backend continues consuming IR.
-    hir::LoweringResult lowered = hir::Lowering::run(parsed.program);
+    hir::LoweringResult lowered = hir::Lowering::run(combinedProgram);
     if (!lowered.ok()) {
         for (const hir::Diagnostic& diagnostic : lowered.diagnostics) {
             result.diagnostics.push_back({
@@ -97,7 +282,7 @@ CompilationResult Compiler::compile(
     }
 
     semantic::SemanticAnalyzer analyzer;
-    semantic::AnalysisResult analyzed = analyzer.analyze(parsed);
+    semantic::AnalysisResult analyzed = analyzer.analyze(combinedProgram);
     if (!analyzed.ok()) {
         for (const semantic::Diagnostic& diagnostic : analyzed.diagnostics) {
             result.diagnostics.push_back({
@@ -156,7 +341,7 @@ CompilationResult Compiler::compile(
     }
 
     ir::IRGenerator generator;
-    ir::GenerationResult generated = generator.generate(parsed.program, analyzed);
+    ir::GenerationResult generated = generator.generate(combinedProgram, analyzed);
     if (!generated.ok()) {
         for (const ir::Diagnostic& diagnostic : generated.diagnostics) {
             result.diagnostics.push_back({
@@ -327,6 +512,7 @@ const char* compilationStageName(CompilationStage stage) noexcept {
     case CompilationStage::IRGeneration: return "IR generation";
     case CompilationStage::Monomorphization: return "monomorphization";
     case CompilationStage::IRVerification: return "IR verification";
+    case CompilationStage::ModuleResolution: return "module resolution";
     case CompilationStage::Optimization: return "optimization";
     case CompilationStage::MIRConstruction: return "MIR construction";
     case CompilationStage::MIRVerification: return "MIR verification";
