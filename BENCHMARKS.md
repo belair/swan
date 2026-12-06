@@ -62,6 +62,27 @@ The expected result for this exact pattern and input range is no match
 unsuccessfully if it finds a match, so a passing benchmark also validates the
 search result.
 
+### Reference result
+
+<sub>GitHub Actions run 13 · 2026-12-06 · ubuntu-26.04 · Swan `-O2`</sub>
+
+| Measurement | Result |
+| --- | ---: |
+| Compilation and native link | 0.080982 s |
+| Runtime run 1 | 0.012941 s |
+| Runtime run 2 | 0.011838 s |
+| Runtime run 3 | 0.011726 s |
+| Runtime run 4 | 0.013379 s |
+| Runtime run 5 | 0.011703 s |
+| Runtime median | 0.011838 s |
+| Runtime minimum | 0.011703 s |
+| Runtime maximum | 0.013379 s |
+
+Validation passed in all five runs; each reported `match_index=-1`.
+These numbers are a reference for this runner image, not a cross-machine
+performance guarantee. The JSON result is attached to the
+[`swan-pi-pattern-search` workflow artifact](https://github.com/lstudiolab/swan/actions/runs/47644390682).
+
 ## Measurement method and interpretation
 
 - Keep frontend compilation and native runtime measurements separate.
