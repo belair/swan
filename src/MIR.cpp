@@ -616,8 +616,12 @@ std::vector<Diagnostic> Verifier::verify(const Module& module) {
                 error("non-void function returns without a value", function, block.id);
             if (block.terminator.kind == TerminatorKind::Return &&
                 function.returnType.kind == ir::TypeKind::Void &&
-                block.terminator.returnValue)
+                !function.isAsync && block.terminator.returnValue)
                 error("void function returns a value", function, block.id, block.terminator.returnValue);
+            if (block.terminator.kind == TerminatorKind::Return &&
+                function.returnType.kind == ir::TypeKind::Void &&
+                function.isAsync && !block.terminator.returnValue)
+                error("async void function must return its task value", function, block.id);
             if (block.terminator.kind == TerminatorKind::Return && block.terminator.returnValue) {
                 const auto* returned = function.local(block.terminator.returnValue);
                 if (returned && !compatibleTypes(returned->type, function.returnType))
