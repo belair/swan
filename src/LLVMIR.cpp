@@ -319,7 +319,7 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
       llvm::Value* address=p;
       if(address->getType()!=expectedPointer)
        address=b.CreateBitCast(address,expectedPointer,"store.address");
-      if (x->getType()->isPointerTy()) {
+      if (storageTypes.count(p) && x->getType()->isPointerTy()) {
        auto* previous = b.CreateLoad(x->getType(), address, "store.previous");
        auto* bytePointer = llvm::PointerType::getUnqual(c);
        auto* release = runtimeFunction("__swan_release", llvm::Type::getVoidTy(c),
@@ -521,7 +521,7 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
       base,llvm::PointerType::getUnqual(aggregateTypes.at(aggregate->name)),i.text+".base"
      );
      auto* address=b.CreateStructGEP(aggregateTypes.at(aggregate->name),structPointer,index,i.text+".addr");
-     if (fieldType->isPointerTy()) {
+     if (storageTypes.count(base) && fieldType->isPointerTy()) {
       auto* previous = b.CreateLoad(fieldType, address, i.text + ".previous");
       auto* bytePointer = llvm::PointerType::getUnqual(c);
       auto* release = runtimeFunction("__swan_release", llvm::Type::getVoidTy(c),
