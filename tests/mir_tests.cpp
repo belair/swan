@@ -333,6 +333,7 @@ int main() {
     assert(escapingInstructions[2].text == "__swan_allocate");
     assert(escapingInstructions[2].result == 1);
     assert(escapingInstructions[2].operands.size() == 2);
+    {
     ir::Module runtimeIR;
     runtimeIR.name = "runtime.lowering.test";
     ir::Function runtimeFunction;
@@ -382,6 +383,7 @@ int main() {
     assert(loweredRuntimeFunction != runtimeIR.functions.end());
     assert(loweredRuntimeFunction->blocks.front().instructions.size() == 3);
     assert(loweredRuntimeFunction->blocks.front().instructions.back().text == "__swan_release");
+    }
     ir::Module heapIR;
     ir::Function heapFunction;
     heapFunction.name = "return_allocated_slot";
