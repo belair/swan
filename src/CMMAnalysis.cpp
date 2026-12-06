@@ -73,6 +73,9 @@ bool requiresDrop(const mir::Module& module, const ir::Type& type,
         bool result = false;
         if (found != module.types.end()) {
             for (const auto& member : found->members) {
+                // Payload enums are heap-backed runtime objects even when every
+                // payload field is trivial, so the enum value itself needs release.
+                result = result || !member.payloadTypes.empty();
                 for (const auto& payload : member.payloadTypes)
                     result = result || requiresDrop(module, payload, active);
             }
