@@ -1,0 +1,13 @@
+fn println(value String)
+    print(value)
+    print("\n")
+
+fn debug(value String)
+    log(value)
+
+fn assert(condition Bool)
+    if !condition
+        log("Assertion failed")
+
+fn panic(message String)
+    log(message)
