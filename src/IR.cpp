@@ -1456,6 +1456,29 @@ void collectFunctions(
     }
 }
 
+void collectQualifiedFunctionNames(
+    const std::vector<std::unique_ptr<ast::Stmt>>& statements,
+    const std::string& prefix,
+    std::unordered_map<const ast::Stmt*, std::string>& names
+) {
+    for (const auto& statement : statements) {
+        if (!statement) continue;
+        std::string nestedPrefix = prefix;
+        if (statement->kind == ast::Stmt::Kind::Namespace) {
+            if (!nestedPrefix.empty()) nestedPrefix += ".";
+            nestedPrefix += statement->name;
+        }
+        if (statement->kind == ast::Stmt::Kind::Function) {
+            names.emplace(statement.get(),
+                nestedPrefix.empty() ? statement->name
+                                     : nestedPrefix + "." + statement->name);
+        }
+        if (statement->kind == ast::Stmt::Kind::Trait) continue;
+        collectQualifiedFunctionNames(statement->body, nestedPrefix, names);
+        collectQualifiedFunctionNames(statement->alternative, nestedPrefix, names);
+    }
+}
+
 using FunctionParentMap =
     std::unordered_map<const ast::Stmt*, const ast::Stmt*>;
 using SymbolOwnerMap =
@@ -1663,6 +1686,8 @@ GenerationResult IRGenerator::generate(
 
     std::vector<const ast::Stmt*> functions;
     collectFunctions(program.statements, functions);
+    std::unordered_map<const ast::Stmt*, std::string> qualifiedFunctionNames;
+    collectQualifiedFunctionNames(program.statements, "", qualifiedFunctionNames);
 
     FunctionParentMap functionParents;
     SymbolOwnerMap symbolOwners;
@@ -1690,8 +1715,16 @@ GenerationResult IRGenerator::generate(
             continue;
         }
 
+        const auto qualifiedName = qualifiedFunctionNames.find(declaration);
+        if (qualifiedName == qualifiedFunctionNames.end()) {
+            result.diagnostics.push_back({
+                "Function has no qualified namespace binding",
+                declaration->location
+            });
+            continue;
+        }
         FunctionBuilder builder(
-            declaration->name,
+            qualifiedName->second,
             declaration->isAsync
                 ? makeType(
                     TypeKind::Task,
