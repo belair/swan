@@ -287,6 +287,8 @@ int main() {
         });
     assert(runtimeCall != loweredInstructions.end());
     assert(runtimeCall->symbol == runtimeDeclaration->symbol);
+    assert(std::none_of(loweredInstructions.begin(), loweredInstructions.end(),
+        [](const ir::Instruction& item) { return item.opcode == ir::Opcode::Load; }));
     ir::Module runtimeIR;
     runtimeIR.name = "runtime.lowering.test";
     ir::Function runtimeFunction;
