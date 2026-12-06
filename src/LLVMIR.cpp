@@ -229,7 +229,17 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
       for(std::size_t n=0;matches&&n<as.size();++n)
        matches=as[n]->getType()==signature->getParamType(static_cast<unsigned>(n));
       if(!matches)fail(r.diagnostics,"Call argument count or types do not match '"+i.text+"'",i.location);
-      else v=b.CreateCall(callee,as,callee->getReturnType()->isVoidTy()?"":"call");
+      else {
+       v=b.CreateCall(callee,as,callee->getReturnType()->isVoidTy()?"":"call");
+       if(v && i.opcode==ir::Opcode::Call && i.text=="__swan_allocate" &&
+          i.storageSymbol!=ir::InvalidSymbol) {
+        const auto* info=symbolInfo(i.storageSymbol);
+        if(info) {
+         auto* allocatedType=lowerType(namedType(info->declaredType));
+         if(allocatedType)storageTypes[v]=allocatedType;
+        }
+       }
+      }
      }
      break;
     }
@@ -243,8 +253,12 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
        if(instruction.result==i.operands[0]) {
         baseType=&instruction.type;
         if(instruction.opcode==ir::Opcode::Allocate ||
-           instruction.opcode==ir::Opcode::Load) {
-         const auto* info=symbolInfo(instruction.symbol);
+           instruction.opcode==ir::Opcode::Load ||
+           (instruction.opcode==ir::Opcode::Call &&
+            instruction.text=="__swan_allocate")) {
+         const ir::SymbolId typeSymbol = instruction.storageSymbol != ir::InvalidSymbol
+             ? instruction.storageSymbol : instruction.symbol;
+         const auto* info=symbolInfo(typeSymbol);
          if(info && !info->declaredType.empty()) {
           inferredBaseType=namedType(info->declaredType);
           baseType=&inferredBaseType;
