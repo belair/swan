@@ -5,7 +5,7 @@ fn main() -> int
     var count int = 0
     var start int = time(0)
     if start < 0
-        printf("timer_failed=%lld\\n", 0)
+        printf("timer_failed=%lld\n", 0)
         return 1
     var checksum int = 0
 
@@ -54,12 +54,12 @@ fn main() -> int
             index += 1
 
         if valid == 0
-            printf("validation_failed=%lld\\n", count)
+            printf("validation_failed=%lld\n", count)
             return 1
 
         checksum += values[0] + values[9]
         count += 1
 
-    printf("sorts=%lld\\n", count)
-    printf("checksum=%lld\\n", checksum)
+    printf("sorts=%lld\n", count)
+    printf("checksum=%lld\n", checksum)
     return 0
