@@ -7,6 +7,7 @@ on:
     paths:
       - "benchmarks/quicksort10.*"
       - "runtime/src/memory.cpp"
+      - "src/LLVMIR.cpp"
       - ".github/workflows/quicksort10-benchmark.yml"
 
 permissions:
