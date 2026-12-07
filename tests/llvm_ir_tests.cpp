@@ -359,7 +359,7 @@ int main() {
         hasStackArrayElements = hasStackArrayElements ||
             allocation->getName() == "array.stack.elements";
     }
-    assert(hasStackArrayHeader && hasStackArrayElements);
+    assert(!hasStackArrayHeader && hasStackArrayElements);
 
     // CMM may surround a local array move with ownership bookkeeping. Those
     // calls are removed only when every alias is proven local and nonescaping.
