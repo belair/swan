@@ -649,10 +649,13 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
       }
       auto* index = llvm::ConstantInt::get(i64, n);
       if (elementLLVM->isIntegerTy() || elementLLVM->isFloatingPointTy()) {
-       auto* elementAddress = inlineArrayElementAddress(b, v, index, i.location);
-       if (!elementAddress) { v = nullptr; break; }
-       auto* typedAddress = b.CreateBitCast(
-        elementAddress, llvm::PointerType::getUnqual(elementLLVM));
+       // Construction owns the exact element count and uses compiler-generated
+       // constant indices, so bounds checks are unnecessary here.
+       auto* dataAddress = b.CreateStructGEP(arrayLayout, v, 2, "array.init.data.addr");
+       auto* data = b.CreateLoad(bytePointer, dataAddress, "array.init.data");
+       auto* typedAddress = b.CreateGEP(elementLLVM,
+        b.CreateBitCast(data, llvm::PointerType::getUnqual(elementLLVM)),
+        index, "array.init.element.address");
        b.CreateStore(value, typedAddress);
       } else {
        auto* slot = entryAlloca(elementLLVM, "array.element");
