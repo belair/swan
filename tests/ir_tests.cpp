@@ -568,5 +568,32 @@ int main() {
         verifier.verify(malformedTerminatorModule);
     assert(!malformedTerminatorDiagnostics.empty());
 
+    auto compoundAssignmentProgram = buildFrontend(
+        "fn main() -> int\n"
+        "    var count int = 0\n"
+        "    count += 1\n"
+        "    count -= 2\n"
+        "    return count\n"
+    );
+    assert(compoundAssignmentProgram.semantic.ok());
+    auto compoundAssignmentIR = generator.generate(
+        compoundAssignmentProgram.program,
+        compoundAssignmentProgram.semantic
+    );
+    assert(compoundAssignmentIR.ok());
+    bool sawCompoundAdd = false;
+    bool sawCompoundSubtract = false;
+    for (const auto& function : compoundAssignmentIR.module.functions) {
+        for (const auto& block : function.blocks) {
+            for (const auto& instruction : block.instructions) {
+                if (instruction.opcode != basicc::ir::Opcode::Binary) continue;
+                sawCompoundAdd |= instruction.text == "+";
+                sawCompoundSubtract |= instruction.text == "-";
+            }
+        }
+    }
+    assert(sawCompoundAdd);
+    assert(sawCompoundSubtract);
+
     return 0;
 }
