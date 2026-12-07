@@ -410,6 +410,9 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
      if ((user->opcode == ir::Opcode::GetIndex ||
           user->opcode == ir::Opcode::SetIndex) && operand == 0) {
       observedUse = true;
+     } else if (user->opcode == ir::Opcode::Call && operand == 0 &&
+                user->text == "len") {
+      observedUse = true;
      } else if (user->opcode == ir::Opcode::Store && operand == 1 &&
                 user->operands.size() == 2) {
       auto slot = definitions.find(user->operands[0]);
