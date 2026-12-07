@@ -373,9 +373,15 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
      uses[instruction.operands[operand]].push_back({&instruction, operand});
    }
   }
+  struct StackArrayInfo {
+   llvm::Value* elements{nullptr};
+   llvm::Type* elementType{nullptr};
+   std::uint64_t length{0};
+  };
   std::unordered_set<ir::ValueId> stackArrayConstructs;
   std::unordered_set<ir::ValueId> stackArrayStorageSlots;
   std::unordered_set<ir::ValueId> stackArrayValues;
+  std::unordered_map<ir::ValueId, ir::ValueId> stackArrayLoadOwners;
   auto isNullConstant = [&](ir::ValueId value) {
    auto found = definitions.find(value);
    return found != definitions.end() &&
@@ -483,12 +489,40 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
     stackArrayValues.insert(instruction.result);
     for (auto slot : candidateSlots) {
      stackArrayStorageSlots.insert(slot);
-     for (const auto& use : uses[slot])
-      if (use.first->opcode == ir::Opcode::Load && use.first->result)
-       stackArrayValues.insert(use.first->result);
+     for (const auto& use : uses[slot]) {
+      if (use.first->opcode != ir::Opcode::Load || !use.first->result) continue;
+      stackArrayValues.insert(use.first->result);
+      stackArrayLoadOwners.emplace(use.first->result, instruction.result);
+     }
     }
    }
   }
+  std::unordered_map<ir::ValueId, StackArrayInfo> stackArrayInfoByValue;
+  auto inlineStackArrayElementAddress = [&](llvm::IRBuilder<>& builder,
+                                             const StackArrayInfo& info,
+                                             llvm::Value* index,
+                                             SourceLocation location) -> llvm::Value* {
+   if (!info.elements || !info.elementType || !index || !index->getType()->isIntegerTy()) {
+    fail(r.diagnostics, "Invalid stack array element address operands", location);
+    return nullptr;
+   }
+   auto* function = builder.GetInsertBlock()->getParent();
+   auto* normalizedIndex = builder.CreateIntCast(
+    index, i64Type, true, "stack.array.index");
+   auto* length = llvm::ConstantInt::get(i64Type, info.length);
+   auto* inBounds = builder.CreateICmpULT(
+    normalizedIndex, length, "stack.array.in.bounds");
+   auto* accessBlock = llvm::BasicBlock::Create(c, "stack.array.access", function);
+   auto* failureBlock = llvm::BasicBlock::Create(c, "stack.array.bounds.failure", function);
+   builder.CreateCondBr(inBounds, accessBlock, failureBlock);
+   builder.SetInsertPoint(failureBlock);
+   auto* trap = llvm::Intrinsic::getDeclaration(&m, llvm::Intrinsic::trap);
+   builder.CreateCall(trap);
+   builder.CreateUnreachable();
+   builder.SetInsertPoint(accessBlock);
+   return builder.CreateGEP(info.elementType, info.elements, normalizedIndex,
+                            "stack.array.element.address");
+  };
 
   for(const auto& bb:f.blocks){if(!blocks.count(bb.id))continue;b.SetInsertPoint(blocks[bb.id]);
    for(const auto& i:bb.instructions){
@@ -522,6 +556,12 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
       v=b.CreateLoad(t,address);
       if (stackArrayStorageSlots.count(i.operands.front()))
        stackArrayValues.insert(i.result);
+      auto stackOwner = stackArrayLoadOwners.find(i.result);
+      if (stackOwner != stackArrayLoadOwners.end()) {
+       auto info = stackArrayInfoByValue.find(stackOwner->second);
+       if (info != stackArrayInfoByValue.end())
+        stackArrayInfoByValue.emplace(i.result, info->second);
+      }
       if (i.symbol != ir::InvalidSymbol && storageCallableTypes.count(i.symbol))
        callableTypes[i.result] = storageCallableTypes[i.symbol];
      }
@@ -614,6 +654,11 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
       break;
      llvm::Function* callee=nullptr;
      if (i.text == "len" && i.operands.size() == 1) {
+      auto stackArray = stackArrayInfoByValue.find(i.operands.front());
+      if (stackArray != stackArrayInfoByValue.end()) {
+       v = llvm::ConstantInt::get(llvm::Type::getInt64Ty(c), stackArray->second.length);
+       break;
+      }
       const ir::Type argumentType = sourceValueType(f, i.operands.front());
       const std::string runtimeName = argumentType.kind == ir::TypeKind::String
        ? "__swan_string_length" : "__swan_array_length";
@@ -798,23 +843,18 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
      if (stackArray) {
       // CMM's escape proof permits a fixed-size stack header and data buffer.
       // entryAlloca makes the storage reusable across loop iterations.
-      auto* header = entryAlloca(arrayLayout, "array.stack.header");
       const std::size_t capacity = std::max<std::size_t>(i.operands.size(), 1);
       auto* dataType = llvm::ArrayType::get(elementLLVM, capacity);
       auto* dataStorage = entryAlloca(dataType, "array.stack.elements");
       llvm::Value* zero = llvm::ConstantInt::get(i64, 0);
       auto* firstElement = b.CreateInBoundsGEP(dataType, dataStorage, {zero, zero});
-      auto* dataBytes = b.CreateBitCast(firstElement, bytePointer);
-      b.CreateStore(count, b.CreateStructGEP(arrayLayout, header, 0));
-      b.CreateStore(stride, b.CreateStructGEP(arrayLayout, header, 1));
-      b.CreateStore(dataBytes, b.CreateStructGEP(arrayLayout, header, 2));
-      auto* nullPointer = llvm::ConstantPointerNull::get(
-       llvm::cast<llvm::PointerType>(bytePointer));
-      b.CreateStore(nullPointer, b.CreateStructGEP(arrayLayout, header, 3));
-      b.CreateStore(nullPointer, b.CreateStructGEP(arrayLayout, header, 4));
-      v = header;
-      primitiveElements = b.CreateBitCast(
-       firstElement, llvm::PointerType::getUnqual(elementLLVM));
+      // The escape proof guarantees that no runtime API observes this value;
+      // represent it directly as an element pointer and avoid a heap-style header.
+      v = firstElement;
+      primitiveElements = firstElement;
+      stackArrayInfoByValue[i.result] = {
+       firstElement, elementLLVM, static_cast<std::uint64_t>(i.operands.size())
+      };
      } else {
       v = b.CreateCall(createArray,
        {count, stride, retainCallback, releaseCallback}, "array");
