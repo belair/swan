@@ -911,7 +911,12 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
      auto* normalizedIndex = b.CreateIntCast(index, i64, true);
      const bool primitiveElement = elementLLVM->isIntegerTy() || elementLLVM->isFloatingPointTy();
      if (primitiveElement) {
-      auto* rawAddress = inlineArrayElementAddress(b, array, index, elementLLVM, i.location);
+      llvm::Value* rawAddress = nullptr;
+      auto stackArray = stackArrayInfoByValue.find(i.operands[0]);
+      if (stackArray != stackArrayInfoByValue.end())
+       rawAddress = inlineStackArrayElementAddress(b, stackArray->second, index, i.location);
+      else
+       rawAddress = inlineArrayElementAddress(b, array, index, elementLLVM, i.location);
       if (!rawAddress) break;
       v = b.CreateLoad(elementLLVM, rawAddress, "array.element");
      } else {
@@ -950,7 +955,12 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
      auto* normalizedIndex = b.CreateIntCast(index, i64, true);
      const bool primitiveElement = value->getType()->isIntegerTy() || value->getType()->isFloatingPointTy();
      if (primitiveElement) {
-      auto* rawAddress = inlineArrayElementAddress(b, array, index, value->getType(), i.location);
+      llvm::Value* rawAddress = nullptr;
+      auto stackArray = stackArrayInfoByValue.find(i.operands[0]);
+      if (stackArray != stackArrayInfoByValue.end())
+       rawAddress = inlineStackArrayElementAddress(b, stackArray->second, index, i.location);
+      else
+       rawAddress = inlineArrayElementAddress(b, array, index, value->getType(), i.location);
       if (!rawAddress) break;
       b.CreateStore(value, rawAddress);
      } else {
