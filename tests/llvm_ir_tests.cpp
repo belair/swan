@@ -306,11 +306,12 @@ int main() {
         std::cerr << diagnostic.message << '\n';
     assert(arrayGenerated.ok());
     assert(arrayGenerated.module->getFunction("__swan_array_new"));
-    // Primitive integer indexing is lowered to a typed element pointer; it
-    // must not route each read through the generic copy-out runtime helper.
-    assert(arrayGenerated.module->getFunction("__swan_array_element_ptr"));
+    // Primitive array construction, reads, and writes are lowered inline.
+    // They must not introduce per-element runtime calls or temporary copy APIs.
+    assert(!arrayGenerated.module->getFunction("__swan_array_element_ptr"));
     assert(!arrayGenerated.module->getFunction("__swan_array_get"));
-    assert(arrayGenerated.module->getFunction("__swan_array_set"));
+    assert(!arrayGenerated.module->getFunction("__swan_array_set"));
+    assert(arrayGenerated.module->getFunction("llvm.trap"));
     assert(arrayGenerated.module->getFunction("__swan_iterator_begin"));
     assert(arrayGenerated.module->getFunction("__swan_iterator_has_next"));
     assert(arrayGenerated.module->getFunction("__swan_iterator_next"));
