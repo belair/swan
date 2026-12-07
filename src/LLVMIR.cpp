@@ -371,6 +371,10 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
     auto* elementLLVM = lowerType(elementIR);
     if (!elementLLVM || !(elementLLVM->isIntegerTy() || elementLLVM->isFloatingPointTy()))
      continue;
+    const auto stackElementSize = r.module->getDataLayout().getTypeAllocSize(elementLLVM);
+    if (stackElementSize.isScalable() || !stackElementSize.getFixedValue() ||
+        instruction.operands.size() > 4096 / stackElementSize.getFixedValue())
+     continue;
 
     bool safe = !hasTerminatorUse(instruction.result);
     bool observedUse = false;
