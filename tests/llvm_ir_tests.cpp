@@ -360,6 +360,108 @@ int main() {
     }
     assert(hasStackArrayHeader && hasStackArrayElements);
 
+    // CMM may surround a local array move with ownership bookkeeping. Those
+    // calls are removed only when every alias is proven local and nonescaping.
+    ir::Module storedStackArraySource;
+    storedStackArraySource.name = "llvm.stored.stack.array.test";
+    semantic::SymbolInfo storedArraySymbol;
+    storedArraySymbol.id = 30;
+    storedArraySymbol.kind = semantic::SymbolKind::Variable;
+    storedArraySymbol.name = "items";
+    storedArraySymbol.declaredType = "Array<Int>";
+    storedStackArraySource.symbols.push_back(storedArraySymbol);
+    ir::Function storedStackArrayFunction;
+    storedStackArrayFunction.name = "stored_stack_array";
+    storedStackArrayFunction.returnType = {ir::TypeKind::Int, "i64"};
+    ir::BasicBlock storedStackArrayEntry;
+    storedStackArrayEntry.id = 1;
+    storedStackArrayEntry.name = "entry";
+    ir::Instruction storedArraySlot;
+    storedArraySlot.opcode = ir::Opcode::Allocate;
+    storedArraySlot.result = 1;
+    storedArraySlot.type = {ir::TypeKind::Pointer, "ptr"};
+    storedArraySlot.text = "items";
+    storedArraySlot.symbol = 30;
+    storedStackArrayEntry.instructions.push_back(storedArraySlot);
+    auto addStoredArrayInteger = [&](ir::ValueId id, const char* literal) {
+        ir::Instruction value;
+        value.opcode = ir::Opcode::Constant;
+        value.result = id;
+        value.type = {ir::TypeKind::Int, "i64"};
+        value.text = literal;
+        storedStackArrayEntry.instructions.push_back(value);
+    };
+    addStoredArrayInteger(2, "31");
+    addStoredArrayInteger(3, "47");
+    ir::Instruction storedArrayLiteral;
+    storedArrayLiteral.opcode = ir::Opcode::ArrayConstruct;
+    storedArrayLiteral.result = 4;
+    storedArrayLiteral.type = {ir::TypeKind::Array, "Array<Int>"};
+    storedArrayLiteral.operands = {2, 3};
+    storedStackArrayEntry.instructions.push_back(storedArrayLiteral);
+    ir::Instruction storeStackArray;
+    storeStackArray.opcode = ir::Opcode::Store;
+    storeStackArray.operands = {1, 4};
+    storedStackArrayEntry.instructions.push_back(storeStackArray);
+    ir::Instruction loadStackArray;
+    loadStackArray.opcode = ir::Opcode::Load;
+    loadStackArray.result = 5;
+    loadStackArray.type = {ir::TypeKind::Array, "Array<Int>"};
+    loadStackArray.operands = {1};
+    loadStackArray.symbol = 30;
+    storedStackArrayEntry.instructions.push_back(loadStackArray);
+    addStoredArrayInteger(6, "0");
+    ir::Instruction readStoredArray;
+    readStoredArray.opcode = ir::Opcode::GetIndex;
+    readStoredArray.result = 7;
+    readStoredArray.type = {ir::TypeKind::Int, "i64"};
+    readStoredArray.operands = {5, 6};
+    storedStackArrayEntry.instructions.push_back(readStoredArray);
+    auto addOwnershipRuntime = [&](ir::SymbolId symbol, const char* name,
+                                   ir::ValueId argument) {
+        ir::Instruction call;
+        call.opcode = ir::Opcode::Call;
+        call.type = {ir::TypeKind::Void, "void"};
+        call.operands = {argument};
+        call.text = name;
+        call.symbol = symbol;
+        storedStackArrayEntry.instructions.push_back(call);
+    };
+    addOwnershipRuntime(31, "__swan_retain", 4);
+    addOwnershipRuntime(32, "__swan_release", 4);
+    addOwnershipRuntime(32, "__swan_release", 5);
+    storedStackArrayEntry.terminator.kind = ir::Terminator::Kind::Return;
+    storedStackArrayEntry.terminator.value = 7;
+    storedStackArrayFunction.blocks.push_back(storedStackArrayEntry);
+    storedStackArraySource.functions.push_back(storedStackArrayFunction);
+    for (const auto& runtime : {
+        std::pair<ir::SymbolId, const char*>{31, "__swan_retain"},
+        std::pair<ir::SymbolId, const char*>{32, "__swan_release"}}) {
+        ir::Function declaration;
+        declaration.symbol = runtime.first;
+        declaration.name = runtime.second;
+        declaration.returnType = {ir::TypeKind::Void, "void"};
+        declaration.external = true;
+        declaration.parameters.push_back(
+            {1, ir::InvalidSymbol, "object", {ir::TypeKind::Pointer, "ptr"}});
+        storedStackArraySource.functions.push_back(declaration);
+    }
+    auto storedStackArrayGenerated =
+        llvm_backend::IRGenerator{}.generate(storedStackArraySource);
+    assert(storedStackArrayGenerated.ok());
+    assert(!storedStackArrayGenerated.module->getFunction("__swan_array_new"));
+    auto* storedStackLLVMFunction =
+        storedStackArrayGenerated.module->getFunction("stored_stack_array");
+    assert(storedStackLLVMFunction);
+    for (const auto& block : *storedStackLLVMFunction) {
+        for (const auto& instruction : block) {
+            const auto* call = llvm::dyn_cast<llvm::CallBase>(&instruction);
+            if (!call || !call->getCalledFunction()) continue;
+            assert(call->getCalledFunction()->getName() != "__swan_retain");
+            assert(call->getCalledFunction()->getName() != "__swan_release");
+        }
+    }
+
     // Primitive array construction, reads, and writes are lowered inline.
     // They must not introduce per-element runtime calls or temporary copy APIs.
     assert(!arrayGenerated.module->getFunction("__swan_array_element_ptr"));
