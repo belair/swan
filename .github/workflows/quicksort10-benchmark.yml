@@ -66,8 +66,10 @@ jobs:
             status=$?
             end=$(date +%s%N)
             elapsed=$(awk -v a="$start" -v b="$end" 'BEGIN { printf "%.6f", (b-a)/1000000000 }')
-            count=$(sed -n 's/^sorts=//p' "build/quicksort-results/$name.output")
-            checksum=$(sed -n 's/^checksum=//p' "build/quicksort-results/$name.output")
+            # Swan currently emits escaped newline sequences in printf strings;
+            # extract key/value fields independent of physical line breaks.
+            count=$(grep -oE 'sorts=[0-9]+' "build/quicksort-results/$name.output" | head -n1 | cut -d= -f2)
+            checksum=$(grep -oE 'checksum=[0-9]+' "build/quicksort-results/$name.output" | head -n1 | cut -d= -f2)
             if [ "$status" -eq 0 ] && [ -n "$count" ] && [ -n "$checksum" ] && [ "$checksum" -eq "$((count * 92))" ]; then
               printf '%s\n' "$elapsed" > "build/quicksort-results/$name.elapsed_seconds"
               printf '%s\n' "$count" > "build/quicksort-results/$name.sorts"
