@@ -208,6 +208,36 @@ void OwnershipAnalysis::run(const mir::Module& module, AnalysisResult& result) {
             std::unordered_set<std::string> active;
             item.needsDrop = local.originOpcode == ir::Opcode::TaskConstruct ||
                              requiresDrop(module, resolvedType(module, local), active);
+
+            // A Load temporary used exclusively as the receiver of array
+            // indexing is a borrow, not a new owner. Retaining it on every
+            // GetIndex/SetIndex in a tight loop defeats LLVM's alias analysis
+            // and adds a synchronized runtime call to every access.
+            if (local.originOpcode == ir::Opcode::Load &&
+                resolvedType(module, local).kind == ir::TypeKind::Array) {
+                bool used = false;
+                bool readOnlyBorrow = true;
+                for (const auto& block : function.blocks) {
+                    for (const auto& statement : block.statements) {
+                        for (std::size_t operand = 0; operand < statement.operands.size(); ++operand) {
+                            if (statement.operands[operand] != local.id) continue;
+                            used = true;
+                            const bool arrayReceiver =
+                                operand == 0 &&
+                                (statement.sourceOpcode == ir::Opcode::GetIndex ||
+                                 statement.sourceOpcode == ir::Opcode::SetIndex);
+                            if (!arrayReceiver) readOnlyBorrow = false;
+                        }
+                    }
+                    if (block.terminator.returnValue == local.id ||
+                        block.terminator.condition == local.id ||
+                        std::find(block.terminator.callArguments.begin(),
+                                  block.terminator.callArguments.end(), local.id) !=
+                            block.terminator.callArguments.end())
+                        readOnlyBorrow = false;
+                }
+                if (used && readOnlyBorrow) item.ownership = OwnershipKind::Borrowed;
+            }
         }
         result.functions.push_back(std::move(facts));
     }
