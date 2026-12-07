@@ -21,6 +21,8 @@
 #include <cstdlib>
 #include <algorithm>
 #include <unordered_map>
+#include <unordered_set>
+#include <utility>
 
 namespace basicc::llvm_backend {
 namespace {
