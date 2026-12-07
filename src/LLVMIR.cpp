@@ -389,8 +389,8 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
       candidateSlots.insert(user->operands[0]);
       observedUse = true;
      } else if (user->opcode == ir::Opcode::Call && operand == 0 &&
-                user->text == "__swan_release") {
-      // CMM's last-use cleanup is suppressed for this proven stack value.
+                (user->text == "__swan_release" || user->text == "__swan_retain")) {
+      // CMM ownership bookkeeping is elided for this proven stack value.
      } else {
       safe = false;
       break;
@@ -437,9 +437,10 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
            user->opcode == ir::Opcode::SetIndex);
       const bool lengthRead = operand == 0 && user->opcode == ir::Opcode::Call &&
                               user->text == "len";
-      const bool cleanup = operand == 0 && user->opcode == ir::Opcode::Call &&
-                           user->text == "__swan_release";
-      if (!indexed && !lengthRead && !cleanup) { safe = false; break; }
+      const bool ownershipBookkeeping = operand == 0 &&
+          user->opcode == ir::Opcode::Call &&
+          (user->text == "__swan_release" || user->text == "__swan_retain");
+      if (!indexed && !lengthRead && !ownershipBookkeeping) { safe = false; break; }
      }
      if (!safe) break;
     }
@@ -574,8 +575,8 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
      break;
     }
     case ir::Opcode::Call:{
-     if (i.text == "__swan_release" && !i.operands.empty() &&
-         stackArrayValues.count(i.operands.front()))
+     if ((i.text == "__swan_release" || i.text == "__swan_retain") &&
+         !i.operands.empty() && stackArrayValues.count(i.operands.front()))
       break;
      llvm::Function* callee=nullptr;
      if (i.text == "len" && i.operands.size() == 1) {
