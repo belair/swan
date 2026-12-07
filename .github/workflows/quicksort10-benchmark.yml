@@ -82,17 +82,18 @@ jobs:
           run_one javascript node benchmarks/quicksort10.js
           run_one python python3 benchmarks/quicksort10.py
 
-      - name: Diagnose Swan array access
+      - name: Diagnose Swan benchmark timeout
         if: always()
         run: |
           if [ -x build/quicksort_swan ]; then
             gdb --batch --quiet \
-              -ex 'break __swan_array_get' \
-              -ex run \
-              -ex 'info registers rdi rsi rdx' \
-              -ex 'x/4gx $rdi' \
-              -ex bt \
-              -ex 'disassemble __swan_array_get' \
+              -ex 'set pagination off' \
+              -ex 'set target-async on' \
+              -ex 'run &' \
+              -ex 'shell sleep 2' \
+              -ex interrupt \
+              -ex 'thread apply all bt' \
+              -ex 'info registers' \
               --args ./build/quicksort_swan || true
           fi
 
