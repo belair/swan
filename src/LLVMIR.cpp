@@ -168,7 +168,9 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
   auto* elements = builder.CreateLoad(bytePointerType, elementsAddress, "array.data");
   auto* normalizedIndex = builder.CreateIntCast(index, i64Type, true, "array.index");
   auto* inBounds = builder.CreateICmpULT(normalizedIndex, length, "array.in.bounds");
-  auto* nonNull = builder.CreateIsNotNull(array, "array.nonnull");
+  auto* nonNull = builder.CreateICmpNE(
+   array, llvm::ConstantPointerNull::get(llvm::cast<llvm::PointerType>(array->getType())),
+   "array.nonnull");
   auto* valid = builder.CreateAnd(nonNull, inBounds, "array.access.valid");
   auto* accessBlock = llvm::BasicBlock::Create(c, "array.access", function);
   auto* failureBlock = llvm::BasicBlock::Create(c, "array.bounds.failure", function);
@@ -607,11 +609,15 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
      };
      auto* createArray = runtimeFunction("__swan_array_new", bytePointer,
                                           newParameters, i.location);
-     llvm::SmallVector<llvm::Type*, 3> accessParameters{bytePointer, i64, bytePointer};
-     auto* setElement = runtimeFunction("__swan_array_set",
-                                         llvm::Type::getVoidTy(c),
-                                         accessParameters, i.location);
-     if (!createArray || !setElement) break;
+     const bool managedElement = elementLLVM->isPointerTy();
+     llvm::Function* setElement = nullptr;
+     if (managedElement) {
+      llvm::SmallVector<llvm::Type*, 3> accessParameters{bytePointer, i64, bytePointer};
+      setElement = runtimeFunction("__swan_array_set",
+                                    llvm::Type::getVoidTy(c),
+                                    accessParameters, i.location);
+     }
+     if (!createArray || (managedElement && !setElement)) break;
      llvm::Value* retainCallback =
       llvm::ConstantPointerNull::get(llvm::cast<llvm::PointerType>(callbackPointerType));
      llvm::Value* releaseCallback =
@@ -641,9 +647,6 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
        v = nullptr;
        break;
       }
-      auto* slot = entryAlloca(elementLLVM, "array.element");
-      b.CreateStore(value, slot);
-      auto* bytes = b.CreateBitCast(slot, bytePointer, "array.element.bytes");
       auto* index = llvm::ConstantInt::get(i64, n);
       if (elementLLVM->isIntegerTy() || elementLLVM->isFloatingPointTy()) {
        auto* elementAddress = inlineArrayElementAddress(b, v, index, i.location);
@@ -652,6 +655,9 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
         elementAddress, llvm::PointerType::getUnqual(elementLLVM));
        b.CreateStore(value, typedAddress);
       } else {
+       auto* slot = entryAlloca(elementLLVM, "array.element");
+       b.CreateStore(value, slot);
+       auto* bytes = b.CreateBitCast(slot, bytePointer, "array.element.bytes");
        b.CreateCall(setElement, {v, index, bytes});
       }
      }
