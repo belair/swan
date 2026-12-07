@@ -196,22 +196,40 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
    name = name.substr(6, name.size() - 7);
   return namedType(name);
  };
+ // Build each function's value-type table once. The previous implementation
+ // rescanned every block and instruction for every indexed/member/call use,
+ // making code generation quadratic for large functions.
+ std::unordered_map<const ir::Function*,
+  std::unordered_map<ir::ValueId, ir::Type>> sourceTypeCache;
+ std::unordered_set<const ir::Function*> sourceTypeCacheBuilt;
  auto sourceValueType = [&](const ir::Function& function, ir::ValueId value) -> ir::Type {
-  for (const auto& parameter : function.parameters)
-   if (parameter.value == value) return parameter.type;
-  for (const auto& block : function.blocks) {
-   for (const auto& instruction : block.instructions) {
-    if (instruction.result != value) continue;
-    if (instruction.type.kind == ir::TypeKind::Unknown &&
-        instruction.opcode == ir::Opcode::Load) {
-     auto symbol = std::find_if(src.symbols.begin(), src.symbols.end(),
-      [&](const semantic::SymbolInfo& item) { return item.id == instruction.symbol; });
-     if (symbol != src.symbols.end()) return namedType(symbol->declaredType);
+  auto& cache = sourceTypeCache[&function];
+  if (sourceTypeCacheBuilt.insert(&function).second) {
+   cache.reserve(function.parameters.size() + 32);
+   for (const auto& parameter : function.parameters)
+    if (parameter.value) cache.emplace(parameter.value, parameter.type);
+   for (const auto& block : function.blocks) {
+    for (const auto& instruction : block.instructions) {
+     if (!instruction.result) continue;
+     ir::Type resolved = instruction.type;
+     const ir::SymbolId storageSymbol =
+      instruction.storageSymbol != ir::InvalidSymbol
+       ? instruction.storageSymbol : instruction.symbol;
+     if (resolved.kind == ir::TypeKind::Unknown ||
+         instruction.opcode == ir::Opcode::Allocate ||
+         (instruction.opcode == ir::Opcode::Call &&
+          instruction.text == "__swan_allocate")) {
+      auto symbol = std::find_if(src.symbols.begin(), src.symbols.end(),
+       [&](const semantic::SymbolInfo& item) { return item.id == storageSymbol; });
+      if (symbol != src.symbols.end() && !symbol->declaredType.empty())
+       resolved = namedType(symbol->declaredType);
+     }
+     cache.emplace(instruction.result, std::move(resolved));
     }
-    return instruction.type;
    }
   }
-  return {};
+  auto found = cache.find(value);
+  return found == cache.end() ? ir::Type{} : found->second;
  };
  for(const auto& declaration:src.types) {
   auto found=aggregateTypes.find(declaration.name);
@@ -640,32 +658,14 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
     }
     case ir::Opcode::GetMember:{
      auto* base=op(0);
-     const ir::Type* baseType=nullptr;
-     ir::Type inferredBaseType;
-     if(!i.operands.empty()) {
-      for(const auto& candidate:f.blocks)for(const auto& instruction:candidate.instructions)
-       if(instruction.result==i.operands[0]) {
-        baseType=&instruction.type;
-        if(instruction.opcode==ir::Opcode::Allocate ||
-           instruction.opcode==ir::Opcode::Load ||
-           (instruction.opcode==ir::Opcode::Call &&
-            instruction.text=="__swan_allocate")) {
-         const ir::SymbolId typeSymbol = instruction.storageSymbol != ir::InvalidSymbol
-             ? instruction.storageSymbol : instruction.symbol;
-         const auto* info=symbolInfo(typeSymbol);
-         if(info && !info->declaredType.empty()) {
-          inferredBaseType=namedType(info->declaredType);
-          baseType=&inferredBaseType;
-         }
-        }
-       }
-      for(const auto& parameter:f.parameters)if(parameter.value==i.operands[0])baseType=&parameter.type;
-     }
+     const ir::Type baseType = i.operands.empty()
+      ? ir::Type{} : sourceValueType(f, i.operands[0]);
      const ir::TypeDeclaration* aggregate=nullptr;
-     if(baseType) {
-      auto found=std::find_if(src.types.begin(),src.types.end(),[&](const ir::TypeDeclaration& item){return item.name==baseType->name&&item.kind=="struct";});
-      if(found!=src.types.end())aggregate=&*found;
-     }
+     auto aggregateFound=std::find_if(src.types.begin(),src.types.end(),
+      [&](const ir::TypeDeclaration& item) {
+       return item.name==baseType.name && item.kind=="struct";
+      });
+     if(aggregateFound!=src.types.end())aggregate=&*aggregateFound;
      if(!base||!base->getType()->isPointerTy()||!aggregate||!aggregateTypes.count(aggregate->name)) {
       fail(r.diagnostics,"Member access requires a pointer to a declared struct",i.location);break;
      }
