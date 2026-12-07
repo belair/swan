@@ -43,7 +43,11 @@ void destroyArray(void* object) {
         for (std::size_t index = 0; index < array->length; ++index)
             if (values[index]) array->release(values[index]);
     }
-    std::free(array->elements);
+    // Primitive arrays store their element buffer immediately after the
+    // header in the same managed allocation. Managed-element arrays retain a
+    // separate buffer because their destructor must visit each pointer slot.
+    if (array->elements && array->elements != static_cast<void*>(array + 1))
+        std::free(array->elements);
     array->elements = nullptr;
 }
 
@@ -198,6 +202,25 @@ extern "C" void* __swan_array_new(std::uint64_t count, std::uint64_t elementSize
     const auto stride = static_cast<std::size_t>(elementSize);
     if (stride && length > std::numeric_limits<std::size_t>::max() / stride)
         return nullptr;
+
+    const bool hasManagedElements = retain || release;
+    if (!hasManagedElements) {
+        const std::size_t dataBytes = length * stride;
+        if (dataBytes > std::numeric_limits<std::size_t>::max() - sizeof(SwanArray))
+            return nullptr;
+        // One managed allocation, one zero-fill, and one registry insertion.
+        // This is the common path for numeric/bool arrays used by tight loops.
+        auto* array = static_cast<SwanArray*>(
+            __swan_allocate(sizeof(SwanArray) + dataBytes, destroyArray)
+        );
+        if (!array) return nullptr;
+        array->length = length;
+        array->elementSize = stride;
+        array->elements = static_cast<void*>(array + 1);
+        array->retain = nullptr;
+        array->release = nullptr;
+        return array;
+    }
 
     auto* array = static_cast<SwanArray*>(
         __swan_allocate(sizeof(SwanArray), destroyArray)
