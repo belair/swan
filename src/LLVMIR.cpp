@@ -485,6 +485,8 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
       if(address->getType()!=expectedPointer)
        address=b.CreateBitCast(address,expectedPointer,"load.address");
       v=b.CreateLoad(t,address);
+      if (stackArrayStorageSlots.count(i.operands.front()))
+       stackArrayValues.insert(i.result);
       if (i.symbol != ir::InvalidSymbol && storageCallableTypes.count(i.symbol))
        callableTypes[i.result] = storageCallableTypes[i.symbol];
      }
@@ -503,7 +505,8 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
       llvm::Value* address=p;
       if(address->getType()!=expectedPointer)
        address=b.CreateBitCast(address,expectedPointer,"store.address");
-      if (storageTypes.count(p) && x->getType()->isPointerTy()) {
+      if (storageTypes.count(p) && x->getType()->isPointerTy() &&
+          !stackArrayStorageSlots.count(i.operands[0])) {
        auto* previous = b.CreateLoad(x->getType(), address, "store.previous");
        auto* bytePointer = llvm::PointerType::getUnqual(c);
        auto* release = runtimeFunction("__swan_release", llvm::Type::getVoidTy(c),
@@ -571,6 +574,9 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
      break;
     }
     case ir::Opcode::Call:{
+     if (i.text == "__swan_release" && !i.operands.empty() &&
+         stackArrayValues.count(i.operands.front()))
+      break;
      llvm::Function* callee=nullptr;
      if (i.text == "len" && i.operands.size() == 1) {
       const ir::Type argumentType = sourceValueType(f, i.operands.front());
@@ -723,6 +729,9 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
      }
      auto* bytePointer = llvm::PointerType::getUnqual(c);
      auto* i64 = llvm::Type::getInt64Ty(c);
+     const bool primitiveElement =
+      elementLLVM->isIntegerTy() || elementLLVM->isFloatingPointTy();
+     const bool stackArray = stackArrayConstructs.count(i.result) != 0;
      llvm::SmallVector<llvm::Type*, 1> callbackParameters{bytePointer};
      auto* callbackType = llvm::FunctionType::get(
       llvm::Type::getVoidTy(c), callbackParameters, false
@@ -731,22 +740,26 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
      llvm::SmallVector<llvm::Type*, 4> newParameters{
       i64, i64, callbackPointerType, callbackPointerType
      };
-     auto* createArray = runtimeFunction("__swan_array_new", bytePointer,
-                                          newParameters, i.location);
+     llvm::Function* createArray = nullptr;
      const bool managedElement = elementLLVM->isPointerTy();
      llvm::Function* setElement = nullptr;
-     if (managedElement) {
-      llvm::SmallVector<llvm::Type*, 3> accessParameters{bytePointer, i64, bytePointer};
-      setElement = runtimeFunction("__swan_array_set",
-                                    llvm::Type::getVoidTy(c),
-                                    accessParameters, i.location);
+     if (!stackArray) {
+      createArray = runtimeFunction("__swan_array_new", bytePointer,
+                                     newParameters, i.location);
+      if (managedElement) {
+       llvm::SmallVector<llvm::Type*, 3> accessParameters{bytePointer, i64, bytePointer};
+       setElement = runtimeFunction("__swan_array_set",
+                                     llvm::Type::getVoidTy(c),
+                                     accessParameters, i.location);
+      }
+      if (!createArray || (managedElement && !setElement)) break;
      }
-     if (!createArray || (managedElement && !setElement)) break;
+
      llvm::Value* retainCallback =
       llvm::ConstantPointerNull::get(llvm::cast<llvm::PointerType>(callbackPointerType));
      llvm::Value* releaseCallback =
       llvm::ConstantPointerNull::get(llvm::cast<llvm::PointerType>(callbackPointerType));
-     if (elementLLVM->isPointerTy()) {
+     if (managedElement && !stackArray) {
       auto* retainFunction = runtimeFunction("__swan_retain",
        llvm::Type::getVoidTy(c), callbackParameters, i.location);
       auto* releaseFunction = runtimeFunction("__swan_release",
@@ -763,7 +776,39 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
       break;
      }
      llvm::Value* stride = llvm::ConstantInt::get(i64, elementSize.getFixedValue());
-     v = b.CreateCall(createArray, {count, stride, retainCallback, releaseCallback}, "array");
+
+     llvm::Value* primitiveElements = nullptr;
+     if (stackArray) {
+      // CMM's escape proof permits a fixed-size stack header and data buffer.
+      // entryAlloca makes the storage reusable across loop iterations.
+      auto* header = entryAlloca(arrayLayout, "array.stack.header");
+      const std::size_t capacity = std::max<std::size_t>(i.operands.size(), 1);
+      auto* dataType = llvm::ArrayType::get(elementLLVM, capacity);
+      auto* dataStorage = entryAlloca(dataType, "array.stack.elements");
+      llvm::Value* zero = llvm::ConstantInt::get(i64, 0);
+      auto* firstElement = b.CreateInBoundsGEP(dataType, dataStorage, {zero, zero});
+      auto* dataBytes = b.CreateBitCast(firstElement, bytePointer);
+      b.CreateStore(count, b.CreateStructGEP(arrayLayout, header, 0));
+      b.CreateStore(stride, b.CreateStructGEP(arrayLayout, header, 1));
+      b.CreateStore(dataBytes, b.CreateStructGEP(arrayLayout, header, 2));
+      auto* nullPointer = llvm::ConstantPointerNull::get(
+       llvm::cast<llvm::PointerType>(bytePointer));
+      b.CreateStore(nullPointer, b.CreateStructGEP(arrayLayout, header, 3));
+      b.CreateStore(nullPointer, b.CreateStructGEP(arrayLayout, header, 4));
+      v = header;
+      primitiveElements = b.CreateBitCast(
+       firstElement, llvm::PointerType::getUnqual(elementLLVM));
+     } else {
+      v = b.CreateCall(createArray,
+       {count, stride, retainCallback, releaseCallback}, "array");
+      if (primitiveElement) {
+       auto* dataAddress = b.CreateStructGEP(arrayLayout, v, 2, "array.init.data.addr");
+       auto* data = b.CreateLoad(bytePointer, dataAddress, "array.init.data");
+       primitiveElements = b.CreateBitCast(
+        data, llvm::PointerType::getUnqual(elementLLVM));
+      }
+     }
+
      for (std::size_t n = 0; n < i.operands.size(); ++n) {
       auto* value = op(n);
       if (!value || value->getType() != elementLLVM) {
@@ -772,14 +817,9 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
        break;
       }
       auto* index = llvm::ConstantInt::get(i64, n);
-      if (elementLLVM->isIntegerTy() || elementLLVM->isFloatingPointTy()) {
-       // Construction owns the exact element count and uses compiler-generated
-       // constant indices, so bounds checks are unnecessary here.
-       auto* dataAddress = b.CreateStructGEP(arrayLayout, v, 2, "array.init.data.addr");
-       auto* data = b.CreateLoad(bytePointer, dataAddress, "array.init.data");
-       auto* typedAddress = b.CreateGEP(elementLLVM,
-        b.CreateBitCast(data, llvm::PointerType::getUnqual(elementLLVM)),
-        index, "array.init.element.address");
+      if (primitiveElement) {
+       auto* typedAddress = b.CreateGEP(
+        elementLLVM, primitiveElements, index, "array.init.element.address");
        b.CreateStore(value, typedAddress);
       } else {
        auto* slot = entryAlloca(elementLLVM, "array.element");
