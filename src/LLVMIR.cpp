@@ -280,6 +280,13 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
   std::unordered_map<ir::SymbolId,llvm::FunctionType*> storageCallableTypes;for(const auto& block:f.blocks)blocks[block.id]=llvm::BasicBlock::Create(c,block.name,fi);
   auto a=fi->arg_begin();for(const auto& p:f.parameters){if(a==fi->arg_end())break;if(p.value)vals[p.value]=&*a;++a;}
   llvm::IRBuilder<> b(c);
+  // Fixed-size stack slots must live in the function entry block. Allocating
+  // them at the current insertion point inside loops grows the stack on every
+  // iteration and eventually corrupts array access output buffers.
+  auto entryAlloca = [&](llvm::Type* type, const std::string& name) {
+   llvm::IRBuilder<> entryBuilder(&fi->getEntryBlock(), fi->getEntryBlock().begin());
+   return entryBuilder.CreateAlloca(type, nullptr, name);
+  };
   for(const auto& bb:f.blocks){if(!blocks.count(bb.id))continue;b.SetInsertPoint(blocks[bb.id]);
    for(const auto& i:bb.instructions){
     auto op=[&](std::size_t n)->llvm::Value*{if(n>=i.operands.size()||!vals.count(i.operands[n]))return nullptr;return vals[i.operands[n]];};
@@ -287,7 +294,7 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
     switch(i.opcode){
     case ir::Opcode::Constant:v=constant(b,c,i,r.diagnostics);break;
     case ir::Opcode::Allocate:{const auto* info=symbolInfo(i.symbol);ir::Type t=info?namedType(info->declaredType):ir::Type{};auto* at=lowerType(t);if(!info||!at||at->isVoidTy())fail(r.diagnostics,"Cannot determine declared storage type for '"+i.text+"'",i.location);else {
-      v=b.CreateAlloca(at,nullptr,i.text);
+      v=entryAlloca(at,i.text);
       storageTypes[v]=at;
       b.CreateStore(llvm::Constant::getNullValue(at), v);
      }break;}
@@ -592,7 +599,7 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
        v = nullptr;
        break;
       }
-      auto* slot = b.CreateAlloca(elementLLVM, nullptr, "array.element");
+      auto* slot = entryAlloca(elementLLVM, "array.element");
       b.CreateStore(value, slot);
       auto* bytes = b.CreateBitCast(slot, bytePointer, "array.element.bytes");
       auto* index = llvm::ConstantInt::get(i64, n);
@@ -625,7 +632,7 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
      auto* getElement = runtimeFunction("__swan_array_get",
                                         llvm::Type::getVoidTy(c), parameters, i.location);
      if (!getElement) break;
-     auto* slot = b.CreateAlloca(elementLLVM, nullptr, "array.element.out");
+     auto* slot = entryAlloca(elementLLVM, "array.element.out");
      auto* bytes = b.CreateBitCast(slot, bytePointer, "array.element.out.bytes");
      auto* normalizedIndex = b.CreateIntCast(index, i64, true);
      b.CreateCall(getElement, {array, normalizedIndex, bytes});
@@ -657,7 +664,7 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
      auto* setElement = runtimeFunction("__swan_array_set",
                                          llvm::Type::getVoidTy(c), parameters, i.location);
      if (!setElement) break;
-     auto* slot = b.CreateAlloca(value->getType(), nullptr, "array.element.in");
+     auto* slot = entryAlloca(value->getType(), "array.element.in");
      b.CreateStore(value, slot);
      auto* bytes = b.CreateBitCast(slot, bytePointer, "array.element.in.bytes");
      auto* normalizedIndex = b.CreateIntCast(index, i64, true);
@@ -718,7 +725,7 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
      auto* next = runtimeFunction("__swan_iterator_next",
                                   llvm::Type::getVoidTy(c), parameters, i.location);
      if (!next) break;
-     auto* slot = b.CreateAlloca(elementLLVM, nullptr, "iterator.element.out");
+     auto* slot = entryAlloca(elementLLVM, "iterator.element.out");
      auto* bytes = b.CreateBitCast(slot, bytePointer, "iterator.element.out.bytes");
      b.CreateCall(next, {iterator, bytes});
      v = b.CreateLoad(elementLLVM, slot);
@@ -791,7 +798,7 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
      if (!i.operands.empty()) {
       auto* value = op(0);
       if (!value) { fail(r.diagnostics, "Task construction has an undefined result value", i.location); break; }
-      auto* slot = b.CreateAlloca(value->getType(), nullptr, "task.result");
+      auto* slot = entryAlloca(value->getType(), "task.result");
       b.CreateStore(value, slot);
       data = b.CreateBitCast(slot, bytePointer, "task.result.bytes");
       const llvm::TypeSize valueSize = m.getDataLayout().getTypeAllocSize(value->getType());
@@ -824,7 +831,7 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
      llvm::Value* size = llvm::ConstantInt::get(i64, 0);
      llvm::AllocaInst* slot = nullptr;
      if (!resultType->isVoidTy()) {
-      slot = b.CreateAlloca(resultType, nullptr, "task.await.result");
+      slot = entryAlloca(resultType, "task.await.result");
       output = b.CreateBitCast(slot, bytePointer, "task.await.bytes");
       const llvm::TypeSize resultSize = m.getDataLayout().getTypeAllocSize(resultType);
       if (resultSize.isScalable()) { fail(r.diagnostics, "Scalable await result types are not supported", i.location); break; }
@@ -867,8 +874,8 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
      if (!i.operands.empty()) {
       auto* payloadArray = llvm::ArrayType::get(i64, i.operands.size());
       auto* managedArray = llvm::ArrayType::get(i8, i.operands.size());
-      payloadStorage = b.CreateAlloca(payloadArray, nullptr, "enum.payload");
-      managedStorage = b.CreateAlloca(managedArray, nullptr, "enum.managed");
+      payloadStorage = entryAlloca(payloadArray, "enum.payload");
+      managedStorage = entryAlloca(managedArray, "enum.managed");
       for (std::size_t index = 0; index < i.operands.size(); ++index) {
        auto* value = op(index);
        if (!value) { fail(r.diagnostics, "Enum payload references an undefined value", i.location); break; }
