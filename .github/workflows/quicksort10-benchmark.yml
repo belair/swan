@@ -127,7 +127,7 @@ jobs:
           report = {
               "workload": "Quick Sort, 10 integers, repeated for 10 seconds per language",
               "input": [91, 7, 42, 3, 88, 16, 55, 1, 73, 29],
-              "algorithm": "In-place recursive quicksort with tail-recursion elimination",
+              "algorithm": "In-place quicksort using the middle element as pivot; language-specific recursion or explicit-stack strategy",
               "timing_unit": "seconds",
               "results": rows,
           }
