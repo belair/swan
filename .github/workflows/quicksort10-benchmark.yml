@@ -45,6 +45,7 @@ jobs:
             awk -v a="$start" -v b="$end" 'BEGIN { printf "%.6f\n", (b-a)/1000000000 }' > "build/quicksort-results/$name.compile_seconds"
           }
           measure_compile swan ./build/swanc -O2 benchmarks/quicksort10.swan -o build/quicksort_swan
+          ./build/swanc -O0 --emit-llvm benchmarks/quicksort10.swan -o build/quicksort10-debug.ll
           measure_compile rust rustc --edition=2021 -C opt-level=2 -C codegen-units=1 benchmarks/quicksort10.rs -o build/quicksort_rust
           measure_compile go go build -trimpath -ldflags="-s -w" -o build/quicksort_go benchmarks/quicksort10.go
           measure_compile javascript node --check benchmarks/quicksort10.js
@@ -53,20 +54,26 @@ jobs:
       - name: Run each benchmark for ten seconds
         shell: bash
         run: |
-          set -euo pipefail
+          set +e
+          mkdir -p build/quicksort-results
           run_one() {
             local name="$1"; shift
-            local start end elapsed output count checksum
+            local start end elapsed count checksum status
             start=$(date +%s%N)
-            timeout 20s "$@" > "build/quicksort-results/$name.output"
+            timeout 20s "$@" > "build/quicksort-results/$name.output" 2> "build/quicksort-results/$name.stderr"
+            status=$?
             end=$(date +%s%N)
             elapsed=$(awk -v a="$start" -v b="$end" 'BEGIN { printf "%.6f", (b-a)/1000000000 }')
             count=$(sed -n 's/^sorts=//p' "build/quicksort-results/$name.output")
             checksum=$(sed -n 's/^checksum=//p' "build/quicksort-results/$name.output")
-            test -n "$count" && test -n "$checksum"
-            test "$checksum" -eq "$((count * 92))"
-            printf '%s\n' "$elapsed" > "build/quicksort-results/$name.elapsed_seconds"
-            printf '%s\n' "$count" > "build/quicksort-results/$name.sorts"
+            if [ "$status" -eq 0 ] && [ -n "$count" ] && [ -n "$checksum" ] && [ "$checksum" -eq "$((count * 92))" ]; then
+              printf '%s\n' "$elapsed" > "build/quicksort-results/$name.elapsed_seconds"
+              printf '%s\n' "$count" > "build/quicksort-results/$name.sorts"
+              echo PASS > "build/quicksort-results/$name.status"
+            else
+              echo "FAIL (exit $status)" > "build/quicksort-results/$name.status"
+              echo "Benchmark $name failed (exit $status)" >&2
+            fi
           }
           run_one swan ./build/quicksort_swan
           run_one rust ./build/quicksort_rust
@@ -74,11 +81,18 @@ jobs:
           run_one javascript node benchmarks/quicksort10.js
           run_one python python3 benchmarks/quicksort10.py
 
-      - name: Diagnose Swan runtime crash
-        if: failure()
+      - name: Diagnose Swan array access
+        if: always()
         run: |
           if [ -x build/quicksort_swan ]; then
-            gdb --batch --quiet -ex run -ex "thread apply all bt full" --args ./build/quicksort_swan || true
+            gdb --batch --quiet \
+              -ex 'break __swan_array_get' \
+              -ex run \
+              -ex 'info registers rdi rsi rdx' \
+              -ex 'x/4gx $rdi' \
+              -ex bt \
+              -ex 'disassemble __swan_array_get' \
+              --args ./build/quicksort_swan || true
           fi
 
       - name: Generate benchmark report
@@ -87,19 +101,24 @@ jobs:
           import json
           from pathlib import Path
           root = Path("build/quicksort-results")
-          languages = ["swan", "rust", "go", "python", "javascript"]
+          languages = ["swan", "rust", "go", "javascript", "python"]
           rows = []
           for name in languages:
-              elapsed = float((root / f"{name}.elapsed_seconds").read_text())
-              count = int((root / f"{name}.sorts").read_text())
               compile_file = root / f"{name}.compile_seconds"
               compile_seconds = float(compile_file.read_text()) if compile_file.exists() else None
+              status_file = root / f"{name}.status"
+              passed = status_file.exists() and status_file.read_text().strip() == "PASS"
+              elapsed_file = root / f"{name}.elapsed_seconds"
+              count_file = root / f"{name}.sorts"
+              elapsed = float(elapsed_file.read_text()) if passed and elapsed_file.exists() else None
+              count = int(count_file.read_text()) if passed and count_file.exists() else None
               rows.append({
                   "language": name, "sorts": count, "elapsed_seconds": elapsed,
-                  "sorts_per_second": count / elapsed,
-                  "compile_seconds": compile_seconds, "validation": "PASS"
+                  "sorts_per_second": count / elapsed if passed and elapsed else None,
+                  "compile_seconds": compile_seconds,
+                  "validation": "PASS" if passed else "FAIL"
               })
-          rows.sort(key=lambda row: row["sorts"], reverse=True)
+          rows.sort(key=lambda row: (row["sorts"] is not None, row["sorts"] or 0), reverse=True)
           report = {
               "workload": "Quick Sort, 10 integers, repeated for 10 seconds per language",
               "input": [91, 7, 42, 3, 88, 16, 55, 1, 73, 29],
@@ -116,14 +135,20 @@ jobs:
           ]
           for rank, row in enumerate(rows, 1):
               compile_text = "N/A" if row["compile_seconds"] is None else f'{row["compile_seconds"]:.6f}'
-              lines.append(f'| {rank} | {row["language"]} | {row["sorts"]:,} | {row["elapsed_seconds"]:.6f} | {row["sorts_per_second"]:,.2f} | {compile_text} |')
-          lines += ["", "All programs validated sorted output on every iteration. Check/compile time for interpreted languages is syntax validation only and is not directly comparable to native compilation."]
+              sorts_text = f'{row["sorts"]:,}' if row["sorts"] is not None else "FAILED"
+              elapsed_text = f'{row["elapsed_seconds"]:.6f}' if row["elapsed_seconds"] is not None else "—"
+              rate_text = f'{row["sorts_per_second"]:,.2f}' if row["sorts_per_second"] is not None else "—"
+              lines.append(f'| {rank} | {row["language"]} ({row["validation"]}) | {sorts_text} | {elapsed_text} | {rate_text} | {compile_text} |')
+          lines += ["", "Only PASS rows contain measured throughput. Check/compile time for interpreted languages is syntax validation only and is not directly comparable to native compilation."]
           (root / "results.md").write_text("\n".join(lines) + "\n")
           print("\n".join(lines))
           PY
 
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: quicksort-10-throughput-results
-          path: build/quicksort-results/
-          if-no-files-found: error
+          path: |
+            build/quicksort-results/
+            build/quicksort10-debug.ll
+          if-no-files-found: warn
