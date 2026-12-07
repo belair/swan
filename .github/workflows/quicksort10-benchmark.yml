@@ -8,6 +8,7 @@ on:
       - "benchmarks/quicksort10.*"
       - "runtime/src/memory.cpp"
       - "src/LLVMIR.cpp"
+      - "src/IR.cpp"
       - ".github/workflows/quicksort10-benchmark.yml"
 
 permissions:
