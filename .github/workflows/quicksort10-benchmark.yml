@@ -86,12 +86,14 @@ jobs:
         if: always()
         run: |
           if [ -x build/quicksort_swan ]; then
-            gdb --batch --quiet \
+            timeout 12s gdb --batch --quiet \
               -ex 'set pagination off' \
-              -ex 'run &' \
-              -ex 'shell sleep 2; pkill -STOP -x quicksort_swan || true' \
-              -ex 'thread apply all bt' \
-              -ex 'info registers' \
+              -ex 'break __swan_array_get' \
+              -ex 'ignore 1 10000' \
+              -ex run \
+              -ex bt \
+              -ex 'info registers rdi rsi rdx' \
+              -ex 'disassemble main' \
               --args ./build/quicksort_swan || true
           fi
 
