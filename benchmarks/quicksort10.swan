@@ -24,7 +24,7 @@ fn main() -> int
 
             var i int = low
             var j int = high
-            let middle int = (low + high) / 2
+            let middle int = (low + high) >> 1
             let pivot int = values[middle]
             while i <= j
                 while values[i] < pivot
