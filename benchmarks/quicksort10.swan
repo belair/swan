@@ -1,4 +1,4 @@
-extern fn time(value int) -> int
+extern fn clock() -> int
 extern fn printf(format str, value int) -> int
 
 fn main() -> int
@@ -9,7 +9,7 @@ fn main() -> int
         return 1
     var checksum int = 0
 
-    while time(0) - start < 10
+    while clock() - start < 10000000
         var values Array<Int> = [91, 7, 42, 3, 88, 16, 55, 1, 73, 29]
         var low_stack Array<Int> = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
         var high_stack Array<Int> = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
