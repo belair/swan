@@ -217,6 +217,7 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
        ? instruction.storageSymbol : instruction.symbol;
      if (resolved.kind == ir::TypeKind::Unknown ||
          instruction.opcode == ir::Opcode::Allocate ||
+         instruction.opcode == ir::Opcode::Load ||
          (instruction.opcode == ir::Opcode::Call &&
           instruction.text == "__swan_allocate")) {
       auto symbol = std::find_if(src.symbols.begin(), src.symbols.end(),
