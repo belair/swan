@@ -332,6 +332,129 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
    llvm::IRBuilder<> entryBuilder(&fi->getEntryBlock(), fi->getEntryBlock().begin());
    return entryBuilder.CreateAlloca(type, nullptr, name);
   };
+
+  // Prove a narrow but valuable stack-allocation case: primitive arrays whose
+  // only uses are indexing and local-variable loads/stores. Any return, call,
+  // capture, iterator, aggregate store, or other escape keeps heap allocation.
+  std::unordered_map<ir::ValueId, const ir::Instruction*> definitions;
+  std::unordered_map<ir::ValueId,
+      std::vector<std::pair<const ir::Instruction*, std::size_t>>> uses;
+  for (const auto& sourceBlock : f.blocks) {
+   for (const auto& instruction : sourceBlock.instructions) {
+    if (instruction.result) definitions[instruction.result] = &instruction;
+    for (std::size_t operand = 0; operand < instruction.operands.size(); ++operand)
+     uses[instruction.operands[operand]].push_back({&instruction, operand});
+   }
+  }
+  std::unordered_set<ir::ValueId> stackArrayConstructs;
+  std::unordered_set<ir::ValueId> stackArrayStorageSlots;
+  std::unordered_set<ir::ValueId> stackArrayValues;
+  auto isNullConstant = [&](ir::ValueId value) {
+   auto found = definitions.find(value);
+   return found != definitions.end() &&
+          found->second->opcode == ir::Opcode::Constant &&
+          found->second->type.kind == ir::TypeKind::Null;
+  };
+  auto hasTerminatorUse = [&](ir::ValueId value) {
+   for (const auto& sourceBlock : f.blocks) {
+    if (sourceBlock.terminator.value == value ||
+        sourceBlock.terminator.condition == value) return true;
+   }
+   return false;
+  };
+  for (const auto& sourceBlock : f.blocks) {
+   for (const auto& instruction : sourceBlock.instructions) {
+    if (instruction.opcode != ir::Opcode::ArrayConstruct || !instruction.result) continue;
+    const auto elementIR = elementTypeForArray(instruction.type);
+    auto* elementLLVM = lowerType(elementIR);
+    if (!elementLLVM || !(elementLLVM->isIntegerTy() || elementLLVM->isFloatingPointTy()))
+     continue;
+
+    bool safe = !hasTerminatorUse(instruction.result);
+    bool observedUse = false;
+    std::unordered_set<ir::ValueId> candidateSlots;
+    for (const auto& use : uses[instruction.result]) {
+     const auto* user = use.first;
+     const std::size_t operand = use.second;
+     if ((user->opcode == ir::Opcode::GetIndex ||
+          user->opcode == ir::Opcode::SetIndex) && operand == 0) {
+      observedUse = true;
+     } else if (user->opcode == ir::Opcode::Store && operand == 1 &&
+                user->operands.size() == 2) {
+      auto slot = definitions.find(user->operands[0]);
+      if (slot == definitions.end() || slot->second->opcode != ir::Opcode::Allocate) {
+       safe = false;
+       break;
+      }
+      candidateSlots.insert(user->operands[0]);
+      observedUse = true;
+     } else if (user->opcode == ir::Opcode::Call && operand == 0 &&
+                user->text == "__swan_release") {
+      // CMM's last-use cleanup is suppressed for this proven stack value.
+     } else {
+      safe = false;
+      break;
+     }
+    }
+    if (!safe || !observedUse) continue;
+
+    std::unordered_set<ir::ValueId> candidateLoads;
+    for (auto slot : candidateSlots) {
+     if (hasTerminatorUse(slot)) { safe = false; break; }
+     std::unordered_set<ir::ValueId> storedConstructors;
+     for (const auto& use : uses[slot]) {
+      const auto* user = use.first;
+      const std::size_t operand = use.second;
+      if (user->opcode == ir::Opcode::Load && operand == 0 && user->result) {
+       candidateLoads.insert(user->result);
+      } else if (user->opcode == ir::Opcode::Store && operand == 0 &&
+                 user->operands.size() == 2) {
+       const auto valueDefinition = definitions.find(user->operands[1]);
+       if (valueDefinition != definitions.end() &&
+           valueDefinition->second->opcode == ir::Opcode::ArrayConstruct)
+        storedConstructors.insert(user->operands[1]);
+       else if (!isNullConstant(user->operands[1]))
+        safe = false;
+      } else {
+       safe = false;
+      }
+      if (!safe) break;
+     }
+     // Mixed heap/stack assignments to one variable are deliberately not
+     // optimized; otherwise a heap value could be mistaken for stack storage.
+     if (storedConstructors.size() != 1 ||
+         *storedConstructors.begin() != instruction.result)
+      safe = false;
+     if (!safe) break;
+    }
+    for (auto loaded : candidateLoads) {
+     if (hasTerminatorUse(loaded)) { safe = false; break; }
+     for (const auto& use : uses[loaded]) {
+      const auto* user = use.first;
+      const std::size_t operand = use.second;
+      const bool indexed = operand == 0 &&
+          (user->opcode == ir::Opcode::GetIndex ||
+           user->opcode == ir::Opcode::SetIndex);
+      const bool lengthRead = operand == 0 && user->opcode == ir::Opcode::Call &&
+                              user->text == "len";
+      const bool cleanup = operand == 0 && user->opcode == ir::Opcode::Call &&
+                           user->text == "__swan_release";
+      if (!indexed && !lengthRead && !cleanup) { safe = false; break; }
+     }
+     if (!safe) break;
+    }
+    if (!safe) continue;
+    stackArrayConstructs.insert(instruction.result);
+    stackArrayValues.insert(instruction.result);
+    for (auto slot : candidateSlots) {
+     stackArrayStorageSlots.insert(slot);
+     for (const auto& use : uses[slot])
+      if (use.first->opcode == ir::Opcode::Load && use.first->result)
+       stackArrayValues.insert(use.first->result);
+    }
+   }
+  }
+
   for(const auto& bb:f.blocks){if(!blocks.count(bb.id))continue;b.SetInsertPoint(blocks[bb.id]);
    for(const auto& i:bb.instructions){
     auto op=[&](std::size_t n)->llvm::Value*{if(n>=i.operands.size()||!vals.count(i.operands[n]))return nullptr;return vals[i.operands[n]];};
