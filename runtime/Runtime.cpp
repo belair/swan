@@ -215,6 +215,13 @@ extern "C" void* __swan_array_new(std::uint64_t count, std::uint64_t elementSize
     return array;
 }
 
+extern "C" void* __swan_array_element_ptr(void* object, std::uint64_t index) {
+    auto* array = checkedArray(object);
+    if (index >= array->length || !array->elementSize) std::abort();
+    return static_cast<unsigned char*>(array->elements) +
+        static_cast<std::size_t>(index) * array->elementSize;
+}
+
 extern "C" void __swan_array_set(void* object, std::uint64_t index, const void* value) {
     auto* array = checkedArray(object);
     if (!value || index >= array->length || !array->elementSize) std::abort();
