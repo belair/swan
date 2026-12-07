@@ -156,6 +156,51 @@ int main() {
            ir::Opcode::Constant);
     assert(constantsModule.functions.front().blocks.front().statements.front().operation == "42");
 
+    // Array values loaded from local storage and used only as indexing
+    // receivers are borrowed. They must not emit a retain/release pair for
+    // every read/write in a hot loop.
+    mir::Module borrowedArrayModule;
+    mir::Function borrowedArrayFunction;
+    borrowedArrayFunction.name = "borrow_array_for_indexing";
+    borrowedArrayFunction.returnType = {ir::TypeKind::Int, "Int"};
+    borrowedArrayFunction.locals = {
+        {1, "owner", {ir::TypeKind::Array, "Array<Int>"}, false, true,
+         ir::InvalidSymbol, true, ir::Opcode::Allocate},
+        {2, "view", {ir::TypeKind::Array, "Array<Int>"}, false, true,
+         ir::InvalidSymbol, false, ir::Opcode::Load},
+        {3, "index", {ir::TypeKind::Int, "Int"}, false, true,
+         ir::InvalidSymbol, false, ir::Opcode::Constant},
+        {4, "element", {ir::TypeKind::Int, "Int"}, false, true,
+         ir::InvalidSymbol, false, ir::Opcode::GetIndex}
+    };
+    borrowedArrayFunction.nextLocal = 5;
+    mir::BasicBlock borrowedArrayBlock;
+    borrowedArrayBlock.id = 1;
+    borrowedArrayBlock.name = "entry";
+    mir::Statement arrayLoad;
+    arrayLoad.kind = mir::StatementKind::Assign;
+    arrayLoad.destination = 2;
+    arrayLoad.sourceOpcode = ir::Opcode::Load;
+    arrayLoad.operands = {1};
+    arrayLoad.type = {ir::TypeKind::Array, "Array<Int>"};
+    borrowedArrayBlock.statements.push_back(arrayLoad);
+    mir::Statement arrayIndex;
+    arrayIndex.kind = mir::StatementKind::Assign;
+    arrayIndex.destination = 4;
+    arrayIndex.sourceOpcode = ir::Opcode::GetIndex;
+    arrayIndex.operands = {2, 3};
+    arrayIndex.type = {ir::TypeKind::Int, "Int"};
+    borrowedArrayBlock.statements.push_back(arrayIndex);
+    borrowedArrayBlock.terminator.kind = mir::TerminatorKind::Return;
+    borrowedArrayBlock.terminator.returnValue = 4;
+    borrowedArrayFunction.blocks.push_back(borrowedArrayBlock);
+    borrowedArrayModule.functions.push_back(borrowedArrayFunction);
+    cmm::AnalysisResult borrowedArrayFacts;
+    cmm::OwnershipAnalysis::run(borrowedArrayModule, borrowedArrayFacts);
+    assert(borrowedArrayFacts.ok());
+    assert(borrowedArrayFacts.functions.front().locals[1].ownership ==
+           cmm::OwnershipKind::Borrowed);
+
     auto integerMemoryPlan = cmm::Pipeline::run(built.module);
     assert(integerMemoryPlan.ok());
 
