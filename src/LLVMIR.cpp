@@ -143,6 +143,48 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
    functionType, llvm::GlobalValue::ExternalLinkage, name, m
   );
  };
+ // Keep this layout synchronized with runtime/src/Runtime.cpp's SwanArray.
+ // Primitive element access is emitted directly into the caller: no runtime
+ // call, registry lookup, lock, or temporary copy buffer on the hot path.
+ auto* i64Type = llvm::Type::getInt64Ty(c);
+ auto* bytePointerType = llvm::PointerType::getUnqual(c);
+ auto* arrayLayout = llvm::StructType::create(
+  c, {i64Type, i64Type, bytePointerType, bytePointerType, bytePointerType},
+  "swan.runtime.array"
+ );
+ auto inlineArrayElementAddress = [&](llvm::IRBuilder<>& builder,
+                                      llvm::Value* array,
+                                      llvm::Value* index,
+                                      SourceLocation location) -> llvm::Value* {
+  if (!array || !array->getType()->isPointerTy() || !index ||
+      !index->getType()->isIntegerTy()) {
+   fail(r.diagnostics, "Invalid inline array element address operands", location);
+   return nullptr;
+  }
+  auto* function = builder.GetInsertBlock()->getParent();
+  auto* lengthAddress = builder.CreateStructGEP(arrayLayout, array, 0, "array.length.addr");
+  auto* elementsAddress = builder.CreateStructGEP(arrayLayout, array, 2, "array.data.addr");
+  auto* length = builder.CreateLoad(i64Type, lengthAddress, "array.length");
+  auto* elements = builder.CreateLoad(bytePointerType, elementsAddress, "array.data");
+  auto* normalizedIndex = builder.CreateIntCast(index, i64Type, true, "array.index");
+  auto* inBounds = builder.CreateICmpULT(normalizedIndex, length, "array.in.bounds");
+  auto* nonNull = builder.CreateIsNotNull(array, "array.nonnull");
+  auto* valid = builder.CreateAnd(nonNull, inBounds, "array.access.valid");
+  auto* accessBlock = llvm::BasicBlock::Create(c, "array.access", function);
+  auto* failureBlock = llvm::BasicBlock::Create(c, "array.bounds.failure", function);
+  builder.CreateCondBr(valid, accessBlock, failureBlock);
+  builder.SetInsertPoint(failureBlock);
+  auto* trap = llvm::Intrinsic::getDeclaration(&m, llvm::Intrinsic::trap);
+  builder.CreateCall(trap);
+  builder.CreateUnreachable();
+  builder.SetInsertPoint(accessBlock);
+  auto* strideAddress = builder.CreateStructGEP(arrayLayout, array, 1, "array.stride.addr");
+  auto* stride = builder.CreateLoad(i64Type, strideAddress, "array.stride");
+  auto* offset = builder.CreateMul(normalizedIndex, stride, "array.byte.offset");
+  auto* elementAddress = builder.CreateGEP(llvm::Type::getInt8Ty(c), elements, offset,
+                                           "array.element.address");
+  return elementAddress;
+ };
  auto elementTypeForArray = [&](const ir::Type& arrayType) -> ir::Type {
   std::string name = arrayType.name;
   if (name.rfind("Array<", 0) == 0 && name.size() > 7 && name.back() == '>')
@@ -603,7 +645,15 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
       b.CreateStore(value, slot);
       auto* bytes = b.CreateBitCast(slot, bytePointer, "array.element.bytes");
       auto* index = llvm::ConstantInt::get(i64, n);
-      b.CreateCall(setElement, {v, index, bytes});
+      if (elementLLVM->isIntegerTy() || elementLLVM->isFloatingPointTy()) {
+       auto* elementAddress = inlineArrayElementAddress(b, v, index, i.location);
+       if (!elementAddress) { v = nullptr; break; }
+       auto* typedAddress = b.CreateBitCast(
+        elementAddress, llvm::PointerType::getUnqual(elementLLVM));
+       b.CreateStore(value, typedAddress);
+      } else {
+       b.CreateCall(setElement, {v, index, bytes});
+      }
      }
      break;
     }
@@ -631,11 +681,8 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
      auto* normalizedIndex = b.CreateIntCast(index, i64, true);
      const bool primitiveElement = elementLLVM->isIntegerTy() || elementLLVM->isFloatingPointTy();
      if (primitiveElement) {
-      llvm::SmallVector<llvm::Type*, 2> parameters{bytePointer, i64};
-      auto* elementAddress = runtimeFunction("__swan_array_element_ptr", bytePointer,
-                                              parameters, i.location);
-      if (!elementAddress) break;
-      auto* rawAddress = b.CreateCall(elementAddress, {array, normalizedIndex}, "array.element.address");
+      auto* rawAddress = inlineArrayElementAddress(b, array, index, i.location);
+      if (!rawAddress) break;
       auto* typedAddress = b.CreateBitCast(rawAddress, llvm::PointerType::getUnqual(elementLLVM));
       v = b.CreateLoad(elementLLVM, typedAddress, "array.element");
      } else {
@@ -674,12 +721,10 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
      auto* normalizedIndex = b.CreateIntCast(index, i64, true);
      const bool primitiveElement = value->getType()->isIntegerTy() || value->getType()->isFloatingPointTy();
      if (primitiveElement) {
-      llvm::SmallVector<llvm::Type*, 2> parameters{bytePointer, i64};
-      auto* elementAddress = runtimeFunction("__swan_array_element_ptr", bytePointer,
-                                              parameters, i.location);
-      if (!elementAddress) break;
-      auto* rawAddress = b.CreateCall(elementAddress, {array, normalizedIndex}, "array.element.address");
-      auto* typedAddress = b.CreateBitCast(rawAddress, llvm::PointerType::getUnqual(value->getType()));
+      auto* rawAddress = inlineArrayElementAddress(b, array, index, i.location);
+      if (!rawAddress) break;
+      auto* typedAddress = b.CreateBitCast(
+       rawAddress, llvm::PointerType::getUnqual(value->getType()));
       b.CreateStore(value, typedAddress);
      } else {
       llvm::SmallVector<llvm::Type*, 3> parameters{bytePointer, i64, bytePointer};
