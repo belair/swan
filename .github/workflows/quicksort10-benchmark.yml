@@ -7,6 +7,7 @@ on:
     paths:
       - "benchmarks/quicksort10.*"
       - "runtime/src/memory.cpp"
+      - "runtime/Runtime.cpp"
       - "src/LLVMIR.cpp"
       - "src/IR.cpp"
       - "src/CMMAnalysis.cpp"
