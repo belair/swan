@@ -841,7 +841,7 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
 
      llvm::Value* primitiveElements = nullptr;
      if (stackArray) {
-      // CMM's escape proof permits a fixed-size stack header and data buffer.
+      // CMM's escape proof permits an unboxed fixed-size stack data buffer.
       // entryAlloca makes the storage reusable across loop iterations.
       const std::size_t capacity = std::max<std::size_t>(i.operands.size(), 1);
       auto* dataType = llvm::ArrayType::get(elementLLVM, capacity);
