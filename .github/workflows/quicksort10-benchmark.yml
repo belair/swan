@@ -88,10 +88,8 @@ jobs:
           if [ -x build/quicksort_swan ]; then
             gdb --batch --quiet \
               -ex 'set pagination off' \
-              -ex 'set target-async on' \
               -ex 'run &' \
-              -ex 'shell sleep 2' \
-              -ex interrupt \
+              -ex 'shell sleep 2; pkill -STOP -x quicksort_swan || true' \
               -ex 'thread apply all bt' \
               -ex 'info registers' \
               --args ./build/quicksort_swan || true
