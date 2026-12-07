@@ -9,6 +9,8 @@ on:
       - "runtime/src/memory.cpp"
       - "src/LLVMIR.cpp"
       - "src/IR.cpp"
+      - "src/CMMAnalysis.cpp"
+      - "src/CMMOperations.cpp"
       - ".github/workflows/quicksort10-benchmark.yml"
 
 permissions:
