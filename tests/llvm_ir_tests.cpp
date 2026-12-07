@@ -306,6 +306,60 @@ int main() {
         std::cerr << diagnostic.message << '\n';
     assert(arrayGenerated.ok());
     assert(arrayGenerated.module->getFunction("__swan_array_new"));
+
+    // A nonescaping primitive literal used only for indexing is stack-backed.
+    ir::Module stackArraySource;
+    stackArraySource.name = "llvm.stack.array.test";
+    ir::Function stackArrayFunction;
+    stackArrayFunction.name = "stack_array";
+    stackArrayFunction.returnType = {ir::TypeKind::Int, "i64"};
+    ir::BasicBlock stackArrayEntry;
+    stackArrayEntry.id = 1;
+    stackArrayEntry.name = "entry";
+    auto addStackInteger = [&](ir::ValueId id, const char* literal) {
+        ir::Instruction value;
+        value.opcode = ir::Opcode::Constant;
+        value.result = id;
+        value.type = {ir::TypeKind::Int, "i64"};
+        value.text = literal;
+        stackArrayEntry.instructions.push_back(value);
+    };
+    addStackInteger(1, "17");
+    addStackInteger(2, "29");
+    ir::Instruction stackArrayLiteral;
+    stackArrayLiteral.opcode = ir::Opcode::ArrayConstruct;
+    stackArrayLiteral.result = 3;
+    stackArrayLiteral.type = {ir::TypeKind::Array, "Array<Int>"};
+    stackArrayLiteral.operands = {1, 2};
+    stackArrayEntry.instructions.push_back(stackArrayLiteral);
+    addStackInteger(4, "1");
+    ir::Instruction stackArrayRead;
+    stackArrayRead.opcode = ir::Opcode::GetIndex;
+    stackArrayRead.result = 5;
+    stackArrayRead.type = {ir::TypeKind::Int, "i64"};
+    stackArrayRead.operands = {3, 4};
+    stackArrayEntry.instructions.push_back(stackArrayRead);
+    stackArrayEntry.terminator.kind = ir::Terminator::Kind::Return;
+    stackArrayEntry.terminator.value = 5;
+    stackArrayFunction.blocks.push_back(stackArrayEntry);
+    stackArraySource.functions.push_back(stackArrayFunction);
+    auto stackArrayGenerated = llvm_backend::IRGenerator{}.generate(stackArraySource);
+    assert(stackArrayGenerated.ok());
+    assert(!stackArrayGenerated.module->getFunction("__swan_array_new"));
+    auto* stackArrayLLVMFunction = stackArrayGenerated.module->getFunction("stack_array");
+    assert(stackArrayLLVMFunction);
+    bool hasStackArrayHeader = false;
+    bool hasStackArrayElements = false;
+    for (const auto& instruction : stackArrayLLVMFunction->getEntryBlock()) {
+        const auto* allocation = llvm::dyn_cast<llvm::AllocaInst>(&instruction);
+        if (!allocation) continue;
+        hasStackArrayHeader = hasStackArrayHeader ||
+            allocation->getName() == "array.stack.header";
+        hasStackArrayElements = hasStackArrayElements ||
+            allocation->getName() == "array.stack.elements";
+    }
+    assert(hasStackArrayHeader && hasStackArrayElements);
+
     // Primitive array construction, reads, and writes are lowered inline.
     // They must not introduce per-element runtime calls or temporary copy APIs.
     assert(!arrayGenerated.module->getFunction("__swan_array_element_ptr"));
