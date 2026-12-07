@@ -566,8 +566,63 @@ struct IRGenerator::FunctionBuilder {
             return InvalidValue;
         }
 
-        const ValueId value = lowerExpression(*expression.right);
         const ast::Expr& target = *expression.left;
+        ValueId value = InvalidValue;
+
+        // Compound assignments must read the previous value before applying
+        // the requested operator. Treating "+=", "-=", etc. as plain stores
+        // silently replaced the variable with the RHS (for example, i += 1
+        // became i = 1), which can make loops non-terminating.
+        if (expression.value == "=") {
+            value = lowerExpression(*expression.right);
+        } else if (target.kind == ast::Expr::Kind::Identifier) {
+            const SymbolId symbol = referenceId(target);
+            auto slot = localStorage.find(symbol);
+            if (slot == localStorage.end()) {
+                diagnostics.push_back({
+                    "IR cannot find storage for compound assignment target '" + target.value + "'",
+                    target.location
+                });
+                return InvalidValue;
+            }
+
+            std::string operation = expression.value;
+            if (operation.size() < 2 || operation.back() != '=') {
+                diagnostics.push_back({
+                    "IR encountered an invalid compound assignment operator '" + operation + "'",
+                    expression.location
+                });
+                return InvalidValue;
+            }
+            operation.pop_back();
+            if (operation == "**" || operation == "//" || operation == "??") {
+                diagnostics.push_back({
+                    "Compound assignment operator '" + expression.value + "' is not supported by the LLVM backend",
+                    expression.location
+                });
+                return InvalidValue;
+            }
+
+            const ValueId previous = lowerIdentifier(target);
+            const ValueId right = lowerExpression(*expression.right);
+            Type resultType = expressionType(
+                target,
+                expressionType(*expression.right, makeType(TypeKind::Unknown, "unknown"))
+            );
+            value = emitValue(
+                Opcode::Binary,
+                std::move(resultType),
+                {previous, right},
+                operation,
+                expression.location
+            );
+        } else {
+            diagnostics.push_back({
+                "Compound assignment currently requires a local identifier target",
+                target.location
+            });
+            return InvalidValue;
+        }
 
         if (target.kind == ast::Expr::Kind::Identifier) {
             const SymbolId symbol = referenceId(target);
