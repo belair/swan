@@ -53,6 +53,25 @@ int main() {
     __swan_release(array);
     assert(destroyed == 2);
 
+    // Primitive arrays use one contiguous managed allocation. Their element
+    // addresses remain naturally aligned and destruction must not free the
+    // interior data pointer separately.
+    void* numbers = __swan_array_new(4, sizeof(std::int64_t), nullptr, nullptr);
+    assert(numbers);
+    for (std::uint64_t index = 0; index < 4; ++index) {
+        auto* element = static_cast<std::int64_t*>(
+            __swan_array_element_ptr(numbers, index)
+        );
+        *element = static_cast<std::int64_t>(index * 11);
+    }
+    for (std::uint64_t index = 0; index < 4; ++index) {
+        const auto* element = static_cast<const std::int64_t*>(
+            __swan_array_element_ptr(numbers, index)
+        );
+        assert(*element == static_cast<std::int64_t>(index * 11));
+    }
+    __swan_release(numbers);
+
     // Task result ownership is balanced across creation, retrieval and release.
     void* taskValue = __swan_allocate(4, destroy);
     assert(taskValue);
