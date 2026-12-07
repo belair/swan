@@ -628,15 +628,26 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
      }
      auto* bytePointer = llvm::PointerType::getUnqual(c);
      auto* i64 = llvm::Type::getInt64Ty(c);
-     llvm::SmallVector<llvm::Type*, 3> parameters{bytePointer, i64, bytePointer};
-     auto* getElement = runtimeFunction("__swan_array_get",
-                                        llvm::Type::getVoidTy(c), parameters, i.location);
-     if (!getElement) break;
-     auto* slot = entryAlloca(elementLLVM, "array.element.out");
-     auto* bytes = b.CreateBitCast(slot, bytePointer, "array.element.out.bytes");
      auto* normalizedIndex = b.CreateIntCast(index, i64, true);
-     b.CreateCall(getElement, {array, normalizedIndex, bytes});
-     v = b.CreateLoad(elementLLVM, slot);
+     const bool primitiveElement = elementLLVM->isIntegerTy() || elementLLVM->isFloatingPointTy();
+     if (primitiveElement) {
+      llvm::SmallVector<llvm::Type*, 2> parameters{bytePointer, i64};
+      auto* elementAddress = runtimeFunction("__swan_array_element_ptr", bytePointer,
+                                              parameters, i.location);
+      if (!elementAddress) break;
+      auto* rawAddress = b.CreateCall(elementAddress, {array, normalizedIndex}, "array.element.address");
+      auto* typedAddress = b.CreateBitCast(rawAddress, llvm::PointerType::getUnqual(elementLLVM));
+      v = b.CreateLoad(elementLLVM, typedAddress, "array.element");
+     } else {
+      llvm::SmallVector<llvm::Type*, 3> parameters{bytePointer, i64, bytePointer};
+      auto* getElement = runtimeFunction("__swan_array_get",
+                                         llvm::Type::getVoidTy(c), parameters, i.location);
+      if (!getElement) break;
+      auto* slot = entryAlloca(elementLLVM, "array.element.out");
+      auto* bytes = b.CreateBitCast(slot, bytePointer, "array.element.out.bytes");
+      b.CreateCall(getElement, {array, normalizedIndex, bytes});
+      v = b.CreateLoad(elementLLVM, slot);
+     }
      break;
     }
     case ir::Opcode::SetIndex: {
@@ -660,15 +671,26 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
      }
      auto* bytePointer = llvm::PointerType::getUnqual(c);
      auto* i64 = llvm::Type::getInt64Ty(c);
-     llvm::SmallVector<llvm::Type*, 3> parameters{bytePointer, i64, bytePointer};
-     auto* setElement = runtimeFunction("__swan_array_set",
-                                         llvm::Type::getVoidTy(c), parameters, i.location);
-     if (!setElement) break;
-     auto* slot = entryAlloca(value->getType(), "array.element.in");
-     b.CreateStore(value, slot);
-     auto* bytes = b.CreateBitCast(slot, bytePointer, "array.element.in.bytes");
      auto* normalizedIndex = b.CreateIntCast(index, i64, true);
-     b.CreateCall(setElement, {array, normalizedIndex, bytes});
+     const bool primitiveElement = value->getType()->isIntegerTy() || value->getType()->isFloatingPointTy();
+     if (primitiveElement) {
+      llvm::SmallVector<llvm::Type*, 2> parameters{bytePointer, i64};
+      auto* elementAddress = runtimeFunction("__swan_array_element_ptr", bytePointer,
+                                              parameters, i.location);
+      if (!elementAddress) break;
+      auto* rawAddress = b.CreateCall(elementAddress, {array, normalizedIndex}, "array.element.address");
+      auto* typedAddress = b.CreateBitCast(rawAddress, llvm::PointerType::getUnqual(value->getType()));
+      b.CreateStore(value, typedAddress);
+     } else {
+      llvm::SmallVector<llvm::Type*, 3> parameters{bytePointer, i64, bytePointer};
+      auto* setElement = runtimeFunction("__swan_array_set",
+                                          llvm::Type::getVoidTy(c), parameters, i.location);
+      if (!setElement) break;
+      auto* slot = entryAlloca(value->getType(), "array.element.in");
+      b.CreateStore(value, slot);
+      auto* bytes = b.CreateBitCast(slot, bytePointer, "array.element.in.bytes");
+      b.CreateCall(setElement, {array, normalizedIndex, bytes});
+     }
      break;
     }
     case ir::Opcode::IteratorBegin: {
