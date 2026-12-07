@@ -104,6 +104,10 @@ llvm::Value* constant(llvm::IRBuilder<>& b,llvm::LLVMContext& c,const ir::Instru
 LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
  LLVMModuleResult r;r.context=std::make_unique<llvm::LLVMContext>();r.module=std::make_unique<llvm::Module>(src.name,*r.context);
  auto& c=*r.context;auto& m=*r.module;
+ std::unordered_map<ir::SymbolId, const semantic::SymbolInfo*> symbolInfos;
+ symbolInfos.reserve(src.symbols.size());
+ for (const auto& symbol : src.symbols)
+  symbolInfos.emplace(symbol.id, &symbol);
  std::unordered_map<std::string,llvm::StructType*> aggregateTypes;
  for(const auto& declaration:src.types) {
   if(declaration.kind=="struct") {
@@ -205,7 +209,10 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
  auto sourceValueType = [&](const ir::Function& function, ir::ValueId value) -> ir::Type {
   auto& cache = sourceTypeCache[&function];
   if (sourceTypeCacheBuilt.insert(&function).second) {
-   cache.reserve(function.parameters.size() + 32);
+   std::size_t definitionCount = function.parameters.size();
+   for (const auto& sourceBlock : function.blocks)
+    definitionCount += sourceBlock.instructions.size();
+   cache.reserve(definitionCount);
    for (const auto& parameter : function.parameters)
     if (parameter.value) cache.emplace(parameter.value, parameter.type);
    for (const auto& block : function.blocks) {
@@ -220,10 +227,9 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
          instruction.opcode == ir::Opcode::Load ||
          (instruction.opcode == ir::Opcode::Call &&
           instruction.text == "__swan_allocate")) {
-      auto symbol = std::find_if(src.symbols.begin(), src.symbols.end(),
-       [&](const semantic::SymbolInfo& item) { return item.id == storageSymbol; });
-      if (symbol != src.symbols.end() && !symbol->declaredType.empty())
-       resolved = namedType(symbol->declaredType);
+      auto symbol = symbolInfos.find(storageSymbol);
+      if (symbol != symbolInfos.end() && !symbol->second->declaredType.empty())
+       resolved = namedType(symbol->second->declaredType);
      }
      cache.emplace(instruction.result, std::move(resolved));
     }
@@ -338,8 +344,8 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
   llvm::Function* fi = generated == generatedFunctions.end() ? nullptr : generated->second;
   if(!fi||f.external)continue;
   auto symbolInfo=[&](ir::SymbolId id)->const semantic::SymbolInfo*{
-   auto found=std::find_if(src.symbols.begin(),src.symbols.end(),[&](const semantic::SymbolInfo& info){return info.id==id;});
-   return found==src.symbols.end()?nullptr:&*found;
+   auto found=symbolInfos.find(id);
+   return found==symbolInfos.end()?nullptr:found->second;
   };
   VM vals;BM blocks;std::unordered_map<llvm::Value*,llvm::Type*> storageTypes;
   std::unordered_map<ir::ValueId,llvm::FunctionType*> callableTypes;
