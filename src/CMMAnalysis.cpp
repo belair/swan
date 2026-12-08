@@ -306,10 +306,13 @@ void BorrowAnalysis::run(const mir::Module& module, AnalysisResult& result) {
         for (auto argument : sourceFunction.arguments) {
             const auto* declaration = sourceFunction.local(argument);
             const auto* facts = findFacts(result.functions[f], argument);
-            if (declaration && facts && facts->ownership == OwnershipKind::Borrowed &&
+            if (declaration && facts &&
                 resolvedType(module, *declaration).kind == ir::TypeKind::Array &&
-                declaration->symbol != ir::InvalidSymbol)
-                borrowedArrayParameterSymbols.insert(declaration->symbol);
+                facts->escape == EscapeKind::None) {
+                facts->ownership = OwnershipKind::Borrowed;
+                if (declaration->symbol != ir::InvalidSymbol)
+                    borrowedArrayParameterSymbols.insert(declaration->symbol);
+            }
         }
         for (auto& local : result.functions[f].locals) {
             const auto* declaration = sourceFunction.local(local.local);
