@@ -641,6 +641,8 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
     }
     case ir::Opcode::Store:{
      invalidateArrayAccesses(i.symbol);
+     if (i.storageSymbol != ir::InvalidSymbol && i.storageSymbol != i.symbol)
+      invalidateArrayAccesses(i.storageSymbol);
      auto* p=op(0);
      auto* x=op(1);
      if(!p||!x||!p->getType()->isPointerTy())
