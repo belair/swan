@@ -305,7 +305,7 @@ void BorrowAnalysis::run(const mir::Module& module, AnalysisResult& result) {
         std::unordered_set<ir::SymbolId> borrowedArrayParameterSymbols;
         for (auto argument : sourceFunction.arguments) {
             const auto* declaration = sourceFunction.local(argument);
-            const auto* facts = findFacts(result.functions[f], argument);
+            auto* facts = findFacts(result.functions[f], argument);
             if (declaration && facts &&
                 resolvedType(module, *declaration).kind == ir::TypeKind::Array &&
                 facts->escape == EscapeKind::None) {
