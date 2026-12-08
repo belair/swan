@@ -555,10 +555,9 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
     else
      ++entry;
    }
-   const std::string symbolKey = "symbol:" + std::to_string(symbol);
    for (auto entry = checkedStackArrayIndices.begin();
         entry != checkedStackArrayIndices.end();) {
-    if (entry->first.find(symbolKey) != std::string::npos)
+    if (entry->second == symbol)
      entry = checkedStackArrayIndices.erase(entry);
     else
      ++entry;
