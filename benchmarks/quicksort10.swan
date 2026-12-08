@@ -22,29 +22,37 @@ fn main() -> int
                 var low int = packed_range >> 4
                 var high int = packed_range % 16
                 top -= 1
-    
-                var i int = low
-                var j int = high
-                let middle int = (low + high) >> 1
-                let pivot int = values[middle]
-                while i <= j
-                    while values[i] < pivot
-                        i += 1
-                    while values[j] > pivot
-                        j -= 1
-                    if i <= j
-                        let temp int = values[i]
-                        values[i] = values[j]
-                        values[j] = temp
-                        i += 1
-                        j -= 1
-    
-                if low < j
-                    top += 1
-                    range_stack[top] = low * 16 + j
-                if i < high
-                    top += 1
-                    range_stack[top] = i * 16 + high
+
+                // Push only the smaller partition and continue sorting the
+                // larger one in-place. This bounds pending stack depth and
+                // avoids a second push/pop for every partition.
+                while low < high
+                    var i int = low
+                    var j int = high
+                    let middle int = (low + high) >> 1
+                    let pivot int = values[middle]
+                    while i <= j
+                        while values[i] < pivot
+                            i += 1
+                        while values[j] > pivot
+                            j -= 1
+                        if i <= j
+                            let temp int = values[i]
+                            values[i] = values[j]
+                            values[j] = temp
+                            i += 1
+                            j -= 1
+
+                    if j - low < high - i
+                        if low < j
+                            top += 1
+                            range_stack[top] = low * 16 + j
+                        low = i
+                    else
+                        if i < high
+                            top += 1
+                            range_stack[top] = i * 16 + high
+                        high = j
     
             var index int = 1
             var valid int = 1
