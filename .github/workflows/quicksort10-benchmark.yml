@@ -57,40 +57,51 @@ jobs:
           measure_compile javascript node --check benchmarks/quicksort10.js
           measure_compile python python3 -m py_compile benchmarks/quicksort10.py
 
-      - name: Run each benchmark for ten seconds
+      - name: Run three ten-second trials per language
         shell: bash
         run: |
           set +e
           mkdir -p build/quicksort-results
-          run_one() {
-            local name="$1"; shift
+          run_one_trial() {
+            local name="$1" trial="$2"; shift 2
             local start end elapsed count checksum status
+            local prefix="build/quicksort-results/$name.run$trial"
             start=$(date +%s%N)
-            timeout 20s "$@" > "build/quicksort-results/$name.output" 2> "build/quicksort-results/$name.stderr"
+            timeout 20s "$@" > "$prefix.output" 2> "$prefix.stderr"
             status=$?
             end=$(date +%s%N)
             elapsed=$(awk -v a="$start" -v b="$end" 'BEGIN { printf "%.6f", (b-a)/1000000000 }')
-            # Swan currently emits escaped newline sequences in printf strings;
-            # extract key/value fields independent of physical line breaks.
-            count=$(grep -oE 'sorts=[0-9]+' "build/quicksort-results/$name.output" | head -n1 | cut -d= -f2)
-            checksum=$(grep -oE 'checksum=[0-9]+' "build/quicksort-results/$name.output" | head -n1 | cut -d= -f2)
+            count=$(grep -oE 'sorts=[0-9]+' "$prefix.output" | head -n1 | cut -d= -f2)
+            checksum=$(grep -oE 'checksum=[0-9]+' "$prefix.output" | head -n1 | cut -d= -f2)
             if [ "$status" -eq 0 ] && [ -n "$count" ] && [ -n "$checksum" ] && [ "$checksum" -eq "$((count * 92))" ]; then
-              printf '%s\n' "$elapsed" > "build/quicksort-results/$name.elapsed_seconds"
-              printf '%s\n' "$count" > "build/quicksort-results/$name.sorts"
+              printf '%s\n' "$elapsed" > "$prefix.elapsed_seconds"
+              printf '%s\n' "$count" > "$prefix.sorts"
+              echo PASS > "$prefix.status"
+              return 0
+            fi
+            echo "FAIL (exit $status)" > "$prefix.status"
+            echo "Benchmark $name trial $trial failed (exit $status)" >&2
+            return 1
+          }
+          for trial in 1 2 3; do
+            run_one_trial swan "$trial" ./build/quicksort_swan || true
+            run_one_trial rust "$trial" ./build/quicksort_rust || true
+            run_one_trial go "$trial" ./build/quicksort_go || true
+            run_one_trial javascript "$trial" node benchmarks/quicksort10.js || true
+            run_one_trial python "$trial" python3 benchmarks/quicksort10.py || true
+          done
+          for name in swan rust go javascript python; do
+            if [ "$(cat "build/quicksort-results/$name.run1.status" 2>/dev/null)" = PASS ] &&
+               [ "$(cat "build/quicksort-results/$name.run2.status" 2>/dev/null)" = PASS ] &&
+               [ "$(cat "build/quicksort-results/$name.run3.status" 2>/dev/null)" = PASS ]; then
               echo PASS > "build/quicksort-results/$name.status"
             else
-              echo "FAIL (exit $status)" > "build/quicksort-results/$name.status"
-              echo "Benchmark $name failed (exit $status)" >&2
+              echo FAIL > "build/quicksort-results/$name.status"
             fi
-          }
-          run_one swan ./build/quicksort_swan
-          run_one rust ./build/quicksort_rust
-          run_one go ./build/quicksort_go
-          run_one javascript node benchmarks/quicksort10.js
-          run_one python python3 benchmarks/quicksort10.py
+          done
 
-      - name: Diagnose Swan benchmark timeout
-        if: always()
+      - name: Diagnose Swan benchmark failure
+        if: failure()
         run: |
           if [ -x build/quicksort_swan ]; then
             timeout 12s gdb --batch --quiet \
@@ -108,51 +119,85 @@ jobs:
         run: |
           python3 - <<'PY'
           import json
+          import statistics
           from pathlib import Path
+
           root = Path("build/quicksort-results")
           languages = ["swan", "rust", "go", "javascript", "python"]
           rows = []
           for name in languages:
               compile_file = root / f"{name}.compile_seconds"
               compile_seconds = float(compile_file.read_text()) if compile_file.exists() else None
-              status_file = root / f"{name}.status"
-              passed = status_file.exists() and status_file.read_text().strip() == "PASS"
-              elapsed_file = root / f"{name}.elapsed_seconds"
-              count_file = root / f"{name}.sorts"
-              elapsed = float(elapsed_file.read_text()) if passed and elapsed_file.exists() else None
-              count = int(count_file.read_text()) if passed and count_file.exists() else None
+              trials = []
+              for trial in range(1, 4):
+                  prefix = root / f"{name}.run{trial}"
+                  status_file = Path(f"{prefix}.status")
+                  elapsed_file = Path(f"{prefix}.elapsed_seconds")
+                  count_file = Path(f"{prefix}.sorts")
+                  if (status_file.exists() and status_file.read_text().strip() == "PASS"
+                      and elapsed_file.exists() and count_file.exists()):
+                      elapsed = float(elapsed_file.read_text())
+                      count = int(count_file.read_text())
+                      trials.append({
+                          "trial": trial,
+                          "sorts": count,
+                          "elapsed_seconds": elapsed,
+                          "sorts_per_second": count / elapsed,
+                      })
+              passed = len(trials) == 3
+              if passed:
+                  median_sorts = statistics.median(t["sorts"] for t in trials)
+                  median_elapsed = statistics.median(t["elapsed_seconds"] for t in trials)
+                  median_rate = statistics.median(t["sorts_per_second"] for t in trials)
+              else:
+                  median_sorts = median_elapsed = median_rate = None
               rows.append({
-                  "language": name, "sorts": count, "elapsed_seconds": elapsed,
-                  "sorts_per_second": count / elapsed if passed and elapsed else None,
+                  "language": name,
+                  "median_sorts": median_sorts,
+                  "median_elapsed_seconds": median_elapsed,
+                  "median_sorts_per_second": median_rate,
                   "compile_seconds": compile_seconds,
-                  "validation": "PASS" if passed else "FAIL"
+                  "validation": "PASS" if passed else "FAIL",
+                  "trials": trials,
               })
-          rows.sort(key=lambda row: (row["sorts"] is not None, row["sorts"] or 0), reverse=True)
+
+          rows.sort(
+              key=lambda row: (row["median_sorts_per_second"] is not None,
+                               row["median_sorts_per_second"] or 0),
+              reverse=True,
+          )
           report = {
-              "workload": "Quick Sort, 10 integers, repeated for 10 seconds per language",
+              "workload": "Quick Sort, 10 integers, three 10-second trials per language",
               "input": [91, 7, 42, 3, 88, 16, 55, 1, 73, 29],
               "algorithm": "In-place quicksort using the middle element as pivot; language-specific recursion or explicit-stack strategy",
               "timing_unit": "seconds",
+              "aggregation": "median of three per-trial sorts-per-second measurements",
               "results": rows,
           }
           (root / "results.json").write_text(json.dumps(report, indent=2) + "\n")
           lines = [
               "# 10-Element Quick Sort Benchmark",
               "",
-              "| Rank | Language | Successful sorts | Elapsed (s) | Sorts/second | Compile/check (s) |",
+              "Three independent 10-second trials per language; throughput is the median of the three rates.",
+              "",
+              "| Rank | Language | Median sorts | Median elapsed (s) | Median sorts/s | Compile/check (s) |",
               "|---:|---|---:|---:|---:|---:|",
           ]
           for rank, row in enumerate(rows, 1):
               compile_text = "N/A" if row["compile_seconds"] is None else f'{row["compile_seconds"]:.6f}'
-              sorts_text = f'{row["sorts"]:,}' if row["sorts"] is not None else "FAILED"
-              elapsed_text = f'{row["elapsed_seconds"]:.6f}' if row["elapsed_seconds"] is not None else "—"
-              rate_text = f'{row["sorts_per_second"]:,.2f}' if row["sorts_per_second"] is not None else "—"
+              sorts_text = f'{int(row["median_sorts"]):,}' if row["median_sorts"] is not None else "FAILED"
+              elapsed_text = f'{row["median_elapsed_seconds"]:.6f}' if row["median_elapsed_seconds"] is not None else "—"
+              rate_text = f'{row["median_sorts_per_second"]:,.2f}' if row["median_sorts_per_second"] is not None else "—"
               lines.append(f'| {rank} | {row["language"]} ({row["validation"]}) | {sorts_text} | {elapsed_text} | {rate_text} | {compile_text} |')
-          lines += ["", "Only PASS rows contain measured throughput. Check/compile time for interpreted languages is syntax validation only and is not directly comparable to native compilation."]
+          lines += [
+              "",
+              "Only languages with three PASS trials receive a median. Check/compile time for interpreted languages is syntax validation only and is not directly comparable to native compilation.",
+          ]
           (root / "results.md").write_text("\n".join(lines) + "\n")
           print("\n".join(lines))
+          if any(row["validation"] != "PASS" for row in rows):
+              raise SystemExit("At least one language failed a benchmark trial")
           PY
-
       - uses: actions/upload-artifact@v4
         if: always()
         with:
