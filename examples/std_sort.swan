@@ -36,6 +36,7 @@ fn main() -> Int
     var mergeValues Array<Int> = [9, -4, 7, 7, 0, -12, 3, 1, 99, -1]
     log("before merge")
     sort.merge(mergeValues)
+    log("after merge call")
     if !is_sorted(mergeValues)
         return 13
     if mergeValues[0] != -12
