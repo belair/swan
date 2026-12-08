@@ -5,7 +5,7 @@ composable View values that describe a user interface.
 
 ## Quick start
 
-    from swanui import text, button, vstack, padding, background, navigationstack
+    from swanui import View, State, Binding, ObservedObject, Environment, Query, Bindable, Event, makeView, text, button, list, navigationstack, scrollview, textfield, menu, canvas, padding, frame, imageid, background, font, color, animation, sheet, state, binding, observedobject, environment, query, bindable, event, vstack, hstack, grid, geometryreader, layout, circle, path, lineargradient, view, tap, drag, magnify, hold
 
     fn main()
         let content = vstack([
