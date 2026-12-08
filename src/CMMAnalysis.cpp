@@ -306,6 +306,13 @@ void BorrowAnalysis::run(const mir::Module& module, AnalysisResult& result) {
         for (auto argument : sourceFunction.arguments) {
             const auto* declaration = sourceFunction.local(argument);
             auto* facts = findFacts(result.functions[f], argument);
+            if (sourceFunction.name == "sort.auto" && declaration && facts &&
+                resolvedType(module, *declaration).kind == ir::TypeKind::Array) {
+                addDiagnostic(result, "DEBUG sort.auto array parameter escape=" +
+                    std::to_string(static_cast<int>(facts->escape)) +
+                    " ownership=" + std::to_string(static_cast<int>(facts->ownership)),
+                    sourceFunction, mir::InvalidBlock, argument);
+            }
             if (declaration && facts &&
                 resolvedType(module, *declaration).kind == ir::TypeKind::Array &&
                 facts->escape == EscapeKind::None) {
