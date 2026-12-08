@@ -408,8 +408,10 @@ void EscapeAnalysis::run(const mir::Module& module, AnalysisResult& result) {
                     break;
                 case ir::Opcode::Call:
                 case ir::Opcode::IndirectCall: {
-                    bool selfRecursive = statement.operation == function.name;
-                    if (!selfRecursive && statement.sourceOpcode == ir::Opcode::IndirectCall &&
+                    bool selfRecursive = !function.isAsync &&
+                        statement.operation == function.name;
+                    if (!selfRecursive && !function.isAsync &&
+                        statement.sourceOpcode == ir::Opcode::IndirectCall &&
                         !statement.operands.empty()) {
                         const auto* callee = function.local(statement.operands.front());
                         selfRecursive = callee &&
@@ -430,7 +432,8 @@ void EscapeAnalysis::run(const mir::Module& module, AnalysisResult& result) {
                 }
             }
             if (block.terminator.kind == mir::TerminatorKind::Call) {
-                const bool selfRecursive = block.terminator.callee == function.name;
+                const bool selfRecursive = !function.isAsync &&
+                    block.terminator.callee == function.name;
                 for (auto argument : block.terminator.callArguments) {
                     if (selfRecursive && isBorrowedArrayArgument(argument)) continue;
                     if (auto* item = findFacts(facts, argument))
