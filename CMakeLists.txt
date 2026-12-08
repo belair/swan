@@ -192,6 +192,9 @@ add_test(NAME basicc_parser_smoke COMMAND basicc_parser_smoke)
 add_test(NAME swanc_valid_source
     COMMAND swanc ${CMAKE_CURRENT_SOURCE_DIR}/examples/hello.swan
 )
+add_test(NAME swanc_std_sort
+    COMMAND swanc ${CMAKE_CURRENT_SOURCE_DIR}/examples/std_sort.swan
+)
 add_test(NAME swanc_multiple_sources
     COMMAND swanc
         ${CMAKE_CURRENT_SOURCE_DIR}/examples/hello.swan
