@@ -297,55 +297,61 @@ void Lexer::skipBlockComment() {
                      sourceBuffer().substr(start.offset, offset_ - start.offset));
     }
 }
-void Lexer::scanIdentifier(){
+void Lexer::scanIdentifier() {
     const auto start = location();
-    const auto begin = offset_;
-    while (!atEnd()) {
-        const unsigned char first = static_cast<unsigned char>(sourceBuffer()[offset_]);
-        // ASCII identifiers dominate source code. Avoid UTF-8 decoding and its
-        // validation branches for the common one-byte path.
+    const std::string& source = sourceBuffer();
+    const std::size_t begin = offset_;
+
+    // Identifiers are overwhelmingly ASCII. Scan that path with direct
+    // offset/column updates instead of repeatedly calling advance(), which
+    // performs an end check and resolves the owned/borrowed source on every
+    // byte. Keep the validated UTF-8 path for non-ASCII identifiers.
+    while (offset_ < source.size()) {
+        const unsigned char first = static_cast<unsigned char>(source[offset_]);
         if (first < 0x80) {
             if (!isIdentifierPart(static_cast<char>(first))) break;
-            advance();
+            ++offset_;
+            ++column_;
             continue;
         }
 
-        const auto scalar = decodeUtf8(sourceBuffer(), offset_);
+        const auto scalar = decodeUtf8(source, offset_);
         if (!scalar.valid || !isUnicodeIdentifierContinue(scalar.value)) break;
-        for (std::size_t i = 0; i < scalar.width; ++i) advance();
+        offset_ += scalar.width;
+        column_ += scalar.width;
     }
 
     constexpr std::size_t threadKeywordLength = 9;
-    if (sourceBuffer().compare(begin, threadKeywordLength, "fn-thread") == 0) {
+    if (source.compare(begin, threadKeywordLength, "fn-thread") == 0) {
         const std::size_t boundary = begin + threadKeywordLength;
-        const auto next = decodeUtf8(sourceBuffer(), boundary);
+        const auto next = decodeUtf8(source, boundary);
         const bool continuesIdentifier = next.valid &&
             (next.value < 0x80
                 ? isIdentifierPart(static_cast<char>(next.value))
                 : isUnicodeIdentifierContinue(next.value));
         if (!continuesIdentifier) {
-            while (offset_ < boundary) advance();
+            while (offset_ < boundary) {
+                ++offset_;
+                ++column_;
+            }
         }
     }
 
-    const std::string_view textView(
-        sourceBuffer().data() + begin, offset_ - begin
-    );
+    const std::string_view textView(source.data() + begin, offset_ - begin);
+    const auto keywordEnd = keywords + (sizeof(keywords) / sizeof(keywords[0]));
     const auto found = std::lower_bound(
-        keywords, keywords + (sizeof(keywords) / sizeof(keywords[0])),
-        textView,
+        keywords, keywordEnd, textView,
         [](const auto& entry, std::string_view value) {
             return entry.first < value;
         }
     );
-    const TokenKind kind = found != keywords + (sizeof(keywords) / sizeof(keywords[0])) &&
-                           found->first == textView
+    const TokenKind kind = found != keywordEnd && found->first == textView
         ? found->second : TokenKind::Identifier;
-    // Materialize the lexeme exactly once, after keyword classification. The
-    // previous unordered_map lookup first allocated a temporary std::string
-    // and then copied/moved another string into the token.
-    enqueue(kind, sourceBuffer().substr(begin, offset_ - begin), start);
+
+    // Materialize the token lexeme once, after classification.
+    enqueue(kind, source.substr(begin, offset_ - begin), start);
 }
+
 void Lexer::scanNumber(){
     const auto start = location();
     const auto begin = offset_;
