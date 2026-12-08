@@ -12,46 +12,153 @@ fn assert(condition Bool)
 fn panic(message String)
     abort(message)
 
-# In-place heapsort for integer arrays. The heap gives O(n log n) worst-case
-# behavior without recursion or auxiliary allocations.
-fn sort<T is Comparable>(values Array<T>)
-    let length Int = len(values)
-
-    var start Int = length / 2
-    start -= 1
-    while start >= 0
-        var root Int = start
-        while root * 2 + 1 < length
-            var child Int = root * 2 + 1
-            if child + 1 < length
-                if values[child] < values[child + 1]
-                    child += 1
-            if values[root] < values[child]
-                let temporary Int = values[root]
-                values[root] = values[child]
-                values[child] = temporary
-                root = child
-            else
-                root = length
+# Sorting algorithms. All sort functions mutate their input in place.
+namespace sort
+    fn heap<T is Comparable>(values Array<T>)
+        let length Int = len(values)
+        var start Int = length / 2
         start -= 1
+        while start >= 0
+            var root Int = start
+            while root * 2 + 1 < length
+                var child Int = root * 2 + 1
+                if child + 1 < length
+                    if values[child] < values[child + 1]
+                        child += 1
+                if values[root] < values[child]
+                    let temporary T = values[root]
+                    values[root] = values[child]
+                    values[child] = temporary
+                    root = child
+                else
+                    root = length
+            start -= 1
 
-    var end Int = length - 1
-    while end > 0
-        let temporary Int = values[0]
-        values[0] = values[end]
-        values[end] = temporary
+        var end Int = length - 1
+        while end > 0
+            let temporary T = values[0]
+            values[0] = values[end]
+            values[end] = temporary
+            var root Int = 0
+            while root * 2 + 1 < end
+                var child Int = root * 2 + 1
+                if child + 1 < end
+                    if values[child] < values[child + 1]
+                        child += 1
+                if values[root] < values[child]
+                    let item T = values[root]
+                    values[root] = values[child]
+                    values[child] = item
+                    root = child
+                else
+                    root = end
+            end -= 1
 
-        var root Int = 0
-        while root * 2 + 1 < end
-            var child Int = root * 2 + 1
-            if child + 1 < end
-                if values[child] < values[child + 1]
-                    child += 1
-            if values[root] < values[child]
-                let item Int = values[root]
-                values[root] = values[child]
-                values[child] = item
-                root = child
+    fn insertion<T is Comparable>(values Array<T>)
+        var index Int = 1
+        while index < len(values)
+            let item T = values[index]
+            var cursor Int = index
+            while cursor > 0
+                if values[cursor - 1] > item
+                    values[cursor] = values[cursor - 1]
+                    cursor -= 1
+                else
+                    cursor = 0
+            values[cursor] = item
+            index += 1
+
+    fn bubble<T is Comparable>(values Array<T>)
+        let length Int = len(values)
+        var end Int = length
+        while end > 1
+            var index Int = 1
+            var swapped Bool = false
+            while index < end
+                if values[index - 1] > values[index]
+                    let temporary T = values[index - 1]
+                    values[index - 1] = values[index]
+                    values[index] = temporary
+                    swapped = true
+                index += 1
+            if !swapped
+                end = 1
             else
-                root = end
-        end -= 1
+                end -= 1
+
+    fn selection<T is Comparable>(values Array<T>)
+        let length Int = len(values)
+        var index Int = 0
+        while index < length
+            var minimum Int = index
+            var cursor Int = index + 1
+            while cursor < length
+                if values[cursor] < values[minimum]
+                    minimum = cursor
+                cursor += 1
+            if minimum != index
+                let temporary T = values[index]
+                values[index] = values[minimum]
+                values[minimum] = temporary
+            index += 1
+
+    fn comb<T is Comparable>(values Array<T>)
+        let length Int = len(values)
+        var gap Int = length
+        var sorted Bool = false
+        while !sorted
+            gap = gap * 10 / 13
+            if gap < 1
+                gap = 1
+            if gap == 1
+                sorted = true
+            var index Int = 0
+            while index + gap < length
+                if values[index] > values[index + gap]
+                    let temporary T = values[index]
+                    values[index] = values[index + gap]
+                    values[index + gap] = temporary
+                    sorted = false
+                index += 1
+
+    fn shell<T is Comparable>(values Array<T>)
+        let length Int = len(values)
+        var gap Int = length / 2
+        while gap > 0
+            var index Int = gap
+            while index < length
+                let item T = values[index]
+                var cursor Int = index
+                while cursor >= gap
+                    if values[cursor - gap] > item
+                        values[cursor] = values[cursor - gap]
+                        cursor -= gap
+                    else
+                        cursor = 0
+                values[cursor] = item
+                index += 1
+            gap /= 2
+
+    fn quick<T is Comparable>(values Array<T>)
+        quick_range(values, 0, len(values) - 1)
+
+    fn quick_range<T is Comparable>(values Array<T>, low Int, high Int)
+        if low < high
+            let pivot T = values[high]
+            var boundary Int = low - 1
+            var cursor Int = low
+            while cursor < high
+                if values[cursor] <= pivot
+                    boundary += 1
+                    let temporary T = values[boundary]
+                    values[boundary] = values[cursor]
+                    values[cursor] = temporary
+                cursor += 1
+            let pivotIndex Int = boundary + 1
+            let temporary T = values[pivotIndex]
+            values[pivotIndex] = values[high]
+            values[high] = temporary
+            if pivotIndex > low
+                quick_range(values, low, pivotIndex - 1)
+            if pivotIndex < high
+                quick_range(values, pivotIndex + 1, high)
