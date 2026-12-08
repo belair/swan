@@ -29,13 +29,16 @@ namespace basicc::llvm_backend {
 
 namespace {
 std::pair<std::string, std::string> detectedHostTarget() {
+#if LLVM_VERSION_MAJOR >= 21
+    const auto hostFeatures = llvm::sys::getHostCPUFeatures();
+#else
     llvm::StringMap<bool> hostFeatures;
     if (!llvm::sys::getHostCPUFeatures(hostFeatures)) {
         // A generic target is safer than assuming features from a CPU name
         // when the runtime feature probe is unavailable.
         return {"generic", ""};
     }
-
+#endif
     std::string featureString;
     for (const auto& feature : hostFeatures) {
         if (!featureString.empty()) featureString += ",";
