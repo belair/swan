@@ -667,11 +667,11 @@ int main() {
 
     {
         const auto parsed = parse(
-            "let count = #state(0)\\n"
-            "let selected = #binding(count)\\n"
-            "let users = #query(\\"users\\")\\n"
-            "let action = @tap(\\\"save\\\")\\n"
-            "let gesture = @drag(\\\"move\\\")\\n");
+            "let count = #state(0)\n"
+            "let selected = #binding(count)\n"
+            "let users = #query(\"users\")\n"
+            "let action = @tap(\"save\")\n"
+            "let gesture = @drag(\"move\")\n");
         assert(parsed.ok());
         assert(parsed.program.statements.size() == 5);
         const auto& state = parsed.program.statements[0]->expression;
@@ -681,6 +681,5 @@ int main() {
         assert(tap->kind == basicc::ast::Expr::Kind::Call);
         assert(tap->left->value == "tap");
     }
-
     return 0;
 }
