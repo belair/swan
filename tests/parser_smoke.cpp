@@ -665,5 +665,22 @@ int main() {
         assert(recovered.program.statements[2]->body.size() == 1);
     }
 
+    {
+        const auto parsed = parse(
+            "let count = #state(0)\\n"
+            "let selected = #binding(count)\\n"
+            "let users = #query(\\"users\\")\\n"
+            "let action = @tap(\\\"save\\\")\\n"
+            "let gesture = @drag(\\\"move\\\")\\n");
+        assert(parsed.ok());
+        assert(parsed.program.statements.size() == 5);
+        const auto& state = parsed.program.statements[0]->expression;
+        assert(state->kind == basicc::ast::Expr::Kind::Call);
+        assert(state->left->value == "state");
+        const auto& tap = parsed.program.statements[3]->expression;
+        assert(tap->kind == basicc::ast::Expr::Kind::Call);
+        assert(tap->left->value == "tap");
+    }
+
     return 0;
 }
