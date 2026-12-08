@@ -193,7 +193,11 @@ add_test(NAME swanc_valid_source
     COMMAND swanc ${CMAKE_CURRENT_SOURCE_DIR}/examples/hello.swan
 )
 add_test(NAME swanc_std_sort
-    COMMAND swanc ${CMAKE_CURRENT_SOURCE_DIR}/examples/std_sort.swan
+    COMMAND ${CMAKE_COMMAND}
+        -DPROGRAM=$<TARGET_FILE:swanc>
+        -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/examples/std_sort.swan
+        -DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/std_sort_test
+        -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/std_sort_test.cmake
 )
 add_test(NAME swanc_multiple_sources
     COMMAND swanc
