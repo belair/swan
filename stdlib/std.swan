@@ -64,7 +64,7 @@ namespace sort
                     values[cursor] = values[cursor - 1]
                     cursor -= 1
                 else
-                    cursor = 0
+                    break
             values[cursor] = item
             index += 1
 
@@ -123,7 +123,7 @@ namespace sort
 
     fn shell(values Array<Int>)
         let length Int = len(values)
-        var gap Int = length / 2
+        var gap Int = length // 2
         while gap > 0
             var index Int = gap
             while index < length
@@ -134,7 +134,7 @@ namespace sort
                         values[cursor] = values[cursor - gap]
                         cursor -= gap
                     else
-                        cursor = 0
+                        break
                 values[cursor] = item
                 index += 1
             gap //= 2
@@ -165,7 +165,7 @@ namespace sort
 
 # Searching algorithms. Binary search requires an already sorted array.
 namespace search
-    fn binary(values Array<Int>, target T) -> Int
+    fn binary(values Array<Int>, target Int) -> Int
         var low Int = 0
         var high Int = len(values) - 1
         while low <= high
