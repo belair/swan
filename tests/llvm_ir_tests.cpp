@@ -271,6 +271,13 @@ int main() {
     arrayRead.type = {ir::TypeKind::Int, "i64"};
     arrayRead.operands = {3, 4};
     arrayEntry.instructions.push_back(arrayRead);
+    addInteger(10, "0");
+    ir::Instruction secondArrayRead;
+    secondArrayRead.opcode = ir::Opcode::GetIndex;
+    secondArrayRead.result = 11;
+    secondArrayRead.type = {ir::TypeKind::Int, "i64"};
+    secondArrayRead.operands = {3, 10};
+    arrayEntry.instructions.push_back(secondArrayRead);
     addInteger(6, "30");
     ir::Instruction arrayWrite;
     arrayWrite.opcode = ir::Opcode::SetIndex;
@@ -307,6 +314,22 @@ int main() {
         std::cerr << diagnostic.message << '\n';
     assert(arrayGenerated.ok());
     assert(arrayGenerated.module->getFunction("__swan_array_new"));
+    auto* heapArrayLLVMFunction = arrayGenerated.module->getFunction("main");
+    assert(heapArrayLLVMFunction);
+    std::size_t heapArrayLengthLoads = 0;
+    std::size_t heapArrayDataLoads = 0;
+    std::size_t heapArrayNullChecks = 0;
+    for (const auto& block : *heapArrayLLVMFunction) {
+        for (const auto& instruction : block) {
+            if (const auto* load = llvm::dyn_cast<llvm::LoadInst>(&instruction)) {
+                heapArrayLengthLoads += load->getName() == "array.length";
+                heapArrayDataLoads += load->getName() == "array.data";
+            }
+            heapArrayNullChecks += instruction.getName() == "array.nonnull";
+        }
+    }
+    assert(heapArrayLengthLoads == 1 && heapArrayDataLoads == 1);
+    assert(heapArrayNullChecks == 1);
 
     // A nonescaping primitive literal used only for indexing is stack-backed.
     ir::Module stackArraySource;
