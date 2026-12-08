@@ -121,6 +121,22 @@ static void testFalseAliasesAndNull() {
     CHECK(tokens[4] == TokenKind::KwNull);
 }
 
+static void testSwanUiMarkers() {
+    basicc::Lexer lexer(
+        "#state(0) #binding(1) #query(\\"users\\") @tap @drag # ordinary comment\\n");
+    const auto result = lexer.tokenize();
+    CHECK(result.ok());
+    const auto tokens = kinds(result);
+    CHECK(tokens[0] == TokenKind::Hash);
+    CHECK(tokens[1] == TokenKind::Identifier);
+    CHECK(tokens[2] == TokenKind::LeftParen);
+    CHECK(tokens[6] == TokenKind::Hash);
+    CHECK(tokens[7] == TokenKind::Identifier);
+    CHECK(tokens[12] == TokenKind::At);
+    CHECK(tokens[13] == TokenKind::Identifier);
+    CHECK(tokens[14] == TokenKind::At);
+    CHECK(tokens[15] == TokenKind::Identifier);
+}
 static void testColonAndBracesAreRejected() {
     basicc::Lexer colon("fn: main()");
     const auto colonResult = colon.tokenize();
@@ -177,6 +193,7 @@ int main() {
     testWhitespaceTypeAnnotationsAndOperators();
     testFalseAliasesAndNull();
     testColonAndBracesAreRejected();
+    testSwanUiMarkers();
     testArraysAndNestedCalls();
     testMalformedInputAndUtf8();
     testEmptyAndFinalDedent();
