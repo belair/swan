@@ -54,8 +54,8 @@ fn button(title String, action String = "") -> View
 fn list(items Array<View>) -> View
     return makeView("list", "", "", items)
 
-fn navigationstack(root View) -> View
-    return makeView("navigationstack", "", "", [root])
+fn navigationstack(rootContent View) -> View
+    return makeView("navigationstack", "", "", [rootContent])
 
 fn scrollview(content View) -> View
     return makeView("scrollview", "", "", [content])
