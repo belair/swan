@@ -1,5 +1,4 @@
-from std import sort
-from std import search
+from std import sort, search
 
 fn is_sorted(values Array<Int>) -> Bool
     var index Int = 1
