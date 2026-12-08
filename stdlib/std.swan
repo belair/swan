@@ -147,12 +147,19 @@ namespace sort
         merge_sort_range(values, 0, len(values) - 1)
 
     fn merge_sort_range(values Array<Int>, low Int, high Int) -> Void
-        log("merge sort range entered")
         if low < high
-            let middle Int = low + (high - low) // 2
+            log("merge nonbase range")
+            let distance Int = high - low
+            let half Int = distance // 2
+            let middle Int = low + half
+            log("merge before left recursion")
             merge_sort_range(values, low, middle)
+            log("merge after left recursion")
             merge_sort_range(values, middle + 1, high)
+            log("merge after right recursion")
             merge_range(values, low, middle, high)
+        else
+            log("merge base range")
 
     fn merge_range(values Array<Int>, low Int, middle Int, high Int) -> Void
         log("merge range entered")
