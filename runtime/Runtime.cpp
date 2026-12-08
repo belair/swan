@@ -6,6 +6,7 @@
 #include <limits>
 #include <cstdlib>
 #include <cstring>
+#include <chrono>
 
 namespace {
 
@@ -179,6 +180,15 @@ extern "C" void __swan_task_get(void* object, void* output, std::uint64_t result
         std::memcpy(&value, output, sizeof(void*));
         if (value) task->retain(value);
     }
+}
+
+extern "C" std::uint64_t __swan_monotonic_time_ns() {
+    using Clock = std::chrono::steady_clock;
+    return static_cast<std::uint64_t>(
+        std::chrono::duration_cast<std::chrono::nanoseconds>(
+            Clock::now().time_since_epoch()
+        ).count()
+    );
 }
 
 extern "C" void __swan_print(const char* value) {
