@@ -430,6 +430,21 @@ void EscapeAnalysis::run(const mir::Module& module, AnalysisResult& result) {
                             }
                             directCallee = &candidate;
                         }
+                    } else if (statement.sourceOpcode == ir::Opcode::IndirectCall &&
+                               !statement.operands.empty()) {
+                        const auto* calleeLocal = function.local(statement.operands.front());
+                        if (calleeLocal &&
+                            calleeLocal->originOpcode == ir::Opcode::FunctionReference &&
+                            calleeLocal->symbol != ir::InvalidSymbol) {
+                            for (const auto& candidate : module.functions) {
+                                if (candidate.symbol != calleeLocal->symbol) continue;
+                                if (directCallee) {
+                                    directCallee = nullptr;
+                                    break;
+                                }
+                                directCallee = &candidate;
+                            }
+                        }
                     }
                     for (std::size_t i = firstArgument; i < statement.operands.size(); ++i) {
                         const std::size_t argumentIndex = i - firstArgument;
@@ -531,10 +546,10 @@ void EscapeAnalysis::run(const mir::Module& module, AnalysisResult& result) {
         }
     }
 
-    // Propagate array-parameter escapes across known direct calls. Calls to a
-    // synchronous function whose matching Array parameter is proven nonescaping
-    // are borrows; if that callee later proves to escape the parameter, promote
-    // the caller's argument and iterate until the call graph reaches a fixed point.
+    // Propagate array-parameter escapes across known direct and function-reference calls.
+    // A synchronous callee with a proven nonescaping Array parameter borrows the
+    // argument. If that parameter is later found to escape, promote the caller
+    // argument and iterate until the call graph reaches a fixed point.
     bool callEscapeChanged = true;
     while (callEscapeChanged) {
         callEscapeChanged = false;
@@ -543,23 +558,18 @@ void EscapeAnalysis::run(const mir::Module& module, AnalysisResult& result) {
              ++callerIndex) {
             const auto& caller = module.functions[callerIndex];
             auto& callerFacts = result.functions[callerIndex];
-            auto propagateArrayArgument = [&](const std::string& calleeName,
+            auto propagateArrayArgument = [&](const mir::Function* callee,
                                               const std::vector<mir::LocalId>& arguments) {
-                const mir::Function* callee = nullptr;
+                if (!callee || callee->external || callee->isAsync) return;
                 std::size_t calleeIndex = module.functions.size();
                 for (std::size_t candidateIndex = 0;
                      candidateIndex < module.functions.size(); ++candidateIndex) {
-                    if (module.functions[candidateIndex].name != calleeName) continue;
-                    if (callee) {
-                        callee = nullptr;
-                        calleeIndex = module.functions.size();
+                    if (&module.functions[candidateIndex] == callee) {
+                        calleeIndex = candidateIndex;
                         break;
                     }
-                    callee = &module.functions[candidateIndex];
-                    calleeIndex = candidateIndex;
                 }
-                if (!callee || callee->external || callee->isAsync ||
-                    calleeIndex >= result.functions.size()) return;
+                if (calleeIndex >= result.functions.size()) return;
                 const std::size_t count = std::min(arguments.size(), callee->arguments.size());
                 for (std::size_t i = 0; i < count; ++i) {
                     const auto* parameter = callee->local(callee->arguments[i]);
@@ -587,13 +597,43 @@ void EscapeAnalysis::run(const mir::Module& module, AnalysisResult& result) {
                     }
                 }
             };
+            auto findUniqueCalleeByName = [&](const std::string& name) -> const mir::Function* {
+                const mir::Function* callee = nullptr;
+                for (const auto& candidate : module.functions) {
+                    if (candidate.name != name) continue;
+                    if (callee) return nullptr;
+                    callee = &candidate;
+                }
+                return callee;
+            };
+            auto findCalleeBySymbol = [&](ir::SymbolId symbol) -> const mir::Function* {
+                if (symbol == ir::InvalidSymbol) return nullptr;
+                const mir::Function* callee = nullptr;
+                for (const auto& candidate : module.functions) {
+                    if (candidate.symbol != symbol) continue;
+                    if (callee) return nullptr;
+                    callee = &candidate;
+                }
+                return callee;
+            };
             for (const auto& block : caller.blocks) {
                 for (const auto& statement : block.statements) {
-                    if (statement.sourceOpcode == ir::Opcode::Call)
-                        propagateArrayArgument(statement.operation, statement.operands);
+                    if (statement.sourceOpcode == ir::Opcode::Call) {
+                        propagateArrayArgument(findUniqueCalleeByName(statement.operation),
+                                               statement.operands);
+                    } else if (statement.sourceOpcode == ir::Opcode::IndirectCall &&
+                               !statement.operands.empty()) {
+                        const auto* calleeLocal = caller.local(statement.operands.front());
+                        const auto* callee = calleeLocal &&
+                            calleeLocal->originOpcode == ir::Opcode::FunctionReference
+                                ? findCalleeBySymbol(calleeLocal->symbol) : nullptr;
+                        std::vector<mir::LocalId> arguments(
+                            statement.operands.begin() + 1, statement.operands.end());
+                        propagateArrayArgument(callee, arguments);
+                    }
                 }
                 if (block.terminator.kind == mir::TerminatorKind::Call)
-                    propagateArrayArgument(block.terminator.callee,
+                    propagateArrayArgument(findUniqueCalleeByName(block.terminator.callee),
                                            block.terminator.callArguments);
             }
         }
