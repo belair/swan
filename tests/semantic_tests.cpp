@@ -129,6 +129,11 @@ int main() {
         "    pass\n"
         "let container Container = Container([])\n"
         "consume([])\n");
+    if (!emptyArrayContext.ok()) {
+        for (const auto& diagnostic : emptyArrayContext.diagnostics)
+            std::fprintf(stderr, "empty-array context diagnostic: %s\\n",
+                         diagnostic.message.c_str());
+    }
     assert(emptyArrayContext.ok());
     auto structConstructionMismatch = analyze(
         "struct User\n"
