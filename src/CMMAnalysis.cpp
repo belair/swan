@@ -316,6 +316,15 @@ void BorrowAnalysis::run(const mir::Module& module, AnalysisResult& result) {
         }
         for (auto& local : result.functions[f].locals) {
             const auto* declaration = sourceFunction.local(local.local);
+            if (declaration && declaration->storageAddress &&
+                resolvedType(module, *declaration).kind == ir::TypeKind::Array &&
+                declaration->symbol != ir::InvalidSymbol &&
+                borrowedArrayParameterSymbols.count(declaration->symbol)) {
+                // The parameter's local storage slot contains a borrowed pointer.
+                // Do not run the array destructor when that stack slot goes dead.
+                local.ownership = OwnershipKind::Borrowed;
+                local.needsDrop = false;
+            }
             if (declaration && declaration->originOpcode == ir::Opcode::Load &&
                 resolvedType(module, *declaration).kind == ir::TypeKind::Array &&
                 declaration->symbol != ir::InvalidSymbol &&
