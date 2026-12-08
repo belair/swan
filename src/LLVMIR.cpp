@@ -159,40 +159,29 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
   "swan.runtime.array"
  );
  auto inlineArrayElementAddress = [&](llvm::IRBuilder<>& builder,
-                                      llvm::Value* array,
                                       llvm::Value* index,
                                       llvm::Type* elementType,
+                                      llvm::Value* length,
+                                      llvm::Value* elements,
                                       SourceLocation location) -> llvm::Value* {
-  if (!array || !array->getType()->isPointerTy() || !index ||
-      !index->getType()->isIntegerTy() || !elementType || elementType->isVoidTy()) {
+  if (!index || !index->getType()->isIntegerTy() || !elementType ||
+      elementType->isVoidTy() || !length || !elements) {
    fail(r.diagnostics, "Invalid inline array element address operands", location);
    return nullptr;
   }
   auto* function = builder.GetInsertBlock()->getParent();
-  auto* lengthAddress = builder.CreateStructGEP(arrayLayout, array, 0, "array.length.addr");
-  auto* elementsAddress = builder.CreateStructGEP(arrayLayout, array, 2, "array.data.addr");
-  auto* length = builder.CreateLoad(i64Type, lengthAddress, "array.length");
-  auto* elements = builder.CreateLoad(bytePointerType, elementsAddress, "array.data");
   auto* normalizedIndex = builder.CreateIntCast(index, i64Type, true, "array.index");
   auto* inBounds = builder.CreateICmpULT(normalizedIndex, length, "array.in.bounds");
-  auto* nonNull = builder.CreateICmpNE(
-   array, llvm::ConstantPointerNull::get(llvm::cast<llvm::PointerType>(array->getType())),
-   "array.nonnull");
-  auto* valid = builder.CreateAnd(nonNull, inBounds, "array.access.valid");
   auto* accessBlock = llvm::BasicBlock::Create(c, "array.access", function);
   auto* failureBlock = llvm::BasicBlock::Create(c, "array.bounds.failure", function);
-  builder.CreateCondBr(valid, accessBlock, failureBlock);
+  builder.CreateCondBr(inBounds, accessBlock, failureBlock);
   builder.SetInsertPoint(failureBlock);
   auto* trap = llvm::Intrinsic::getDeclaration(&m, llvm::Intrinsic::trap);
   builder.CreateCall(trap);
   builder.CreateUnreachable();
   builder.SetInsertPoint(accessBlock);
-  // Element size is a compile-time type property. Typed GEP avoids
-  // loading the runtime stride and multiplying on every indexed access.
   auto* typedElements = builder.CreateBitCast(
    elements, llvm::PointerType::getUnqual(elementType), "array.typed.data");
-  // The preceding null/bounds guard proves this address is within the
-  // runtime array's element allocation; preserve that fact for LLVM AA/GVN.
   return builder.CreateInBoundsGEP(elementType, typedElements, normalizedIndex,
                                    "array.element.address");
  };
@@ -511,9 +500,18 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
    ir::SymbolId indexSymbol{ir::InvalidSymbol};
   };
   std::unordered_map<std::string, CheckedArrayAddress> checkedArrayAddresses;
+  struct HeapArrayLayout {
+   llvm::Value* length{nullptr};
+   llvm::Value* elements{nullptr};
+   ir::SymbolId arraySymbol{ir::InvalidSymbol};
+  };
+  // Cache immutable array header fields within a basic block. The first access
+  // checks null before dereferencing the header; later accesses reuse the
+  // validated length/data pair until a store or call can invalidate it.
+  std::unordered_map<std::string, HeapArrayLayout> heapArrayLayouts;
   // A stack-array bounds check depends only on index and length, not on the
-  // identity of the backing array. This lets parallel scratch arrays (for
-  // example low/high partition stacks) share one dominating range check.
+  // identity of the backing array. This lets parallel scratch arrays share
+  // one dominating range check.
   std::unordered_map<std::string, ir::SymbolId> checkedStackArrayIndices;
   auto sourceStorageSymbol = [&](ir::ValueId value) {
    auto definition = definitions.find(value);
@@ -546,6 +544,7 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
   auto invalidateArrayAccesses = [&](ir::SymbolId symbol) {
    if (symbol == ir::InvalidSymbol) {
     checkedArrayAddresses.clear();
+    heapArrayLayouts.clear();
     checkedStackArrayIndices.clear();
     return;
    }
@@ -554,6 +553,13 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
     if (entry->second.arraySymbol == symbol ||
         entry->second.indexSymbol == symbol)
      entry = checkedArrayAddresses.erase(entry);
+    else
+     ++entry;
+   }
+   for (auto entry = heapArrayLayouts.begin();
+        entry != heapArrayLayouts.end();) {
+    if (entry->second.arraySymbol == symbol)
+     entry = heapArrayLayouts.erase(entry);
     else
      ++entry;
    }
@@ -599,6 +605,7 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
 
   for(const auto& bb:f.blocks){if(!blocks.count(bb.id))continue;
    checkedArrayAddresses.clear();
+   heapArrayLayouts.clear();
    checkedStackArrayIndices.clear();
    b.SetInsertPoint(blocks[bb.id]);
    for(const auto& i:bb.instructions){
@@ -1009,7 +1016,31 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
         if (rawAddress)
          checkedStackArrayIndices.emplace(boundsKey, sourceStorageSymbol(i.operands[1]));
        } else {
-        rawAddress = inlineArrayElementAddress(b, array, index, elementLLVM, i.location);
+        const std::string arrayKey = canonicalArrayValueKey(i.operands[0]);
+        auto layout = heapArrayLayouts.find(arrayKey);
+        if (layout == heapArrayLayouts.end()) {
+         auto* function = b.GetInsertBlock()->getParent();
+         auto* nonNull = b.CreateICmpNE(
+          array, llvm::ConstantPointerNull::get(llvm::cast<llvm::PointerType>(array->getType())),
+          "array.nonnull");
+         auto* headerBlock = llvm::BasicBlock::Create(c, "array.header.valid", function);
+         auto* failureBlock = llvm::BasicBlock::Create(c, "array.null.failure", function);
+         b.CreateCondBr(nonNull, headerBlock, failureBlock);
+         b.SetInsertPoint(failureBlock);
+         auto* trap = llvm::Intrinsic::getDeclaration(&m, llvm::Intrinsic::trap);
+         b.CreateCall(trap);
+         b.CreateUnreachable();
+         b.SetInsertPoint(headerBlock);
+         auto* lengthAddress = b.CreateStructGEP(arrayLayout, array, 0, "array.length.addr");
+         auto* elementsAddress = b.CreateStructGEP(arrayLayout, array, 2, "array.data.addr");
+         auto* length = b.CreateLoad(i64Type, lengthAddress, "array.length");
+         auto* elements = b.CreateLoad(bytePointerType, elementsAddress, "array.data");
+         layout = heapArrayLayouts.emplace(arrayKey, HeapArrayLayout{
+          length, elements, sourceStorageSymbol(i.operands[0])
+         }).first;
+        }
+        rawAddress = inlineArrayElementAddress(
+         b, index, elementLLVM, layout->second.length, layout->second.elements, i.location);
        }
        if (rawAddress) {
         checkedArrayAddresses.emplace(accessKey, CheckedArrayAddress{
@@ -1074,7 +1105,31 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
         if (rawAddress)
          checkedStackArrayIndices.emplace(boundsKey, sourceStorageSymbol(i.operands[1]));
        } else {
-        rawAddress = inlineArrayElementAddress(b, array, index, value->getType(), i.location);
+        const std::string arrayKey = canonicalArrayValueKey(i.operands[0]);
+        auto layout = heapArrayLayouts.find(arrayKey);
+        if (layout == heapArrayLayouts.end()) {
+         auto* function = b.GetInsertBlock()->getParent();
+         auto* nonNull = b.CreateICmpNE(
+          array, llvm::ConstantPointerNull::get(llvm::cast<llvm::PointerType>(array->getType())),
+          "array.nonnull");
+         auto* headerBlock = llvm::BasicBlock::Create(c, "array.header.valid", function);
+         auto* failureBlock = llvm::BasicBlock::Create(c, "array.null.failure", function);
+         b.CreateCondBr(nonNull, headerBlock, failureBlock);
+         b.SetInsertPoint(failureBlock);
+         auto* trap = llvm::Intrinsic::getDeclaration(&m, llvm::Intrinsic::trap);
+         b.CreateCall(trap);
+         b.CreateUnreachable();
+         b.SetInsertPoint(headerBlock);
+         auto* lengthAddress = b.CreateStructGEP(arrayLayout, array, 0, "array.length.addr");
+         auto* elementsAddress = b.CreateStructGEP(arrayLayout, array, 2, "array.data.addr");
+         auto* length = b.CreateLoad(i64Type, lengthAddress, "array.length");
+         auto* elements = b.CreateLoad(bytePointerType, elementsAddress, "array.data");
+         layout = heapArrayLayouts.emplace(arrayKey, HeapArrayLayout{
+          length, elements, sourceStorageSymbol(i.operands[0])
+         }).first;
+        }
+        rawAddress = inlineArrayElementAddress(
+         b, index, value->getType(), layout->second.length, layout->second.elements, i.location);
        }
        if (rawAddress) {
         checkedArrayAddresses.emplace(accessKey, CheckedArrayAddress{
