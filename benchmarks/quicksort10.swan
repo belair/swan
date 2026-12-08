@@ -1,12 +1,12 @@
-extern fn clock() -> int
+extern fn __swan_monotonic_time_ns() -> int
 extern fn printf(format str, value int) -> int
 
 fn main() -> int
     var count int = 0
-    var start int = clock()
+    var start int = __swan_monotonic_time_ns()
     var checksum int = 0
 
-    while clock() - start < 10000000
+    while __swan_monotonic_time_ns() - start < 10000000000
         var values Array<Int> = [91, 7, 42, 3, 88, 16, 55, 1, 73, 29]
         var low_stack Array<Int> = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
         var high_stack Array<Int> = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
