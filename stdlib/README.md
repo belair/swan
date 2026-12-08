@@ -34,4 +34,6 @@ value. The current implementation accepts `Array<Int>` with signed 64-bit intege
 array must already be sorted using the same ordering.
 
 Educational algorithms such as bubble, selection, and comb are provided for
-explicit use; they are not selected automatically. `sort.auto` uses insertion sort for arrays of up to 16 elements and heapsort otherwise. It does not yet inspect element distribution or runtime type metadata. `sort.counting` uses counting only for nonnegative keys with a range of at most 4096; it falls back to heapsort for negative keys or wider ranges to avoid overflow and pathological runtimes. `sort.merge` is stable and uses binary cuts plus in-place rotations to avoid temporary buffers; its O(n log² n) worst-case bound is slower than buffered O(n log n) merge sort.
+explicit use; they are not selected automatically. Bogo sort is intentionally
+excluded because its expected runtime is factorial and it has no useful
+production use. `sort.auto` uses insertion sort for arrays of up to 16 elements and heapsort otherwise. It does not yet inspect element distribution or runtime type metadata. `sort.counting` uses counting only for nonnegative keys with a range of at most 4096; it falls back to heapsort for negative keys or wider ranges to avoid overflow and pathological runtimes. `sort.merge` is stable and uses binary cuts plus in-place rotations to avoid temporary buffers; its O(n log² n) worst-case bound is slower than buffered O(n log n) merge sort.
