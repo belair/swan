@@ -313,7 +313,8 @@ namespace sort
             var magnitude Int = values[cursor]
             if magnitude < 0
                 magnitude = -magnitude
-            let digit Int = (magnitude // divisor) % 2
+            let quotient Int = magnitude // divisor
+            let digit Int = quotient % 2
             if digit == 0
                 let item Int = values[cursor]
                 var shift Int = cursor
