@@ -26,7 +26,7 @@ value. The current implementation accepts `Array<Int>` with signed 64-bit intege
 | `sort.shell` | Shell sort | Gap-based insertion sort; complexity depends on gap sequence |
 | `sort.merge` | In-place merge sort | O(n log² n) worst-case; stable binary-cut rotation merge; O(1) auxiliary storage |
 | `sort.counting` | Counting sort | O(n × key-range) for nonnegative ranges up to 4096; falls back to heapsort otherwise |
-| `sort.radix` | Binary MSD radix sort | 63 stable binary digit passes plus sign handling; O(64n²) worst-case rotations and O(1) auxiliary storage |
+| `sort.radix` | Binary LSD radix sort | 63 stable binary digit passes plus sign handling; O(64n²) worst-case rotations and O(1) auxiliary storage |
 | `sort.auto` | Adaptive dispatch | Insertion sort for up to 16 elements; heapsort otherwise |
 
 `search.binary(values, target)` returns the matching index or `-1`. The
