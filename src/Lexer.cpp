@@ -240,7 +240,8 @@ bool Lexer::startsComment() const noexcept {
         };
         for (const auto directive : directives) {
             const std::size_t length = directive.size() + 1;
-            if (sourceBuffer().compare(offset_, length, "#" + std::string(directive)) != 0)
+            if (sourceBuffer()[offset_] != '#' ||
+                sourceBuffer().compare(offset_ + 1, directive.size(), directive) != 0)
                 continue;
             const std::size_t boundary = offset_ + length;
             if (boundary == sourceBuffer().size() ||
