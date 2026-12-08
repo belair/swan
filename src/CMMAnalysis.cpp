@@ -97,8 +97,7 @@ OwnershipKind ownershipOf(const mir::Module& module, const mir::LocalDecl& local
     // Pointer and array parameters borrow caller-owned storage by default.
     // EscapeAnalysis rejects returning, heap-storing, or passing these borrows
     // to unknown callees; direct self-recursion preserves the same borrow.
-    if (local.argument &&
-        (type.kind == ir::TypeKind::Pointer || type.kind == ir::TypeKind::Array))
+    if (local.argument && type.kind == ir::TypeKind::Pointer)
         return OwnershipKind::Borrowed;
     if (!local.argument && local.originOpcode == ir::Opcode::Constant &&
         type.kind == ir::TypeKind::String)
@@ -216,17 +215,6 @@ void OwnershipAnalysis::run(const mir::Module& module, AnalysisResult& result) {
             // and adds a synchronized runtime call to every access.
             if (local.originOpcode == ir::Opcode::Load &&
                 resolvedType(module, local).kind == ir::TypeKind::Array) {
-                // Loads of a borrowed array parameter preserve the parameter's
-                // borrow instead of silently becoming new owners.
-                for (auto argument : function.arguments) {
-                    const auto* argumentLocal = function.local(argument);
-                    if (argumentLocal && argumentLocal->symbol != ir::InvalidSymbol &&
-                        argumentLocal->symbol == local.symbol &&
-                        resolvedType(module, *argumentLocal).kind == ir::TypeKind::Array) {
-                        item.ownership = OwnershipKind::Borrowed;
-                        break;
-                    }
-                }
                 bool used = false;
                 bool readOnlyBorrow = true;
                 for (const auto& block : function.blocks) {
@@ -314,20 +302,34 @@ void LifetimeAnalysis::run(const mir::Module& module, AnalysisResult& result) {
 void BorrowAnalysis::run(const mir::Module& module, AnalysisResult& result) {
     for (std::size_t f = 0; f < result.functions.size() && f < module.functions.size(); ++f) {
         const auto& sourceFunction = module.functions[f];
+        std::unordered_set<ir::SymbolId> borrowedArrayParameterSymbols;
+        for (auto argument : sourceFunction.arguments) {
+            const auto* declaration = sourceFunction.local(argument);
+            const auto* facts = findFacts(result.functions[f], argument);
+            if (declaration && facts && facts->ownership == OwnershipKind::Borrowed &&
+                resolvedType(module, *declaration).kind == ir::TypeKind::Array &&
+                declaration->symbol != ir::InvalidSymbol)
+                borrowedArrayParameterSymbols.insert(declaration->symbol);
+        }
         for (auto& local : result.functions[f].locals) {
             const auto* declaration = sourceFunction.local(local.local);
+            if (declaration && declaration->originOpcode == ir::Opcode::Load &&
+                resolvedType(module, *declaration).kind == ir::TypeKind::Array &&
+                declaration->symbol != ir::InvalidSymbol &&
+                borrowedArrayParameterSymbols.count(declaration->symbol))
+                local.ownership = OwnershipKind::Borrowed;
             const bool staticStringLiteral = declaration &&
                 declaration->originOpcode == ir::Opcode::Constant &&
                 declaration->type.kind == ir::TypeKind::String;
             local.borrowedEscape = local.ownership == OwnershipKind::Borrowed &&
                                    local.escape != EscapeKind::None &&
                                    !staticStringLiteral;
-            if (declaration && local.ownership == OwnershipKind::Borrowed &&
+            if (declaration && declaration->argument &&
                 resolvedType(module, *declaration).kind == ir::TypeKind::Array &&
-                local.escape != EscapeKind::None) {
-                local.borrowedEscape = true;
-                addDiagnostic(result, "borrowed array escapes its proven lifetime",
-                              sourceFunction, mir::InvalidBlock, local.local);
+                local.escape == EscapeKind::None) {
+                // Only proven nonescaping array parameters become borrows.
+                // Escaping parameters remain owned and receive normal lifetime ops.
+                local.ownership = OwnershipKind::Borrowed;
             }
             if (declaration && declaration->argument &&
                 resolvedType(module, *declaration).kind == ir::TypeKind::Pointer) {
