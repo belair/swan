@@ -29,8 +29,12 @@ while (performance.now() < deadline) {
   for (let batch = 0; batch < 1024; batch++) {
     const values = SOURCE.slice();
     quicksort(values, 0, values.length - 1);
-    if (values.some((v, i) => i > 0 && values[i - 1] > v))
-      throw new Error("validation failed");
+    let previous = values[0];
+    for (let i = 1; i < values.length; i++) {
+      const current = values[i];
+      if (previous > current) throw new Error("validation failed");
+      previous = current;
+    }
     checksum += values[0] + values[values.length - 1];
     count++;
   }
