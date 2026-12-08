@@ -663,6 +663,9 @@ std::string SemanticAnalyzer::canonicalType(const std::string& type) const {
         if (value == "String" || value == "Str" || value == "str") return "string";
         if (value == "Bool" || value == "Boolean") return "bool";
         if (value == "Void") return "void";
+        if (value == "int" || value == "float" || value == "string" ||
+            value == "bool" || value == "void" || value == "null" ||
+            value == "optional" || value == "never") return value;
         if (isTupleType(value)) {
             const auto elements = tupleTypeElements(value);
             std::string tuple = "(";
@@ -725,6 +728,12 @@ std::string SemanticAnalyzer::canonicalType(const std::string& type) const {
 
 bool SemanticAnalyzer::typesCompatible(const std::string& expected, const std::string& actual) const {
     if (expected.empty() || actual.empty() || actual == "never") return true;
+    const auto isCanonicalScalar = [](const std::string& value) {
+        return value == "int" || value == "float" || value == "string" ||
+               value == "bool" || value == "void";
+    };
+    if (isCanonicalScalar(expected) && isCanonicalScalar(actual))
+        return expected == actual || (expected == "float" && actual == "int");
     const auto isArray = [](const std::string& value) {
         return value.size() > 7 && value.compare(0, 6, "Array<") == 0 &&
                value.back() == '>';
