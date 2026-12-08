@@ -33,8 +33,11 @@ func main() {
 		for batch := 0; batch < 1024; batch++ {
 			values := source
 			quicksort(&values, 0, len(values)-1)
+			previous := values[0]
 			for i := 1; i < len(values); i++ {
-				if values[i-1] > values[i] { panic("validation failed") }
+				current := values[i]
+				if previous > current { panic("validation failed") }
+				previous = current
 			}
 			checksum += values[0] + values[len(values)-1]
 			count++
