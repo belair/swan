@@ -595,7 +595,8 @@ void EscapeAnalysis::run(const mir::Module& module, AnalysisResult& result) {
                         resolvedType(module, *parameter).kind != ir::TypeKind::Array) continue;
                     const auto* parameterFacts =
                         findFacts(result.functions[calleeIndex], callee->arguments[i]);
-                    if (!parameterFacts || parameterFacts->escape == EscapeKind::None) continue;
+                    if (!parameterFacts || parameterFacts->escape == EscapeKind::None ||
+                        parameterFacts->escape == EscapeKind::Return) continue;
                     const auto argument = arguments[i];
                     auto promoteCaller = [&](mir::LocalId local) {
                         auto* item = findFacts(callerFacts, local);
