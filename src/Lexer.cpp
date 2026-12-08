@@ -230,7 +230,24 @@ bool Lexer::startsSwiftRawString() const noexcept {
     return cursor < sourceBuffer().size() && sourceBuffer()[cursor] == '"';
 }
 bool Lexer::startsComment() const noexcept {
-    if (peek() == '#') return !startsSwiftRawString();
+    if (peek() == '#') {
+        if (startsSwiftRawString()) return false;
+        // Hash-prefixed property wrappers are expressions, not comments.
+        // A space after '#' continues to introduce an ordinary line comment.
+        static constexpr std::string_view directives[] = {
+            "state", "binding", "observedobject", "environment",
+            "query", "bindable", "event"
+        };
+        for (const auto directive : directives) {
+            const std::size_t length = directive.size() + 1;
+            if (sourceBuffer().compare(offset_, length, "#" + std::string(directive)) != 0)
+                continue;
+            const std::size_t boundary = offset_ + length;
+            if (boundary == sourceBuffer().size() ||
+                !isIdentifierPart(sourceBuffer()[boundary])) return false;
+        }
+        return true;
+    }
     return peek() == '/' && (peekNext() == '/' || peekNext() == '*');
 }
 void Lexer::enqueue(TokenKind k,std::string s,SourceLocation p){pending_.push_back({k,std::move(s),p,location()});lastTokenKind_=k;}
@@ -819,6 +836,7 @@ void Lexer::scanPunctuation(){
     }
     switch (ch) {
         case '@': enqueue(TokenKind::At, "@", start); break;
+        case '#': enqueue(TokenKind::Hash, "#", start); break;
         case 0x24: enqueue(TokenKind::Dollar, std::string(1, static_cast<char>(0x24)), start); break;
         case ':': enqueueError("':' is not part of Swan syntax", start, ":");
             break;
@@ -1089,6 +1107,7 @@ std::string_view tokenKindName(TokenKind kind) noexcept {
         BASIC_C_TOKEN(ShiftRightUnsigned);
         BASIC_C_TOKEN(ShiftRightUnsignedEqual);
         BASIC_C_TOKEN(At);
+        BASIC_C_TOKEN(Hash);
         BASIC_C_TOKEN(Dollar);
         BASIC_C_TOKEN(Colon);
         BASIC_C_TOKEN(Comma);
