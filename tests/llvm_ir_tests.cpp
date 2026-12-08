@@ -333,6 +333,12 @@ int main() {
     stackArrayLiteral.type = {ir::TypeKind::Array, "Array<Int>"};
     stackArrayLiteral.operands = {1, 2};
     stackArrayEntry.instructions.push_back(stackArrayLiteral);
+    ir::Instruction secondStackArrayLiteral;
+    secondStackArrayLiteral.opcode = ir::Opcode::ArrayConstruct;
+    secondStackArrayLiteral.result = 7;
+    secondStackArrayLiteral.type = {ir::TypeKind::Array, "Array<Int>"};
+    secondStackArrayLiteral.operands = {1, 2};
+    stackArrayEntry.instructions.push_back(secondStackArrayLiteral);
     addStackInteger(4, "1");
     ir::Instruction stackArrayRead;
     stackArrayRead.opcode = ir::Opcode::GetIndex;
@@ -348,8 +354,16 @@ int main() {
     repeatedStackArrayRead.type = {ir::TypeKind::Int, "i64"};
     repeatedStackArrayRead.operands = {3, 4};
     stackArrayEntry.instructions.push_back(repeatedStackArrayRead);
+    // Two independent stack arrays with equal lengths can share the same
+    // index range check, because the checked predicate depends on index/length.
+    ir::Instruction secondArrayRead;
+    secondArrayRead.opcode = ir::Opcode::GetIndex;
+    secondArrayRead.result = 8;
+    secondArrayRead.type = {ir::TypeKind::Int, "i64"};
+    secondArrayRead.operands = {7, 4};
+    stackArrayEntry.instructions.push_back(secondArrayRead);
     stackArrayEntry.terminator.kind = ir::Terminator::Kind::Return;
-    stackArrayEntry.terminator.value = 6;
+    stackArrayEntry.terminator.value = 8;
     stackArrayFunction.blocks.push_back(stackArrayEntry);
     stackArraySource.functions.push_back(stackArrayFunction);
     auto stackArrayGenerated = llvm_backend::IRGenerator{}.generate(stackArraySource);
