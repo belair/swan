@@ -170,6 +170,7 @@ struct FunctionBuilder {
                 statement.sourceOpcode = instruction.opcode;
                 statement.type = instructionType(instruction);
                 statement.operation = instruction.text;
+                statement.symbol = instruction.symbol;
                 statement.location = instruction.location;
                 statement.sideEffect = hasSideEffects(instruction.opcode);
                 statement.mayTrap = mayTrap(instruction.opcode, instruction.text);
