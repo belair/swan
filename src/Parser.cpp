@@ -295,6 +295,38 @@ std::unique_ptr<S> Parser::declaration() {
         return function;
     }
 
+    if (check(K::KwReserved) && peek().lexeme == "from") {
+        const T& fromToken = advance();
+        auto node = std::make_unique<S>();
+        node->kind = S::Kind::Import;
+        node->location = fromToken.location;
+        if (!check(K::Identifier)) {
+            report("Expected module path after 'from'");
+            return node;
+        }
+        node->name = advance().lexeme;
+        while (match(K::Dot)) {
+            if (!check(K::Identifier)) {
+                report("Expected name after '.' in module path");
+                break;
+            }
+            node->name += "." + advance().lexeme;
+        }
+        consume(K::KwImport, "Expected 'import' after module path");
+        if (!check(K::Identifier)) {
+            report("Expected at least one imported name");
+            return node;
+        }
+        do {
+            if (!check(K::Identifier)) {
+                report("Expected imported name");
+                break;
+            }
+            node->parameters.push_back(advance().lexeme);
+        } while (match(K::Comma));
+        return node;
+    }
+
     if (match(K::KwImport)) {
         return simpleDeclaration(S::Kind::Import);
     }
