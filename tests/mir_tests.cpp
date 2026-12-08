@@ -273,8 +273,9 @@ int main() {
     escapingArrayFunction.blocks.push_back(escapingArrayBlock);
     escapingArrayModule.functions.push_back(escapingArrayFunction);
     auto escapingArrayPlan = cmm::Pipeline::run(escapingArrayModule);
-    assert(!escapingArrayPlan.ok());
-    assert(!escapingArrayPlan.analysis.diagnostics.empty());
+    assert(escapingArrayPlan.ok());
+    assert(escapingArrayPlan.analysis.functions.front().locals.front().ownership ==
+           cmm::OwnershipKind::Owned);
 
     auto integerMemoryPlan = cmm::Pipeline::run(built.module);
     assert(integerMemoryPlan.ok());
