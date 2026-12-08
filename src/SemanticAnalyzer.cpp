@@ -647,6 +647,13 @@ std::string SemanticAnalyzer::canonicalType(const std::string& type) const {
     // Type canonicalization is called repeatedly while checking expressions.
     // Follow aliases by reference and use the finite symbol count as a cycle
     // bound instead of allocating and hashing a fresh visited set per call.
+    const auto nextAlias = [this](const std::string* name) -> const std::string* {
+        const auto* symbol = lookup(*name);
+        if (!symbol || symbol->kind != Symbol::Kind::Type ||
+            symbol->declaredType.empty()) return nullptr;
+        return &symbol->declaredType;
+    };
+
     const std::string* current = &type;
     for (std::size_t depth = 0; depth <= model_.symbols.size(); ++depth) {
         const std::string& value = *current;
@@ -685,14 +692,34 @@ std::string SemanticAnalyzer::canonicalType(const std::string& type) const {
             }
             return result + ">";
         }
-        const auto* symbol = lookup(value);
-        if (!symbol || symbol->kind != Symbol::Kind::Type ||
-            symbol->declaredType.empty()) return value;
-        current = &symbol->declaredType;
+
+        const std::string* next = nextAlias(current);
+        if (!next) return value;
+        if (depth == model_.symbols.size()) {
+            // Only the exceptional cyclic-alias path pays for cycle-entry
+            // discovery. Compare names rather than string addresses because
+            // the first spelling may be owned by the caller.
+            const std::string* slow = &type;
+            const std::string* fast = &type;
+            do {
+                slow = nextAlias(slow);
+                fast = nextAlias(fast);
+                fast = fast ? nextAlias(fast) : nullptr;
+            } while (slow && fast && *slow != *fast);
+
+            if (slow && fast) {
+                slow = &type;
+                while (*slow != *fast) {
+                    slow = nextAlias(slow);
+                    fast = nextAlias(fast);
+                }
+                return *slow;
+            }
+            return value;
+        }
+        current = next;
     }
 
-    // More alias hops than there are symbols implies a cycle. Preserve the
-    // unresolved spelling, matching the previous visited-set fallback.
     return *current;
 }
 
