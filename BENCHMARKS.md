@@ -148,3 +148,37 @@ and runtime intervals.
   shared-runner noise makes small differences inconclusive.
 - The native runtime result measures the Swan-generated executable, not a
   C++ or Python surrogate.
+
+## Compiler hot-path optimization comparison
+
+A before/after CI comparison measured the lexer and semantic-analysis hot-path
+changes on the same GitHub Actions runner platform (Linux x86-64, four reported
+CPUs). Each workload/scale pair used one warmup and five measured whole-process
+compilations.
+
+- Baseline: main commit `a6e20b442fa87f97c6f173090a64af9438690e24`,
+  [CI run 47995946723](https://github.com/belair/swan/actions/runs/47995946723).
+- Candidate: commit `7a54e6be0dde9c7a529ec3d38c9f6f3020682abe`,
+  [CI run 48004190893](https://github.com/belair/swan/actions/runs/48004190893).
+- Both runs uploaded the `swan-benchmark-results` artifact. The candidate
+  includes allocation-free keyword hash dispatch, the ASCII identifier fast
+  path, allocation-free type-alias canonicalization, and scalar type-check
+  fast paths. The later trait-discovery traversal optimization is not included
+  in these measurements.
+
+Across all 18 workload/scale pairs, the candidate reduced the arithmetic mean
+of median compile times by **14.1%**, corresponding to a **1.166x geometric
+mean speedup**. The scale-384 results were:
+
+| Workload | Baseline median (ms) | Candidate median (ms) | Reduction |
+| --- | ---: | ---: | ---: |
+| calc | 386.090 | 344.586 | 10.75% |
+| graph | 453.878 | 403.575 | 11.08% |
+| push | 293.294 | 259.833 | 11.41% |
+| respond | 203.829 | 155.293 | 23.81% |
+| strlist | 259.283 | 206.753 | 20.26% |
+| sum | 173.880 | 134.695 | 22.54% |
+
+This is a single before/after CI comparison, not a controlled multi-run
+statistical study. Treat the percentages as an initial measured result and
+repeat the comparison on additional runs before making fine-grained claims.
