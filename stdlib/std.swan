@@ -270,19 +270,23 @@ namespace sort
         var left Int = low
         var right Int = high
         while left <= right
-            var belongsBefore Bool = false
             if bit == 63
-                belongsBefore = values[left] < 0
+                if values[left] < 0
+                    left += 1
+                else
+                    let temporary Int = values[left]
+                    values[left] = values[right]
+                    values[right] = temporary
+                    right -= 1
             else
                 let mask Int = 1 << bit
-                belongsBefore = (values[left] & mask) == 0
-            if belongsBefore
-                left += 1
-            else
-                let temporary Int = values[left]
-                values[left] = values[right]
-                values[right] = temporary
-                right -= 1
+                if (values[left] & mask) == 0
+                    left += 1
+                else
+                    let temporary Int = values[left]
+                    values[left] = values[right]
+                    values[right] = temporary
+                    right -= 1
         radix_range(values, low, left - 1, bit - 1)
         radix_range(values, left, high, bit - 1)
 
