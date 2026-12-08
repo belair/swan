@@ -54,11 +54,14 @@ fn main() -> int
                             range_stack[top] = i * 16 + high
                         high = j
     
+            var previous int = values[0]
             var index int = 1
             var valid int = 1
             while index < 10
-                if values[index - 1] > values[index]
+                let current int = values[index]
+                if previous > current
                     valid = 0
+                previous = current
                 index += 1
     
             if valid == 0
