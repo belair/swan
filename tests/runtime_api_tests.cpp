@@ -12,6 +12,10 @@ void release(void* value) { __swan_release(value); }
 }
 
 int main() {
+    const auto firstClockReading = __swan_monotonic_time_ns();
+    const auto secondClockReading = __swan_monotonic_time_ns();
+    assert(secondClockReading >= firstClockReading);
+
     // Enum payload ownership must retain managed values and release them once.
     void* owned = __swan_allocate(8, destroy);
     assert(owned);
