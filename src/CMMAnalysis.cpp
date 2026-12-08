@@ -94,10 +94,11 @@ OwnershipKind ownershipOf(const mir::Module& module, const mir::LocalDecl& local
     const ir::Type type = resolvedType(module, local);
     if (local.originOpcode == ir::Opcode::FunctionReference)
         return OwnershipKind::Trivial;
-    // Raw pointer parameters are borrowed by default. The current MIR ABI has
-    // no explicit ownership qualifier, so treating them as owned would permit
-    // a callee to return a caller-owned address without an escape diagnostic.
-    if (local.argument && type.kind == ir::TypeKind::Pointer)
+    // Pointer and array parameters borrow caller-owned storage by default.
+    // EscapeAnalysis rejects returning, heap-storing, or passing these borrows
+    // to unknown callees; direct self-recursion preserves the same borrow.
+    if (local.argument &&
+        (type.kind == ir::TypeKind::Pointer || type.kind == ir::TypeKind::Array))
         return OwnershipKind::Borrowed;
     if (!local.argument && local.originOpcode == ir::Opcode::Constant &&
         type.kind == ir::TypeKind::String)
@@ -215,6 +216,17 @@ void OwnershipAnalysis::run(const mir::Module& module, AnalysisResult& result) {
             // and adds a synchronized runtime call to every access.
             if (local.originOpcode == ir::Opcode::Load &&
                 resolvedType(module, local).kind == ir::TypeKind::Array) {
+                // Loads of a borrowed array parameter preserve the parameter's
+                // borrow instead of silently becoming new owners.
+                for (auto argument : function.arguments) {
+                    const auto* argumentLocal = function.local(argument);
+                    if (argumentLocal && argumentLocal->symbol != ir::InvalidSymbol &&
+                        argumentLocal->symbol == local.symbol &&
+                        resolvedType(module, *argumentLocal).kind == ir::TypeKind::Array) {
+                        item.ownership = OwnershipKind::Borrowed;
+                        break;
+                    }
+                }
                 bool used = false;
                 bool readOnlyBorrow = true;
                 for (const auto& block : function.blocks) {
@@ -310,6 +322,13 @@ void BorrowAnalysis::run(const mir::Module& module, AnalysisResult& result) {
             local.borrowedEscape = local.ownership == OwnershipKind::Borrowed &&
                                    local.escape != EscapeKind::None &&
                                    !staticStringLiteral;
+            if (declaration && local.ownership == OwnershipKind::Borrowed &&
+                resolvedType(module, *declaration).kind == ir::TypeKind::Array &&
+                local.escape != EscapeKind::None) {
+                local.borrowedEscape = true;
+                addDiagnostic(result, "borrowed array escapes its proven lifetime",
+                              sourceFunction, mir::InvalidBlock, local.local);
+            }
             if (declaration && declaration->argument &&
                 resolvedType(module, *declaration).kind == ir::TypeKind::Pointer) {
                 for (const auto& block : sourceFunction.blocks) {
@@ -329,6 +348,23 @@ void EscapeAnalysis::run(const mir::Module& module, AnalysisResult& result) {
     for (std::size_t f = 0; f < module.functions.size() && f < result.functions.size(); ++f) {
         const auto& function = module.functions[f];
         auto& facts = result.functions[f];
+        std::unordered_set<mir::LocalId> arrayArgumentIds;
+        std::unordered_set<ir::SymbolId> arrayArgumentSymbols;
+        for (auto argument : function.arguments) {
+            const auto* declaration = function.local(argument);
+            if (!declaration || resolvedType(module, *declaration).kind != ir::TypeKind::Array)
+                continue;
+            arrayArgumentIds.insert(argument);
+            if (declaration->symbol != ir::InvalidSymbol)
+                arrayArgumentSymbols.insert(declaration->symbol);
+        }
+        auto isBorrowedArrayArgument = [&](mir::LocalId value) {
+            if (arrayArgumentIds.count(value)) return true;
+            const auto* declaration = function.local(value);
+            return declaration && resolvedType(module, *declaration).kind == ir::TypeKind::Array &&
+                   declaration->symbol != ir::InvalidSymbol &&
+                   arrayArgumentSymbols.count(declaration->symbol) != 0;
+        };
         for (const auto& block : function.blocks) {
             if (block.terminator.kind == mir::TerminatorKind::Return &&
                 block.terminator.returnValue) {
@@ -366,21 +402,35 @@ void EscapeAnalysis::run(const mir::Module& module, AnalysisResult& result) {
                         escapeValue(i, EscapeKind::UnknownCall);
                     break;
                 case ir::Opcode::Call:
-                    for (std::size_t i = 0; i < statement.operands.size(); ++i)
+                case ir::Opcode::IndirectCall: {
+                    bool selfRecursive = statement.operation == function.name;
+                    if (!selfRecursive && statement.sourceOpcode == ir::Opcode::IndirectCall &&
+                        !statement.operands.empty()) {
+                        const auto* callee = function.local(statement.operands.front());
+                        selfRecursive = callee &&
+                            callee->originOpcode == ir::Opcode::FunctionReference &&
+                            callee->symbol == function.symbol;
+                    }
+                    const std::size_t firstArgument =
+                        statement.sourceOpcode == ir::Opcode::IndirectCall ? 1 : 0;
+                    for (std::size_t i = firstArgument; i < statement.operands.size(); ++i) {
+                        if (selfRecursive && isBorrowedArrayArgument(statement.operands[i]))
+                            continue;
                         escapeValue(i, EscapeKind::UnknownCall);
+                    }
                     break;
-                case ir::Opcode::IndirectCall:
-                    for (std::size_t i = 1; i < statement.operands.size(); ++i)
-                        escapeValue(i, EscapeKind::UnknownCall);
-                    break;
+                }
                 default:
                     break;
                 }
             }
             if (block.terminator.kind == mir::TerminatorKind::Call) {
-                for (auto argument : block.terminator.callArguments)
+                const bool selfRecursive = block.terminator.callee == function.name;
+                for (auto argument : block.terminator.callArguments) {
+                    if (selfRecursive && isBorrowedArrayArgument(argument)) continue;
                     if (auto* item = findFacts(facts, argument))
                         promoteEscape(*item, EscapeKind::UnknownCall);
+                }
             }
         }
         bool propagated = true;
