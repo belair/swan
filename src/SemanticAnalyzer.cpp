@@ -336,6 +336,8 @@ const SemanticAnalyzer::Symbol* SemanticAnalyzer::lookup(const std::string& name
 
 void SemanticAnalyzer::predeclare(const ast::Stmt& statement) {
     using K = ast::Stmt::Kind;
+    if (statement.kind == K::Trait || statement.kind == K::Impl)
+        hasTraitDeclarations_ = true;
     std::string declarationName = statement.name;
     if (statement.kind == K::Function && statement.isOperator)
         declarationName += "#" + std::to_string(model_.symbols.size());
@@ -2290,6 +2292,7 @@ AnalysisResult SemanticAnalyzer::analyze(const ast::Program& program) {
     currentReturnType_.clear();
     currentAggregateType_.clear();
     symbolsDeclared_ = 0;
+    hasTraitDeclarations_ = false;
     scopes_.push_back(Scope{});
     for (const auto& builtin : options_.builtins) {
         Symbol symbol;
@@ -2347,7 +2350,8 @@ AnalysisResult SemanticAnalyzer::analyze(const ast::Program& program) {
             self(self, statement->alternative);
         }
     };
-    collectTraits(collectTraits, program.statements);
+    if (hasTraitDeclarations_)
+        collectTraits(collectTraits, program.statements);
 
     // CMM is the sole language memory model. Allocation and lifetime-control
     // APIs are forbidden even when a program declares a function with that name.
