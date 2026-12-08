@@ -445,8 +445,11 @@ void EscapeAnalysis::run(const mir::Module& module, AnalysisResult& result) {
                             directCallee && !directCallee->external && !directCallee->isAsync &&
                             calleeParameter &&
                             resolvedType(module, *calleeParameter).kind == ir::TypeKind::Array;
-                        if (knownArrayParameter || nonEscapingArrayBuiltin ||
-                            (selfRecursive && isBorrowedArrayArgument(statement.operands[i])))
+                        const bool borrowedArrayArgument =
+                            isBorrowedArrayArgument(statement.operands[i]);
+                        if ((knownArrayParameter && borrowedArrayArgument) ||
+                            nonEscapingArrayBuiltin ||
+                            (selfRecursive && borrowedArrayArgument))
                             continue;
                         escapeValue(i, EscapeKind::UnknownCall);
                     }
@@ -478,8 +481,9 @@ void EscapeAnalysis::run(const mir::Module& module, AnalysisResult& result) {
                         directCallee && !directCallee->external && !directCallee->isAsync &&
                         calleeParameter &&
                         resolvedType(module, *calleeParameter).kind == ir::TypeKind::Array;
-                    if (knownArrayParameter ||
-                        (selfRecursive && isBorrowedArrayArgument(argument))) continue;
+                    const bool borrowedArrayArgument = isBorrowedArrayArgument(argument);
+                    if ((knownArrayParameter && borrowedArrayArgument) ||
+                        (selfRecursive && borrowedArrayArgument)) continue;
                     if (auto* item = findFacts(facts, argument))
                         promoteEscape(*item, EscapeKind::UnknownCall);
                 }
