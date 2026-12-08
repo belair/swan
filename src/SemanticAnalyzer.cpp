@@ -1303,7 +1303,16 @@ void SemanticAnalyzer::analyzeCall(const ast::Expr& expression) {
                 const auto* field = model_.find(fields[index]);
                 if (!field || field->kind != SymbolKind::Field || !expression.arguments[index])
                     continue;
-                const auto actual = inferExpressionType(*expression.arguments[index]);
+                std::string actual;
+                const auto& argument = *expression.arguments[index];
+                const std::string expected = canonicalType(field->declaredType);
+                if (argument.kind == ast::Expr::Kind::Array &&
+                    argument.arguments.empty() && expected.rfind("Array<", 0) == 0) {
+                    actual = expected;
+                    model_.expressionTypes[&argument] = actual;
+                } else {
+                    actual = inferExpressionType(argument);
+                }
                 if (!actual.empty() && !typesCompatible(field->declaredType, actual)) {
                     report("Field '" + field->name + "' of '" + callee.value +
                            "' expects " + field->declaredType + ", got " + actual,
@@ -1434,7 +1443,17 @@ void SemanticAnalyzer::analyzeCall(const ast::Expr& expression) {
 
     for (std::size_t index = 0; index < count; ++index) {
         if (callable->parameterTypes[index].empty() || !expression.arguments[index]) continue;
-        const auto actual = inferExpressionType(*expression.arguments[index]);
+        std::string actual;
+        const auto& argument = *expression.arguments[index];
+        const std::string expected = canonicalType(callable->parameterTypes[index]);
+        if (callable->genericParameters.empty() &&
+            argument.kind == ast::Expr::Kind::Array &&
+            argument.arguments.empty() && expected.rfind("Array<", 0) == 0) {
+            actual = expected;
+            model_.expressionTypes[&argument] = actual;
+        } else {
+            actual = inferExpressionType(argument);
+        }
         if (!actual.empty() &&
             !bindGenericType(callable->parameterTypes[index], actual,
                              genericNames, genericBindings)) {
