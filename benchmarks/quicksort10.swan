@@ -19,7 +19,7 @@ fn main() -> int
     
             while top >= 0
                 let packed_range int = range_stack[top]
-                var low int = packed_range / 16
+                var low int = packed_range >> 4
                 var high int = packed_range % 16
                 top -= 1
     
