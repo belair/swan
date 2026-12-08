@@ -201,6 +201,81 @@ int main() {
     assert(borrowedArrayFacts.functions.front().locals[1].ownership ==
            cmm::OwnershipKind::Borrowed);
 
+    // Array parameters are borrowed across direct self-recursion. Loads of the
+    // same parameter keep the borrow and must not produce retain/release ops.
+    mir::Module recursiveArrayModule;
+    mir::Function recursiveArrayFunction;
+    recursiveArrayFunction.symbol = 77;
+    recursiveArrayFunction.name = "recursive_array";
+    recursiveArrayFunction.returnType = {ir::TypeKind::Void, "Void"};
+    mir::LocalDecl recursiveArrayArgument;
+    recursiveArrayArgument.id = 1;
+    recursiveArrayArgument.name = "values";
+    recursiveArrayArgument.type = {ir::TypeKind::Array, "Array<Int>"};
+    recursiveArrayArgument.argument = true;
+    recursiveArrayArgument.symbol = 770;
+    recursiveArrayFunction.locals.push_back(recursiveArrayArgument);
+    mir::LocalDecl recursiveArrayLoad;
+    recursiveArrayLoad.id = 2;
+    recursiveArrayLoad.name = "values_view";
+    recursiveArrayLoad.type = {ir::TypeKind::Array, "Array<Int>"};
+    recursiveArrayLoad.symbol = 770;
+    recursiveArrayLoad.originOpcode = ir::Opcode::Load;
+    recursiveArrayFunction.locals.push_back(recursiveArrayLoad);
+    recursiveArrayFunction.arguments = {1};
+    recursiveArrayFunction.nextLocal = 3;
+    mir::BasicBlock recursiveArrayBlock;
+    recursiveArrayBlock.id = 1;
+    recursiveArrayBlock.name = "entry";
+    mir::Statement recursiveArrayLoadStatement;
+    recursiveArrayLoadStatement.kind = mir::StatementKind::Assign;
+    recursiveArrayLoadStatement.destination = 2;
+    recursiveArrayLoadStatement.sourceOpcode = ir::Opcode::Load;
+    recursiveArrayLoadStatement.operands = {1};
+    recursiveArrayLoadStatement.type = {ir::TypeKind::Array, "Array<Int>"};
+    recursiveArrayBlock.statements.push_back(recursiveArrayLoadStatement);
+    mir::Statement recursiveArrayCall;
+    recursiveArrayCall.kind = mir::StatementKind::Evaluate;
+    recursiveArrayCall.sourceOpcode = ir::Opcode::Call;
+    recursiveArrayCall.operation = "recursive_array";
+    recursiveArrayCall.operands = {2};
+    recursiveArrayCall.sideEffect = true;
+    recursiveArrayBlock.statements.push_back(recursiveArrayCall);
+    recursiveArrayBlock.terminator.kind = mir::TerminatorKind::Return;
+    recursiveArrayFunction.blocks.push_back(recursiveArrayBlock);
+    recursiveArrayModule.functions.push_back(recursiveArrayFunction);
+    auto recursiveArrayPlan = cmm::Pipeline::run(recursiveArrayModule);
+    assert(recursiveArrayPlan.ok());
+    assert(recursiveArrayPlan.analysis.functions.front().locals[0].ownership ==
+           cmm::OwnershipKind::Borrowed);
+    assert(recursiveArrayPlan.analysis.functions.front().locals[1].ownership ==
+           cmm::OwnershipKind::Borrowed);
+    for (const auto& operation : recursiveArrayPlan.operations) {
+        assert(operation.kind != cmm::InternalOperationKind::Retain);
+        assert(operation.kind != cmm::InternalOperationKind::Release);
+    }
+
+    // Returning a borrowed array parameter is rejected rather than silently
+    // transferring a caller-owned reference.
+    mir::Module escapingArrayModule;
+    mir::Function escapingArrayFunction;
+    escapingArrayFunction.name = "escape_array";
+    escapingArrayFunction.returnType = {ir::TypeKind::Array, "Array<Int>"};
+    recursiveArrayArgument.symbol = 771;
+    escapingArrayFunction.locals = {recursiveArrayArgument};
+    escapingArrayFunction.arguments = {1};
+    escapingArrayFunction.nextLocal = 2;
+    mir::BasicBlock escapingArrayBlock;
+    escapingArrayBlock.id = 1;
+    escapingArrayBlock.name = "entry";
+    escapingArrayBlock.terminator.kind = mir::TerminatorKind::Return;
+    escapingArrayBlock.terminator.returnValue = 1;
+    escapingArrayFunction.blocks.push_back(escapingArrayBlock);
+    escapingArrayModule.functions.push_back(escapingArrayFunction);
+    auto escapingArrayPlan = cmm::Pipeline::run(escapingArrayModule);
+    assert(!escapingArrayPlan.ok());
+    assert(!escapingArrayPlan.analysis.diagnostics.empty());
+
     auto integerMemoryPlan = cmm::Pipeline::run(built.module);
     assert(integerMemoryPlan.ok());
 
