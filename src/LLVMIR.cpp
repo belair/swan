@@ -509,6 +509,10 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
    ir::SymbolId indexSymbol{ir::InvalidSymbol};
   };
   std::unordered_map<std::string, CheckedArrayAddress> checkedArrayAddresses;
+  // A stack-array bounds check depends only on index and length, not on the
+  // identity of the backing array. This lets parallel scratch arrays (for
+  // example low/high partition stacks) share one dominating range check.
+  std::unordered_map<std::string, ir::SymbolId> checkedStackArrayIndices;
   auto sourceStorageSymbol = [&](ir::ValueId value) {
    auto definition = definitions.find(value);
    if (definition == definitions.end() ||
@@ -517,28 +521,30 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
    return definition->second->symbol != ir::InvalidSymbol
     ? definition->second->symbol : definition->second->storageSymbol;
   };
-  auto canonicalArrayAccessKey = [&](ir::ValueId arrayValue, ir::ValueId indexValue) {
-   std::string arrayKey;
+  auto canonicalArrayValueKey = [&](ir::ValueId arrayValue) {
    auto owner = stackArrayLoadOwners.find(arrayValue);
    if (owner != stackArrayLoadOwners.end())
-    arrayKey = "stack:" + std::to_string(owner->second);
-   else if (stackArrayConstructs.count(arrayValue))
-    arrayKey = "stack:" + std::to_string(arrayValue);
-   else {
-    const auto symbol = sourceStorageSymbol(arrayValue);
-    arrayKey = symbol != ir::InvalidSymbol
-     ? "symbol:" + std::to_string(symbol)
-     : "value:" + std::to_string(arrayValue);
-   }
-   const auto indexSymbol = sourceStorageSymbol(indexValue);
-   const std::string indexKey = indexSymbol != ir::InvalidSymbol
-    ? "symbol:" + std::to_string(indexSymbol)
+    return "stack:" + std::to_string(owner->second);
+   if (stackArrayConstructs.count(arrayValue))
+    return "stack:" + std::to_string(arrayValue);
+   const auto symbol = sourceStorageSymbol(arrayValue);
+   return symbol != ir::InvalidSymbol
+    ? "symbol:" + std::to_string(symbol)
+    : "value:" + std::to_string(arrayValue);
+  };
+  auto canonicalIndexKey = [&](ir::ValueId indexValue) {
+   const auto symbol = sourceStorageSymbol(indexValue);
+   return symbol != ir::InvalidSymbol
+    ? "symbol:" + std::to_string(symbol)
     : "value:" + std::to_string(indexValue);
-   return arrayKey + "/" + indexKey;
+  };
+  auto canonicalArrayAccessKey = [&](ir::ValueId arrayValue, ir::ValueId indexValue) {
+   return canonicalArrayValueKey(arrayValue) + "/" + canonicalIndexKey(indexValue);
   };
   auto invalidateArrayAccesses = [&](ir::SymbolId symbol) {
    if (symbol == ir::InvalidSymbol) {
     checkedArrayAddresses.clear();
+    checkedStackArrayIndices.clear();
     return;
    }
    for (auto entry = checkedArrayAddresses.begin();
@@ -549,36 +555,48 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
     else
      ++entry;
    }
+   const std::string symbolKey = "symbol:" + std::to_string(symbol);
+   for (auto entry = checkedStackArrayIndices.begin();
+        entry != checkedStackArrayIndices.end();) {
+    if (entry->first.find(symbolKey) != std::string::npos)
+     entry = checkedStackArrayIndices.erase(entry);
+    else
+     ++entry;
+   }
   };
 
   auto inlineStackArrayElementAddress = [&](llvm::IRBuilder<>& builder,
                                              const StackArrayInfo& info,
                                              llvm::Value* index,
+                                             bool boundsAlreadyChecked,
                                              SourceLocation location) -> llvm::Value* {
    if (!info.elements || !info.elementType || !index || !index->getType()->isIntegerTy()) {
     fail(r.diagnostics, "Invalid stack array element address operands", location);
     return nullptr;
    }
-   auto* function = builder.GetInsertBlock()->getParent();
    auto* normalizedIndex = builder.CreateIntCast(
     index, i64Type, true, "stack.array.index");
-   auto* length = llvm::ConstantInt::get(i64Type, info.length);
-   auto* inBounds = builder.CreateICmpULT(
-    normalizedIndex, length, "stack.array.in.bounds");
-   auto* accessBlock = llvm::BasicBlock::Create(c, "stack.array.access", function);
-   auto* failureBlock = llvm::BasicBlock::Create(c, "stack.array.bounds.failure", function);
-   builder.CreateCondBr(inBounds, accessBlock, failureBlock);
-   builder.SetInsertPoint(failureBlock);
-   auto* trap = llvm::Intrinsic::getDeclaration(&m, llvm::Intrinsic::trap);
-   builder.CreateCall(trap);
-   builder.CreateUnreachable();
-   builder.SetInsertPoint(accessBlock);
+   if (!boundsAlreadyChecked) {
+    auto* function = builder.GetInsertBlock()->getParent();
+    auto* length = llvm::ConstantInt::get(i64Type, info.length);
+    auto* inBounds = builder.CreateICmpULT(
+     normalizedIndex, length, "stack.array.in.bounds");
+    auto* accessBlock = llvm::BasicBlock::Create(c, "stack.array.access", function);
+    auto* failureBlock = llvm::BasicBlock::Create(c, "stack.array.bounds.failure", function);
+    builder.CreateCondBr(inBounds, accessBlock, failureBlock);
+    builder.SetInsertPoint(failureBlock);
+    auto* trap = llvm::Intrinsic::getDeclaration(&m, llvm::Intrinsic::trap);
+    builder.CreateCall(trap);
+    builder.CreateUnreachable();
+    builder.SetInsertPoint(accessBlock);
+   }
    return builder.CreateGEP(info.elementType, info.elements, normalizedIndex,
                             "stack.array.element.address");
   };
 
   for(const auto& bb:f.blocks){if(!blocks.count(bb.id))continue;
    checkedArrayAddresses.clear();
+   checkedStackArrayIndices.clear();
    b.SetInsertPoint(blocks[bb.id]);
    for(const auto& i:bb.instructions){
     auto op=[&](std::size_t n)->llvm::Value*{if(n>=i.operands.size()||!vals.count(i.operands[n]))return nullptr;return vals[i.operands[n]];};
@@ -976,10 +994,18 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
       if (cachedAddress != checkedArrayAddresses.end()) {
        rawAddress = cachedAddress->second.address;
       } else {
-       if (stackArray != stackArrayInfoByValue.end())
-        rawAddress = inlineStackArrayElementAddress(b, stackArray->second, index, i.location);
-       else
+       if (stackArray != stackArrayInfoByValue.end()) {
+        const std::string boundsKey = canonicalIndexKey(i.operands[1]) +
+         "/length:" + std::to_string(stackArray->second.length);
+        const bool boundsAlreadyChecked =
+         checkedStackArrayIndices.find(boundsKey) != checkedStackArrayIndices.end();
+        rawAddress = inlineStackArrayElementAddress(
+         b, stackArray->second, index, boundsAlreadyChecked, i.location);
+        if (rawAddress)
+         checkedStackArrayIndices.emplace(boundsKey, sourceStorageSymbol(i.operands[1]));
+       } else {
         rawAddress = inlineArrayElementAddress(b, array, index, elementLLVM, i.location);
+       }
        if (rawAddress) {
         checkedArrayAddresses.emplace(accessKey, CheckedArrayAddress{
          rawAddress, sourceStorageSymbol(i.operands[0]),
@@ -1033,10 +1059,18 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
       if (cachedAddress != checkedArrayAddresses.end()) {
        rawAddress = cachedAddress->second.address;
       } else {
-       if (stackArray != stackArrayInfoByValue.end())
-        rawAddress = inlineStackArrayElementAddress(b, stackArray->second, index, i.location);
-       else
+       if (stackArray != stackArrayInfoByValue.end()) {
+        const std::string boundsKey = canonicalIndexKey(i.operands[1]) +
+         "/length:" + std::to_string(stackArray->second.length);
+        const bool boundsAlreadyChecked =
+         checkedStackArrayIndices.find(boundsKey) != checkedStackArrayIndices.end();
+        rawAddress = inlineStackArrayElementAddress(
+         b, stackArray->second, index, boundsAlreadyChecked, i.location);
+        if (rawAddress)
+         checkedStackArrayIndices.emplace(boundsKey, sourceStorageSymbol(i.operands[1]));
+       } else {
         rawAddress = inlineArrayElementAddress(b, array, index, value->getType(), i.location);
+       }
        if (rawAddress) {
         checkedArrayAddresses.emplace(accessKey, CheckedArrayAddress{
          rawAddress, sourceStorageSymbol(i.operands[0]),
