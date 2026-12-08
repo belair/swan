@@ -191,8 +191,10 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
   // loading the runtime stride and multiplying on every indexed access.
   auto* typedElements = builder.CreateBitCast(
    elements, llvm::PointerType::getUnqual(elementType), "array.typed.data");
-  return builder.CreateGEP(elementType, typedElements, normalizedIndex,
-                            "array.element.address");
+  // The preceding null/bounds guard proves this address is within the
+  // runtime array's element allocation; preserve that fact for LLVM AA/GVN.
+  return builder.CreateInBoundsGEP(elementType, typedElements, normalizedIndex,
+                                   "array.element.address");
  };
  auto elementTypeForArray = [&](const ir::Type& arrayType) -> ir::Type {
   std::string name = arrayType.name;
@@ -589,8 +591,10 @@ LLVMModuleResult IRGenerator::generate(const ir::Module& src) const {
     builder.CreateUnreachable();
     builder.SetInsertPoint(accessBlock);
    }
-   return builder.CreateGEP(info.elementType, info.elements, normalizedIndex,
-                            "stack.array.element.address");
+   // The index check (possibly shared with an equal-length stack array)
+   // proves the element pointer remains inside this fixed stack allocation.
+   return builder.CreateInBoundsGEP(info.elementType, info.elements, normalizedIndex,
+                                    "stack.array.element.address");
   };
 
   for(const auto& bb:f.blocks){if(!blocks.count(bb.id))continue;
