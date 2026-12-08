@@ -105,9 +105,8 @@ pipeline::StageResult Optimizer::run(LLVMModuleResult& result, unsigned optimiza
     std::unique_ptr<llvm::TargetMachine> optimizationTarget(
         selectedTarget->createTargetMachine(
             targetTriple,
-            targetTriple == llvm::sys::getDefaultTargetTriple()
-                ? llvm::sys::getHostCPUName().str() : "generic",
-            "", targetOptions,
+            hostTarget.first,
+            hostTarget.second, targetOptions,
             std::nullopt, std::nullopt, llvm::CodeGenOptLevel::Default, false
         )
     );
@@ -115,9 +114,8 @@ pipeline::StageResult Optimizer::run(LLVMModuleResult& result, unsigned optimiza
     std::unique_ptr<llvm::TargetMachine> optimizationTarget(
         selectedTarget->createTargetMachine(
             targetTriple,
-            targetTriple == llvm::sys::getDefaultTargetTriple()
-                ? llvm::sys::getHostCPUName().str() : "generic",
-            "", targetOptions, llvm::None,
+            hostTarget.first,
+            hostTarget.second, targetOptions, llvm::None,
             llvm::CodeModel::Default, llvm::CodeGenOpt::Default
         )
     );
@@ -238,7 +236,7 @@ pipeline::StageResult TargetCodeGenerator::run(
     const auto hostTarget = cpu.empty() && triple == llvm::sys::getDefaultTargetTriple()
         ? detectedHostTarget()
         : std::pair<std::string, std::string>{"generic", ""};
-// ELF objects must be position-independent because modern Linux toolchains
+    // ELF objects must be position-independent because modern Linux toolchains
     // link PIE executables by default. Static relocations otherwise fail at the
     // final link step even though LLVM object emission itself succeeds.
 #if LLVM_VERSION_MAJOR >= 21
