@@ -549,9 +549,20 @@ void SemanticAnalyzer::analyzeExpression(const ast::Expr& expression) {
     }
     case K::Call:
         for (const auto& argument : expression.arguments) {
-            if (argument) analyzeExpression(*argument);
+            if (!argument) continue;
+            const bool deferredEmptyArray =
+                argument->kind == K::Array && argument->arguments.empty();
+            if (!deferredEmptyArray) analyzeExpression(*argument);
         }
         analyzeCall(expression);
+        // Empty arrays acquire their element type from the matching concrete
+        // parameter or aggregate field during analyzeCall. If no context was
+        // available, infer now so the usual explicit-type diagnostic remains.
+        for (const auto& argument : expression.arguments) {
+            if (argument && argument->kind == K::Array &&
+                argument->arguments.empty())
+                inferExpressionType(*argument);
+        }
         break;
     case K::Lambda:
         analyzeLambda(expression);
@@ -1303,7 +1314,16 @@ void SemanticAnalyzer::analyzeCall(const ast::Expr& expression) {
                 const auto* field = model_.find(fields[index]);
                 if (!field || field->kind != SymbolKind::Field || !expression.arguments[index])
                     continue;
-                const auto actual = inferExpressionType(*expression.arguments[index]);
+                std::string actual;
+                const auto& argument = *expression.arguments[index];
+                const std::string expected = canonicalType(field->declaredType);
+                if (argument.kind == ast::Expr::Kind::Array &&
+                    argument.arguments.empty() && expected.rfind("Array<", 0) == 0) {
+                    actual = expected;
+                    model_.expressionTypes[&argument] = actual;
+                } else {
+                    actual = inferExpressionType(argument);
+                }
                 if (!actual.empty() && !typesCompatible(field->declaredType, actual)) {
                     report("Field '" + field->name + "' of '" + callee.value +
                            "' expects " + field->declaredType + ", got " + actual,
@@ -1434,7 +1454,17 @@ void SemanticAnalyzer::analyzeCall(const ast::Expr& expression) {
 
     for (std::size_t index = 0; index < count; ++index) {
         if (callable->parameterTypes[index].empty() || !expression.arguments[index]) continue;
-        const auto actual = inferExpressionType(*expression.arguments[index]);
+        std::string actual;
+        const auto& argument = *expression.arguments[index];
+        const std::string expected = canonicalType(callable->parameterTypes[index]);
+        if (callable->genericParameters.empty() &&
+            argument.kind == ast::Expr::Kind::Array &&
+            argument.arguments.empty() && expected.rfind("Array<", 0) == 0) {
+            actual = expected;
+            model_.expressionTypes[&argument] = actual;
+        } else {
+            actual = inferExpressionType(argument);
+        }
         if (!actual.empty() &&
             !bindGenericType(callable->parameterTypes[index], actual,
                              genericNames, genericBindings)) {

@@ -1,0 +1,161 @@
+# SwanUI declarative view model.
+# This module describes UI trees; a native renderer supplies platform drawing,
+# input dispatch, accessibility, and window lifecycle.
+
+struct View
+    kind String
+    value String
+    detail String
+    children Array<View>
+    width Float
+    height Float
+    spacing Float
+    padding Float
+    foreground String
+    backgroundColor String
+    fontName String
+    fontSize Float
+    animationDuration Float
+    identifier String
+    columns Int
+
+struct State
+    value String
+
+struct Binding
+    value String
+
+struct ObservedObject
+    identifier String
+
+struct Environment
+    key String
+    value String
+
+struct Query
+    source String
+
+struct Bindable
+    identifier String
+
+struct Event
+    name String
+
+fn makeView(kind String, value String, detail String, children Array<View>) -> View
+    return View(kind, value, detail, children, -1.0, -1.0, 0.0, 0.0, "", "", "System", 14.0, 0.0, "", 1)
+
+# Basic controls.
+fn text(value String) -> View
+    return makeView("text", value, "", [])
+
+fn button(title String, action String = "") -> View
+    return makeView("button", title, action, [])
+
+fn list(items Array<View>) -> View
+    return makeView("list", "", "", items)
+
+fn navigationstack(rootContent View) -> View
+    return makeView("navigationstack", "", "", [rootContent])
+
+fn scrollview(content View) -> View
+    return makeView("scrollview", "", "", [content])
+
+fn textfield(placeholder String, value String = "") -> View
+    return makeView("textfield", placeholder, value, [])
+
+fn menu(items Array<View>) -> View
+    return makeView("menu", "", "", items)
+
+fn canvas(content View) -> View
+    return makeView("canvas", "", "", [content])
+
+# View modifiers return a new view value and preserve the original.
+fn padding(content View, amount Float) -> View
+    return View(content.kind, content.value, content.detail, content.children, content.width, content.height, content.spacing, amount, content.foreground, content.backgroundColor, content.fontName, content.fontSize, content.animationDuration, content.identifier, content.columns)
+
+fn frame(content View, width Float, height Float) -> View
+    return View(content.kind, content.value, content.detail, content.children, width, height, content.spacing, content.padding, content.foreground, content.backgroundColor, content.fontName, content.fontSize, content.animationDuration, content.identifier, content.columns)
+
+fn imageid(identifier String) -> View
+    return View("image", identifier, "", [], -1.0, -1.0, 0.0, 0.0, "", "", "System", 14.0, 0.0, identifier, 1)
+
+fn background(content View, value String) -> View
+    return View(content.kind, content.value, content.detail, content.children, content.width, content.height, content.spacing, content.padding, content.foreground, value, content.fontName, content.fontSize, content.animationDuration, content.identifier, content.columns)
+
+fn color(content View, value String) -> View
+    return View(content.kind, content.value, content.detail, content.children, content.width, content.height, content.spacing, content.padding, value, content.backgroundColor, content.fontName, content.fontSize, content.animationDuration, content.identifier, content.columns)
+
+fn font(content View, name String, size Float) -> View
+    return View(content.kind, content.value, content.detail, content.children, content.width, content.height, content.spacing, content.padding, content.foreground, content.backgroundColor, name, size, content.animationDuration, content.identifier, content.columns)
+
+fn animation(content View, duration Float) -> View
+    return View(content.kind, content.value, content.detail, content.children, content.width, content.height, content.spacing, content.padding, content.foreground, content.backgroundColor, content.fontName, content.fontSize, duration, content.identifier, content.columns)
+
+fn sheet(content View, presented View) -> View
+    return makeView("sheet", "", "", [content, presented])
+
+# State and data-source descriptors. The initial portable API stores strings;
+# typed reactive storage is supplied by the native runtime integration.
+fn state(initialValue String) -> State
+    return State(initialValue)
+
+fn binding(source State) -> Binding
+    return Binding(source.value)
+
+fn observedobject(identifier String) -> ObservedObject
+    return ObservedObject(identifier)
+
+fn environment(key String, value String) -> Environment
+    return Environment(key, value)
+
+fn query(source String) -> Query
+    return Query(source)
+
+fn bindable(identifier String) -> Bindable
+    return Bindable(identifier)
+
+fn event(name String) -> Event
+    return Event(name)
+
+# Layout containers.
+fn vstack(children Array<View>, spacing Float = 0.0) -> View
+    return View("vstack", "", "", children, -1.0, -1.0, spacing, 0.0, "", "", "System", 14.0, 0.0, "", 1)
+
+fn hstack(children Array<View>, spacing Float = 0.0) -> View
+    return View("hstack", "", "", children, -1.0, -1.0, spacing, 0.0, "", "", "System", 14.0, 0.0, "", 1)
+
+fn grid(children Array<View>, columns Int) -> View
+    return View("grid", "", "", children, -1.0, -1.0, 0.0, 0.0, "", "", "System", 14.0, 0.0, "", columns)
+
+fn geometryreader(width Float, height Float) -> View
+    return View("geometryreader", "", "", [], width, height, 0.0, 0.0, "", "", "System", 14.0, 0.0, "", 1)
+
+fn layout(content View, mode String) -> View
+    return makeView("layout", mode, "", [content])
+
+# Shapes and drawing primitives.
+fn circle(radius Float) -> View
+    return View("circle", "", "", [], radius * 2.0, radius * 2.0, 0.0, 0.0, "", "", "System", 14.0, 0.0, "", 1)
+
+fn path(data String) -> View
+    return makeView("path", data, "", [])
+
+fn lineargradient(startColor String, endColor String) -> View
+    return makeView("lineargradient", startColor, endColor, [])
+
+# Gesture and view markers. @tap(...) and related spellings are parsed as calls
+# to these functions by the Swan expression parser.
+fn view(content View) -> View
+    return content
+
+fn tap(content View, action String) -> View
+    return makeView("tap", action, "", [content])
+
+fn drag(content View, action String) -> View
+    return makeView("drag", action, "", [content])
+
+fn magnify(content View, action String) -> View
+    return makeView("magnify", action, "", [content])
+
+fn hold(content View, action String) -> View
+    return makeView("hold", action, "", [content])

@@ -82,6 +82,7 @@ enum class TokenKind {
     ShiftRightUnsigned,
     ShiftRightUnsignedEqual,
     At,
+    Hash,
     Dollar,
     Arrow,
     PlusEqual,
