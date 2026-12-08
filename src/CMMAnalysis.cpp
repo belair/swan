@@ -607,10 +607,10 @@ void EscapeAnalysis::run(const mir::Module& module, AnalysisResult& result) {
                     promoteCaller(argument);
                     const auto* declaration = caller.local(argument);
                     if (declaration && declaration->symbol != ir::InvalidSymbol) {
-                        for (auto callerArgument : caller.arguments) {
-                            const auto* callerParameter = caller.local(callerArgument);
-                            if (callerParameter && callerParameter->symbol == declaration->symbol)
-                                promoteCaller(callerArgument);
+                        for (const auto& callerLocalFacts : callerFacts.locals) {
+                            const auto* callerLocal = caller.local(callerLocalFacts.local);
+                            if (callerLocal && callerLocal->symbol == declaration->symbol)
+                                promoteCaller(callerLocalFacts.local);
                         }
                     }
                 }
