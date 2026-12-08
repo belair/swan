@@ -421,7 +421,18 @@ void EscapeAnalysis::run(const mir::Module& module, AnalysisResult& result) {
                     const std::size_t firstArgument =
                         statement.sourceOpcode == ir::Opcode::IndirectCall ? 1 : 0;
                     const mir::Function* directCallee = nullptr;
-                    if (statement.sourceOpcode == ir::Opcode::Call && !statement.operation.empty()) {
+                    if (statement.sourceOpcode == ir::Opcode::Call &&
+                        statement.symbol != ir::InvalidSymbol) {
+                        for (const auto& candidate : module.functions) {
+                            if (candidate.symbol != statement.symbol) continue;
+                            if (directCallee) {
+                                directCallee = nullptr;
+                                break;
+                            }
+                            directCallee = &candidate;
+                        }
+                    } else if (statement.sourceOpcode == ir::Opcode::Call &&
+                               !statement.operation.empty()) {
                         for (const auto& candidate : module.functions) {
                             if (candidate.name != statement.operation) continue;
                             if (directCallee) {
@@ -606,6 +617,16 @@ void EscapeAnalysis::run(const mir::Module& module, AnalysisResult& result) {
                 }
                 return callee;
             };
+            auto findUniqueCalleeBySymbol = [&](ir::SymbolId symbol) -> const mir::Function* {
+                if (symbol == ir::InvalidSymbol) return nullptr;
+                const mir::Function* callee = nullptr;
+                for (const auto& candidate : module.functions) {
+                    if (candidate.symbol != symbol) continue;
+                    if (callee) return nullptr;
+                    callee = &candidate;
+                }
+                return callee;
+            };
             auto findCalleeBySymbol = [&](ir::SymbolId symbol) -> const mir::Function* {
                 if (symbol == ir::InvalidSymbol) return nullptr;
                 const mir::Function* callee = nullptr;
@@ -619,8 +640,10 @@ void EscapeAnalysis::run(const mir::Module& module, AnalysisResult& result) {
             for (const auto& block : caller.blocks) {
                 for (const auto& statement : block.statements) {
                     if (statement.sourceOpcode == ir::Opcode::Call) {
-                        propagateArrayArgument(findUniqueCalleeByName(statement.operation),
-                                               statement.operands);
+                        const auto* callee = statement.symbol != ir::InvalidSymbol
+                            ? findUniqueCalleeBySymbol(statement.symbol)
+                            : findUniqueCalleeByName(statement.operation);
+                        propagateArrayArgument(callee, statement.operands);
                     } else if (statement.sourceOpcode == ir::Opcode::IndirectCall &&
                                !statement.operands.empty()) {
                         const auto* calleeLocal = caller.local(statement.operands.front());
