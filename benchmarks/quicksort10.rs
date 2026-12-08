@@ -26,7 +26,11 @@ fn main() {
         for _ in 0..1024 {
             let mut values = SOURCE;
             quicksort(&mut values, 0, 9);
-            assert!(values.windows(2).all(|w| w[0] <= w[1]), "validation failed");
+            let mut previous = values[0];
+            for current in values.iter().skip(1) {
+                assert!(previous <= *current, "validation failed");
+                previous = *current;
+            }
             checksum += values[0] + values[9];
             count += 1;
         }
