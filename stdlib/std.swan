@@ -293,13 +293,13 @@ namespace sort
             cursor += 1
 
         var divisor Int = 1
-        var pass Int = 0
-        while pass < 63
+        var passIndex Int = 0
+        while passIndex < 63
             radix_digit_partition(values, minimumEnd, negativeEnd - 1, divisor)
             radix_digit_partition(values, negativeEnd, length - 1, divisor)
-            if pass < 62
+            if passIndex < 62
                 divisor *= 2
-            pass += 1
+            passIndex += 1
 
         # Negative values were sorted by magnitude; reverse them for signed order.
         reverse_range(values, minimumEnd, negativeEnd - 1)
