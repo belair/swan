@@ -166,9 +166,9 @@ compilations.
   fast paths. The later trait-discovery traversal optimization is not included
   in these measurements.
 
-Across all 18 workload/scale pairs, the candidate reduced the arithmetic mean
-of median compile times by **14.1%**, corresponding to a **1.166x geometric
-mean speedup**. The scale-384 results were:
+Across all 18 workload/scale pairs, the arithmetic mean of median compile
+time fell from **112.829 ms** to **96.192 ms** (**14.7% lower**), corresponding
+to a **1.166x geometric mean speedup**. The scale-384 results were:
 
 | Workload | Baseline median (ms) | Candidate median (ms) | Reduction |
 | --- | ---: | ---: | ---: |
