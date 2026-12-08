@@ -19,19 +19,19 @@ namespace sort
         var start Int = length / 2
         start -= 1
         while start >= 0
-            var root Int = start
-            while root * 2 + 1 < length
-                var child Int = root * 2 + 1
+            var heapIndex Int = start
+            while heapIndex * 2 + 1 < length
+                var child Int = heapIndex * 2 + 1
                 if child + 1 < length
                     if values[child] < values[child + 1]
                         child += 1
-                if values[root] < values[child]
-                    let temporary T = values[root]
-                    values[root] = values[child]
+                if values[heapIndex] < values[child]
+                    let temporary T = values[heapIndex]
+                    values[heapIndex] = values[child]
                     values[child] = temporary
-                    root = child
+                    heapIndex = child
                 else
-                    root = length
+                    heapIndex = length
             start -= 1
 
         var end Int = length - 1
@@ -39,19 +39,19 @@ namespace sort
             let temporary T = values[0]
             values[0] = values[end]
             values[end] = temporary
-            var root Int = 0
-            while root * 2 + 1 < end
-                var child Int = root * 2 + 1
+            var heapIndex Int = 0
+            while heapIndex * 2 + 1 < end
+                var child Int = heapIndex * 2 + 1
                 if child + 1 < end
                     if values[child] < values[child + 1]
                         child += 1
-                if values[root] < values[child]
-                    let item T = values[root]
-                    values[root] = values[child]
+                if values[heapIndex] < values[child]
+                    let item T = values[heapIndex]
+                    values[heapIndex] = values[child]
                     values[child] = item
-                    root = child
+                    heapIndex = child
                 else
-                    root = end
+                    heapIndex = end
             end -= 1
 
     fn insertion<T is Comparable>(values Array<T>)
