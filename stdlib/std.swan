@@ -14,9 +14,9 @@ fn panic(message String)
 
 # Sorting algorithms. All sort functions mutate their input in place.
 namespace sort
-    fn heap<T is Comparable>(values Array<T>)
+    fn heap(values Array<Int>)
         let length Int = len(values)
-        var start Int = length / 2
+        var start Int = length // 2
         start -= 1
         while start >= 0
             var heapIndex Int = start
@@ -26,7 +26,7 @@ namespace sort
                     if values[child] < values[child + 1]
                         child += 1
                 if values[heapIndex] < values[child]
-                    let temporary T = values[heapIndex]
+                    let temporary Int = values[heapIndex]
                     values[heapIndex] = values[child]
                     values[child] = temporary
                     heapIndex = child
@@ -36,7 +36,7 @@ namespace sort
 
         var end Int = length - 1
         while end > 0
-            let temporary T = values[0]
+            let temporary Int = values[0]
             values[0] = values[end]
             values[end] = temporary
             var heapIndex Int = 0
@@ -46,7 +46,7 @@ namespace sort
                     if values[child] < values[child + 1]
                         child += 1
                 if values[heapIndex] < values[child]
-                    let item T = values[heapIndex]
+                    let item Int = values[heapIndex]
                     values[heapIndex] = values[child]
                     values[child] = item
                     heapIndex = child
@@ -54,10 +54,10 @@ namespace sort
                     heapIndex = end
             end -= 1
 
-    fn insertion<T is Comparable>(values Array<T>)
+    fn insertion(values Array<Int>)
         var index Int = 1
         while index < len(values)
-            let item T = values[index]
+            let item Int = values[index]
             var cursor Int = index
             while cursor > 0
                 if values[cursor - 1] > item
@@ -68,7 +68,7 @@ namespace sort
             values[cursor] = item
             index += 1
 
-    fn bubble<T is Comparable>(values Array<T>)
+    fn bubble(values Array<Int>)
         let length Int = len(values)
         var end Int = length
         while end > 1
@@ -76,7 +76,7 @@ namespace sort
             var swapped Bool = false
             while index < end
                 if values[index - 1] > values[index]
-                    let temporary T = values[index - 1]
+                    let temporary Int = values[index - 1]
                     values[index - 1] = values[index]
                     values[index] = temporary
                     swapped = true
@@ -86,7 +86,7 @@ namespace sort
             else
                 end -= 1
 
-    fn selection<T is Comparable>(values Array<T>)
+    fn selection(values Array<Int>)
         let length Int = len(values)
         var index Int = 0
         while index < length
@@ -97,17 +97,17 @@ namespace sort
                     minimum = cursor
                 cursor += 1
             if minimum != index
-                let temporary T = values[index]
+                let temporary Int = values[index]
                 values[index] = values[minimum]
                 values[minimum] = temporary
             index += 1
 
-    fn comb<T is Comparable>(values Array<T>)
+    fn comb(values Array<Int>)
         let length Int = len(values)
         var gap Int = length
         var sorted Bool = false
         while !sorted
-            gap = gap * 10 / 13
+            gap = gap * 10 // 13
             if gap < 1
                 gap = 1
             if gap == 1
@@ -115,19 +115,19 @@ namespace sort
             var index Int = 0
             while index + gap < length
                 if values[index] > values[index + gap]
-                    let temporary T = values[index]
+                    let temporary Int = values[index]
                     values[index] = values[index + gap]
                     values[index + gap] = temporary
                     sorted = false
                 index += 1
 
-    fn shell<T is Comparable>(values Array<T>)
+    fn shell(values Array<Int>)
         let length Int = len(values)
         var gap Int = length / 2
         while gap > 0
             var index Int = gap
             while index < length
-                let item T = values[index]
+                let item Int = values[index]
                 var cursor Int = index
                 while cursor >= gap
                     if values[cursor - gap] > item
@@ -137,25 +137,25 @@ namespace sort
                         cursor = 0
                 values[cursor] = item
                 index += 1
-            gap /= 2
+            gap //= 2
 
-    fn quick<T is Comparable>(values Array<T>)
+    fn quick(values Array<Int>)
         quick_range(values, 0, len(values) - 1)
 
-    fn quick_range<T is Comparable>(values Array<T>, low Int, high Int)
+    fn quick_range(values Array<Int>, low Int, high Int)
         if low < high
-            let pivot T = values[high]
+            let pivot Int = values[high]
             var boundary Int = low - 1
             var cursor Int = low
             while cursor < high
                 if values[cursor] <= pivot
                     boundary += 1
-                    let temporary T = values[boundary]
+                    let temporary Int = values[boundary]
                     values[boundary] = values[cursor]
                     values[cursor] = temporary
                 cursor += 1
             let pivotIndex Int = boundary + 1
-            let temporary T = values[pivotIndex]
+            let temporary Int = values[pivotIndex]
             values[pivotIndex] = values[high]
             values[high] = temporary
             if pivotIndex > low
@@ -165,11 +165,11 @@ namespace sort
 
 # Searching algorithms. Binary search requires an already sorted array.
 namespace search
-    fn binary<T is Comparable>(values Array<T>, target T) -> Int
+    fn binary(values Array<Int>, target T) -> Int
         var low Int = 0
         var high Int = len(values) - 1
         while low <= high
-            let middle Int = low + (high - low) / 2
+            let middle Int = low + (high - low) // 2
             if values[middle] == target
                 return middle
             if values[middle] < target
