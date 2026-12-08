@@ -20,6 +20,9 @@ fn main() -> Int
         return 3
 
     var automaticValues Array<Int> = [14, 2, 9, 1, 7, 3, 12, 5, 8, 4, 11, 6, 10, 13, 0, 15, -1, 16, 20]
+    log("before direct heap19")
+    sort.heap(automaticValues)
+    log("after direct heap19")
     log("before auto")
     sort.auto(automaticValues)
     if !is_sorted(automaticValues)
