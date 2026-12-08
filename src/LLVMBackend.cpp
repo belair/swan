@@ -39,6 +39,7 @@ std::pair<std::string, std::string> detectedHostTarget() {
         return {"generic", ""};
     }
 #endif
+    if (hostFeatures.empty()) return {"generic", ""};
     std::string featureString;
     for (const auto& feature : hostFeatures) {
         if (!featureString.empty()) featureString += ",";
