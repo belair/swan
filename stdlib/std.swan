@@ -257,38 +257,72 @@ namespace sort
             else
                 key += 1
 
-    # In-place MSD binary radix sort for signed 64-bit integers.
-    # The sign bit is processed first, followed by bits 62 through 0.
+    # Stable in-place LSD binary radix sort for signed 64-bit integers.
+    # It uses stable rotations instead of an auxiliary output buffer.
     fn radix(values Array<Int>) -> Void
-        radix_range(values, 0, len(values) - 1, 63)
+        let length Int = len(values)
+        if length < 2
+            return
 
-    fn radix_range(values Array<Int>, low Int, high Int, bit Int) -> Void
+        # Isolate the minimum signed value; its absolute value is not representable.
+        var minimumEnd Int = 0
+        var cursor Int = 0
+        while cursor < length
+            if values[cursor] == -9223372036854775807 - 1
+                let item Int = values[cursor]
+                var shift Int = cursor
+                while shift > minimumEnd
+                    values[shift] = values[shift - 1]
+                    shift -= 1
+                values[minimumEnd] = item
+                minimumEnd += 1
+            cursor += 1
+
+        # Keep negative and nonnegative values in separate stable partitions.
+        var negativeEnd Int = minimumEnd
+        cursor = minimumEnd
+        while cursor < length
+            if values[cursor] < 0
+                let item Int = values[cursor]
+                var shift Int = cursor
+                while shift > negativeEnd
+                    values[shift] = values[shift - 1]
+                    shift -= 1
+                values[negativeEnd] = item
+                negativeEnd += 1
+            cursor += 1
+
+        var divisor Int = 1
+        var pass Int = 0
+        while pass < 63
+            radix_digit_partition(values, minimumEnd, negativeEnd - 1, divisor)
+            radix_digit_partition(values, negativeEnd, length - 1, divisor)
+            if pass < 62
+                divisor *= 2
+            pass += 1
+
+        # Negative values were sorted by magnitude; reverse them for signed order.
+        reverse_range(values, minimumEnd, negativeEnd - 1)
+
+    fn radix_digit_partition(values Array<Int>, low Int, high Int, divisor Int) -> Void
         if low >= high
             return
-        if bit < 0
-            return
-        var left Int = low
-        var right Int = high
-        while left <= right
-            if bit == 63
-                if values[left] < 0
-                    left += 1
-                else
-                    let temporary Int = values[left]
-                    values[left] = values[right]
-                    values[right] = temporary
-                    right -= 1
-            else
-                let mask Int = 1 << bit
-                if (values[left] & mask) == 0
-                    left += 1
-                else
-                    let temporary Int = values[left]
-                    values[left] = values[right]
-                    values[right] = temporary
-                    right -= 1
-        radix_range(values, low, left - 1, bit - 1)
-        radix_range(values, left, high, bit - 1)
+        var boundary Int = low
+        var cursor Int = low
+        while cursor <= high
+            var magnitude Int = values[cursor]
+            if magnitude < 0
+                magnitude = -magnitude
+            let digit Int = (magnitude // divisor) % 2
+            if digit == 0
+                let item Int = values[cursor]
+                var shift Int = cursor
+                while shift > boundary
+                    values[shift] = values[shift - 1]
+                    shift -= 1
+                values[boundary] = item
+                boundary += 1
+            cursor += 1
 
     # General-purpose default: insertion sort for tiny arrays, heapsort otherwise.
     fn auto(values Array<Int>) -> Void
