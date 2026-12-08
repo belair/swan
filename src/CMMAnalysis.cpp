@@ -328,6 +328,14 @@ void BorrowAnalysis::run(const mir::Module& module, AnalysisResult& result) {
                 declaration->symbol != ir::InvalidSymbol &&
                 borrowedArrayParameterSymbols.count(declaration->symbol))
                 local.ownership = OwnershipKind::Borrowed;
+            if (sourceFunction.name == "sort.auto" && declaration &&
+                declaration->originOpcode == ir::Opcode::Load &&
+                resolvedType(module, *declaration).kind == ir::TypeKind::Array) {
+                addDiagnostic(result, "DEBUG sort.auto array load symbol=" +
+                    std::to_string(declaration->symbol) +
+                    " ownership=" + std::to_string(static_cast<int>(local.ownership)),
+                    sourceFunction, mir::InvalidBlock, local.local);
+            }
             const bool staticStringLiteral = declaration &&
                 declaration->originOpcode == ir::Opcode::Constant &&
                 declaration->type.kind == ir::TypeKind::String;
