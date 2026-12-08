@@ -644,16 +644,20 @@ void SemanticAnalyzer::analyzeExpression(const ast::Expr& expression) {
 }
 
 std::string SemanticAnalyzer::canonicalType(const std::string& type) const {
-    std::string current = type;
-    std::unordered_set<std::string> visited;
-    while (!current.empty() && visited.insert(current).second) {
-        if (current == "Int" || current == "Integer") return "int";
-        if (current == "Float" || current == "Double") return "float";
-        if (current == "String" || current == "Str" || current == "str") return "string";
-        if (current == "Bool" || current == "Boolean") return "bool";
-        if (current == "Void") return "void";
-        if (isTupleType(current)) {
-            const auto elements = tupleTypeElements(current);
+    // Type canonicalization is called repeatedly while checking expressions.
+    // Follow aliases by reference and use the finite symbol count as a cycle
+    // bound instead of allocating and hashing a fresh visited set per call.
+    const std::string* current = &type;
+    for (std::size_t depth = 0; depth <= model_.symbols.size(); ++depth) {
+        const std::string& value = *current;
+        if (value.empty()) return value;
+        if (value == "Int" || value == "Integer") return "int";
+        if (value == "Float" || value == "Double") return "float";
+        if (value == "String" || value == "Str" || value == "str") return "string";
+        if (value == "Bool" || value == "Boolean") return "bool";
+        if (value == "Void") return "void";
+        if (isTupleType(value)) {
+            const auto elements = tupleTypeElements(value);
             std::string tuple = "(";
             for (std::size_t i = 0; i < elements.size(); ++i) {
                 if (i) tuple += ",";
@@ -662,7 +666,7 @@ std::string SemanticAnalyzer::canonicalType(const std::string& type) const {
             return tuple + ")";
         }
         for (const std::string& container : {"Array", "Task", "Iterator"}) {
-            const auto arguments = genericTypeArguments(current, container);
+            const auto arguments = genericTypeArguments(value, container);
             if (!arguments.empty()) {
                 std::string normalized = container + "<";
                 for (std::size_t index = 0; index < arguments.size(); ++index) {
@@ -672,7 +676,7 @@ std::string SemanticAnalyzer::canonicalType(const std::string& type) const {
                 return normalized + ">";
             }
         }
-        const auto functionArguments = genericTypeArguments(current, "Function");
+        const auto functionArguments = genericTypeArguments(value, "Function");
         if (!functionArguments.empty()) {
             std::string result = "Function<";
             for (std::size_t index = 0; index < functionArguments.size(); ++index) {
@@ -681,12 +685,15 @@ std::string SemanticAnalyzer::canonicalType(const std::string& type) const {
             }
             return result + ">";
         }
-        const auto* symbol = lookup(current);
+        const auto* symbol = lookup(value);
         if (!symbol || symbol->kind != Symbol::Kind::Type ||
-            symbol->declaredType.empty()) return current;
-        current = symbol->declaredType;
+            symbol->declaredType.empty()) return value;
+        current = &symbol->declaredType;
     }
-    return current;
+
+    // More alias hops than there are symbols implies a cycle. Preserve the
+    // unresolved spelling, matching the previous visited-set fallback.
+    return *current;
 }
 
 bool SemanticAnalyzer::typesCompatible(const std::string& expected, const std::string& actual) const {
