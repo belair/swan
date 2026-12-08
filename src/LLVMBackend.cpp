@@ -8,6 +8,8 @@
 #include <llvm/Support/TargetSelect.h>
 #include <llvm/Support/CodeGen.h>
 #include <llvm/ADT/SmallVector.h>
+#include <llvm/ADT/StringMap.h>
+#include <utility>
 #if __has_include(<llvm/TargetParser/Triple.h>)
 #include <llvm/TargetParser/Triple.h>
 #else
@@ -24,6 +26,25 @@
 #include <llvm/Support/raw_ostream.h>
 
 namespace basicc::llvm_backend {
+
+namespace {
+std::pair<std::string, std::string> detectedHostTarget() {
+    llvm::StringMap<bool> hostFeatures;
+    if (!llvm::sys::getHostCPUFeatures(hostFeatures)) {
+        // A generic target is safer than assuming features from a CPU name
+        // when the runtime feature probe is unavailable.
+        return {"generic", ""};
+    }
+
+    std::string featureString;
+    for (const auto& feature : hostFeatures) {
+        if (!featureString.empty()) featureString += ",";
+        featureString += feature.getValue() ? "+" : "-";
+        featureString += feature.getKey().str();
+    }
+    return {llvm::sys::getHostCPUName().str(), std::move(featureString)};
+}
+} // namespace
 
 pipeline::StageResult Optimizer::run() {
     return pipeline::scaffolded("LLVM optimization requires a generated LLVM module");
@@ -68,13 +89,15 @@ pipeline::StageResult Optimizer::run(LLVMModuleResult& result, unsigned optimiza
         return stage;
     }
     llvm::TargetOptions targetOptions;
+    const auto hostTarget = targetTriple == llvm::sys::getDefaultTargetTriple()
+        ? detectedHostTarget()
+        : std::pair<std::string, std::string>{"generic", ""};
 #if LLVM_VERSION_MAJOR >= 21
     std::unique_ptr<llvm::TargetMachine> optimizationTarget(
         selectedTarget->createTargetMachine(
             llvm::Triple(targetTriple),
-            targetTriple == llvm::sys::getDefaultTargetTriple()
-                ? llvm::sys::getHostCPUName().str() : "generic",
-            "", targetOptions,
+            hostTarget.first,
+            hostTarget.second, targetOptions,
             std::nullopt, std::nullopt, llvm::CodeGenOptLevel::Default, false
         )
     );
@@ -212,6 +235,9 @@ pipeline::StageResult TargetCodeGenerator::run(
 
     llvm::TargetOptions options;
     const llvm::Triple targetTriple(triple);
+    const auto hostTarget = cpu.empty() && triple == llvm::sys::getDefaultTargetTriple()
+        ? detectedHostTarget()
+        : std::pair<std::string, std::string>{"generic", ""};
 // ELF objects must be position-independent because modern Linux toolchains
     // link PIE executables by default. Static relocations otherwise fail at the
     // final link step even though LLVM object emission itself succeeds.
@@ -223,11 +249,9 @@ pipeline::StageResult TargetCodeGenerator::run(
     std::unique_ptr<llvm::TargetMachine> targetMachine(
         target->createTargetMachine(
             targetTriple,
-            cpu.empty()
-                ? (triple == llvm::sys::getDefaultTargetTriple()
-                    ? llvm::sys::getHostCPUName().str() : "generic")
-                : cpu,
-            "", options, relocationModel, std::nullopt,
+            cpu.empty() ? hostTarget.first : cpu,
+            cpu.empty() ? hostTarget.second : "",
+            options, relocationModel, std::nullopt,
             llvm::CodeGenOptLevel::Default, false
         )
     );
@@ -239,11 +263,9 @@ pipeline::StageResult TargetCodeGenerator::run(
     std::unique_ptr<llvm::TargetMachine> targetMachine(
         target->createTargetMachine(
             triple,
-            cpu.empty()
-                ? (triple == llvm::sys::getDefaultTargetTriple()
-                    ? llvm::sys::getHostCPUName().str() : "generic")
-                : cpu,
-            "", options, relocationModel, std::nullopt,
+            cpu.empty() ? hostTarget.first : cpu,
+            cpu.empty() ? hostTarget.second : "",
+            options, relocationModel, std::nullopt,
             llvm::CodeGenOptLevel::Default, false
         )
     );
@@ -255,11 +277,9 @@ pipeline::StageResult TargetCodeGenerator::run(
     std::unique_ptr<llvm::TargetMachine> targetMachine(
         target->createTargetMachine(
             triple,
-            cpu.empty()
-                ? (triple == llvm::sys::getDefaultTargetTriple()
-                    ? llvm::sys::getHostCPUName().str() : "generic")
-                : cpu,
-            "", options, relocationModel,
+            cpu.empty() ? hostTarget.first : cpu,
+            cpu.empty() ? hostTarget.second : "",
+            options, relocationModel,
             llvm::CodeModel::Default, llvm::CodeGenOpt::Default
         )
     );
