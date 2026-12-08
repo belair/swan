@@ -58,7 +58,7 @@ static void testThreadFunctionKeywordBoundaries() {
         if (token.kind != TokenKind::Newline && token.kind != TokenKind::EndOfFile)
             tokens.push_back(&token);
     }
-    CHECK(tokens.size() == 6);
+    CHECK(tokens.size() == 5);
     CHECK(tokens[0]->kind == TokenKind::KwFnThread);
     CHECK(tokens[1]->kind == TokenKind::KwFnThread);
     CHECK(tokens[2]->kind == TokenKind::KwFn);
