@@ -50,9 +50,9 @@ jobs:
             end=$(date +%s%N)
             awk -v a="$start" -v b="$end" 'BEGIN { printf "%.6f\n", (b-a)/1000000000 }' > "build/quicksort-results/$name.compile_seconds"
           }
-          measure_compile swan ./build/swanc -O2 benchmarks/quicksort10.swan -o build/quicksort_swan
+          measure_compile swan ./build/swanc -O3 benchmarks/quicksort10.swan -o build/quicksort_swan
           ./build/swanc -O0 --emit-llvm benchmarks/quicksort10.swan -o build/quicksort10-debug.ll
-          measure_compile rust rustc --edition=2021 -C opt-level=2 -C codegen-units=1 benchmarks/quicksort10.rs -o build/quicksort_rust
+          measure_compile rust rustc --edition=2021 -C opt-level=3 -C codegen-units=1 benchmarks/quicksort10.rs -o build/quicksort_rust
           measure_compile go go build -trimpath -ldflags="-s -w" -o build/quicksort_go benchmarks/quicksort10.go
           measure_compile javascript node --check benchmarks/quicksort10.js
           measure_compile python python3 -m py_compile benchmarks/quicksort10.py
