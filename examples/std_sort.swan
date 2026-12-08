@@ -1,0 +1,17 @@
+from std import sort
+
+fn main() -> Int
+    var values Array<Int> = [91, 7, 42, 3, 88, 16, 55, 1, 73, 29]
+    sort(values)
+
+    var index Int = 1
+    while index < len(values)
+        if values[index - 1] > values[index]
+            return 1
+        index += 1
+
+    if values[0] != 1
+        return 2
+    if values[9] != 91
+        return 3
+    return 0
