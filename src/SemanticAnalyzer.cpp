@@ -549,9 +549,20 @@ void SemanticAnalyzer::analyzeExpression(const ast::Expr& expression) {
     }
     case K::Call:
         for (const auto& argument : expression.arguments) {
-            if (argument) analyzeExpression(*argument);
+            if (!argument) continue;
+            const bool deferredEmptyArray =
+                argument->kind == K::Array && argument->arguments.empty();
+            if (!deferredEmptyArray) analyzeExpression(*argument);
         }
         analyzeCall(expression);
+        // Empty arrays acquire their element type from the matching concrete
+        // parameter or aggregate field during analyzeCall. If no context was
+        // available, infer now so the usual explicit-type diagnostic remains.
+        for (const auto& argument : expression.arguments) {
+            if (argument && argument->kind == K::Array &&
+                argument->arguments.empty())
+                inferExpressionType(*argument);
+        }
         break;
     case K::Lambda:
         analyzeLambda(expression);
