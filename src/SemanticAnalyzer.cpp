@@ -336,6 +336,8 @@ const SemanticAnalyzer::Symbol* SemanticAnalyzer::lookup(const std::string& name
 
 void SemanticAnalyzer::predeclare(const ast::Stmt& statement) {
     using K = ast::Stmt::Kind;
+    if (statement.kind == K::Trait || statement.kind == K::Impl)
+        hasTraitDeclarations_ = true;
     std::string declarationName = statement.name;
     if (statement.kind == K::Function && statement.isOperator)
         declarationName += "#" + std::to_string(model_.symbols.size());
@@ -644,16 +646,30 @@ void SemanticAnalyzer::analyzeExpression(const ast::Expr& expression) {
 }
 
 std::string SemanticAnalyzer::canonicalType(const std::string& type) const {
-    std::string current = type;
-    std::unordered_set<std::string> visited;
-    while (!current.empty() && visited.insert(current).second) {
-        if (current == "Int" || current == "Integer") return "int";
-        if (current == "Float" || current == "Double") return "float";
-        if (current == "String" || current == "Str" || current == "str") return "string";
-        if (current == "Bool" || current == "Boolean") return "bool";
-        if (current == "Void") return "void";
-        if (isTupleType(current)) {
-            const auto elements = tupleTypeElements(current);
+    // Type canonicalization is called repeatedly while checking expressions.
+    // Follow aliases by reference and use the finite symbol count as a cycle
+    // bound instead of allocating and hashing a fresh visited set per call.
+    const auto nextAlias = [this](const std::string* name) -> const std::string* {
+        const auto* symbol = lookup(*name);
+        if (!symbol || symbol->kind != Symbol::Kind::Type ||
+            symbol->declaredType.empty()) return nullptr;
+        return &symbol->declaredType;
+    };
+
+    const std::string* current = &type;
+    for (std::size_t depth = 0; depth <= model_.symbols.size(); ++depth) {
+        const std::string& value = *current;
+        if (value.empty()) return value;
+        if (value == "Int" || value == "Integer") return "int";
+        if (value == "Float" || value == "Double") return "float";
+        if (value == "String" || value == "Str" || value == "str") return "string";
+        if (value == "Bool" || value == "Boolean") return "bool";
+        if (value == "Void") return "void";
+        if (value == "int" || value == "float" || value == "string" ||
+            value == "bool" || value == "void" || value == "null" ||
+            value == "optional" || value == "never") return value;
+        if (isTupleType(value)) {
+            const auto elements = tupleTypeElements(value);
             std::string tuple = "(";
             for (std::size_t i = 0; i < elements.size(); ++i) {
                 if (i) tuple += ",";
@@ -662,7 +678,7 @@ std::string SemanticAnalyzer::canonicalType(const std::string& type) const {
             return tuple + ")";
         }
         for (const std::string& container : {"Array", "Task", "Iterator"}) {
-            const auto arguments = genericTypeArguments(current, container);
+            const auto arguments = genericTypeArguments(value, container);
             if (!arguments.empty()) {
                 std::string normalized = container + "<";
                 for (std::size_t index = 0; index < arguments.size(); ++index) {
@@ -672,7 +688,7 @@ std::string SemanticAnalyzer::canonicalType(const std::string& type) const {
                 return normalized + ">";
             }
         }
-        const auto functionArguments = genericTypeArguments(current, "Function");
+        const auto functionArguments = genericTypeArguments(value, "Function");
         if (!functionArguments.empty()) {
             std::string result = "Function<";
             for (std::size_t index = 0; index < functionArguments.size(); ++index) {
@@ -681,16 +697,45 @@ std::string SemanticAnalyzer::canonicalType(const std::string& type) const {
             }
             return result + ">";
         }
-        const auto* symbol = lookup(current);
-        if (!symbol || symbol->kind != Symbol::Kind::Type ||
-            symbol->declaredType.empty()) return current;
-        current = symbol->declaredType;
+
+        const std::string* next = nextAlias(current);
+        if (!next) return value;
+        if (depth == model_.symbols.size()) {
+            // Only the exceptional cyclic-alias path pays for cycle-entry
+            // discovery. Compare names rather than string addresses because
+            // the first spelling may be owned by the caller.
+            const std::string* slow = &type;
+            const std::string* fast = &type;
+            do {
+                slow = nextAlias(slow);
+                fast = nextAlias(fast);
+                fast = fast ? nextAlias(fast) : nullptr;
+            } while (slow && fast && *slow != *fast);
+
+            if (slow && fast) {
+                slow = &type;
+                while (*slow != *fast) {
+                    slow = nextAlias(slow);
+                    fast = nextAlias(fast);
+                }
+                return *slow;
+            }
+            return value;
+        }
+        current = next;
     }
-    return current;
+
+    return *current;
 }
 
 bool SemanticAnalyzer::typesCompatible(const std::string& expected, const std::string& actual) const {
     if (expected.empty() || actual.empty() || actual == "never") return true;
+    const auto isCanonicalScalar = [](const std::string& value) {
+        return value == "int" || value == "float" || value == "string" ||
+               value == "bool" || value == "void";
+    };
+    if (isCanonicalScalar(expected) && isCanonicalScalar(actual))
+        return expected == actual || (expected == "float" && actual == "int");
     const auto isArray = [](const std::string& value) {
         return value.size() > 7 && value.compare(0, 6, "Array<") == 0 &&
                value.back() == '>';
@@ -2247,6 +2292,7 @@ AnalysisResult SemanticAnalyzer::analyze(const ast::Program& program) {
     currentReturnType_.clear();
     currentAggregateType_.clear();
     symbolsDeclared_ = 0;
+    hasTraitDeclarations_ = false;
     scopes_.push_back(Scope{});
     for (const auto& builtin : options_.builtins) {
         Symbol symbol;
@@ -2304,7 +2350,8 @@ AnalysisResult SemanticAnalyzer::analyze(const ast::Program& program) {
             self(self, statement->alternative);
         }
     };
-    collectTraits(collectTraits, program.statements);
+    if (hasTraitDeclarations_)
+        collectTraits(collectTraits, program.statements);
 
     // CMM is the sole language memory model. Allocation and lifetime-control
     // APIs are forbidden even when a program declares a function with that name.

@@ -4,7 +4,6 @@
 #include <string_view>
 #include <stdexcept>
 #include <string>
-#include <unordered_map>
 #include <utility>
 
 namespace basicc {
@@ -124,74 +123,85 @@ bool isUnicodeIdentifierContinue(std::uint32_t value) noexcept {
            (value >= 0xFF10 && value <= 0xFF19);
 }
 
-const std::unordered_map<std::string, TokenKind> keywords = {
-    {"fn", TokenKind::KwFn},
-    {"fn-thread", TokenKind::KwFnThread},
-    {"thread_fn", TokenKind::KwFnThread},
-    {"return", TokenKind::KwReturn},
-    {"let", TokenKind::KwLet},
-    {"var", TokenKind::KwVar},
-    {"const", TokenKind::KwConst},
-    {"extern", TokenKind::KwExtern},
-    {"if", TokenKind::KwIf},
-    {"else", TokenKind::KwElse},
-    {"while", TokenKind::KwWhile},
-    {"for", TokenKind::KwFor},
-    {"in", TokenKind::KwIn},
-    {"loop", TokenKind::KwLoop},
-    {"block", TokenKind::KwBlock},
-    {"self", TokenKind::KwSelf},
-    {"from", TokenKind::KwFrom},
-    {"guard", TokenKind::KwGuard},
-    {"match", TokenKind::KwMatch},
-    {"break", TokenKind::KwBreak},
-    {"continue", TokenKind::KwContinue},
-    {"null", TokenKind::KwNull},
-    {"true", TokenKind::KwTrue},
-    {"false", TokenKind::KwFalse},
-    {"none", TokenKind::KwFalse},
-    {"?", TokenKind::KwFalse},
-    {"upto", TokenKind::KwUpto},
-    {"import", TokenKind::KwImport},
-    {"export", TokenKind::KwExport},
-    {"struct", TokenKind::KwStruct},
-    {"enum", TokenKind::KwEnum},
-    {"type", TokenKind::KwType},
-    {"async", TokenKind::KwReserved},
-    {"await", TokenKind::KwReserved},
-    {"root", TokenKind::KwReserved},
-    {"class", TokenKind::KwReserved},
-    {"case", TokenKind::KwReserved},
-    {"as", TokenKind::KwReserved},
-    {"is", TokenKind::KwReserved},
-    {"pass", TokenKind::KwReserved},
-    {"try", TokenKind::KwReserved},
-    {"trait", TokenKind::KwReserved},
-    {"impl", TokenKind::KwReserved},
-    {"init", TokenKind::KwReserved},
-    {"throw", TokenKind::KwReserved},
-    {"rethrow", TokenKind::KwReserved},
-    {"catch", TokenKind::KwReserved},
-    {"then", TokenKind::KwReserved},
-    {"public", TokenKind::KwReserved},
-    {"private", TokenKind::KwReserved},
-    {"internal", TokenKind::KwReserved},
-    {"protected", TokenKind::KwReserved},
-    {"bool", TokenKind::KwReserved},
-    {"int", TokenKind::KwReserved},
-    {"float", TokenKind::KwReserved},
-    {"union", TokenKind::KwReserved},
-    {"switch", TokenKind::KwReserved},
-    {"operator", TokenKind::KwReserved},
-    {"static", TokenKind::KwReserved},
-    {"inline", TokenKind::KwReserved},
-    {"cast", TokenKind::KwReserved},
-    {"namespace", TokenKind::KwReserved},
-    {"not", TokenKind::KwReserved},
-    {"final", TokenKind::KwReserved},
-    {"pre", TokenKind::KwReserved},
-    {"post", TokenKind::KwReserved}
-};
+TokenKind keywordKind(std::string_view text) noexcept {
+    // FNV-1a hashes the view in place: unlike unordered_map<string>, this
+    // performs no temporary string construction or allocation. The equality
+    // guard also makes hash collisions harmless for non-keyword identifiers.
+    std::uint32_t hash = 2166136261u;
+    for (const unsigned char byte : text) {
+        hash ^= byte;
+        hash *= 16777619u;
+    }
+    switch (hash) {
+    case 973910158u: return text == "?" ? TokenKind::KwFalse : TokenKind::Identifier;
+    case 1579491469u: return text == "as" ? TokenKind::KwReserved : TokenKind::Identifier;
+    case 2717370895u: return text == "async" ? TokenKind::KwReserved : TokenKind::Identifier;
+    case 3691757453u: return text == "await" ? TokenKind::KwReserved : TokenKind::Identifier;
+    case 3943480674u: return text == "block" ? TokenKind::KwBlock : TokenKind::Identifier;
+    case 3365180733u: return text == "bool" ? TokenKind::KwReserved : TokenKind::Identifier;
+    case 3378807160u: return text == "break" ? TokenKind::KwBreak : TokenKind::Identifier;
+    case 2602907825u: return text == "case" ? TokenKind::KwReserved : TokenKind::Identifier;
+    case 2854572110u: return text == "cast" ? TokenKind::KwReserved : TokenKind::Identifier;
+    case 1116268876u: return text == "catch" ? TokenKind::KwReserved : TokenKind::Identifier;
+    case 2872970239u: return text == "class" ? TokenKind::KwReserved : TokenKind::Identifier;
+    case 1716507092u: return text == "const" ? TokenKind::KwConst : TokenKind::Identifier;
+    case 2977070660u: return text == "continue" ? TokenKind::KwContinue : TokenKind::Identifier;
+    case 3183434736u: return text == "else" ? TokenKind::KwElse : TokenKind::Identifier;
+    case 2171383808u: return text == "enum" ? TokenKind::KwEnum : TokenKind::Identifier;
+    case 4211608755u: return text == "export" ? TokenKind::KwExport : TokenKind::Identifier;
+    case 2424823223u: return text == "extern" ? TokenKind::KwExtern : TokenKind::Identifier;
+    case 184981848u: return text == "false" ? TokenKind::KwFalse : TokenKind::Identifier;
+    case 362463927u: return text == "final" ? TokenKind::KwReserved : TokenKind::Identifier;
+    case 2797886853u: return text == "float" ? TokenKind::KwReserved : TokenKind::Identifier;
+    case 1663232469u: return text == "fn" ? TokenKind::KwFn : TokenKind::Identifier;
+    case 2291886408u: return text == "fn-thread" ? TokenKind::KwFnThread : TokenKind::Identifier;
+    case 2901640080u: return text == "for" ? TokenKind::KwFor : TokenKind::Identifier;
+    case 2513272949u: return text == "from" ? TokenKind::KwFrom : TokenKind::Identifier;
+    case 735142254u: return text == "guard" ? TokenKind::KwGuard : TokenKind::Identifier;
+    case 959999494u: return text == "if" ? TokenKind::KwIf : TokenKind::Identifier;
+    case 2718217911u: return text == "impl" ? TokenKind::KwReserved : TokenKind::Identifier;
+    case 288002260u: return text == "import" ? TokenKind::KwImport : TokenKind::Identifier;
+    case 1094220446u: return text == "in" ? TokenKind::KwIn : TokenKind::Identifier;
+    case 380752755u: return text == "init" ? TokenKind::KwReserved : TokenKind::Identifier;
+    case 3268104244u: return text == "inline" ? TokenKind::KwReserved : TokenKind::Identifier;
+    case 2515107422u: return text == "int" ? TokenKind::KwReserved : TokenKind::Identifier;
+    case 2591649024u: return text == "internal" ? TokenKind::KwReserved : TokenKind::Identifier;
+    case 1312329493u: return text == "is" ? TokenKind::KwReserved : TokenKind::Identifier;
+    case 1349190650u: return text == "let" ? TokenKind::KwLet : TokenKind::Identifier;
+    case 3723446379u: return text == "loop" ? TokenKind::KwLoop : TokenKind::Identifier;
+    case 2116038550u: return text == "match" ? TokenKind::KwMatch : TokenKind::Identifier;
+    case 3402529440u: return text == "namespace" ? TokenKind::KwReserved : TokenKind::Identifier;
+    case 2913447899u: return text == "none" ? TokenKind::KwFalse : TokenKind::Identifier;
+    case 699505802u: return text == "not" ? TokenKind::KwReserved : TokenKind::Identifier;
+    case 1996966820u: return text == "null" ? TokenKind::KwNull : TokenKind::Identifier;
+    case 4225036029u: return text == "operator" ? TokenKind::KwReserved : TokenKind::Identifier;
+    case 2071622424u: return text == "pass" ? TokenKind::KwReserved : TokenKind::Identifier;
+    case 2313681479u: return text == "post" ? TokenKind::KwReserved : TokenKind::Identifier;
+    case 1249556454u: return text == "pre" ? TokenKind::KwReserved : TokenKind::Identifier;
+    case 1657474316u: return text == "private" ? TokenKind::KwReserved : TokenKind::Identifier;
+    case 508850813u: return text == "protected" ? TokenKind::KwReserved : TokenKind::Identifier;
+    case 3432027008u: return text == "public" ? TokenKind::KwReserved : TokenKind::Identifier;
+    case 2832448840u: return text == "rethrow" ? TokenKind::KwReserved : TokenKind::Identifier;
+    case 2246981567u: return text == "return" ? TokenKind::KwReturn : TokenKind::Identifier;
+    case 553455173u: return text == "root" ? TokenKind::KwReserved : TokenKind::Identifier;
+    case 1683726967u: return text == "self" ? TokenKind::KwSelf : TokenKind::Identifier;
+    case 3532702267u: return text == "static" ? TokenKind::KwReserved : TokenKind::Identifier;
+    case 2462236192u: return text == "struct" ? TokenKind::KwStruct : TokenKind::Identifier;
+    case 2480955249u: return text == "switch" ? TokenKind::KwReserved : TokenKind::Identifier;
+    case 3844270454u: return text == "then" ? TokenKind::KwReserved : TokenKind::Identifier;
+    case 3331365182u: return text == "thread_fn" ? TokenKind::KwFnThread : TokenKind::Identifier;
+    case 2054714927u: return text == "throw" ? TokenKind::KwReserved : TokenKind::Identifier;
+    case 1851088043u: return text == "trait" ? TokenKind::KwReserved : TokenKind::Identifier;
+    case 1303515621u: return text == "true" ? TokenKind::KwTrue : TokenKind::Identifier;
+    case 2887626766u: return text == "try" ? TokenKind::KwReserved : TokenKind::Identifier;
+    case 1361572173u: return text == "type" ? TokenKind::KwType : TokenKind::Identifier;
+    case 3688814324u: return text == "union" ? TokenKind::KwReserved : TokenKind::Identifier;
+    case 797823401u: return text == "upto" ? TokenKind::KwUpto : TokenKind::Identifier;
+    case 2317739966u: return text == "var" ? TokenKind::KwVar : TokenKind::Identifier;
+    case 231090382u: return text == "while" ? TokenKind::KwWhile : TokenKind::Identifier;
+    default: return TokenKind::Identifier;
+    }
+}
 }
 
 Lexer::Lexer(std::string source,std::string filename)
@@ -301,42 +311,53 @@ void Lexer::skipBlockComment() {
                      sourceBuffer().substr(start.offset, offset_ - start.offset));
     }
 }
-void Lexer::scanIdentifier(){
+void Lexer::scanIdentifier() {
     const auto start = location();
-    const auto begin = offset_;
-    while (!atEnd()) {
-        const unsigned char first = static_cast<unsigned char>(sourceBuffer()[offset_]);
-        // ASCII identifiers dominate source code. Avoid UTF-8 decoding and its
-        // validation branches for the common one-byte path.
+    const std::string& source = sourceBuffer();
+    const std::size_t begin = offset_;
+
+    // Identifiers are overwhelmingly ASCII. Scan that path with direct
+    // offset/column updates instead of repeatedly calling advance(), which
+    // performs an end check and resolves the owned/borrowed source on every
+    // byte. Keep the validated UTF-8 path for non-ASCII identifiers.
+    while (offset_ < source.size()) {
+        const unsigned char first = static_cast<unsigned char>(source[offset_]);
         if (first < 0x80) {
             if (!isIdentifierPart(static_cast<char>(first))) break;
-            advance();
+            ++offset_;
+            ++column_;
             continue;
         }
 
-        const auto scalar = decodeUtf8(sourceBuffer(), offset_);
+        const auto scalar = decodeUtf8(source, offset_);
         if (!scalar.valid || !isUnicodeIdentifierContinue(scalar.value)) break;
-        for (std::size_t i = 0; i < scalar.width; ++i) advance();
+        offset_ += scalar.width;
+        column_ += scalar.width;
     }
 
     constexpr std::size_t threadKeywordLength = 9;
-    if (sourceBuffer().compare(begin, threadKeywordLength, "fn-thread") == 0) {
+    if (source.compare(begin, threadKeywordLength, "fn-thread") == 0) {
         const std::size_t boundary = begin + threadKeywordLength;
-        const auto next = decodeUtf8(sourceBuffer(), boundary);
+        const auto next = decodeUtf8(source, boundary);
         const bool continuesIdentifier = next.valid &&
             (next.value < 0x80
                 ? isIdentifierPart(static_cast<char>(next.value))
                 : isUnicodeIdentifierContinue(next.value));
         if (!continuesIdentifier) {
-            while (offset_ < boundary) advance();
+            while (offset_ < boundary) {
+                ++offset_;
+                ++column_;
+            }
         }
     }
 
-    std::string text = sourceBuffer().substr(begin, offset_ - begin);
-    const auto found = keywords.find(text);
-    enqueue(found == keywords.end() ? TokenKind::Identifier : found->second,
-            std::move(text), start);
+    const std::string_view textView(source.data() + begin, offset_ - begin);
+    const TokenKind kind = keywordKind(textView);
+
+    // Materialize the token lexeme once, after classification.
+    enqueue(kind, source.substr(begin, offset_ - begin), start);
 }
+
 void Lexer::scanNumber(){
     const auto start = location();
     const auto begin = offset_;
