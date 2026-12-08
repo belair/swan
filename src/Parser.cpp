@@ -1626,6 +1626,20 @@ std::unique_ptr<E> Parser::primary() {
         return lambdaExpression();
     }
 
+    if (match(K::At) || match(K::Hash)) {
+        const T marker = previous();
+        if (!check(K::Identifier) && !check(K::KwReserved)) {
+            report("Expected a name after UI marker");
+            return nullptr;
+        }
+        const T name = advance();
+        auto node = std::make_unique<E>();
+        node->kind = E::Kind::Identifier;
+        node->location = marker.location;
+        node->value = name.lexeme;
+        return node;
+    }
+
     switch (token.kind) {
     case K::Identifier:
     case K::KwSelf:
