@@ -271,12 +271,12 @@ int main() {
     arrayRead.type = {ir::TypeKind::Int, "i64"};
     arrayRead.operands = {3, 4};
     arrayEntry.instructions.push_back(arrayRead);
-    addInteger(10, "0");
+    addInteger(14, "0");
     ir::Instruction heapSecondArrayRead;
     heapSecondArrayRead.opcode = ir::Opcode::GetIndex;
-    heapSecondArrayRead.result = 11;
+    heapSecondArrayRead.result = 15;
     heapSecondArrayRead.type = {ir::TypeKind::Int, "i64"};
-    heapSecondArrayRead.operands = {3, 10};
+    heapSecondArrayRead.operands = {3, 14};
     arrayEntry.instructions.push_back(heapSecondArrayRead);
     addInteger(6, "30");
     ir::Instruction arrayWrite;
