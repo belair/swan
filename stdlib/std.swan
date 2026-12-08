@@ -11,3 +11,47 @@ fn assert(condition Bool)
 
 fn panic(message String)
     abort(message)
+
+# In-place heapsort for integer arrays. The heap gives O(n log n) worst-case
+# behavior without recursion or auxiliary allocations.
+fn sort(values Array<Int>)
+    let length Int = len(values)
+
+    var start Int = length / 2
+    start -= 1
+    while start >= 0
+        var root Int = start
+        while root * 2 + 1 < length
+            var child Int = root * 2 + 1
+            if child + 1 < length
+                if values[child] < values[child + 1]
+                    child += 1
+            if values[root] < values[child]
+                let temporary Int = values[root]
+                values[root] = values[child]
+                values[child] = temporary
+                root = child
+            else
+                root = length
+        start -= 1
+
+    var end Int = length - 1
+    while end > 0
+        let temporary Int = values[0]
+        values[0] = values[end]
+        values[end] = temporary
+
+        var root Int = 0
+        while root * 2 + 1 < end
+            var child Int = root * 2 + 1
+            if child + 1 < end
+                if values[child] < values[child + 1]
+                    child += 1
+            if values[root] < values[child]
+                let item Int = values[root]
+                values[root] = values[child]
+                values[child] = item
+                root = child
+            else
+                root = end
+        end -= 1
