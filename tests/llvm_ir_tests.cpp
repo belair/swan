@@ -340,8 +340,16 @@ int main() {
     stackArrayRead.type = {ir::TypeKind::Int, "i64"};
     stackArrayRead.operands = {3, 4};
     stackArrayEntry.instructions.push_back(stackArrayRead);
+    // The same array/index pair in one basic block must reuse the dominating
+    // checked address instead of emitting a second bounds-check branch.
+    ir::Instruction repeatedStackArrayRead;
+    repeatedStackArrayRead.opcode = ir::Opcode::GetIndex;
+    repeatedStackArrayRead.result = 6;
+    repeatedStackArrayRead.type = {ir::TypeKind::Int, "i64"};
+    repeatedStackArrayRead.operands = {3, 4};
+    stackArrayEntry.instructions.push_back(repeatedStackArrayRead);
     stackArrayEntry.terminator.kind = ir::Terminator::Kind::Return;
-    stackArrayEntry.terminator.value = 5;
+    stackArrayEntry.terminator.value = 6;
     stackArrayFunction.blocks.push_back(stackArrayEntry);
     stackArraySource.functions.push_back(stackArrayFunction);
     auto stackArrayGenerated = llvm_backend::IRGenerator{}.generate(stackArraySource);
@@ -360,6 +368,11 @@ int main() {
             allocation->getName() == "array.stack.elements";
     }
     assert(!hasStackArrayHeader && hasStackArrayElements);
+    std::size_t stackArrayBoundsFailureBlocks = 0;
+    for (const auto& block : *stackArrayLLVMFunction)
+        if (block.getName() == "stack.array.bounds.failure")
+            ++stackArrayBoundsFailureBlocks;
+    assert(stackArrayBoundsFailureBlocks == 1);
 
     // CMM may surround a local array move with ownership bookkeeping. Those
     // calls are removed only when every alias is proven local and nonescaping.
