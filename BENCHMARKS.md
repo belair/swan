@@ -158,26 +158,26 @@ compilations.
 
 - Baseline: main commit `a6e20b442fa87f97c6f173090a64af9438690e24`,
   [CI run 47995946723](https://github.com/belair/swan/actions/runs/47995946723).
-- Candidate: commit `7a54e6be0dde9c7a529ec3d38c9f6f3020682abe`,
-  [CI run 48004190893](https://github.com/belair/swan/actions/runs/48004190893).
+- Candidate: commit `2a6bf2be62064922746469bad9d3c1380933e3bf`,
+  [CI run 48004448624](https://github.com/belair/swan/actions/runs/48004448624).
 - Both runs uploaded the `swan-benchmark-results` artifact. The candidate
   includes allocation-free keyword hash dispatch, the ASCII identifier fast
-  path, allocation-free type-alias canonicalization, and scalar type-check
-  fast paths. The later trait-discovery traversal optimization is not included
-  in these measurements.
+  path, allocation-free type-alias canonicalization, scalar type-check
+  fast paths, and skipping trait-discovery traversal when no traits or impls
+  are declared.
 
 Across all 18 workload/scale pairs, the arithmetic mean of median compile
-time fell from **112.829 ms** to **96.192 ms** (**14.7% lower**), corresponding
-to a **1.166x geometric mean speedup**. The scale-384 results were:
+time fell from **112.829 ms** to **65.878 ms** (**41.6% lower**), corresponding
+to a **1.514x geometric mean speedup**. The scale-384 results were:
 
 | Workload | Baseline median (ms) | Candidate median (ms) | Reduction |
 | --- | ---: | ---: | ---: |
-| calc | 386.090 | 344.586 | 10.75% |
-| graph | 453.878 | 403.575 | 11.08% |
-| push | 293.294 | 259.833 | 11.41% |
-| respond | 203.829 | 155.293 | 23.81% |
-| strlist | 259.283 | 206.753 | 20.26% |
-| sum | 173.880 | 134.695 | 22.54% |
+| calc | 386.090 | 231.659 | 40.00% |
+| graph | 453.878 | 261.180 | 42.46% |
+| push | 293.294 | 158.027 | 46.12% |
+| respond | 203.829 | 116.106 | 43.04% |
+| strlist | 259.283 | 138.120 | 46.73% |
+| sum | 173.880 | 99.257 | 42.92% |
 
 This is a single before/after CI comparison, not a controlled multi-run
 statistical study. Treat the percentages as an initial measured result and
