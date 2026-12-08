@@ -290,14 +290,24 @@ CompilationResult Compiler::compile(
     }
 
     std::unordered_map<std::string, std::string> moduleAliases;
+    std::unordered_map<std::string, std::unordered_set<std::string>> moduleSelections;
+    std::unordered_set<std::string> wholeModuleImports;
     for (const auto& loaded : loadedModules) {
         for (const auto& statement : loaded.program.statements) {
             if (!statement || statement->kind != ast::Stmt::Kind::Import) continue;
             const std::string importedName = normalizeImportName(statement->name);
+            if (statement->parameters.empty()) {
+                wholeModuleImports.insert(importedName);
+            } else {
+                auto& selected = moduleSelections[importedName];
+                for (const auto& name : statement->parameters)
+                    selected.insert(name);
+            }
             const std::string alias = statement->annotation.empty()
                 ? importedName : statement->annotation;
             const auto inserted = moduleAliases.emplace(importedName, alias);
-            if (!inserted.second && inserted.first->second != alias) {
+            if (!inserted.second && inserted.first->second != alias &&
+                statement->parameters.empty()) {
                 result.diagnostics.push_back({
                     CompilationStage::ModuleResolution, loaded.filename,
                     "Module '" + importedName + "' is imported with conflicting aliases",
@@ -332,6 +342,27 @@ CompilationResult Compiler::compile(
             continue;
         }
 
+        const auto selectedModule = moduleSelections.find(loaded.name);
+        if (selectedModule != moduleSelections.end() &&
+            wholeModuleImports.count(loaded.name) == 0) {
+            std::unordered_set<std::string> found;
+            for (auto& statement : loaded.program.statements) {
+                if (!statement || statement->kind == ast::Stmt::Kind::Import) continue;
+                if (selectedModule->second.count(statement->name) == 0) continue;
+                found.insert(statement->name);
+                combinedProgram.statements.push_back(std::move(statement));
+            }
+            for (const auto& selectedName : selectedModule->second) {
+                if (found.count(selectedName) != 0) continue;
+                result.diagnostics.push_back({
+                    CompilationStage::ModuleResolution, loaded.filename,
+                    "Module '" + loaded.name + "' does not export '" + selectedName + "'",
+                    {}
+                });
+            }
+            continue;
+        }
+
         auto moduleNamespace = std::make_unique<ast::Stmt>();
         moduleNamespace->kind = ast::Stmt::Kind::Namespace;
         const auto alias = moduleAliases.find(loaded.name);
@@ -345,6 +376,8 @@ CompilationResult Compiler::compile(
         }
         combinedProgram.statements.push_back(std::move(moduleNamespace));
     }
+
+    if (!result.diagnostics.empty()) return result;
 
     // Keep a validated, source-oriented HIR artifact for subsequent typed
     // lowering passes while the existing backend continues consuming IR.
