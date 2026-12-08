@@ -27,11 +27,12 @@ def quicksort(a, lo, hi):
 deadline = time.perf_counter() + 10.0
 count = checksum = 0
 while time.perf_counter() < deadline:
-    values = SOURCE.copy()
-    quicksort(values, 0, len(values) - 1)
-    if values != sorted(SOURCE):
-        raise SystemExit("validation failed")
-    checksum += values[0] + values[-1]
-    count += 1
+    for _ in range(1024):
+        values = SOURCE.copy()
+        quicksort(values, 0, len(values) - 1)
+        if values != sorted(SOURCE):
+            raise SystemExit("validation failed")
+        checksum += values[0] + values[-1]
+        count += 1
 print(f"sorts={count}")
 print(f"checksum={checksum}")
