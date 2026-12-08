@@ -437,11 +437,15 @@ void EscapeAnalysis::run(const mir::Module& module, AnalysisResult& result) {
                             directCallee && argumentIndex < directCallee->arguments.size()
                                 ? directCallee->local(directCallee->arguments[argumentIndex])
                                 : nullptr;
+                        const auto* argumentDeclaration = function.local(statement.operands[i]);
+                        const bool nonEscapingArrayBuiltin =
+                            statement.operation == "len" && argumentDeclaration &&
+                            resolvedType(module, *argumentDeclaration).kind == ir::TypeKind::Array;
                         const bool knownArrayParameter =
                             directCallee && !directCallee->external && !directCallee->isAsync &&
                             calleeParameter &&
                             resolvedType(module, *calleeParameter).kind == ir::TypeKind::Array;
-                        if (knownArrayParameter ||
+                        if (knownArrayParameter || nonEscapingArrayBuiltin ||
                             (selfRecursive && isBorrowedArrayArgument(statement.operands[i])))
                             continue;
                         escapeValue(i, EscapeKind::UnknownCall);
