@@ -9,6 +9,7 @@ on:
       - "runtime/src/memory.cpp"
       - "runtime/Runtime.cpp"
       - "src/LLVMIR.cpp"
+      - "src/LLVMBackend.cpp"
       - "src/IR.cpp"
       - "src/CMMAnalysis.cpp"
       - "src/CMMOperations.cpp"
