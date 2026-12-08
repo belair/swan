@@ -8,15 +8,17 @@ fn main() -> int
 
     while __swan_monotonic_time_ns() - start < 10000000000
         var values Array<Int> = [91, 7, 42, 3, 88, 16, 55, 1, 73, 29]
-        var low_stack Array<Int> = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
-        var high_stack Array<Int> = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        // Pack each [low, high] range into one integer. Bounds are 0..9,
+        // so four bits per endpoint are sufficient and one stack access
+        // replaces the two parallel low/high stack accesses.
+        var range_stack Array<Int> = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
         var top int = 0
-        low_stack[0] = 0
-        high_stack[0] = 9
+        range_stack[0] = 9
 
         while top >= 0
-            var low int = low_stack[top]
-            var high int = high_stack[top]
+            let packed_range int = range_stack[top]
+            var low int = packed_range / 16
+            var high int = packed_range % 16
             top -= 1
 
             var i int = low
@@ -37,12 +39,10 @@ fn main() -> int
 
             if low < j
                 top += 1
-                low_stack[top] = low
-                high_stack[top] = j
+                range_stack[top] = low * 16 + j
             if i < high
                 top += 1
-                low_stack[top] = i
-                high_stack[top] = high
+                range_stack[top] = i * 16 + high
 
         var index int = 1
         var valid int = 1
