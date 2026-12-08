@@ -49,7 +49,7 @@ static void testSwanKeywords() {
 }
 
 static void testThreadFunctionKeywordBoundaries() {
-    basicc::Lexer lexer("fn-thread thread_fn fn-threaded\\n");
+    basicc::Lexer lexer("fn-thread thread_fn fn-threaded\n");
     const auto result = lexer.tokenize();
     CHECK(result.ok());
 
