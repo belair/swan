@@ -244,8 +244,8 @@ bool Lexer::startsComment() const noexcept {
                 sourceBuffer().compare(offset_ + 1, directive.size(), directive) != 0)
                 continue;
             const std::size_t boundary = offset_ + length;
-            if (boundary == sourceBuffer().size() ||
-                !isIdentifierPart(sourceBuffer()[boundary])) return false;
+            if (boundary < sourceBuffer().size() &&
+                sourceBuffer()[boundary] == '(') return false;
         }
         return true;
     }
