@@ -5,8 +5,7 @@
 Import the algorithm namespaces:
 
 ```swan
-from std import sort
-from std import search
+from std import sort, search
 
 var values Array<Int> = [9, 2, 7, 1, 5]
 sort.heap(values)
