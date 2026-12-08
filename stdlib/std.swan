@@ -15,6 +15,7 @@ fn panic(message String)
 # Sorting algorithms. All sort functions mutate their input in place.
 namespace sort
     fn heap(values Array<Int>) -> Void
+        log("heap entered")
         let length Int = len(values)
         var start Int = length // 2
         start -= 1
@@ -327,10 +328,13 @@ namespace sort
 
     # General-purpose default: insertion sort for tiny arrays, heapsort otherwise.
     fn auto(values Array<Int>) -> Void
+        log("auto entered")
         if len(values) <= 16
             insertion(values)
         else
+            log("auto before nested heap")
             heap(values)
+            log("auto after nested heap")
 
     fn quick(values Array<Int>) -> Void
         quick_range(values, 0, len(values) - 1)
