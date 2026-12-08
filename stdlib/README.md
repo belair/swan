@@ -41,7 +41,7 @@ production use. `sort.auto` uses insertion sort for arrays of up to 16 elements 
 
 Import declarative UI components and modifiers from SwanUI:
 
-    from swanui import text, button, vstack, padding, background
+    from swanui import View, State, Binding, ObservedObject, Environment, Query, Bindable, Event, makeView, text, button, list, navigationstack, scrollview, textfield, menu, canvas, padding, frame, imageid, background, font, color, animation, sheet, state, binding, observedobject, environment, query, bindable, event, vstack, hstack, grid, geometryreader, layout, circle, path, lineargradient, view, tap, drag, magnify, hold
 
     fn main()
         let content = vstack([text("Hello"), button("Continue")])
