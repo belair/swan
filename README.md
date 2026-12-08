@@ -147,3 +147,4 @@ updated when the CMake project links the supported LLVM components.
 - [LLVM backend architecture](docs/LLVM_BACKEND_DESIGN.md)
 - [Intermediate representation](docs/IR.md)
 - [Performance benchmarks](BENCHMARKS.md)
+- [SwanUI declarative UI library](stdlib/SWANUI.md)
