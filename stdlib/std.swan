@@ -139,6 +139,13 @@ namespace sort
                 index += 1
             gap //= 2
 
+    # General-purpose default: insertion sort for tiny arrays, heapsort otherwise.
+    fn auto(values Array<Int>)
+        if len(values) <= 16
+            insertion(values)
+        else
+            heap(values)
+
     fn quick(values Array<Int>)
         quick_range(values, 0, len(values) - 1)
 
