@@ -14,7 +14,7 @@ let index Int = search.binary(values, 7)
 ```
 
 All `sort.*` functions mutate the supplied array in place and return no
-value. They require element types that implement `Comparable`.
+value. The current implementation accepts `Array<Int>`; generic Comparable support is not yet implemented.
 
 | Function | Algorithm | Complexity / behavior |
 |---|---|---|
@@ -25,11 +25,10 @@ value. They require element types that implement `Comparable`.
 | `sort.selection` | Selection sort | O(n²); at most O(n) swaps |
 | `sort.comb` | Comb sort | O(n²) worst case; often improves on bubble sort |
 | `sort.shell` | Shell sort | Gap-based insertion sort; complexity depends on gap sequence |
+| `sort.auto` | Adaptive dispatch | Insertion sort for up to 16 elements; heapsort otherwise |
 
 `search.binary(values, target)` returns the matching index or `-1`. The
 array must already be sorted using the same ordering.
 
 Educational algorithms such as bubble, selection, and comb are provided for
-explicit use; they are not selected automatically. A future `sort.auto`
-entry point can choose an algorithm based on input characteristics once the
-runtime has the required allocation and type capabilities.
+explicit use; they are not selected automatically. The current `sort.auto` uses insertion sort for arrays of up to 16 elements and heapsort otherwise. It does not yet inspect element distribution or runtime type metadata.
