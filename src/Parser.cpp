@@ -295,8 +295,8 @@ std::unique_ptr<S> Parser::declaration() {
         return function;
     }
 
-    if (check(K::KwReserved) && peek().lexeme == "from") {
-        const T& fromToken = advance();
+    if (match(K::KwFrom)) {
+        const T& fromToken = previous();
         auto node = std::make_unique<S>();
         node->kind = S::Kind::Import;
         node->location = fromToken.location;
