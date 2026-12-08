@@ -60,7 +60,7 @@ llvm::Value* bin(llvm::IRBuilder<>& b,const std::string& op,llvm::Value* x,llvm:
  bool f=x->getType()->isFloatingPointTy();
  bool integer=x->getType()->isIntegerTy()&&!x->getType()->isIntegerTy(1);
  bool boolean=x->getType()->isIntegerTy(1);
- const bool arithmetic=op=="+"||op=="-"||op=="*"||op=="/"||op=="%";
+ const bool arithmetic=op=="+"||op=="-"||op=="*"||op=="/"||op=="//"||op=="%";
  const bool shift=op=="<<"||op==">>"||op==">>>";
  const bool logical=op=="&&"||op=="and"||op=="||"||op=="or"||op=="^^";
  const bool ordering=op=="<"||op=="<="||op==">"||op==">=";
@@ -76,6 +76,7 @@ llvm::Value* bin(llvm::IRBuilder<>& b,const std::string& op,llvm::Value* x,llvm:
  if(op=="-")return f?b.CreateFSub(x,y):b.CreateSub(x,y);
  if(op=="*")return f?b.CreateFMul(x,y):b.CreateMul(x,y);
  if(op=="/")return f?b.CreateFDiv(x,y):b.CreateSDiv(x,y);
+ if(op=="//")return b.CreateSDiv(x,y);
  if(op=="%")return f?b.CreateFRem(x,y):b.CreateSRem(x,y);
  if(op=="<<")return b.CreateShl(x,y);
  if(op==">>")return b.CreateAShr(x,y);
