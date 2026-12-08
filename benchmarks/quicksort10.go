@@ -30,13 +30,15 @@ func main() {
 	deadline := time.Now().Add(10 * time.Second)
 	count, checksum := uint64(0), 0
 	for time.Now().Before(deadline) {
-		values := source
-		quicksort(&values, 0, len(values)-1)
-		for i := 1; i < len(values); i++ {
-			if values[i-1] > values[i] { panic("validation failed") }
+		for batch := 0; batch < 1024; batch++ {
+			values := source
+			quicksort(&values, 0, len(values)-1)
+			for i := 1; i < len(values); i++ {
+				if values[i-1] > values[i] { panic("validation failed") }
+			}
+			checksum += values[0] + values[len(values)-1]
+			count++
 		}
-		checksum += values[0] + values[len(values)-1]
-		count++
 	}
 	fmt.Printf("sorts=%d\nchecksum=%d\n", count, checksum)
 }
