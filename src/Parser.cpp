@@ -167,6 +167,7 @@ void Parser::synchronize() {
         case K::KwLoop:
         case K::KwReturn:
         case K::KwImport:
+        case K::KwFrom:
         case K::KwExport:
         case K::KwType:
         case K::KwStruct:
