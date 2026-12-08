@@ -184,6 +184,13 @@ namespace sort
             if values[index] > maximum
                 maximum = values[index]
             index += 1
+        # Avoid pathological ranges and signed subtraction overflow.
+        if minimum < 0
+            heap(values)
+            return
+        if maximum - minimum > 4096
+            heap(values)
+            return
         var output Int = 0
         var key Int = minimum
         var finished Bool = false
