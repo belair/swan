@@ -31,7 +31,8 @@ while time.perf_counter() < deadline:
         values = SOURCE.copy()
         quicksort(values, 0, len(values) - 1)
         previous = values[0]
-        for current in values[1:]:
+        for index in range(1, len(values)):
+            current = values[index]
             if previous > current:
                 raise SystemExit("validation failed")
             previous = current
