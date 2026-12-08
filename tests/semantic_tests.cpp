@@ -122,6 +122,14 @@ int main() {
         "    age int\n"
         "let user User = User(\"Ada\", 37)\n");
     assert(structConstruction.ok());
+    auto emptyArrayContext = analyze(
+        "struct Container\n"
+        "    values Array<Int>\n"
+        "fn consume(values Array<Int>) -> void\n"
+        "    pass\n"
+        "let container Container = Container([])\n"
+        "consume([])\n");
+    assert(emptyArrayContext.ok());
     auto structConstructionMismatch = analyze(
         "struct User\n"
         "    name String\n"
