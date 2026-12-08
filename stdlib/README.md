@@ -26,7 +26,7 @@ value. The current implementation accepts `Array<Int>` with signed 64-bit intege
 | `sort.comb` | Comb sort | O(n²) worst case; often improves on bubble sort |
 | `sort.shell` | Shell sort | Gap-based insertion sort; complexity depends on gap sequence |
 | `sort.merge` | In-place merge sort | O(n²) worst-case due to allocation-free rotation merge; O(1) auxiliary storage |
-| `sort.counting` | Counting sort | O(n × key-range); O(1) auxiliary storage; best for narrow integer ranges |
+| `sort.counting` | Counting sort | O(n × key-range) for nonnegative ranges up to 4096; falls back to heapsort otherwise |
 | `sort.radix` | Binary MSD radix sort | 64 bit passes for signed 64-bit integers; in-place partitioning |
 | `sort.auto` | Adaptive dispatch | Insertion sort for up to 16 elements; heapsort otherwise |
 
@@ -34,4 +34,4 @@ value. The current implementation accepts `Array<Int>` with signed 64-bit intege
 array must already be sorted using the same ordering.
 
 Educational algorithms such as bubble, selection, and comb are provided for
-explicit use; they are not selected automatically. `sort.auto` uses insertion sort for arrays of up to 16 elements and heapsort otherwise. It does not yet inspect element distribution or runtime type metadata. `sort.counting` is intended only for a narrow key range; its allocation-free implementation scans the input once per key. `sort.merge` favors bounded memory over asymptotic merge speed and is not a high-performance merge sort.
+explicit use; they are not selected automatically. `sort.auto` uses insertion sort for arrays of up to 16 elements and heapsort otherwise. It does not yet inspect element distribution or runtime type metadata. `sort.counting` uses counting only for nonnegative keys with a range of at most 4096; it falls back to heapsort for negative keys or wider ranges to avoid overflow and pathological runtimes. `sort.merge` favors bounded memory over asymptotic merge speed and is not a high-performance merge sort.
