@@ -250,11 +250,29 @@ namespace sort
         quick_range(values, 0, len(values) - 1)
 
     fn quick_range(values Array<Int>, low Int, high Int)
-        if low < high
-            let pivot Int = values[high]
-            var boundary Int = low - 1
-            var cursor Int = low
-            while cursor < high
+        var rangeLow Int = low
+        var rangeHigh Int = high
+        while rangeLow < rangeHigh
+            let middle Int = rangeLow + (rangeHigh - rangeLow) // 2
+            if values[middle] < values[rangeLow]
+                let temporary Int = values[middle]
+                values[middle] = values[rangeLow]
+                values[rangeLow] = temporary
+            if values[rangeHigh] < values[rangeLow]
+                let temporary Int = values[rangeHigh]
+                values[rangeHigh] = values[rangeLow]
+                values[rangeLow] = temporary
+            if values[rangeHigh] < values[middle]
+                let temporary Int = values[rangeHigh]
+                values[rangeHigh] = values[middle]
+                values[middle] = temporary
+            let pivotMove Int = values[middle]
+            values[middle] = values[rangeHigh]
+            values[rangeHigh] = pivotMove
+            let pivot Int = values[rangeHigh]
+            var boundary Int = rangeLow - 1
+            var cursor Int = rangeLow
+            while cursor < rangeHigh
                 if values[cursor] <= pivot
                     boundary += 1
                     let temporary Int = values[boundary]
@@ -263,12 +281,17 @@ namespace sort
                 cursor += 1
             let pivotIndex Int = boundary + 1
             let temporary Int = values[pivotIndex]
-            values[pivotIndex] = values[high]
-            values[high] = temporary
-            if pivotIndex > low
-                quick_range(values, low, pivotIndex - 1)
-            if pivotIndex < high
-                quick_range(values, pivotIndex + 1, high)
+            values[pivotIndex] = values[rangeHigh]
+            values[rangeHigh] = temporary
+            # Recurse only into the smaller side to bound stack depth.
+            if pivotIndex - rangeLow < rangeHigh - pivotIndex
+                if pivotIndex > rangeLow
+                    quick_range(values, rangeLow, pivotIndex - 1)
+                rangeLow = pivotIndex + 1
+            else
+                if pivotIndex < rangeHigh
+                    quick_range(values, pivotIndex + 1, rangeHigh)
+                rangeHigh = pivotIndex - 1
 
 # Searching algorithms. Binary search requires an already sorted array.
 namespace search
