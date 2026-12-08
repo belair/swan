@@ -23,6 +23,8 @@ fn main() -> Int
     log("before direct heap19")
     sort.heap(automaticValues)
     log("after direct heap19")
+    if !is_sorted(automaticValues)
+        return 22
     log("before auto")
     sort.auto(automaticValues)
     if !is_sorted(automaticValues)
