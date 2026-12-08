@@ -420,8 +420,29 @@ void EscapeAnalysis::run(const mir::Module& module, AnalysisResult& result) {
                     }
                     const std::size_t firstArgument =
                         statement.sourceOpcode == ir::Opcode::IndirectCall ? 1 : 0;
+                    const mir::Function* directCallee = nullptr;
+                    if (statement.sourceOpcode == ir::Opcode::Call && !statement.operation.empty()) {
+                        for (const auto& candidate : module.functions) {
+                            if (candidate.name != statement.operation) continue;
+                            if (directCallee) {
+                                directCallee = nullptr;
+                                break;
+                            }
+                            directCallee = &candidate;
+                        }
+                    }
                     for (std::size_t i = firstArgument; i < statement.operands.size(); ++i) {
-                        if (selfRecursive && isBorrowedArrayArgument(statement.operands[i]))
+                        const std::size_t argumentIndex = i - firstArgument;
+                        const auto* calleeParameter =
+                            directCallee && argumentIndex < directCallee->arguments.size()
+                                ? directCallee->local(directCallee->arguments[argumentIndex])
+                                : nullptr;
+                        const bool knownArrayParameter =
+                            directCallee && !directCallee->external && !directCallee->isAsync &&
+                            calleeParameter &&
+                            resolvedType(module, *calleeParameter).kind == ir::TypeKind::Array;
+                        if (knownArrayParameter ||
+                            (selfRecursive && isBorrowedArrayArgument(statement.operands[i])))
                             continue;
                         escapeValue(i, EscapeKind::UnknownCall);
                     }
@@ -434,8 +455,27 @@ void EscapeAnalysis::run(const mir::Module& module, AnalysisResult& result) {
             if (block.terminator.kind == mir::TerminatorKind::Call) {
                 const bool selfRecursive = !function.isAsync &&
                     block.terminator.callee == function.name;
-                for (auto argument : block.terminator.callArguments) {
-                    if (selfRecursive && isBorrowedArrayArgument(argument)) continue;
+                const mir::Function* directCallee = nullptr;
+                for (const auto& candidate : module.functions) {
+                    if (candidate.name != block.terminator.callee) continue;
+                    if (directCallee) {
+                        directCallee = nullptr;
+                        break;
+                    }
+                    directCallee = &candidate;
+                }
+                for (std::size_t i = 0; i < block.terminator.callArguments.size(); ++i) {
+                    const auto argument = block.terminator.callArguments[i];
+                    const auto* calleeParameter =
+                        directCallee && i < directCallee->arguments.size()
+                            ? directCallee->local(directCallee->arguments[i])
+                            : nullptr;
+                    const bool knownArrayParameter =
+                        directCallee && !directCallee->external && !directCallee->isAsync &&
+                        calleeParameter &&
+                        resolvedType(module, *calleeParameter).kind == ir::TypeKind::Array;
+                    if (knownArrayParameter ||
+                        (selfRecursive && isBorrowedArrayArgument(argument))) continue;
                     if (auto* item = findFacts(facts, argument))
                         promoteEscape(*item, EscapeKind::UnknownCall);
                 }
@@ -479,6 +519,74 @@ void EscapeAnalysis::run(const mir::Module& module, AnalysisResult& result) {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    // Propagate array-parameter escapes across known direct calls. Calls to a
+    // synchronous function whose matching Array parameter is proven nonescaping
+    // are borrows; if that callee later proves to escape the parameter, promote
+    // the caller's argument and iterate until the call graph reaches a fixed point.
+    bool callEscapeChanged = true;
+    while (callEscapeChanged) {
+        callEscapeChanged = false;
+        for (std::size_t callerIndex = 0;
+             callerIndex < module.functions.size() && callerIndex < result.functions.size();
+             ++callerIndex) {
+            const auto& caller = module.functions[callerIndex];
+            auto& callerFacts = result.functions[callerIndex];
+            auto propagateArrayArgument = [&](const std::string& calleeName,
+                                              const std::vector<mir::LocalId>& arguments) {
+                const mir::Function* callee = nullptr;
+                std::size_t calleeIndex = module.functions.size();
+                for (std::size_t candidateIndex = 0;
+                     candidateIndex < module.functions.size(); ++candidateIndex) {
+                    if (module.functions[candidateIndex].name != calleeName) continue;
+                    if (callee) {
+                        callee = nullptr;
+                        calleeIndex = module.functions.size();
+                        break;
+                    }
+                    callee = &module.functions[candidateIndex];
+                    calleeIndex = candidateIndex;
+                }
+                if (!callee || callee->external || callee->isAsync ||
+                    calleeIndex >= result.functions.size()) return;
+                const std::size_t count = std::min(arguments.size(), callee->arguments.size());
+                for (std::size_t i = 0; i < count; ++i) {
+                    const auto* parameter = callee->local(callee->arguments[i]);
+                    if (!parameter ||
+                        resolvedType(module, *parameter).kind != ir::TypeKind::Array) continue;
+                    const auto* parameterFacts =
+                        findFacts(result.functions[calleeIndex], callee->arguments[i]);
+                    if (!parameterFacts || parameterFacts->escape == EscapeKind::None) continue;
+                    const auto argument = arguments[i];
+                    auto promoteCaller = [&](mir::LocalId local) {
+                        auto* item = findFacts(callerFacts, local);
+                        if (!item) return;
+                        const auto previous = item->escape;
+                        promoteEscape(*item, parameterFacts->escape);
+                        callEscapeChanged = callEscapeChanged || previous != item->escape;
+                    };
+                    promoteCaller(argument);
+                    const auto* declaration = caller.local(argument);
+                    if (declaration && declaration->symbol != ir::InvalidSymbol) {
+                        for (auto callerArgument : caller.arguments) {
+                            const auto* callerParameter = caller.local(callerArgument);
+                            if (callerParameter && callerParameter->symbol == declaration->symbol)
+                                promoteCaller(callerArgument);
+                        }
+                    }
+                }
+            };
+            for (const auto& block : caller.blocks) {
+                for (const auto& statement : block.statements) {
+                    if (statement.sourceOpcode == ir::Opcode::Call)
+                        propagateArrayArgument(statement.operation, statement.operands);
+                }
+                if (block.terminator.kind == mir::TerminatorKind::Call)
+                    propagateArrayArgument(block.terminator.callee,
+                                           block.terminator.callArguments);
             }
         }
     }
