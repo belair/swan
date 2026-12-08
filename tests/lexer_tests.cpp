@@ -48,6 +48,25 @@ static void testSwanKeywords() {
     }
 }
 
+static void testThreadFunctionKeywordBoundaries() {
+    basicc::Lexer lexer("fn-thread thread_fn fn-threaded\\n");
+    const auto result = lexer.tokenize();
+    CHECK(result.ok());
+
+    std::vector<const basicc::Token*> tokens;
+    for (const auto& token : result.tokens) {
+        if (token.kind != TokenKind::Newline && token.kind != TokenKind::EndOfFile)
+            tokens.push_back(&token);
+    }
+    CHECK(tokens.size() == 6);
+    CHECK(tokens[0]->kind == TokenKind::KwFnThread);
+    CHECK(tokens[1]->kind == TokenKind::KwFnThread);
+    CHECK(tokens[2]->kind == TokenKind::KwFn);
+    CHECK(tokens[3]->kind == TokenKind::Minus);
+    CHECK(tokens[4]->kind == TokenKind::Identifier);
+    CHECK(tokens[4]->lexeme == "threaded");
+}
+
 static void testIndentationAndNewlines() {
     basicc::Lexer lexer(
         "fn main()\n"
@@ -153,6 +172,7 @@ static void testEmptyAndFinalDedent() {
 
 int main() {
     testSwanKeywords();
+    testThreadFunctionKeywordBoundaries();
     testIndentationAndNewlines();
     testWhitespaceTypeAnnotationsAndOperators();
     testFalseAliasesAndNull();
