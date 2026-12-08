@@ -248,7 +248,7 @@ VerificationResult Verifier::verify(const Module&m){
     if(t.kind==Terminator::Kind::Conditional){
      auto condition=defs.find(t.condition);
      if(condition!=defs.end()&&condition->second.instruction->type.kind!=TypeKind::Bool)
-      err("conditional branch condition is not boolean",f,b.id,t.condition);
+      err("conditional branch condition is not boolean (type " + std::to_string(static_cast<int>(condition->second.instruction->type.kind)) + ":" + condition->second.instruction->type.name + ", value " + std::to_string(t.condition) + ")",f,b.id,t.condition);
     }
    }
    if(t.value)checkUse(t.value,b.id,b.instructions.size());
