@@ -14,7 +14,7 @@ fn panic(message String)
 
 # In-place heapsort for integer arrays. The heap gives O(n log n) worst-case
 # behavior without recursion or auxiliary allocations.
-fn sort(values Array<Int>)
+fn sort<T is Comparable>(values Array<T>)
     let length Int = len(values)
 
     var start Int = length / 2
