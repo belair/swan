@@ -22,6 +22,7 @@ typedef struct SwanMemoryStats {
 
 void __swan_memory_stats(SwanMemoryStats* output);
 void __swan_memory_stats_reset_peak(void);
+uint64_t __swan_monotonic_time_ns(void);
 
 void* __swan_allocate(uint64_t size, void (*destroy)(void*));
 void __swan_retain(void* object);
