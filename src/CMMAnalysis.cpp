@@ -313,13 +313,6 @@ void BorrowAnalysis::run(const mir::Module& module, AnalysisResult& result) {
                 if (declaration->symbol != ir::InvalidSymbol)
                     borrowedArrayParameterSymbols.insert(declaration->symbol);
             }
-            if (sourceFunction.name == "sort.auto" && declaration && facts &&
-                resolvedType(module, *declaration).kind == ir::TypeKind::Array) {
-                addDiagnostic(result, "DEBUG sort.auto post-borrow escape=" +
-                    std::to_string(static_cast<int>(facts->escape)) +
-                    " ownership=" + std::to_string(static_cast<int>(facts->ownership)),
-                    sourceFunction, mir::InvalidBlock, argument);
-            }
         }
         for (auto& local : result.functions[f].locals) {
             const auto* declaration = sourceFunction.local(local.local);
@@ -328,14 +321,6 @@ void BorrowAnalysis::run(const mir::Module& module, AnalysisResult& result) {
                 declaration->symbol != ir::InvalidSymbol &&
                 borrowedArrayParameterSymbols.count(declaration->symbol))
                 local.ownership = OwnershipKind::Borrowed;
-            if (sourceFunction.name == "sort.auto" && declaration &&
-                declaration->originOpcode == ir::Opcode::Load &&
-                resolvedType(module, *declaration).kind == ir::TypeKind::Array) {
-                addDiagnostic(result, "DEBUG sort.auto array load symbol=" +
-                    std::to_string(declaration->symbol) +
-                    " ownership=" + std::to_string(static_cast<int>(local.ownership)),
-                    sourceFunction, mir::InvalidBlock, local.local);
-            }
             const bool staticStringLiteral = declaration &&
                 declaration->originOpcode == ir::Opcode::Constant &&
                 declaration->type.kind == ir::TypeKind::String;
