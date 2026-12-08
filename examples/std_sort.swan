@@ -27,6 +27,7 @@ fn main() -> Int
         return 22
     log("before auto")
     sort.auto(automaticValues)
+    log("after auto call")
     if !is_sorted(automaticValues)
         return 12
 
