@@ -4,7 +4,6 @@
 #include <string_view>
 #include <stdexcept>
 #include <string>
-#include <unordered_map>
 #include <utility>
 
 namespace basicc {
@@ -124,73 +123,70 @@ bool isUnicodeIdentifierContinue(std::uint32_t value) noexcept {
            (value >= 0xFF10 && value <= 0xFF19);
 }
 
-const std::unordered_map<std::string, TokenKind> keywords = {
-    {"fn", TokenKind::KwFn},
-    {"fn-thread", TokenKind::KwFnThread},
-    {"thread_fn", TokenKind::KwFnThread},
-    {"return", TokenKind::KwReturn},
-    {"let", TokenKind::KwLet},
-    {"var", TokenKind::KwVar},
-    {"const", TokenKind::KwConst},
-    {"extern", TokenKind::KwExtern},
-    {"if", TokenKind::KwIf},
-    {"else", TokenKind::KwElse},
-    {"while", TokenKind::KwWhile},
-    {"for", TokenKind::KwFor},
-    {"in", TokenKind::KwIn},
-    {"loop", TokenKind::KwLoop},
-    {"block", TokenKind::KwBlock},
-    {"self", TokenKind::KwSelf},
-    {"from", TokenKind::KwFrom},
-    {"guard", TokenKind::KwGuard},
-    {"match", TokenKind::KwMatch},
-    {"break", TokenKind::KwBreak},
-    {"continue", TokenKind::KwContinue},
-    {"null", TokenKind::KwNull},
-    {"true", TokenKind::KwTrue},
-    {"false", TokenKind::KwFalse},
-    {"none", TokenKind::KwFalse},
+constexpr std::pair<std::string_view, TokenKind> keywords[] = {
     {"?", TokenKind::KwFalse},
-    {"upto", TokenKind::KwUpto},
-    {"import", TokenKind::KwImport},
-    {"export", TokenKind::KwExport},
-    {"struct", TokenKind::KwStruct},
-    {"enum", TokenKind::KwEnum},
-    {"type", TokenKind::KwType},
+    {"as", TokenKind::KwReserved},
     {"async", TokenKind::KwReserved},
     {"await", TokenKind::KwReserved},
-    {"root", TokenKind::KwReserved},
-    {"class", TokenKind::KwReserved},
-    {"case", TokenKind::KwReserved},
-    {"as", TokenKind::KwReserved},
-    {"is", TokenKind::KwReserved},
-    {"pass", TokenKind::KwReserved},
-    {"try", TokenKind::KwReserved},
-    {"trait", TokenKind::KwReserved},
-    {"impl", TokenKind::KwReserved},
-    {"init", TokenKind::KwReserved},
-    {"throw", TokenKind::KwReserved},
-    {"rethrow", TokenKind::KwReserved},
-    {"catch", TokenKind::KwReserved},
-    {"then", TokenKind::KwReserved},
-    {"public", TokenKind::KwReserved},
-    {"private", TokenKind::KwReserved},
-    {"internal", TokenKind::KwReserved},
-    {"protected", TokenKind::KwReserved},
+    {"block", TokenKind::KwBlock},
     {"bool", TokenKind::KwReserved},
-    {"int", TokenKind::KwReserved},
-    {"float", TokenKind::KwReserved},
-    {"union", TokenKind::KwReserved},
-    {"switch", TokenKind::KwReserved},
-    {"operator", TokenKind::KwReserved},
-    {"static", TokenKind::KwReserved},
-    {"inline", TokenKind::KwReserved},
+    {"break", TokenKind::KwBreak},
+    {"case", TokenKind::KwReserved},
     {"cast", TokenKind::KwReserved},
-    {"namespace", TokenKind::KwReserved},
-    {"not", TokenKind::KwReserved},
+    {"catch", TokenKind::KwReserved},
+    {"class", TokenKind::KwReserved},
+    {"const", TokenKind::KwConst},
+    {"continue", TokenKind::KwContinue},
+    {"enum", TokenKind::KwEnum},
+    {"export", TokenKind::KwExport},
+    {"extern", TokenKind::KwExtern},
+    {"false", TokenKind::KwFalse},
     {"final", TokenKind::KwReserved},
+    {"float", TokenKind::KwReserved},
+    {"fn", TokenKind::KwFn},
+    {"fn-thread", TokenKind::KwFnThread},
+    {"for", TokenKind::KwFor},
+    {"from", TokenKind::KwFrom},
+    {"guard", TokenKind::KwGuard},
+    {"impl", TokenKind::KwReserved},
+    {"import", TokenKind::KwImport},
+    {"in", TokenKind::KwIn},
+    {"init", TokenKind::KwReserved},
+    {"inline", TokenKind::KwReserved},
+    {"int", TokenKind::KwReserved},
+    {"internal", TokenKind::KwReserved},
+    {"is", TokenKind::KwReserved},
+    {"let", TokenKind::KwLet},
+    {"loop", TokenKind::KwLoop},
+    {"match", TokenKind::KwMatch},
+    {"namespace", TokenKind::KwReserved},
+    {"none", TokenKind::KwFalse},
+    {"not", TokenKind::KwReserved},
+    {"operator", TokenKind::KwReserved},
+    {"pass", TokenKind::KwReserved},
+    {"post", TokenKind::KwReserved},
     {"pre", TokenKind::KwReserved},
-    {"post", TokenKind::KwReserved}
+    {"private", TokenKind::KwReserved},
+    {"protected", TokenKind::KwReserved},
+    {"public", TokenKind::KwReserved},
+    {"rethrow", TokenKind::KwReserved},
+    {"return", TokenKind::KwReturn},
+    {"root", TokenKind::KwReserved},
+    {"self", TokenKind::KwSelf},
+    {"static", TokenKind::KwReserved},
+    {"struct", TokenKind::KwStruct},
+    {"switch", TokenKind::KwReserved},
+    {"then", TokenKind::KwReserved},
+    {"thread_fn", TokenKind::KwFnThread},
+    {"throw", TokenKind::KwReserved},
+    {"trait", TokenKind::KwReserved},
+    {"true", TokenKind::KwTrue},
+    {"try", TokenKind::KwReserved},
+    {"type", TokenKind::KwType},
+    {"union", TokenKind::KwReserved},
+    {"upto", TokenKind::KwUpto},
+    {"var", TokenKind::KwVar},
+    {"while", TokenKind::KwWhile}
 };
 }
 
@@ -332,10 +328,23 @@ void Lexer::scanIdentifier(){
         }
     }
 
-    std::string text = sourceBuffer().substr(begin, offset_ - begin);
-    const auto found = keywords.find(text);
-    enqueue(found == keywords.end() ? TokenKind::Identifier : found->second,
-            std::move(text), start);
+    const std::string_view textView(
+        sourceBuffer().data() + begin, offset_ - begin
+    );
+    const auto found = std::lower_bound(
+        keywords, keywords + (sizeof(keywords) / sizeof(keywords[0])),
+        textView,
+        [](const auto& entry, std::string_view value) {
+            return entry.first < value;
+        }
+    );
+    const TokenKind kind = found != keywords + (sizeof(keywords) / sizeof(keywords[0])) &&
+                           found->first == textView
+        ? found->second : TokenKind::Identifier;
+    // Materialize the lexeme exactly once, after keyword classification. The
+    // previous unordered_map lookup first allocated a temporary std::string
+    // and then copied/moved another string into the token.
+    enqueue(kind, sourceBuffer().substr(begin, offset_ - begin), start);
 }
 void Lexer::scanNumber(){
     const auto start = location();
