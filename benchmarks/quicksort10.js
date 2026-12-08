@@ -26,12 +26,14 @@ function quicksort(a, lo, hi) {
 const deadline = performance.now() + 10000;
 let count = 0, checksum = 0;
 while (performance.now() < deadline) {
-  const values = SOURCE.slice();
-  quicksort(values, 0, values.length - 1);
-  if (values.some((v, i) => i > 0 && values[i - 1] > v))
-    throw new Error("validation failed");
-  checksum += values[0] + values[values.length - 1];
-  count++;
+  for (let batch = 0; batch < 1024; batch++) {
+    const values = SOURCE.slice();
+    quicksort(values, 0, values.length - 1);
+    if (values.some((v, i) => i > 0 && values[i - 1] > v))
+      throw new Error("validation failed");
+    checksum += values[0] + values[values.length - 1];
+    count++;
+  }
 }
 console.log(`sorts=${count}`);
 console.log(`checksum=${checksum}`);
