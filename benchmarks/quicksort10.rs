@@ -23,11 +23,13 @@ fn main() {
     let mut count: u64 = 0;
     let mut checksum: i64 = 0;
     while Instant::now() < deadline {
-        let mut values = SOURCE;
-        quicksort(&mut values, 0, 9);
-        assert!(values.windows(2).all(|w| w[0] <= w[1]), "validation failed");
-        checksum += values[0] + values[9];
-        count += 1;
+        for _ in 0..1024 {
+            let mut values = SOURCE;
+            quicksort(&mut values, 0, 9);
+            assert!(values.windows(2).all(|w| w[0] <= w[1]), "validation failed");
+            checksum += values[0] + values[9];
+            count += 1;
+        }
     }
     println!("sorts={count}\nchecksum={checksum}");
 }
