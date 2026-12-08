@@ -14,7 +14,7 @@ fn panic(message String)
 
 # Sorting algorithms. All sort functions mutate their input in place.
 namespace sort
-    fn heap(values Array<Int>)
+    fn heap(values Array<Int>) -> Void
         let length Int = len(values)
         var start Int = length // 2
         start -= 1
@@ -54,7 +54,7 @@ namespace sort
                     heapIndex = end
             end -= 1
 
-    fn insertion(values Array<Int>)
+    fn insertion(values Array<Int>) -> Void
         var index Int = 1
         while index < len(values)
             let item Int = values[index]
@@ -68,7 +68,7 @@ namespace sort
             values[cursor] = item
             index += 1
 
-    fn bubble(values Array<Int>)
+    fn bubble(values Array<Int>) -> Void
         let length Int = len(values)
         var end Int = length
         while end > 1
@@ -86,7 +86,7 @@ namespace sort
             else
                 end -= 1
 
-    fn selection(values Array<Int>)
+    fn selection(values Array<Int>) -> Void
         let length Int = len(values)
         var index Int = 0
         while index < length
@@ -102,7 +102,7 @@ namespace sort
                 values[minimum] = temporary
             index += 1
 
-    fn comb(values Array<Int>)
+    fn comb(values Array<Int>) -> Void
         let length Int = len(values)
         var gap Int = length
         var sorted Bool = false
@@ -121,7 +121,7 @@ namespace sort
                     sorted = false
                 index += 1
 
-    fn shell(values Array<Int>)
+    fn shell(values Array<Int>) -> Void
         let length Int = len(values)
         var gap Int = length // 2
         while gap > 0
@@ -142,10 +142,10 @@ namespace sort
     # Stable divide-and-conquer merge sort. The merge is in-place and
     # uses insertion-style rotations, trading O(1) storage for O(n^2) worst-case
     # merge work in exchange for no temporary allocation.
-    fn merge(values Array<Int>)
+    fn merge(values Array<Int>) -> Void
         merge_range(values, 0, len(values) - 1)
 
-    fn merge_range(values Array<Int>, low Int, high Int)
+    fn merge_range(values Array<Int>, low Int, high Int) -> Void
         if low < high
             let middle Int = low + (high - low) // 2
             merge_range(values, low, middle)
@@ -171,7 +171,7 @@ namespace sort
 
     # Counting sort without an auxiliary allocation. Its work is O(n * range),
     # so use it only when the integer key range is small.
-    fn counting(values Array<Int>)
+    fn counting(values Array<Int>) -> Void
         let length Int = len(values)
         if length < 2
             return
@@ -212,10 +212,10 @@ namespace sort
 
     # In-place MSD binary radix sort for signed 64-bit integers.
     # The sign bit is processed first, followed by bits 62 through 0.
-    fn radix(values Array<Int>)
+    fn radix(values Array<Int>) -> Void
         radix_range(values, 0, len(values) - 1, 63)
 
-    fn radix_range(values Array<Int>, low Int, high Int, bit Int)
+    fn radix_range(values Array<Int>, low Int, high Int, bit Int) -> Void
         if low >= high
             return
         if bit < 0
@@ -240,16 +240,16 @@ namespace sort
         radix_range(values, left, high, bit - 1)
 
     # General-purpose default: insertion sort for tiny arrays, heapsort otherwise.
-    fn auto(values Array<Int>)
+    fn auto(values Array<Int>) -> Void
         if len(values) <= 16
             insertion(values)
         else
             heap(values)
 
-    fn quick(values Array<Int>)
+    fn quick(values Array<Int>) -> Void
         quick_range(values, 0, len(values) - 1)
 
-    fn quick_range(values Array<Int>, low Int, high Int)
+    fn quick_range(values Array<Int>, low Int, high Int) -> Void
         var rangeLow Int = low
         var rangeHigh Int = high
         while rangeLow < rangeHigh
