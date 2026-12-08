@@ -1,17 +1,57 @@
 from std import sort
+from std import search
 
-fn main() -> Int
-    var values Array<Int> = [91, 7, 42, 3, 88, 16, 55, 1, 73, 29]
-    sort(values)
-
+fn is_sorted(values Array<Int>) -> Bool
     var index Int = 1
     while index < len(values)
         if values[index - 1] > values[index]
-            return 1
+            return false
         index += 1
+    return true
 
+fn main() -> Int
+    var values Array<Int> = [91, 7, 42, 3, 88, 16, 55, 1, 73, 29]
+    sort.heap(values)
+    if !is_sorted(values)
+        return 1
     if values[0] != 1
         return 2
     if values[9] != 91
         return 3
+
+    var quickValues Array<Int> = [8, 3, 7, 4, 9, 2, 6, 5, 1]
+    sort.quick(quickValues)
+    if !is_sorted(quickValues)
+        return 4
+
+    var insertionValues Array<Int> = [5, 4, 3, 2, 1]
+    sort.insertion(insertionValues)
+    if !is_sorted(insertionValues)
+        return 5
+
+    var bubbleValues Array<Int> = [5, 1, 4, 2, 8]
+    sort.bubble(bubbleValues)
+    if !is_sorted(bubbleValues)
+        return 6
+
+    var selectionValues Array<Int> = [64, 25, 12, 22, 11]
+    sort.selection(selectionValues)
+    if !is_sorted(selectionValues)
+        return 7
+
+    var combValues Array<Int> = [8, 4, 1, 56, 3, -44, 23, -6, 28, 0]
+    sort.comb(combValues)
+    if !is_sorted(combValues)
+        return 8
+
+    var shellValues Array<Int> = [12, 34, 54, 2, 3]
+    sort.shell(shellValues)
+    if !is_sorted(shellValues)
+        return 9
+
+    let found Int = search.binary(values, 42)
+    if found < 0
+        return 10
+    if search.binary(values, 999) != -1
+        return 11
     return 0
