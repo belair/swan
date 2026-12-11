@@ -139,13 +139,25 @@ void render(Context *c, const View &v, float clipX, float clipY, float clipW, fl
 bool contains(const View &v,float x,float y) {
     return x>=v.x && y>=v.y && x<v.x+v.width && y<v.y+v.height;
 }
-View *hit(Context *c, View &v,float x,float y) {
-    if (!v.visible || !contains(v,x,y)) return nullptr;
+View *hit(Context *c, View &v,float x,float y,
+          float clipX,float clipY,float clipW,float clipH) {
+    if (!v.visible || x<clipX || y<clipY || x>=clipX+clipW || y>=clipY+clipH ||
+        !contains(v,x,y)) return nullptr;
+    float childClipX=clipX, childClipY=clipY, childClipW=clipW, childClipH=clipH;
+    if (v.kind==SWAN_UI_SCROLL_VIEW) {
+        const float right=std::min(clipX+clipW,v.x+v.width);
+        const float bottom=std::min(clipY+clipH,v.y+v.height);
+        childClipX=std::max(clipX,v.x);
+        childClipY=std::max(clipY,v.y);
+        childClipW=std::max(0.0f,right-childClipX);
+        childClipH=std::max(0.0f,bottom-childClipY);
+    }
     for (auto it=v.children.rbegin();it!=v.children.rend();++it) {
         View *child=view(c,*it);
-        if (child) if (View *found=hit(c,*child,x,y)) return found;
+        if (child) if (View *found=hit(c,*child,x,y,childClipX,childClipY,childClipW,childClipH)) return found;
     }
-    return ((v.kind==SWAN_UI_BUTTON || v.kind==SWAN_UI_MENU) && v.action) || v.kind==SWAN_UI_TOGGLE || v.kind==SWAN_UI_SLIDER || v.kind==SWAN_UI_TEXT_FIELD ? &v : nullptr;
+    return ((v.kind==SWAN_UI_BUTTON || v.kind==SWAN_UI_MENU) && v.action) ||
+           v.kind==SWAN_UI_TOGGLE || v.kind==SWAN_UI_SLIDER || v.kind==SWAN_UI_TEXT_FIELD ? &v : nullptr;
 }
 }
 extern "C" {
@@ -252,7 +264,7 @@ swan_ui_handle swan_ui_pointer_down(swan_ui_handle id,double xValue,double yValu
     c->focused=0;
     c->pressed=0;
     c->pointerActive=true;
-    View *target=hit(c,*root,x,y);
+    View *target=hit(c,*root,x,y,0.0f,0.0f,c->frame.width,c->frame.height);
     if(target) {
         c->pressed=target->id;
         if(target->kind==SWAN_UI_TEXT_FIELD) c->focused=target->id;
