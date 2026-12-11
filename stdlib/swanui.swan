@@ -2,193 +2,193 @@
 # Import with: from swanui import View, VStack, HStack, Text, Button, Image, ScrollView
 
 namespace swanui
-    # Stable view kinds shared with runtime/include/swan/ui.h
-    const VIEW Int = 0
-    const HSTACK Int = 1
-    const VSTACK Int = 2
-    const TEXT Int = 3
-    const BUTTON Int = 4
-    const IMAGE Int = 5
-    const SCROLL_VIEW Int = 6
-    const TEXT_FIELD Int = 7
-    const TOGGLE Int = 8
-    const SLIDER Int = 9
-    const MENU Int = 10
-    const NAVIGATION_STACK Int = 11
+# Stable view kinds shared with runtime/include/swan/ui.h
+const VIEW Int = 0
+const HSTACK Int = 1
+const VSTACK Int = 2
+const TEXT Int = 3
+const BUTTON Int = 4
+const IMAGE Int = 5
+const SCROLL_VIEW Int = 6
+const TEXT_FIELD Int = 7
+const TOGGLE Int = 8
+const SLIDER Int = 9
+const MENU Int = 10
+const NAVIGATION_STACK Int = 11
 
-    # Runtime ABI declarations. Handles are context-local opaque integers.
-    extern fn swan_ui_create() -> Int
-    extern fn swan_ui_destroy(context Int) -> Void
-    extern fn swan_ui_view_create(context Int, kind Int) -> Int
-    extern fn swan_ui_view_add(context Int, parent Int, child Int) -> Int
-    extern fn swan_ui_set_root(context Int, root Int) -> Int
-    extern fn swan_ui_set_text(context Int, view Int, value String) -> Int
-    extern fn swan_ui_set_image(context Int, view Int, image_id Int) -> Int
-    extern fn swan_ui_set_background(context Int, view Int, rgba Int) -> Int
-    extern fn swan_ui_set_foreground(context Int, view Int, rgba Int) -> Int
-    extern fn swan_ui_set_font_size(context Int, view Int, pixels Float) -> Int
-    extern fn swan_ui_set_padding(context Int, view Int, top Float, right Float, bottom Float, left Float) -> Int
-    extern fn swan_ui_set_spacing(context Int, view Int, pixels Float) -> Int
-    extern fn swan_ui_set_frame(context Int, view Int, width Float, height Float) -> Int
-    extern fn swan_ui_set_flex(context Int, view Int, weight Float) -> Int
-    extern fn swan_ui_set_visible(context Int, view Int, visible Bool) -> Int
-    extern fn swan_ui_set_action(context Int, view Int, action_id Int) -> Int
-    extern fn swan_ui_set_toggle(context Int, view Int, enabled Bool) -> Int
-    extern fn swan_ui_get_toggle(context Int, view Int) -> Int
-    extern fn swan_ui_set_value(context Int, view Int, value Float, minimum Float, maximum Float) -> Int
-    extern fn swan_ui_get_value(context Int, view Int) -> Float
-    extern fn swan_ui_scroll_by(context Int, view Int, delta_y Float) -> Int
-    extern fn swan_ui_pointer_down(context Int, x Float, y Float) -> Int
-    extern fn swan_ui_text_input(context Int, value String) -> Int
-    extern fn swan_ui_text_backspace(context Int) -> Int
-    extern fn swan_ui_text_value(context Int, view Int) -> String
-    extern fn swan_ui_layout(context Int, width Float, height Float, background Int) -> Int
-    extern fn swan_ui_command_count(context Int) -> Int
-    extern fn swan_ui_command_kind_at(context Int, index Int) -> Int
-    extern fn swan_ui_command_number_at(context Int, index Int, field Int) -> Float
-    extern fn swan_ui_command_color_at(context Int, index Int) -> Int
-    extern fn swan_ui_command_text_at(context Int, index Int) -> String
-    extern fn swan_ui_command_image_at(context Int, index Int) -> Int
-    extern fn swan_ui_command_view_at(context Int, index Int) -> Int
-    extern fn swan_ui_pointer_up(context Int, x Float, y Float) -> Int
+# Runtime ABI declarations. Handles are context-local opaque integers.
+extern fn swan_ui_create() -> Int
+extern fn swan_ui_destroy(context Int) -> Void
+extern fn swan_ui_view_create(context Int, kind Int) -> Int
+extern fn swan_ui_view_add(context Int, parent Int, child Int) -> Int
+extern fn swan_ui_set_root(context Int, root Int) -> Int
+extern fn swan_ui_set_text(context Int, view Int, value String) -> Int
+extern fn swan_ui_set_image(context Int, view Int, image_id Int) -> Int
+extern fn swan_ui_set_background(context Int, view Int, rgba Int) -> Int
+extern fn swan_ui_set_foreground(context Int, view Int, rgba Int) -> Int
+extern fn swan_ui_set_font_size(context Int, view Int, pixels Float) -> Int
+extern fn swan_ui_set_padding(context Int, view Int, top Float, right Float, bottom Float, left Float) -> Int
+extern fn swan_ui_set_spacing(context Int, view Int, pixels Float) -> Int
+extern fn swan_ui_set_frame(context Int, view Int, width Float, height Float) -> Int
+extern fn swan_ui_set_flex(context Int, view Int, weight Float) -> Int
+extern fn swan_ui_set_visible(context Int, view Int, visible Bool) -> Int
+extern fn swan_ui_set_action(context Int, view Int, action_id Int) -> Int
+extern fn swan_ui_set_toggle(context Int, view Int, enabled Bool) -> Int
+extern fn swan_ui_get_toggle(context Int, view Int) -> Int
+extern fn swan_ui_set_value(context Int, view Int, value Float, minimum Float, maximum Float) -> Int
+extern fn swan_ui_get_value(context Int, view Int) -> Float
+extern fn swan_ui_scroll_by(context Int, view Int, delta_y Float) -> Int
+extern fn swan_ui_pointer_down(context Int, x Float, y Float) -> Int
+extern fn swan_ui_text_input(context Int, value String) -> Int
+extern fn swan_ui_text_backspace(context Int) -> Int
+extern fn swan_ui_text_value(context Int, view Int) -> String
+extern fn swan_ui_layout(context Int, width Float, height Float, background Int) -> Int
+extern fn swan_ui_command_count(context Int) -> Int
+extern fn swan_ui_command_kind_at(context Int, index Int) -> Int
+extern fn swan_ui_command_number_at(context Int, index Int, field Int) -> Float
+extern fn swan_ui_command_color_at(context Int, index Int) -> Int
+extern fn swan_ui_command_text_at(context Int, index Int) -> String
+extern fn swan_ui_command_image_at(context Int, index Int) -> Int
+extern fn swan_ui_command_view_at(context Int, index Int) -> Int
+extern fn swan_ui_pointer_up(context Int, x Float, y Float) -> Int
 
-    fn create_context() -> Int
-        return swan_ui_create()
+fn create_context() -> Int
+    return swan_ui_create()
 
-    fn destroy_context(context Int)
-        swan_ui_destroy(context)
+fn destroy_context(context Int)
+    swan_ui_destroy(context)
 
-    fn view(context Int) -> Int
-        return swan_ui_view_create(context, VIEW)
+fn view(context Int) -> Int
+    return swan_ui_view_create(context, VIEW)
 
-    fn hstack(context Int) -> Int
-        return swan_ui_view_create(context, HSTACK)
+fn hstack(context Int) -> Int
+    return swan_ui_view_create(context, HSTACK)
 
-    fn vstack(context Int) -> Int
-        return swan_ui_view_create(context, VSTACK)
+fn vstack(context Int) -> Int
+    return swan_ui_view_create(context, VSTACK)
 
-    fn text(context Int, value String) -> Int
-        let node Int = swan_ui_view_create(context, TEXT)
-        swan_ui_set_text(context, node, value)
-        return node
+fn text(context Int, value String) -> Int
+    let node Int = swan_ui_view_create(context, TEXT)
+    swan_ui_set_text(context, node, value)
+    return node
 
-    fn button(context Int, title String, action_id Int) -> Int
-        let node Int = swan_ui_view_create(context, BUTTON)
-        swan_ui_set_text(context, node, title)
-        swan_ui_set_action(context, node, action_id)
-        return node
+fn button(context Int, title String, action_id Int) -> Int
+    let node Int = swan_ui_view_create(context, BUTTON)
+    swan_ui_set_text(context, node, title)
+    swan_ui_set_action(context, node, action_id)
+    return node
 
-    fn image(context Int, image_id Int) -> Int
-        let node Int = swan_ui_view_create(context, IMAGE)
-        swan_ui_set_image(context, node, image_id)
-        return node
+fn image(context Int, image_id Int) -> Int
+    let node Int = swan_ui_view_create(context, IMAGE)
+    swan_ui_set_image(context, node, image_id)
+    return node
 
-    fn scrollview(context Int) -> Int
-        return swan_ui_view_create(context, SCROLL_VIEW)
+fn scrollview(context Int) -> Int
+    return swan_ui_view_create(context, SCROLL_VIEW)
 
-    fn textfield(context Int, placeholder String) -> Int
-        let node Int = swan_ui_view_create(context, TEXT_FIELD)
-        swan_ui_set_text(context, node, placeholder)
-        return node
+fn textfield(context Int, placeholder String) -> Int
+    let node Int = swan_ui_view_create(context, TEXT_FIELD)
+    swan_ui_set_text(context, node, placeholder)
+    return node
 
-    fn toggle(context Int, title String, enabled Bool, action_id Int) -> Int
-        let node Int = swan_ui_view_create(context, TOGGLE)
-        swan_ui_set_text(context, node, title)
-        swan_ui_set_toggle(context, node, enabled)
-        swan_ui_set_action(context, node, action_id)
-        return node
+fn toggle(context Int, title String, enabled Bool, action_id Int) -> Int
+    let node Int = swan_ui_view_create(context, TOGGLE)
+    swan_ui_set_text(context, node, title)
+    swan_ui_set_toggle(context, node, enabled)
+    swan_ui_set_action(context, node, action_id)
+    return node
 
-    fn slider(context Int, value Float, minimum Float, maximum Float) -> Int
-        let node Int = swan_ui_view_create(context, SLIDER)
-        swan_ui_set_value(context, node, value, minimum, maximum)
-        return node
+fn slider(context Int, value Float, minimum Float, maximum Float) -> Int
+    let node Int = swan_ui_view_create(context, SLIDER)
+    swan_ui_set_value(context, node, value, minimum, maximum)
+    return node
 
-    fn menu(context Int) -> Int
-        return swan_ui_view_create(context, MENU)
+fn menu(context Int) -> Int
+    return swan_ui_view_create(context, MENU)
 
-    fn navigationstack(context Int) -> Int
-        return swan_ui_view_create(context, NAVIGATION_STACK)
+fn navigationstack(context Int) -> Int
+    return swan_ui_view_create(context, NAVIGATION_STACK)
 
-    fn add(context Int, parent Int, child Int)
-        swan_ui_view_add(context, parent, child)
+fn add(context Int, parent Int, child Int)
+    swan_ui_view_add(context, parent, child)
 
-    fn root(context Int, node Int)
-        swan_ui_set_root(context, node)
+fn root(context Int, node Int)
+    swan_ui_set_root(context, node)
 
-    fn padding(context Int, node Int, top Float, right Float, bottom Float, left Float)
-        swan_ui_set_padding(context, node, top, right, bottom, left)
+fn padding(context Int, node Int, top Float, right Float, bottom Float, left Float)
+    swan_ui_set_padding(context, node, top, right, bottom, left)
 
-    fn spacing(context Int, node Int, pixels Float)
-        swan_ui_set_spacing(context, node, pixels)
+fn spacing(context Int, node Int, pixels Float)
+    swan_ui_set_spacing(context, node, pixels)
 
-    fn frame(context Int, node Int, width Float, height Float)
-        swan_ui_set_frame(context, node, width, height)
+fn frame(context Int, node Int, width Float, height Float)
+    swan_ui_set_frame(context, node, width, height)
 
-    fn flex(context Int, node Int, weight Float)
-        swan_ui_set_flex(context, node, weight)
+fn flex(context Int, node Int, weight Float)
+    swan_ui_set_flex(context, node, weight)
 
-    fn background(context Int, node Int, rgba Int)
-        swan_ui_set_background(context, node, rgba)
+fn background(context Int, node Int, rgba Int)
+    swan_ui_set_background(context, node, rgba)
 
-    fn foreground(context Int, node Int, rgba Int)
-        swan_ui_set_foreground(context, node, rgba)
+fn foreground(context Int, node Int, rgba Int)
+    swan_ui_set_foreground(context, node, rgba)
 
-    fn font(context Int, node Int, pixels Float)
-        swan_ui_set_font_size(context, node, pixels)
+fn font(context Int, node Int, pixels Float)
+    swan_ui_set_font_size(context, node, pixels)
 
-    fn visible(context Int, node Int, enabled Bool)
-        swan_ui_set_visible(context, node, enabled)
+fn visible(context Int, node Int, enabled Bool)
+    swan_ui_set_visible(context, node, enabled)
 
-    fn render(context Int, width Float, height Float, background_rgba Int)
-        swan_ui_layout(context, width, height, background_rgba)
+fn render(context Int, width Float, height Float, background_rgba Int)
+    swan_ui_layout(context, width, height, background_rgba)
 
-    fn dispatch_pointer_down(context Int, x Float, y Float) -> Int
-        return swan_ui_pointer_down(context, x, y)
+fn dispatch_pointer_down(context Int, x Float, y Float) -> Int
+    return swan_ui_pointer_down(context, x, y)
 
-    fn dispatch_pointer_up(context Int, x Float, y Float) -> Int
-        return swan_ui_pointer_up(context, x, y)
+fn dispatch_pointer_up(context Int, x Float, y Float) -> Int
+    return swan_ui_pointer_up(context, x, y)
 
-    fn type_text(context Int, value String)
-        swan_ui_text_input(context, value)
+fn type_text(context Int, value String)
+    swan_ui_text_input(context, value)
 
-    fn backspace(context Int)
-        swan_ui_text_backspace(context)
+fn backspace(context Int)
+    swan_ui_text_backspace(context)
 
-    fn text_value(context Int, node Int) -> String
-        return swan_ui_text_value(context, node)
+fn text_value(context Int, node Int) -> String
+    return swan_ui_text_value(context, node)
 
-    fn scroll_by(context Int, node Int, delta_y Float)
-        swan_ui_scroll_by(context, node, delta_y)
+fn scroll_by(context Int, node Int, delta_y Float)
+    swan_ui_scroll_by(context, node, delta_y)
 
-    fn toggle_value(context Int, node Int) -> Bool
-        return swan_ui_get_toggle(context, node) == 1
+fn toggle_value(context Int, node Int) -> Bool
+    return swan_ui_get_toggle(context, node) == 1
 
-    fn slider_value(context Int, node Int) -> Float
-        return swan_ui_get_value(context, node)
+fn slider_value(context Int, node Int) -> Float
+    return swan_ui_get_value(context, node)
 
-    fn Text(context Int, value String) -> Int
-        return text(context, value)
+fn Text(context Int, value String) -> Int
+    return text(context, value)
 
-    fn Button(context Int, value String, action_id Int) -> Int
-        return button(context, value, action_id)
+fn Button(context Int, value String, action_id Int) -> Int
+    return button(context, value, action_id)
 
-    fn Image(context Int, image_id Int) -> Int
-        return image(context, image_id)
+fn Image(context Int, image_id Int) -> Int
+    return image(context, image_id)
 
-    fn VStack(context Int) -> Int
-        return vstack(context)
+fn VStack(context Int) -> Int
+    return vstack(context)
 
-    fn HStack(context Int) -> Int
-        return hstack(context)
+fn HStack(context Int) -> Int
+    return hstack(context)
 
-    fn ScrollView(context Int) -> Int
-        return scrollview(context)
+fn ScrollView(context Int) -> Int
+    return scrollview(context)
 
-    fn TextField(context Int, placeholder String) -> Int
-        return textfield(context, placeholder)
+fn TextField(context Int, placeholder String) -> Int
+    return textfield(context, placeholder)
 
-    fn Toggle(context Int, title String, enabled Bool, action_id Int) -> Int
-        return toggle(context, title, enabled, action_id)
+fn Toggle(context Int, title String, enabled Bool, action_id Int) -> Int
+    return toggle(context, title, enabled, action_id)
 
-    fn Slider(context Int, value Float, minimum Float, maximum Float) -> Int
-        return slider(context, value, minimum, maximum)
+fn Slider(context Int, value Float, minimum Float, maximum Float) -> Int
+    return slider(context, value, minimum, maximum)
