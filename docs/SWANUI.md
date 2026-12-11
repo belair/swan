@@ -52,6 +52,8 @@ The OS renderer implements:
 - `fill_rect`: rasterize a rectangle into the framebuffer or GPU target.
 - `draw_text`: rasterize text using the OS font subsystem.
 - `draw_image`: resolve an image ID through the OS image resource manager.
+- `fill_circle`: rasterize a circle using its center and radius.
+- `fill_linear_gradient`: rasterize a rectangle with the supplied start and end colors.
 
 Colors use packed 0xAARRGGBB integers. Every callback receives a clip rectangle. A renderer must intersect drawing with this
 rectangle to honor ScrollView clipping. Circle and LinearGradient use dedicated callbacks.
