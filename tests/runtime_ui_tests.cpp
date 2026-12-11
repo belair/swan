@@ -3,6 +3,11 @@
 #include <cmath>
 #include <string>
 
+static int renderedRects=0, renderedTexts=0, renderedImages=0;
+static void fillRect(void*,float,float,float,float,uint32_t,float,float,float,float){++renderedRects;}
+static void drawText(void*,const char*,float,float,float,float,float,uint32_t,float,float,float,float){++renderedTexts;}
+static void drawImage(void*,int64_t,float,float,float,float,float,float,float,float){++renderedImages;}
+
 int main() {
     const auto context=swan_ui_create();
     assert(context!=0);
@@ -45,6 +50,10 @@ int main() {
     assert(swan_ui_view_add(context,root,toggle));
     assert(swan_ui_view_add(context,root,slider));
     assert(swan_ui_layout(context,640,480,0xff101820u));
+    swan_ui_renderer renderer{};
+    renderer.fill_rect=fillRect; renderer.draw_text=drawText; renderer.draw_image=drawImage;
+    assert(swan_ui_render(context,&renderer));
+    assert(renderedRects>0 && renderedTexts>0);
     assert(swan_ui_view_bounds(context,field,&x,&y,&w,&h));
     assert(swan_ui_pointer_down(context,x+2,y+2)==field);
     assert(swan_ui_text_input(context,"abc"));
