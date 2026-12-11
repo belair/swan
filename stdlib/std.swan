@@ -215,14 +215,14 @@ namespace sort
         let length Int = len(values)
         if length < 2
             return
-        var hasNegative Bool = false
+        var hasNegative Int = 0
         var cursor Int = 0
         while cursor < length
             if values[cursor] < 0
-                hasNegative = true
+                hasNegative = 1
             cursor += 1
 
-        if hasNegative
+        if hasNegative == 1
             insertion(values)
         else
             var divisor Int = 1
