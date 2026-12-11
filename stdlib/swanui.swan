@@ -20,6 +20,9 @@ extern fn swan_ui_set_spacing(context Int, view Int, pixels Float) -> Int
 extern fn swan_ui_set_frame(context Int, view Int, width Float, height Float) -> Int
 extern fn swan_ui_set_flex(context Int, view Int, weight Float) -> Int
 extern fn swan_ui_set_grid_columns(context Int, view Int, columns Int) -> Int
+extern fn swan_ui_set_line_width(context Int, view Int, pixels Float) -> Int
+extern fn swan_ui_path_move_to(context Int, view Int, x Float, y Float) -> Int
+extern fn swan_ui_path_line_to(context Int, view Int, x Float, y Float) -> Int
 extern fn swan_ui_set_visible(context Int, view Int, visible Bool) -> Int
 extern fn swan_ui_set_action(context Int, view Int, action_id Int) -> Int
 extern fn swan_ui_set_toggle(context Int, view Int, enabled Bool) -> Int
@@ -61,6 +64,21 @@ fn grid(context Int, columns Int) -> Int
 
 fn geometryreader(context Int) -> Int
     return swan_ui_view_create(context, 13)
+
+fn canvas(context Int) -> Int
+    return swan_ui_view_create(context, 16)
+
+fn path(context Int, argb Int, line_pixels Float) -> Int
+    let node Int = swan_ui_view_create(context, 17)
+    swan_ui_set_foreground(context, node, argb)
+    swan_ui_set_line_width(context, node, line_pixels)
+    return node
+
+fn path_move_to(context Int, node Int, x Float, y Float) -> Int
+    return swan_ui_path_move_to(context, node, x, y)
+
+fn path_line_to(context Int, node Int, x Float, y Float) -> Int
+    return swan_ui_path_line_to(context, node, x, y)
 
 fn circle(context Int, argb Int) -> Int
     let node Int = swan_ui_view_create(context, 14)
