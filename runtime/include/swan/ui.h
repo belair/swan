@@ -61,6 +61,12 @@ int32_t swan_ui_set_visible(swan_ui_handle context, swan_ui_handle view, int32_t
 int32_t swan_ui_set_action(swan_ui_handle context, swan_ui_handle view, int64_t action_id);
 int32_t swan_ui_layout(swan_ui_handle context, float width, float height, uint32_t background);
 int64_t swan_ui_command_count(swan_ui_handle context);
+int32_t swan_ui_command_kind_at(swan_ui_handle context, int64_t index);
+float swan_ui_command_number_at(swan_ui_handle context, int64_t index, int32_t field);
+uint32_t swan_ui_command_color_at(swan_ui_handle context, int64_t index);
+const char *swan_ui_command_text_at(swan_ui_handle context, int64_t index);
+int64_t swan_ui_command_image_at(swan_ui_handle context, int64_t index);
+int64_t swan_ui_command_view_at(swan_ui_handle context, int64_t index);
 int32_t swan_ui_command_get(swan_ui_handle context, int64_t index, swan_ui_command *out_command);
 /* Returns the action ID of the topmost activated control, or zero. */
 int64_t swan_ui_pointer_up(swan_ui_handle context, float x, float y);
