@@ -32,11 +32,11 @@ GUI process or a hosted runtime, not direct use inside a freestanding kernel.
 
 The Slider currently updates its value on pointer-up; continuous pointer dragging is not yet implemented. Menu and
 NavigationStack are structural primitives; menu presentation and navigation history are
-application-managed. Canvas, Path, Grid, GeometryReader, animation, reactive state/binding,
-observed objects, environment/query propagation, and tap/view macros are not yet
-implemented. Text shaping, font rasterization, image decoding, focus traversal,
-keyboard navigation, accessibility, animation, Canvas/Path, Grid, and Sheet are not yet
-implemented.
+application-managed. Sheet is currently only a generic container, not a modal presentation
+system. Canvas, Path, Grid, GeometryReader, animation, reactive state/binding, observed
+objects, environment/query propagation, and tap/view macros are not implemented yet.
+Text shaping, font rasterization, image decoding, focus traversal, keyboard navigation,
+and accessibility are also pending.
 
 ## Rendering integration
 
