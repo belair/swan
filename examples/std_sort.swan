@@ -11,6 +11,7 @@ fn is_sorted(values Array<Int>) -> Bool
 fn main() -> Int
     var values Array<Int> = [91, 7, 42, 3, 88, 16, 55, 1, 73, 29]
     sort.heap(values)
+    print("heap\n")
     if !is_sorted(values)
         return 1
     if values[0] != 1
@@ -20,9 +21,11 @@ fn main() -> Int
 
     var automaticValues Array<Int> = [14, 2, 9, 1, 7, 3, 12, 5, 8, 4, 11, 6, 10, 13, 0, 15, -1, 16, 20]
     sort.heap(automaticValues)
+    print("auto heap\n")
     if !is_sorted(automaticValues)
         return 22
     sort.auto(automaticValues)
+    print("auto\n")
     if automaticValues[0] != -1
         return 23
     if !is_sorted(automaticValues)
@@ -30,6 +33,7 @@ fn main() -> Int
 
     var mergeValues Array<Int> = [9, -4, 7, 7, 0, -12, 3, 1, 99, -1]
     sort.merge(mergeValues)
+    print("merge\n")
     if !is_sorted(mergeValues)
         return 13
     if mergeValues[0] != -12
@@ -39,61 +43,73 @@ fn main() -> Int
 
     var countingValues Array<Int> = [5, 2, 3, 5, 0, 2, 1, 3, 4]
     sort.counting(countingValues)
+    print("counting\n")
     if !is_sorted(countingValues)
         return 16
 
     var countingFallback Array<Int> = [-4000000000, 2, -1, 7000000000, 0]
     sort.counting(countingFallback)
+    print("counting fallback\n")
     if !is_sorted(countingFallback)
         return 19
 
     var radixValues Array<Int> = [9223372036854775807, -1, 0, -9223372036854775807, 42, -42, 1, -9223372036854775807, 9223372036854775806]
     sort.radix(radixValues)
+    print("radix fallback\n")
     if !is_sorted(radixValues)
         return 17
 
     var duplicateValues Array<Int> = [4, 4, 4, 4, 4]
     sort.merge(duplicateValues)
+    print("merge duplicates\n")
     if !is_sorted(duplicateValues)
         return 18
 
     var quickValues Array<Int> = [8, 3, 7, 4, 9, 2, 6, 5, 1]
     sort.quick(quickValues)
+    print("quick\n")
     if !is_sorted(quickValues)
         return 4
 
     var quickReverse Array<Int> = [20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1]
     sort.quick(quickReverse)
+    print("quick reverse\n")
     if !is_sorted(quickReverse)
         return 20
 
     var quickDuplicates Array<Int> = [7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7]
     sort.quick(quickDuplicates)
+    print("quick duplicates\n")
     if !is_sorted(quickDuplicates)
         return 21
 
     var insertionValues Array<Int> = [5, 4, 3, 2, 1]
     sort.insertion(insertionValues)
+    print("insertion\n")
     if !is_sorted(insertionValues)
         return 5
 
     var bubbleValues Array<Int> = [5, 1, 4, 2, 8]
     sort.bubble(bubbleValues)
+    print("bubble\n")
     if !is_sorted(bubbleValues)
         return 6
 
     var selectionValues Array<Int> = [64, 25, 12, 22, 11]
     sort.selection(selectionValues)
+    print("selection\n")
     if !is_sorted(selectionValues)
         return 7
 
     var combValues Array<Int> = [8, 4, 1, 56, 3, -44, 23, -6, 28, 0]
     sort.comb(combValues)
+    print("comb\n")
     if !is_sorted(combValues)
         return 8
 
     var shellValues Array<Int> = [12, 34, 54, 2, 3]
     sort.shell(shellValues)
+    print("shell\n")
     if !is_sorted(shellValues)
         return 9
 
