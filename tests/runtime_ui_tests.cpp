@@ -19,7 +19,7 @@ int main() {
     assert(swan_ui_view_add(context,root,title));
     assert(swan_ui_view_add(context,root,button));
     assert(swan_ui_set_root(context,root));
-    assert(swan_ui_layout(context,{640,480,0xff101820u}));
+    assert(swan_ui_layout(context,640,480,0xff101820u));
     assert(swan_ui_command_count(context)>=4);
     float x=0,y=0,w=0,h=0;
     assert(swan_ui_view_bounds(context,button,&x,&y,&w,&h));
