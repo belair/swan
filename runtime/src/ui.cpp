@@ -452,7 +452,11 @@ int64_t swan_ui_bind_value(swan_ui_handle id,swan_ui_handle h,swan_ui_handle sta
     return 1;
 }
 int64_t swan_ui_set_toggle(swan_ui_handle id,swan_ui_handle h,bool enabled) {
-    View *v=view(get(id),h); if(!v || v->kind!=SWAN_UI_TOGGLE) return 0; v->toggled=enabled!=0; if(v->state) c->states[v->state]=v->toggled?1.0:0.0; return 1;
+    Context *c=get(id); View *v=view(c,h);
+    if(!c || !v || v->kind!=SWAN_UI_TOGGLE) return 0;
+    v->toggled=enabled!=0;
+    if(v->state) c->states[v->state]=v->toggled?1.0:0.0;
+    return 1;
 }
 int64_t swan_ui_get_toggle(swan_ui_handle id,swan_ui_handle h) {
     View *v=view(get(id),h); return (!v || v->kind!=SWAN_UI_TOGGLE)?-1:(v->toggled?1:0);
