@@ -84,14 +84,20 @@ int main() {
     assert(swan_ui_view_add(context,root,scroll));
     swan_ui_handle firstRow=0;
     for(int n=0;n<5;++n) {
-        const auto row=swan_ui_view_create(context,SWAN_UI_TEXT);
+        const auto row=swan_ui_view_create(context,n==0?SWAN_UI_BUTTON:SWAN_UI_TEXT);
         if(n==0) firstRow=row;
         assert(row && swan_ui_set_text(context,row,"row"));
+        if(n==0) assert(swan_ui_set_action(context,row,99));
         assert(swan_ui_view_add(context,scroll,row));
     }
     assert(swan_ui_layout(context,640,480,0xff101820u));
     assert(swan_ui_scroll_by(context,scroll,20));
     assert(swan_ui_view_bounds(context,scroll,&x,&y,&w,&h));
+    float rowX=0,rowY=0,rowW=0,rowH=0;
+    assert(swan_ui_view_bounds(context,firstRow,&rowX,&rowY,&rowW,&rowH));
+    assert(rowY<y);
+    assert(swan_ui_pointer_down(context,rowX+2,rowY+2)==0);
+    assert(swan_ui_pointer_up(context,rowX+2,rowY+2)==0);
     bool foundClippedRow=false;
     for(int64_t index=0;index<swan_ui_command_count(context);++index) {
         swan_ui_command command{};
