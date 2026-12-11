@@ -67,6 +67,7 @@ swan_ui_handle swan_ui_view_create(swan_ui_handle context, int32_t kind);
 int32_t swan_ui_view_add(swan_ui_handle context, swan_ui_handle parent, swan_ui_handle child);
 int32_t swan_ui_set_root(swan_ui_handle context, swan_ui_handle root);
 int32_t swan_ui_set_text(swan_ui_handle context, swan_ui_handle view, const char *text);
+int32_t swan_ui_set_placeholder(swan_ui_handle context, swan_ui_handle view, const char *text);
 int32_t swan_ui_set_image(swan_ui_handle context, swan_ui_handle view, int64_t image_id);
 int32_t swan_ui_set_background(swan_ui_handle context, swan_ui_handle view, uint32_t rgba);
 int32_t swan_ui_set_foreground(swan_ui_handle context, swan_ui_handle view, uint32_t rgba);
