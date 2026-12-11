@@ -184,7 +184,11 @@ void collectFocusable(Context *c, View &v, std::vector<swan_ui_handle> &out) {
 }
 int64_t activateFocused(Context *c) {
     View *target=c?view(c,c->focused):nullptr;
-    if (!target || !target->visible) return 0;
+    View *active=c?view(c,c->sheet?c->sheet:c->root):nullptr;
+    if (!target || !active || !target->visible) return 0;
+    std::vector<swan_ui_handle> focusable;
+    collectFocusable(c,*active,focusable);
+    if (std::find(focusable.begin(),focusable.end(),target->id)==focusable.end()) return 0;
     if (target->kind==SWAN_UI_TOGGLE) target->toggled=!target->toggled;
     return target->action;
 }
@@ -380,7 +384,10 @@ swan_ui_handle swan_ui_pointer_down(swan_ui_handle id,double xValue,double yValu
                       :hit(c,*root,x,y,0.0f,0.0f,c->frame.width,c->frame.height);
     if(target) {
         c->pressed=target->id;
-        if(target->kind==SWAN_UI_TEXT_FIELD) c->focused=target->id;
+        if(target->kind==SWAN_UI_TEXT_FIELD || target->kind==SWAN_UI_TOGGLE ||
+           target->kind==SWAN_UI_SLIDER ||
+           ((target->kind==SWAN_UI_BUTTON || target->kind==SWAN_UI_MENU) && target->action))
+            c->focused=target->id;
     }
     return c->focused;
 }
@@ -413,7 +420,11 @@ swan_ui_handle swan_ui_focus_next(swan_ui_handle id,bool reverse) {
 swan_ui_handle swan_ui_focused_view(swan_ui_handle id) {
     Context *c=get(id);
     View *v=c?view(c,c->focused):nullptr;
-    return (v && v->visible)?v->id:0;
+    View *active=c?view(c,c->sheet?c->sheet:c->root):nullptr;
+    if (!v || !active || !v->visible) return 0;
+    std::vector<swan_ui_handle> focusable;
+    collectFocusable(c,*active,focusable);
+    return std::find(focusable.begin(),focusable.end(),v->id)!=focusable.end()?v->id:0;
 }
 int64_t swan_ui_key_down(swan_ui_handle id,int64_t key) {
     Context *c=get(id);
