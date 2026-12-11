@@ -25,11 +25,11 @@ GUI process or a hosted runtime, not direct use inside a freestanding kernel.
 | ScrollView | Vertical content layout, bounded scroll offset and clip rectangle |
 | TextField | Focus, UTF-8 text insertion and backspace |
 | Toggle | Boolean state and click-to-toggle |
-| Slider | Numeric value and range storage |
+| Slider | Numeric value/range storage and pointer-up value selection |
 | Menu | Container node with action ID support |
 | NavigationStack | Container node suitable for application-managed navigation |
 
-The Slider currently stores values but does not yet implement pointer dragging. Menu and
+The Slider currently updates its value on pointer-up; continuous pointer dragging is not yet implemented. Menu and
 NavigationStack are structural primitives; menu presentation and navigation history are
 application-managed. Text shaping, font rasterization, image decoding, focus traversal,
 keyboard navigation, accessibility, animation, Canvas/Path, Grid, and Sheet are not yet
@@ -55,7 +55,7 @@ pixel format or own the OS graphics device.
 - Call `swan_ui_pointer_down` with pointer coordinates; it returns the focused TextField
   handle or zero.
 - Send text through `swan_ui_text_input`; send Backspace through `swan_ui_text_backspace`.
-- Call `swan_ui_pointer_up` after a click. It returns the activated control's action ID.
+- Call `swan_ui_pointer_up` after a click. It returns the activated control's action ID and updates a Slider when clicked.
 - Read Toggle and Slider values with their getters.
 - Call `swan_ui_scroll_by` for wheel/touch scroll deltas.
 
