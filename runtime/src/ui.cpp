@@ -139,6 +139,17 @@ int32_t swan_ui_view_add(swan_ui_handle id,swan_ui_handle parent,swan_ui_handle 
     for (const auto &entry:c->views) {
         for (auto candidate:entry.second.children) if(candidate==child) return 0;
     }
+    std::vector<swan_ui_handle> pending{child};
+    std::vector<swan_ui_handle> visited;
+    while (!pending.empty()) {
+        const auto current=pending.back();
+        pending.pop_back();
+        if (current==parent) return 0;
+        if (std::find(visited.begin(),visited.end(),current)!=visited.end()) continue;
+        visited.push_back(current);
+        const View *node=view(c,current);
+        if (node) pending.insert(pending.end(),node->children.begin(),node->children.end());
+    }
     p->children.push_back(child); return 1;
 }
 int32_t swan_ui_set_root(swan_ui_handle id,swan_ui_handle root) {
