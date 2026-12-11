@@ -161,11 +161,13 @@ target_compile_definitions(swan-lex PRIVATE SWAN_VERSION="${PROJECT_VERSION}")
 add_executable(swanc tools/swanc.cpp)
 target_link_libraries(swanc PRIVATE basicc_compiler)
 target_compile_definitions(swanc PRIVATE SWAN_VERSION="${PROJECT_VERSION}")
-add_dependencies(swanc swan_runtime)
+add_dependencies(swanc swan_runtime swan_ui_runtime)
 target_compile_definitions(swanc PRIVATE
     SWAN_RUNTIME_LIBRARY_PATH="$<TARGET_FILE:swan_runtime>"
     SWAN_INSTALL_RUNTIME_LIBRARY_PATH="${CMAKE_INSTALL_FULL_LIBDIR}/${CMAKE_STATIC_LIBRARY_PREFIX}swan_runtime${CMAKE_STATIC_LIBRARY_SUFFIX}"
     SWAN_RUNTIME_LIBRARY_FILENAME="$<TARGET_FILE_NAME:swan_runtime>"
+    SWAN_UI_RUNTIME_LIBRARY_PATH="$<TARGET_FILE:swan_ui_runtime>"
+    SWAN_UI_RUNTIME_LIBRARY_FILENAME="$<TARGET_FILE_NAME:swan_ui_runtime>"
     SWAN_INSTALL_LIBDIR="${CMAKE_INSTALL_LIBDIR}"
     SWAN_LINKER_DRIVER="${CMAKE_CXX_COMPILER}"
 )
