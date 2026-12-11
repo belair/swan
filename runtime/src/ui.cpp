@@ -19,6 +19,7 @@ struct View {
     std::vector<swan_ui_handle> navigationPages;
     std::string text;
     std::string placeholder;
+    std::string accessibilityLabel, accessibilityHint, accessibilityRole;
     int64_t image{};
     uint32_t background{};
     uint32_t gradientEnd{0xff000000u};
@@ -172,6 +173,17 @@ void render(Context *c, const View &v, float clipX, float clipY, float clipW, fl
         cx=x1;cy=y1;cw=std::max(0.0f,x2-x1);ch=std::max(0.0f,y2-y1);
     }
     for(auto id:v.children) { auto *child=view(c,id); if(child) render(c,*child,cx,cy,cw,ch); }
+    if (c->focused==v.id && v.width>0.0f && v.height>0.0f) {
+        const uint32_t focusColor=0xff1687ffu;
+        const float x1=v.x, y1=v.y, x2=v.x+v.width, y2=v.y+v.height;
+        auto edge=[&](float ax,float ay,float bx,float by) {
+            append(c,v,SWAN_UI_DRAW_LINE,focusColor,clipX,clipY,clipW,clipH);
+            auto &line=c->commands.back();
+            line.x=ax; line.y=ay; line.width=bx; line.height=by; line.font_size=2.0f;
+        };
+        edge(x1,y1,x2,y1); edge(x2,y1,x2,y2);
+        edge(x2,y2,x1,y2); edge(x1,y2,x1,y1);
+    }
 }
 void collectFocusable(Context *c, View &v, std::vector<swan_ui_handle> &out) {
     if (!v.visible) return;
@@ -262,6 +274,58 @@ int64_t swan_ui_set_root(swan_ui_handle id,swan_ui_handle root) {
 }
 int64_t swan_ui_set_text(swan_ui_handle id,swan_ui_handle h,const char *s) {
     View *v=view(get(id),h); if(!v) return 0; v->text=s?s:""; return 1;
+}
+int64_t swan_ui_set_accessibility_label(swan_ui_handle id,swan_ui_handle h,const char *label) {
+    auto *v=view(get(id),h); if(!v || !label) return 0;
+    v->accessibilityLabel=label; return 1;
+}
+int64_t swan_ui_set_accessibility_hint(swan_ui_handle id,swan_ui_handle h,const char *hint) {
+    auto *v=view(get(id),h); if(!v || !hint) return 0;
+    v->accessibilityHint=hint; return 1;
+}
+int64_t swan_ui_set_accessibility_role(swan_ui_handle id,swan_ui_handle h,const char *role) {
+    auto *v=view(get(id),h); if(!v || !role) return 0;
+    v->accessibilityRole=role; return 1;
+}
+const char *swan_ui_accessibility_label(swan_ui_handle id,swan_ui_handle h) {
+    auto *v=view(get(id),h); if(!v) return "";
+    if(!v->accessibilityLabel.empty()) return v->accessibilityLabel.c_str();
+    if(!v->text.empty()) return v->text.c_str();
+    return v->placeholder.c_str();
+}
+const char *swan_ui_accessibility_hint(swan_ui_handle id,swan_ui_handle h) {
+    auto *v=view(get(id),h); return v?v->accessibilityHint.c_str():"";
+}
+const char *swan_ui_accessibility_role(swan_ui_handle id,swan_ui_handle h) {
+    auto *v=view(get(id),h); if(!v) return "";
+    if(!v->accessibilityRole.empty()) return v->accessibilityRole.c_str();
+    switch(v->kind) {
+        case SWAN_UI_TEXT: return "text";
+        case SWAN_UI_BUTTON: return "button";
+        case SWAN_UI_IMAGE: return "image";
+        case SWAN_UI_TEXT_FIELD: return "text-field";
+        case SWAN_UI_TOGGLE: return "toggle";
+        case SWAN_UI_SLIDER: return "slider";
+        case SWAN_UI_MENU: return "menu";
+        case SWAN_UI_SCROLL_VIEW: return "scroll-view";
+        case SWAN_UI_NAVIGATION_STACK: return "navigation";
+        default: return "group";
+    }
+}
+int64_t swan_ui_accessibility_child_count(swan_ui_handle id,swan_ui_handle h) {
+    auto *c=get(id); auto *v=view(c,h); if(!v) return 0;
+    int64_t count=0;
+    for(auto child:v->children) { auto *item=view(c,child); if(item && item->visible) ++count; }
+    return count;
+}
+swan_ui_handle swan_ui_accessibility_child_at(swan_ui_handle id,swan_ui_handle h,int64_t index) {
+    auto *c=get(id); auto *v=view(c,h); if(!v || index<0) return 0;
+    int64_t current=0;
+    for(auto child:v->children) {
+        auto *item=view(c,child);
+        if(item && item->visible) { if(current==index) return child; ++current; }
+    }
+    return 0;
 }
 int64_t swan_ui_set_placeholder(swan_ui_handle id,swan_ui_handle h,const char *text) {
     View *v=view(get(id),h); if(!v || v->kind!=SWAN_UI_TEXT_FIELD) return 0;
