@@ -209,7 +209,7 @@ namespace sort
         insertion(values)
 
     # In-place LSD binary radix sort for nonnegative signed integers.
-    # Signed inputs use heapsort until the runtime exposes unsigned-safe key
+    # Signed inputs use insertion sort until the runtime exposes unsigned-safe key
     # transforms; this keeps every Int value correct without signed overflow.
     fn radix(values Array<Int>) -> Void
         let length Int = len(values)
