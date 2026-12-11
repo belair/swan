@@ -1,6 +1,7 @@
 #include "swan/ui.h"
 #include <cassert>
 #include <cmath>
+#include <string>
 
 int main() {
     const auto context=swan_ui_create();
@@ -30,6 +31,41 @@ int main() {
     assert(swan_ui_command_get(context,0,&cmd));
     assert(!swan_ui_command_get(context,-1,&cmd));
     assert(!swan_ui_set_font_size(context,title,-1));
+    const auto field=swan_ui_view_create(context,SWAN_UI_TEXT_FIELD);
+    const auto toggle=swan_ui_view_create(context,SWAN_UI_TOGGLE);
+    const auto slider=swan_ui_view_create(context,SWAN_UI_SLIDER);
+    assert(field && toggle && slider);
+    assert(swan_ui_set_text(context,field,""));
+    assert(swan_ui_set_toggle(context,toggle,1));
+    assert(swan_ui_get_toggle(context,toggle)==1);
+    assert(swan_ui_set_value(context,slider,0.75f,0.0f,1.0f));
+    assert(std::fabs(swan_ui_get_value(context,slider)-0.75f)<0.001f);
+    assert(!swan_ui_set_value(context,slider,1.0f,2.0f,1.0f));
+    assert(swan_ui_view_add(context,root,field));
+    assert(swan_ui_view_add(context,root,toggle));
+    assert(swan_ui_view_add(context,root,slider));
+    assert(swan_ui_layout(context,640,480,0xff101820u));
+    assert(swan_ui_pointer_down(context,20,80)==field);
+    assert(swan_ui_text_input(context,"abc"));
+    assert(std::string(swan_ui_text_value(context,field))=="abc");
+    assert(swan_ui_text_backspace(context));
+    assert(std::string(swan_ui_text_value(context,field))=="ab");
+    const auto scroll=swan_ui_view_create(context,SWAN_UI_SCROLL_VIEW);
+    assert(scroll);
+    assert(swan_ui_set_frame(context,scroll,200,60));
+    assert(swan_ui_view_add(context,root,scroll));
+    for(int n=0;n<5;++n) {
+        const auto row=swan_ui_view_create(context,SWAN_UI_TEXT);
+        assert(row && swan_ui_set_text(context,row,"row"));
+        assert(swan_ui_view_add(context,scroll,row));
+    }
+    assert(swan_ui_layout(context,640,480,0xff101820u));
+    assert(swan_ui_scroll_by(context,scroll,20));
+    assert(swan_ui_view_bounds(context,scroll,&x,&y,&w,&h));
+    assert(w==200 && h==60);
+    assert(swan_ui_scroll_by(context,scroll,100000));
+    assert(swan_ui_scroll_by(context,scroll,-100000));
+    assert(swan_ui_view_add(context,field,root)==0);
     swan_ui_destroy(context);
     assert(swan_ui_command_count(context)==0);
 }
