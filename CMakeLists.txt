@@ -205,6 +205,9 @@ add_test(NAME basicc_parser_smoke COMMAND basicc_parser_smoke)
 add_test(NAME swanc_valid_source
     COMMAND swanc ${CMAKE_CURRENT_SOURCE_DIR}/examples/hello.swan
 )
+add_test(NAME swanc_swanui_import
+    COMMAND swanc ${CMAKE_CURRENT_SOURCE_DIR}/examples/swanui_smoke.swan
+)
 add_test(NAME swanc_std_sort
     COMMAND ${CMAKE_COMMAND}
         -DPROGRAM=$<TARGET_FILE:swanc>
