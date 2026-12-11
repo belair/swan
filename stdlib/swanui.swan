@@ -23,6 +23,7 @@ extern fn swan_ui_view_create(context Int, kind Int) -> Int
 extern fn swan_ui_view_add(context Int, parent Int, child Int) -> Int
 extern fn swan_ui_set_root(context Int, root Int) -> Int
 extern fn swan_ui_set_text(context Int, view Int, value String) -> Int
+extern fn swan_ui_set_placeholder(context Int, view Int, value String) -> Int
 extern fn swan_ui_set_image(context Int, view Int, image_id Int) -> Int
 extern fn swan_ui_set_background(context Int, view Int, rgba Int) -> Int
 extern fn swan_ui_set_foreground(context Int, view Int, rgba Int) -> Int
