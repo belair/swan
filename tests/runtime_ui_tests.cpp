@@ -40,7 +40,8 @@ int main() {
     const auto toggle=swan_ui_view_create(context,SWAN_UI_TOGGLE);
     const auto slider=swan_ui_view_create(context,SWAN_UI_SLIDER);
     assert(field && toggle && slider);
-    assert(swan_ui_set_text(context,field,""));
+    assert(swan_ui_set_placeholder(context,field,"Search"));
+    assert(std::string(swan_ui_text_value(context,field))=="");
     assert(swan_ui_set_toggle(context,toggle,1));
     assert(swan_ui_get_toggle(context,toggle)==1);
     assert(swan_ui_set_value(context,slider,0.75f,0.0f,1.0f));
