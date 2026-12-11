@@ -52,7 +52,7 @@ typedef struct swan_ui_frame {
 typedef struct swan_ui_renderer {
     void *user_data;
     void (*fill_rect)(void *user_data, float x, float y, float width, float height,
-                      uint32_t rgba, float clip_x, float clip_y, float clip_width, float clip_height);
+                      uint32_t argb, float clip_x, float clip_y, float clip_width, float clip_height);
     void (*draw_text)(void *user_data, const char *text, float x, float y,
                       float width, float height, float font_size, uint32_t rgba,
                       float clip_x, float clip_y, float clip_width, float clip_height);
@@ -70,7 +70,7 @@ int64_t swan_ui_set_root(swan_ui_handle context, swan_ui_handle root);
 int64_t swan_ui_set_text(swan_ui_handle context, swan_ui_handle view, const char *text);
 int64_t swan_ui_set_placeholder(swan_ui_handle context, swan_ui_handle view, const char *text);
 int64_t swan_ui_set_image(swan_ui_handle context, swan_ui_handle view, int64_t image_id);
-int64_t swan_ui_set_background(swan_ui_handle context, swan_ui_handle view, int64_t rgba);
+int64_t swan_ui_set_background(swan_ui_handle context, swan_ui_handle view, int64_t argb);
 int64_t swan_ui_set_foreground(swan_ui_handle context, swan_ui_handle view, int64_t rgba);
 int64_t swan_ui_set_font_size(swan_ui_handle context, swan_ui_handle view, double pixels);
 int64_t swan_ui_set_padding(swan_ui_handle context, swan_ui_handle view, double top, double right, double bottom, double left);
@@ -88,7 +88,7 @@ swan_ui_handle swan_ui_pointer_down(swan_ui_handle context, double x, double y);
 int64_t swan_ui_text_input(swan_ui_handle context, const char *utf8_text);
 int64_t swan_ui_text_backspace(swan_ui_handle context);
 const char *swan_ui_text_value(swan_ui_handle context, swan_ui_handle view);
-int64_t swan_ui_layout(swan_ui_handle context, double width, double height, int64_t background);
+int64_t swan_ui_layout(swan_ui_handle context, double width, double height, int64_t background_argb);
 int64_t swan_ui_command_count(swan_ui_handle context);
 int64_t swan_ui_command_kind_at(swan_ui_handle context, int64_t index);
 double swan_ui_command_number_at(swan_ui_handle context, int64_t index, int64_t field);
