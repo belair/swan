@@ -189,7 +189,8 @@ int main() {
     assert(swan_ui_view_bounds(context,toggle,&x,&y,&w,&h));
     assert(swan_ui_pointer_down(context,x+2,y+2)==0);
     assert(swan_ui_pointer_up(context,x+2,y+2)==84);
-    assert(swan_ui_get_toggle(context,toggle)==0);
+    assert(swan_ui_get_toggle(context,toggle)==1);
+    assert(swan_ui_state_get(context,toggleState)==1.0);
     assert(swan_ui_view_bounds(context,slider,&x,&y,&w,&h));
     assert(swan_ui_pointer_down(context,x+1,y+h/2)==0);
     assert(swan_ui_pointer_move(context,x+w*0.4,y+h/2));
@@ -248,9 +249,8 @@ int main() {
     assert(swan_ui_focused_view(context)==toggle);
     const auto keyboardAction=swan_ui_key_down(context,SWAN_UI_KEY_SPACE);
     assert(keyboardAction==84);
-    assert(swan_ui_get_toggle(context,toggle)==1);
-    assert(swan_ui_state_get(context,toggleState)==1.0);
-    assert(swan_ui_state_get(context,toggleState)==1.0);
+    assert(swan_ui_get_toggle(context,toggle)==0);
+    assert(swan_ui_state_get(context,toggleState)==0.0);
     assert(swan_ui_focus_next(context,true)==field);
     assert(swan_ui_key_down(context,SWAN_UI_KEY_TAB));
     assert(swan_ui_focused_view(context)==toggle);
