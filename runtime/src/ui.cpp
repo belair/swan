@@ -19,6 +19,7 @@ struct View {
     std::string placeholder;
     int64_t image{};
     uint32_t background{};
+    uint32_t gradientEnd{0xff000000u};
     uint32_t foreground{0xff202020u};
     float fontSize{16.0f};
     float padding[4]{};
@@ -126,10 +127,10 @@ void measureAndLayout(Context *c, View &v, float x, float y, float width, float 
     v.contentHeight=scrolling?std::max(0.0f,content-(count?v.spacing:0.0f)):0.0f;
     if(scrolling) v.scrollY=std::max(0.0f,std::min(v.scrollY,std::max(0.0f,v.contentHeight-ih)));
 }
-void append(Context *c, const View &v, int kind, uint32_t color, float clipX, float clipY, float clipW, float clipH, const std::string *text=nullptr, int64_t image=0) {
+void append(Context *c, const View &v, int kind, uint32_t color, float clipX, float clipY, float clipW, float clipH, const std::string *text=nullptr, int64_t image=0, uint32_t secondaryColor=0) {
     swan_ui_command cmd{};
     cmd.kind=kind; cmd.view=v.id; cmd.x=v.x; cmd.y=v.y; cmd.width=v.width; cmd.height=v.height;
-    cmd.color=color; cmd.font_size=v.fontSize; cmd.image_id=image;
+    cmd.color=color; cmd.font_size=v.fontSize; cmd.image_id=image; cmd.secondary_color=secondaryColor;
     cmd.clip_x=clipX; cmd.clip_y=clipY; cmd.clip_width=clipW; cmd.clip_height=clipH;
     if (text) {
         c->commandText.push_back(*text);
@@ -139,7 +140,7 @@ void append(Context *c, const View &v, int kind, uint32_t color, float clipX, fl
 }
 void render(Context *c, const View &v, float clipX, float clipY, float clipW, float clipH) {
     if(!v.visible) return;
-    if(v.kind==SWAN_UI_LINEAR_GRADIENT) append(c,v,SWAN_UI_DRAW_LINEAR_GRADIENT,v.background,clipX,clipY,clipW,clipH);
+    if(v.kind==SWAN_UI_LINEAR_GRADIENT) append(c,v,SWAN_UI_DRAW_LINEAR_GRADIENT,v.background,clipX,clipY,clipW,clipH,nullptr,0,v.gradientEnd);
     else if(v.kind==SWAN_UI_CIRCLE) append(c,v,SWAN_UI_DRAW_CIRCLE,v.background,clipX,clipY,clipW,clipH);
     else if(v.background) append(c,v,SWAN_UI_DRAW_RECT,v.background,clipX,clipY,clipW,clipH);
     if(v.kind==SWAN_UI_TEXT || v.kind==SWAN_UI_BUTTON || v.kind==SWAN_UI_TEXT_FIELD) {
@@ -234,7 +235,7 @@ int64_t swan_ui_set_background(swan_ui_handle id,swan_ui_handle h,int64_t color)
     View *v=view(get(id),h); if(!v) return 0; v->background=static_cast<uint32_t>(color); return 1;
 }
 int64_t swan_ui_set_foreground(swan_ui_handle id,swan_ui_handle h,int64_t color) {
-    View *v=view(get(id),h); if(!v) return 0; v->foreground=static_cast<uint32_t>(color); return 1;
+    View *v=view(get(id),h); if(!v) return 0; v->foreground=static_cast<uint32_t>(color); v->gradientEnd=static_cast<uint32_t>(color); return 1;
 }
 int64_t swan_ui_set_font_size(swan_ui_handle id,swan_ui_handle h,double px) {
     View *v=view(get(id),h); if(!v || !std::isfinite(px) || px<=0.0) return 0; v->fontSize=static_cast<float>(px); return 1;
@@ -377,7 +378,7 @@ int64_t swan_ui_render(swan_ui_handle id,const swan_ui_renderer *renderer) {
                 break;
             case SWAN_UI_DRAW_LINEAR_GRADIENT:
                 if(renderer->fill_linear_gradient) renderer->fill_linear_gradient(renderer->user_data,cmd.x,cmd.y,cmd.width,cmd.height,
-                    cmd.color,0xff000000u,cmd.clip_x,cmd.clip_y,cmd.clip_width,cmd.clip_height);
+                    cmd.color,cmd.secondary_color,cmd.clip_x,cmd.clip_y,cmd.clip_width,cmd.clip_height);
                 break;
             default: return 0;
         }
