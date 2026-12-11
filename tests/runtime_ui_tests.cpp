@@ -65,6 +65,9 @@ int main() {
     assert(swan_ui_view_bounds(context,toggle,&x,&y,&w,&h));
     assert(swan_ui_pointer_up(context,x+2,y+2)==84);
     assert(swan_ui_get_toggle(context,toggle)==0);
+    assert(swan_ui_view_bounds(context,slider,&x,&y,&w,&h));
+    assert(swan_ui_pointer_up(context,x+w-1,y+h/2)==0);
+    assert(std::fabs(swan_ui_get_value(context,slider)-1.0)<0.001);
     const auto scroll=swan_ui_view_create(context,SWAN_UI_SCROLL_VIEW);
     assert(scroll);
     assert(swan_ui_set_frame(context,scroll,200,60));
