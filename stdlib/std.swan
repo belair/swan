@@ -215,20 +215,23 @@ namespace sort
         let length Int = len(values)
         if length < 2
             return
+        var hasNegative Bool = false
         var cursor Int = 0
         while cursor < length
             if values[cursor] < 0
-                insertion(values)
-                return
+                hasNegative = true
             cursor += 1
 
-        var divisor Int = 1
-        var passIndex Int = 0
-        while passIndex < 63
-            radix_digit_partition(values, 0, length - 1, divisor)
-            if passIndex < 62
-                divisor *= 2
-            passIndex += 1
+        if hasNegative
+            insertion(values)
+        else
+            var divisor Int = 1
+            var passIndex Int = 0
+            while passIndex < 63
+                radix_digit_partition(values, 0, length - 1, divisor)
+                if passIndex < 62
+                    divisor *= 2
+                passIndex += 1
 
     fn radix_digit_partition(values Array<Int>, low Int, high Int, divisor Int) -> Void
         if low >= high
