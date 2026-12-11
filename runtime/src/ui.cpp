@@ -15,6 +15,7 @@ struct View {
     swan_ui_handle id{};
     int kind{SWAN_UI_VIEW};
     std::vector<swan_ui_handle> children;
+    std::vector<swan_ui_handle> navigationPages;
     std::string text;
     std::string placeholder;
     int64_t image{};
@@ -227,7 +228,13 @@ int64_t swan_ui_view_add(swan_ui_handle id,swan_ui_handle parent,swan_ui_handle 
         const View *node=view(c,current);
         if (node) pending.insert(pending.end(),node->children.begin(),node->children.end());
     }
-    p->children.push_back(child); return 1;
+    p->children.push_back(child);
+    if(p->kind==SWAN_UI_NAVIGATION_STACK) {
+        for(auto page:p->navigationPages) { View *oldPage=view(c,page); if(oldPage) oldPage->visible=false; }
+        p->navigationPages.push_back(child);
+        ch->visible=true;
+    }
+    return 1;
 }
 int64_t swan_ui_set_root(swan_ui_handle id,swan_ui_handle root) {
     Context *c=get(id); if(!view(c,root)) return 0; c->root=root; return 1;
@@ -294,6 +301,20 @@ int64_t swan_ui_path_line_to(swan_ui_handle id,swan_ui_handle h,double x,double 
     v->pathPoints.push_back(static_cast<float>(x));
     v->pathPoints.push_back(static_cast<float>(y));
     return 1;
+}
+int64_t swan_ui_navigation_pop(swan_ui_handle id,swan_ui_handle navigation) {
+    Context *c=get(id); View *v=view(c,navigation);
+    if(!v || v->kind!=SWAN_UI_NAVIGATION_STACK || v->navigationPages.size()<=1) return 0;
+    View *top=view(c,v->navigationPages.back());
+    if(top) top->visible=false;
+    v->navigationPages.pop_back();
+    View *previous=view(c,v->navigationPages.back());
+    if(previous) previous->visible=true;
+    return 1;
+}
+int64_t swan_ui_navigation_depth(swan_ui_handle id,swan_ui_handle navigation) {
+    View *v=view(get(id),navigation);
+    return (!v || v->kind!=SWAN_UI_NAVIGATION_STACK)?-1:static_cast<int64_t>(v->navigationPages.size());
 }
 int64_t swan_ui_set_action(swan_ui_handle id,swan_ui_handle h,int64_t action) {
     View *v=view(get(id),h); if(!v || (v->kind!=SWAN_UI_BUTTON && v->kind!=SWAN_UI_TOGGLE && v->kind!=SWAN_UI_MENU)) return 0; v->action=action; return 1;
