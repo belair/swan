@@ -40,8 +40,8 @@ Slider values update continuously during pointer movement. Keyboard focus traver
 application-managed. Sheet presentation is modal and blocks pointer input from reaching the
 underlying view tree. Animation, reactive state/binding, observed objects, environment/query
 propagation, and tap/view macros are not implemented yet.
-Text shaping, font rasterization, image decoding, focus traversal, keyboard navigation,
-and accessibility are also pending.
+Text shaping, font rasterization, image decoding, focus indicators, and accessibility
+semantics are also pending.
 
 ## Rendering integration
 
