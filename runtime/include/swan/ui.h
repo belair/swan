@@ -64,7 +64,7 @@ typedef struct swan_ui_renderer {
 /* A context owns its view tree and frame command buffer. Handles are context-local. */
 swan_ui_handle swan_ui_create(void);
 void swan_ui_destroy(swan_ui_handle context);
-swan_ui_handle swan_ui_view_create(swan_ui_handle context, int32_t kind);
+swan_ui_handle swan_ui_view_create(swan_ui_handle context, int64_t kind);
 int32_t swan_ui_view_add(swan_ui_handle context, swan_ui_handle parent, swan_ui_handle child);
 int32_t swan_ui_set_root(swan_ui_handle context, swan_ui_handle root);
 int32_t swan_ui_set_text(swan_ui_handle context, swan_ui_handle view, const char *text);
@@ -91,7 +91,7 @@ const char *swan_ui_text_value(swan_ui_handle context, swan_ui_handle view);
 int32_t swan_ui_layout(swan_ui_handle context, double width, double height, int64_t background);
 int64_t swan_ui_command_count(swan_ui_handle context);
 int64_t swan_ui_command_kind_at(swan_ui_handle context, int64_t index);
-double swan_ui_command_number_at(swan_ui_handle context, int64_t index, int32_t field);
+double swan_ui_command_number_at(swan_ui_handle context, int64_t index, int64_t field);
 int64_t swan_ui_command_color_at(swan_ui_handle context, int64_t index);
 const char *swan_ui_command_text_at(swan_ui_handle context, int64_t index);
 int64_t swan_ui_command_image_at(swan_ui_handle context, int64_t index);
