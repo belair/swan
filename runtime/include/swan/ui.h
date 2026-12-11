@@ -48,6 +48,18 @@ typedef struct swan_ui_frame {
     uint32_t background;
 } swan_ui_frame;
 
+typedef struct swan_ui_renderer {
+    void *user_data;
+    void (*fill_rect)(void *user_data, float x, float y, float width, float height,
+                      uint32_t rgba, float clip_x, float clip_y, float clip_width, float clip_height);
+    void (*draw_text)(void *user_data, const char *text, float x, float y,
+                      float width, float height, float font_size, uint32_t rgba,
+                      float clip_x, float clip_y, float clip_width, float clip_height);
+    void (*draw_image)(void *user_data, int64_t image_id, float x, float y,
+                       float width, float height, float clip_x, float clip_y,
+                       float clip_width, float clip_height);
+} swan_ui_renderer;
+
 /* A context owns its view tree and frame command buffer. Handles are context-local. */
 swan_ui_handle swan_ui_create(void);
 void swan_ui_destroy(swan_ui_handle context);
@@ -83,6 +95,7 @@ const char *swan_ui_command_text_at(swan_ui_handle context, int64_t index);
 int64_t swan_ui_command_image_at(swan_ui_handle context, int64_t index);
 int64_t swan_ui_command_view_at(swan_ui_handle context, int64_t index);
 int32_t swan_ui_command_get(swan_ui_handle context, int64_t index, swan_ui_command *out_command);
+int32_t swan_ui_render(swan_ui_handle context, const swan_ui_renderer *renderer);
 /* Returns the action ID of the topmost activated control, or zero. */
 int64_t swan_ui_pointer_up(swan_ui_handle context, float x, float y);
 int32_t swan_ui_view_bounds(swan_ui_handle context, swan_ui_handle view, float *x, float *y, float *width, float *height);
