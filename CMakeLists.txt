@@ -44,6 +44,19 @@ target_compile_options(swan_runtime PRIVATE -Wall -Wextra -Wpedantic)
 target_link_libraries(swan_runtime PUBLIC Threads::Threads)
 install(DIRECTORY runtime/include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 
+add_library(swan_ui_runtime runtime/src/ui.cpp)
+target_include_directories(swan_ui_runtime PUBLIC
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/runtime/include>
+    $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+)
+target_compile_options(swan_ui_runtime PRIVATE -Wall -Wextra -Wpedantic)
+set_target_properties(swan_ui_runtime PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+add_executable(swan_ui_runtime_tests tests/runtime_ui_tests.cpp)
+target_link_libraries(swan_ui_runtime_tests PRIVATE swan_ui_runtime)
+target_compile_options(swan_ui_runtime_tests PRIVATE -UNDEBUG)
+add_test(NAME swan_ui_runtime_tests COMMAND swan_ui_runtime_tests)
+
 add_executable(swan_runtime_memory_tests tests/runtime_memory_tests.cpp)
 target_link_libraries(swan_runtime_memory_tests PRIVATE swan_runtime)
 target_compile_options(swan_runtime_memory_tests PRIVATE -UNDEBUG)
@@ -267,7 +280,7 @@ if(BASIC_C_ENABLE_FUZZING)
     )
 endif()
 
-install(TARGETS basicc_lexer swan_macro_expansion basicc_parser basicc_semantic basicc_ir basicc_optimizer basicc_codegen basicc_compiler swan_runtime swan-lex swanc
+install(TARGETS swan_ui_runtime basicc_lexer swan_macro_expansion basicc_parser basicc_semantic basicc_ir basicc_optimizer basicc_codegen basicc_compiler swan_runtime swan-lex swanc
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
