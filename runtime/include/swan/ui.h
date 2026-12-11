@@ -1,0 +1,72 @@
+#ifndef SWAN_UI_H
+#define SWAN_UI_H
+
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef int64_t swan_ui_handle;
+
+typedef enum swan_ui_kind {
+    SWAN_UI_VIEW = 0,
+    SWAN_UI_HSTACK = 1,
+    SWAN_UI_VSTACK = 2,
+    SWAN_UI_TEXT = 3,
+    SWAN_UI_BUTTON = 4,
+    SWAN_UI_IMAGE = 5,
+    SWAN_UI_SCROLL_VIEW = 6
+} swan_ui_kind;
+
+typedef enum swan_ui_command_kind {
+    SWAN_UI_DRAW_RECT = 1,
+    SWAN_UI_DRAW_TEXT = 2,
+    SWAN_UI_DRAW_IMAGE = 3
+} swan_ui_command_kind;
+
+typedef struct swan_ui_command {
+    int32_t kind;
+    int32_t reserved;
+    swan_ui_handle view;
+    float x, y, width, height;
+    uint32_t color;
+    float font_size;
+    const char *text;
+    int64_t image_id;
+} swan_ui_command;
+
+typedef struct swan_ui_frame {
+    float width;
+    float height;
+    uint32_t background;
+} swan_ui_frame;
+
+/* A context owns its view tree and frame command buffer. Handles are context-local. */
+swan_ui_handle swan_ui_create(void);
+void swan_ui_destroy(swan_ui_handle context);
+swan_ui_handle swan_ui_view_create(swan_ui_handle context, int32_t kind);
+int32_t swan_ui_view_add(swan_ui_handle context, swan_ui_handle parent, swan_ui_handle child);
+int32_t swan_ui_set_root(swan_ui_handle context, swan_ui_handle root);
+int32_t swan_ui_set_text(swan_ui_handle context, swan_ui_handle view, const char *text);
+int32_t swan_ui_set_image(swan_ui_handle context, swan_ui_handle view, int64_t image_id);
+int32_t swan_ui_set_background(swan_ui_handle context, swan_ui_handle view, uint32_t rgba);
+int32_t swan_ui_set_foreground(swan_ui_handle context, swan_ui_handle view, uint32_t rgba);
+int32_t swan_ui_set_font_size(swan_ui_handle context, swan_ui_handle view, float pixels);
+int32_t swan_ui_set_padding(swan_ui_handle context, swan_ui_handle view, float top, float right, float bottom, float left);
+int32_t swan_ui_set_spacing(swan_ui_handle context, swan_ui_handle view, float pixels);
+int32_t swan_ui_set_frame(swan_ui_handle context, swan_ui_handle view, float width, float height);
+int32_t swan_ui_set_flex(swan_ui_handle context, swan_ui_handle view, float flex);
+int32_t swan_ui_set_visible(swan_ui_handle context, swan_ui_handle view, int32_t visible);
+int32_t swan_ui_set_action(swan_ui_handle context, swan_ui_handle view, int64_t action_id);
+int32_t swan_ui_layout(swan_ui_handle context, swan_ui_frame frame);
+int64_t swan_ui_command_count(swan_ui_handle context);
+int32_t swan_ui_command_get(swan_ui_handle context, int64_t index, swan_ui_command *out_command);
+/* Returns the action ID of the topmost activated control, or zero. */
+int64_t swan_ui_pointer_up(swan_ui_handle context, float x, float y);
+int32_t swan_ui_view_bounds(swan_ui_handle context, swan_ui_handle view, float *x, float *y, float *width, float *height);
+
+#ifdef __cplusplus
+}
+#endif
+#endif
