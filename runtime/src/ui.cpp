@@ -359,8 +359,8 @@ swan_ui_handle swan_ui_pointer_down(swan_ui_handle id,double xValue,double yValu
     c->pressed=0;
     c->pointerActive=true;
     View *sheet=view(c,c->sheet);
-    View *target=sheet?hit(c,*sheet,x,y,0.0f,0.0f,c->frame.width,c->frame.height):nullptr;
-    if(!target) target=hit(c,*root,x,y,0.0f,0.0f,c->frame.width,c->frame.height);
+    View *target=sheet?hit(c,*sheet,x,y,0.0f,0.0f,c->frame.width,c->frame.height)
+                      :hit(c,*root,x,y,0.0f,0.0f,c->frame.width,c->frame.height);
     if(target) {
         c->pressed=target->id;
         if(target->kind==SWAN_UI_TEXT_FIELD) c->focused=target->id;
