@@ -153,7 +153,7 @@ swan_ui_handle swan_ui_create(void) {
     return id;
 }
 void swan_ui_destroy(swan_ui_handle id) { contexts.erase(id); }
-swan_ui_handle swan_ui_view_create(swan_ui_handle id,int32_t kind) {
+swan_ui_handle swan_ui_view_create(swan_ui_handle id,int64_t kind) {
     Context *c=get(id);
     if (!c || kind<SWAN_UI_VIEW || kind>SWAN_UI_NAVIGATION_STACK) return 0;
     const auto handle=c->next++;
@@ -289,7 +289,7 @@ int64_t swan_ui_command_kind_at(swan_ui_handle id,int64_t index) {
     Context *c=get(id); if(!c || index<0 || static_cast<size_t>(index)>=c->commands.size()) return 0;
     return c->commands[static_cast<size_t>(index)].kind;
 }
-double swan_ui_command_number_at(swan_ui_handle id,int64_t index,int32_t field) {
+double swan_ui_command_number_at(swan_ui_handle id,int64_t index,int64_t field) {
     Context *c=get(id); if(!c || index<0 || static_cast<size_t>(index)>=c->commands.size()) return 0.0f;
     const auto &cmd=c->commands[static_cast<size_t>(index)];
     switch(field) { case 0:return cmd.x; case 1:return cmd.y; case 2:return cmd.width; case 3:return cmd.height; case 4:return cmd.font_size; default:return 0.0f; }
