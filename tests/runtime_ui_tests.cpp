@@ -131,6 +131,27 @@ int main() {
     }
     assert(pageOneVisible && !pageTwoVisible);
     assert(!swan_ui_navigation_pop(context,navigation));
+    const auto modal=swan_ui_view_create(context,SWAN_UI_VIEW);
+    const auto modalButton=swan_ui_view_create(context,SWAN_UI_BUTTON);
+    assert(modal && modalButton);
+    assert(swan_ui_set_frame(context,modal,200,100));
+    assert(swan_ui_set_text(context,modalButton,"Confirm"));
+    assert(swan_ui_set_action(context,modalButton,77));
+    assert(swan_ui_view_add(context,modal,modalButton));
+    assert(swan_ui_present_sheet(context,modal));
+    assert(swan_ui_layout(context,320,240,0));
+    bool modalVisible=false;
+    for(int64_t i=0;i<swan_ui_command_count(context);++i) {
+        swan_ui_command command{}; assert(swan_ui_command_get(context,i,&command));
+        if(command.view==modalButton) modalVisible=true;
+    }
+    assert(modalVisible);
+    assert(swan_ui_view_bounds(context,modalButton,&x,&y,&w,&h));
+    assert(swan_ui_pointer_down(context,x+2,y+2)==0);
+    assert(swan_ui_pointer_up(context,x+2,y+2)==77);
+    assert(swan_ui_dismiss_sheet(context));
+    assert(!swan_ui_dismiss_sheet(context));
+    assert(swan_ui_layout(context,320,240,0));
     assert(swan_ui_view_bounds(context,field,&x,&y,&w,&h));
     assert(swan_ui_pointer_down(context,x+2,y+2)==field);
     assert(swan_ui_text_input(context,"abc"));
