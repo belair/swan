@@ -398,7 +398,7 @@ if(SWAN_ENABLE_RUNTIME_SANITIZERS)
     if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
         message(FATAL_ERROR "Runtime sanitizers require Clang or GCC.")
     endif()
-    foreach(target swan_runtime swan_runtime_memory_tests swan_runtime_api_tests swan_ui_runtime swan_ui_runtime_tests)
+    foreach(target swan_runtime swan_runtime_memory_tests swan_runtime_api_tests swan_ui_runtime swan_ui_runtime_tests swan_ui_animation_tests)
         target_compile_options(${target} PRIVATE
             -fsanitize=address,undefined
             -fno-omit-frame-pointer
