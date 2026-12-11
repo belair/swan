@@ -2,6 +2,7 @@
 #define SWAN_UI_H
 
 #include <stdint.h>
+#include <stdbool.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -76,9 +77,9 @@ int32_t swan_ui_set_padding(swan_ui_handle context, swan_ui_handle view, double 
 int32_t swan_ui_set_spacing(swan_ui_handle context, swan_ui_handle view, double pixels);
 int32_t swan_ui_set_frame(swan_ui_handle context, swan_ui_handle view, double width, double height);
 int32_t swan_ui_set_flex(swan_ui_handle context, swan_ui_handle view, double flex);
-int32_t swan_ui_set_visible(swan_ui_handle context, swan_ui_handle view, int32_t visible);
+int32_t swan_ui_set_visible(swan_ui_handle context, swan_ui_handle view, bool visible);
 int32_t swan_ui_set_action(swan_ui_handle context, swan_ui_handle view, int64_t action_id);
-int32_t swan_ui_set_toggle(swan_ui_handle context, swan_ui_handle view, int32_t enabled);
+int32_t swan_ui_set_toggle(swan_ui_handle context, swan_ui_handle view, bool enabled);
 int32_t swan_ui_get_toggle(swan_ui_handle context, swan_ui_handle view);
 int32_t swan_ui_set_value(swan_ui_handle context, swan_ui_handle view, double value, double minimum, double maximum);
 double swan_ui_get_value(swan_ui_handle context, swan_ui_handle view);
