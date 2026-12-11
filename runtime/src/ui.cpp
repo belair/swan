@@ -38,12 +38,15 @@ struct View {
     std::vector<float> pathPoints;
     float value{}, minimum{}, maximum{1.0f};
     bool toggled{};
+    swan_ui_handle state{};
 };
 struct Context {
     swan_ui_handle next{1};
+    swan_ui_handle nextState{1};
     swan_ui_handle root{};
     swan_ui_handle sheet{};
     std::unordered_map<swan_ui_handle, View> views;
+    std::unordered_map<swan_ui_handle, double> states;
     std::vector<swan_ui_command> commands;
     swan_ui_frame frame{};
     std::deque<std::string> commandText;
@@ -201,7 +204,7 @@ int64_t activateFocused(Context *c) {
     std::vector<swan_ui_handle> focusable;
     collectFocusable(c,*active,focusable);
     if (std::find(focusable.begin(),focusable.end(),target->id)==focusable.end()) return 0;
-    if (target->kind==SWAN_UI_TOGGLE) target->toggled=!target->toggled;
+    if (target->kind==SWAN_UI_TOGGLE) { target->toggled=!target->toggled; if(target->state) c->states[target->state]=target->toggled?1.0:0.0; }
     return target->action;
 }
 bool contains(const View &v,float x,float y) {
@@ -416,8 +419,40 @@ int64_t swan_ui_dismiss_sheet(swan_ui_handle id) {
 int64_t swan_ui_set_action(swan_ui_handle id,swan_ui_handle h,int64_t action) {
     View *v=view(get(id),h); if(!v || (v->kind!=SWAN_UI_BUTTON && v->kind!=SWAN_UI_TOGGLE && v->kind!=SWAN_UI_MENU)) return 0; v->action=action; return 1;
 }
+swan_ui_handle swan_ui_state_create(swan_ui_handle id,double initial) {
+    Context *c=get(id); if(!c || !std::isfinite(initial)) return 0;
+    const auto handle=c->nextState++;
+    c->states.emplace(handle,initial);
+    return handle;
+}
+int64_t swan_ui_state_set(swan_ui_handle id,swan_ui_handle state,double value) {
+    Context *c=get(id); if(!c || !std::isfinite(value)) return 0;
+    auto it=c->states.find(state); if(it==c->states.end()) return 0;
+    it->second=value;
+    for(auto &entry:c->views) {
+        View &v=entry.second;
+        if(v.state!=state) continue;
+        if(v.kind==SWAN_UI_TOGGLE) v.toggled=value!=0.0;
+        else if(v.kind==SWAN_UI_SLIDER)
+            v.value=static_cast<float>(std::max(static_cast<double>(v.minimum),std::min(value,static_cast<double>(v.maximum))));
+    }
+    return 1;
+}
+double swan_ui_state_get(swan_ui_handle id,swan_ui_handle state) {
+    Context *c=get(id); if(!c) return NAN;
+    auto it=c->states.find(state); return it==c->states.end()?NAN:it->second;
+}
+int64_t swan_ui_bind_value(swan_ui_handle id,swan_ui_handle h,swan_ui_handle state) {
+    Context *c=get(id); View *v=view(c,h);
+    if(!c || !v || (v->kind!=SWAN_UI_TOGGLE && v->kind!=SWAN_UI_SLIDER)) return 0;
+    auto it=c->states.find(state); if(it==c->states.end()) return 0;
+    v->state=state;
+    if(v->kind==SWAN_UI_TOGGLE) v->toggled=it->second!=0.0;
+    else v->value=static_cast<float>(std::max(static_cast<double>(v->minimum),std::min(it->second,static_cast<double>(v->maximum))));
+    return 1;
+}
 int64_t swan_ui_set_toggle(swan_ui_handle id,swan_ui_handle h,bool enabled) {
-    View *v=view(get(id),h); if(!v || v->kind!=SWAN_UI_TOGGLE) return 0; v->toggled=enabled!=0; return 1;
+    View *v=view(get(id),h); if(!v || v->kind!=SWAN_UI_TOGGLE) return 0; v->toggled=enabled!=0; if(v->state) c->states[v->state]=v->toggled?1.0:0.0; return 1;
 }
 int64_t swan_ui_get_toggle(swan_ui_handle id,swan_ui_handle h) {
     View *v=view(get(id),h); return (!v || v->kind!=SWAN_UI_TOGGLE)?-1:(v->toggled?1:0);
@@ -425,7 +460,7 @@ int64_t swan_ui_get_toggle(swan_ui_handle id,swan_ui_handle h) {
 int64_t swan_ui_set_value(swan_ui_handle id,swan_ui_handle h,double value,double minimum,double maximum) {
     View *v=view(get(id),h);
     if(!v || v->kind!=SWAN_UI_SLIDER || !std::isfinite(value) || !std::isfinite(minimum) || !std::isfinite(maximum) || minimum>=maximum) return 0;
-    v->minimum=static_cast<float>(minimum); v->maximum=static_cast<float>(maximum); v->value=static_cast<float>(std::max(minimum,std::min(value,maximum))); return 1;
+    v->minimum=static_cast<float>(minimum); v->maximum=static_cast<float>(maximum); v->value=static_cast<float>(std::max(minimum,std::min(value,maximum))); if(v->state) get(id)->states[v->state]=v->value; return 1;
 }
 double swan_ui_get_value(swan_ui_handle id,swan_ui_handle h) {
     View *v=view(get(id),h); return (!v || v->kind!=SWAN_UI_SLIDER)?NAN:v->value;
@@ -463,6 +498,7 @@ int64_t swan_ui_pointer_move(swan_ui_handle id,double xValue,double yValue) {
        !std::isfinite(x) || !std::isfinite(y)) return 0;
     const float fraction=target->width>0.0f?std::max(0.0f,std::min(1.0f,(x-target->x)/target->width)):0.0f;
     target->value=target->minimum+fraction*(target->maximum-target->minimum);
+    if(target->state) c->states[target->state]=target->value;
     return 1;
 }
 int64_t swan_ui_text_input(swan_ui_handle id,const char *input) {
@@ -601,8 +637,10 @@ int64_t swan_ui_pointer_up(swan_ui_handle id,double xValue,double yValue) {
     if(target->kind==SWAN_UI_SLIDER) {
         const float fraction=target->width>0.0f?std::max(0.0f,std::min(1.0f,(x-target->x)/target->width)):0.0f;
         target->value=target->minimum+fraction*(target->maximum-target->minimum);
+        if(target->state) c->states[target->state]=target->value;
     } else if(target->kind==SWAN_UI_TOGGLE) {
         target->toggled=!target->toggled;
+        if(target->state) c->states[target->state]=target->toggled?1.0:0.0;
     }
     return target->action;
 }
