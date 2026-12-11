@@ -38,6 +38,9 @@ extern fn swan_ui_pointer_down(context Int, x Float, y Float) -> Int
 extern fn swan_ui_pointer_move(context Int, x Float, y Float) -> Int
 extern fn swan_ui_text_input(context Int, value String) -> Int
 extern fn swan_ui_text_backspace(context Int) -> Int
+extern fn swan_ui_focus_next(context Int, reverse Bool) -> Int
+extern fn swan_ui_focused_view(context Int) -> Int
+extern fn swan_ui_key_down(context Int, key Int) -> Int
 extern fn swan_ui_text_value(context Int, view Int) -> String
 extern fn swan_ui_layout(context Int, width Float, height Float, background Int) -> Int
 extern fn swan_ui_command_count(context Int) -> Int
@@ -224,3 +227,12 @@ fn toggle_value(context Int, node Int) -> Bool
 
 fn slider_value(context Int, node Int) -> Float
     return swan_ui_get_value(context, node)
+
+fn focus_next(context Int, reverse Bool) -> Int
+    return swan_ui_focus_next(context, reverse)
+
+fn focused_view(context Int) -> Int
+    return swan_ui_focused_view(context)
+
+fn key_down(context Int, key Int) -> Int
+    return swan_ui_key_down(context, key)
