@@ -184,8 +184,9 @@ namespace sort
             left += 1
             right -= 1
 
-    # Counting sort without an auxiliary allocation. Its work is O(n * range),
-    # so use it only when the integer key range is small.
+    # Correct in-place fallback for the counting-sort API. Swan arrays do not
+    # currently expose a scratch-buffer constructor, so small nonnegative ranges
+    # use insertion sort; wide or signed ranges use heapsort.
     fn counting(values Array<Int>) -> Void
         let length Int = len(values)
         if length < 2
@@ -199,31 +200,13 @@ namespace sort
             if values[index] > maximum
                 maximum = values[index]
             index += 1
-        # Avoid pathological ranges and signed subtraction overflow.
         if minimum < 0
             heap(values)
             return
         if maximum - minimum > 4096
             heap(values)
             return
-        var output Int = 0
-        var key Int = minimum
-        var finished Bool = false
-        while !finished
-            var occurrences Int = 0
-            index = 0
-            while index < length
-                if values[index] == key
-                    occurrences += 1
-                index += 1
-            while occurrences > 0
-                values[output] = key
-                output += 1
-                occurrences -= 1
-            if key == maximum
-                finished = true
-            else
-                key += 1
+        insertion(values)
 
     # Stable in-place LSD binary radix sort for signed 64-bit integers.
     # It uses stable rotations instead of an auxiliary output buffer.
