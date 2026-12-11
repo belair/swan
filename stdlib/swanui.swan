@@ -10,6 +10,11 @@ namespace swanui
     const BUTTON Int = 4
     const IMAGE Int = 5
     const SCROLL_VIEW Int = 6
+    const TEXT_FIELD Int = 7
+    const TOGGLE Int = 8
+    const SLIDER Int = 9
+    const MENU Int = 10
+    const NAVIGATION_STACK Int = 11
 
     # Runtime ABI declarations. Handles are context-local opaque integers.
     extern fn swan_ui_create() -> Int
@@ -28,6 +33,15 @@ namespace swanui
     extern fn swan_ui_set_flex(context Int, view Int, weight Float) -> Int
     extern fn swan_ui_set_visible(context Int, view Int, visible Bool) -> Int
     extern fn swan_ui_set_action(context Int, view Int, action_id Int) -> Int
+    extern fn swan_ui_set_toggle(context Int, view Int, enabled Bool) -> Int
+    extern fn swan_ui_get_toggle(context Int, view Int) -> Int
+    extern fn swan_ui_set_value(context Int, view Int, value Float, minimum Float, maximum Float) -> Int
+    extern fn swan_ui_get_value(context Int, view Int) -> Float
+    extern fn swan_ui_scroll_by(context Int, view Int, delta_y Float) -> Int
+    extern fn swan_ui_pointer_down(context Int, x Float, y Float) -> Int
+    extern fn swan_ui_text_input(context Int, value String) -> Int
+    extern fn swan_ui_text_backspace(context Int) -> Int
+    extern fn swan_ui_text_value(context Int, view Int) -> String
     extern fn swan_ui_layout(context Int, width Float, height Float, background Int) -> Int
     extern fn swan_ui_command_count(context Int) -> Int
     extern fn swan_ui_command_kind_at(context Int, index Int) -> Int
@@ -72,6 +86,29 @@ namespace swanui
     fn scrollview(context Int) -> Int
         return swan_ui_view_create(context, SCROLL_VIEW)
 
+    fn textfield(context Int, placeholder String) -> Int
+        let node Int = swan_ui_view_create(context, TEXT_FIELD)
+        swan_ui_set_text(context, node, placeholder)
+        return node
+
+    fn toggle(context Int, title String, enabled Bool, action_id Int) -> Int
+        let node Int = swan_ui_view_create(context, TOGGLE)
+        swan_ui_set_text(context, node, title)
+        swan_ui_set_toggle(context, node, enabled)
+        swan_ui_set_action(context, node, action_id)
+        return node
+
+    fn slider(context Int, value Float, minimum Float, maximum Float) -> Int
+        let node Int = swan_ui_view_create(context, SLIDER)
+        swan_ui_set_value(context, node, value, minimum, maximum)
+        return node
+
+    fn menu(context Int) -> Int
+        return swan_ui_view_create(context, MENU)
+
+    fn navigationstack(context Int) -> Int
+        return swan_ui_view_create(context, NAVIGATION_STACK)
+
     fn add(context Int, parent Int, child Int)
         swan_ui_view_add(context, parent, child)
 
@@ -105,5 +142,53 @@ namespace swanui
     fn render(context Int, width Float, height Float, background_rgba Int)
         swan_ui_layout(context, width, height, background_rgba)
 
+    fn dispatch_pointer_down(context Int, x Float, y Float) -> Int
+        return swan_ui_pointer_down(context, x, y)
+
     fn dispatch_pointer_up(context Int, x Float, y Float) -> Int
         return swan_ui_pointer_up(context, x, y)
+
+    fn type_text(context Int, value String)
+        swan_ui_text_input(context, value)
+
+    fn backspace(context Int)
+        swan_ui_text_backspace(context)
+
+    fn text_value(context Int, node Int) -> String
+        return swan_ui_text_value(context, node)
+
+    fn scroll_by(context Int, node Int, delta_y Float)
+        swan_ui_scroll_by(context, node, delta_y)
+
+    fn toggle_value(context Int, node Int) -> Bool
+        return swan_ui_get_toggle(context, node) == 1
+
+    fn slider_value(context Int, node Int) -> Float
+        return swan_ui_get_value(context, node)
+
+    fn Text(context Int, value String) -> Int
+        return text(context, value)
+
+    fn Button(context Int, value String, action_id Int) -> Int
+        return button(context, value, action_id)
+
+    fn Image(context Int, image_id Int) -> Int
+        return image(context, image_id)
+
+    fn VStack(context Int) -> Int
+        return vstack(context)
+
+    fn HStack(context Int) -> Int
+        return hstack(context)
+
+    fn ScrollView(context Int) -> Int
+        return scrollview(context)
+
+    fn TextField(context Int, placeholder String) -> Int
+        return textfield(context, placeholder)
+
+    fn Toggle(context Int, title String, enabled Bool, action_id Int) -> Int
+        return toggle(context, title, enabled, action_id)
+
+    fn Slider(context Int, value Float, minimum Float, maximum Float) -> Int
+        return slider(context, value, minimum, maximum)
