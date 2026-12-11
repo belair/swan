@@ -40,6 +40,8 @@ struct Context {
     swan_ui_frame frame{};
     std::deque<std::string> commandText;
     swan_ui_handle focused{};
+    swan_ui_handle pressed{};
+    bool pointerActive{};
 };
 std::unordered_map<swan_ui_handle, std::unique_ptr<Context>> contexts;
 swan_ui_handle nextContext{1};
@@ -143,7 +145,7 @@ View *hit(Context *c, View &v,float x,float y) {
         View *child=view(c,*it);
         if (child) if (View *found=hit(c,*child,x,y)) return found;
     }
-    return ((v.kind==SWAN_UI_BUTTON || v.kind==SWAN_UI_MENU) && v.action) || v.kind==SWAN_UI_SLIDER ? &v : nullptr;
+    return ((v.kind==SWAN_UI_BUTTON || v.kind==SWAN_UI_MENU || v.kind==SWAN_UI_TOGGLE) && v.action) || v.kind==SWAN_UI_SLIDER || v.kind==SWAN_UI_TEXT_FIELD ? &v : nullptr;
 }
 }
 extern "C" {
@@ -245,16 +247,26 @@ int64_t swan_ui_scroll_by(swan_ui_handle id,swan_ui_handle h,double delta) {
 }
 swan_ui_handle swan_ui_pointer_down(swan_ui_handle id,double xValue,double yValue) {
     const float x=static_cast<float>(xValue), y=static_cast<float>(yValue);
-    Context *c=get(id); if(!c || !view(c,c->root) || !std::isfinite(x) || !std::isfinite(y)) return 0;
+    Context *c=get(id); View *root=c?view(c,c->root):nullptr;
+    if(!root || !std::isfinite(x) || !std::isfinite(y)) return 0;
     c->focused=0;
-    std::vector<swan_ui_handle> pending{c->root};
-    while(!pending.empty()) {
-        const auto current=pending.back(); pending.pop_back();
-        View *v=view(c,current); if(!v || !v->visible || !contains(*v,x,y)) continue;
-        if(v->kind==SWAN_UI_TEXT_FIELD) c->focused=current;
-        for(auto child:v->children) pending.push_back(child);
+    c->pressed=0;
+    c->pointerActive=true;
+    View *target=hit(c,*root,x,y);
+    if(target) {
+        c->pressed=target->id;
+        if(target->kind==SWAN_UI_TEXT_FIELD) c->focused=target->id;
     }
     return c->focused;
+}
+int64_t swan_ui_pointer_move(swan_ui_handle id,double xValue,double yValue) {
+    const float x=static_cast<float>(xValue), y=static_cast<float>(yValue);
+    Context *c=get(id); View *target=c?view(c,c->pressed):nullptr;
+    if(!c || !c->pointerActive || !target || target->kind!=SWAN_UI_SLIDER ||
+       !std::isfinite(x) || !std::isfinite(y)) return 0;
+    const float fraction=target->width>0.0f?std::max(0.0f,std::min(1.0f,(x-target->x)/target->width)):0.0f;
+    target->value=target->minimum+fraction*(target->maximum-target->minimum);
+    return 1;
 }
 int64_t swan_ui_text_input(swan_ui_handle id,const char *input) {
     Context *c=get(id); View *v=c?view(c,c->focused):nullptr;
@@ -330,23 +342,19 @@ int64_t swan_ui_command_get(swan_ui_handle id,int64_t index,swan_ui_command *out
 }
 int64_t swan_ui_pointer_up(swan_ui_handle id,double xValue,double yValue) {
     const float x=static_cast<float>(xValue), y=static_cast<float>(yValue);
-    Context *c=get(id); View *root=c?view(c,c->root):nullptr; if(!root || !std::isfinite(x) || !std::isfinite(y)) return 0;
-    View *target=hit(c,*root,x,y);
-    if(target && target->kind==SWAN_UI_SLIDER) {
+    Context *c=get(id);
+    if(!c || !std::isfinite(x) || !std::isfinite(y)) return 0;
+    View *target=view(c,c->pressed);
+    c->pressed=0;
+    c->pointerActive=false;
+    if(!target || !target->visible || !contains(*target,x,y)) return 0;
+    if(target->kind==SWAN_UI_SLIDER) {
         const float fraction=target->width>0.0f?std::max(0.0f,std::min(1.0f,(x-target->x)/target->width)):0.0f;
         target->value=target->minimum+fraction*(target->maximum-target->minimum);
-        return target->action;
+    } else if(target->kind==SWAN_UI_TOGGLE) {
+        target->toggled=!target->toggled;
     }
-    if(!target) {
-        std::vector<swan_ui_handle> pending{c->root};
-        while(!pending.empty()) {
-            auto current=pending.back(); pending.pop_back();
-            View *v=view(c,current); if(!v || !v->visible || !contains(*v,x,y)) continue;
-            if(v->kind==SWAN_UI_TOGGLE) { v->toggled=!v->toggled; return v->action; }
-            for(auto child:v->children) pending.push_back(child);
-        }
-    }
-    return target?target->action:0;
+    return target->action;
 }
 int64_t swan_ui_view_bounds(swan_ui_handle id,swan_ui_handle h,float *x,float *y,float *w,float *he) {
     View *v=view(get(id),h); if(!v || !x || !y || !w || !he) return 0;
