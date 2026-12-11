@@ -389,7 +389,8 @@ swan_ui_handle swan_ui_pointer_down(swan_ui_handle id,double xValue,double yValu
            ((target->kind==SWAN_UI_BUTTON || target->kind==SWAN_UI_MENU) && target->action))
             c->focused=target->id;
     }
-    return c->focused;
+    View *focused=view(c,c->focused);
+    return (focused && focused->kind==SWAN_UI_TEXT_FIELD)?focused->id:0;
 }
 int64_t swan_ui_pointer_move(swan_ui_handle id,double xValue,double yValue) {
     const float x=static_cast<float>(xValue), y=static_cast<float>(yValue);
