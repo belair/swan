@@ -29,6 +29,7 @@ struct View {
     int64_t action{};
     float x{}, y{}, width{}, height{};
     float scrollY{}, contentHeight{};
+    int64_t gridColumns{2};
     float value{}, minimum{}, maximum{1.0f};
     bool toggled{};
 };
@@ -64,7 +65,7 @@ float intrinsicMain(const View &v, bool horizontal) {
         if (v.kind==SWAN_UI_TEXT_FIELD) return 180.0f;
         if (v.kind==SWAN_UI_TOGGLE) return 52.0f;
         if (v.kind==SWAN_UI_SLIDER) return 140.0f;
-        if (v.kind==SWAN_UI_IMAGE) return 64.0f;
+        if (v.kind==SWAN_UI_IMAGE || v.kind==SWAN_UI_CIRCLE) return 64.0f;
         return 0.0f;
     }
     if (v.kind==SWAN_UI_TEXT) return std::max(20.0f,v.fontSize*1.5f);
@@ -77,6 +78,7 @@ void measureAndLayout(Context *c, View &v, float x, float y, float width, float 
     v.x=x; v.y=y; v.width=clampSize(width); v.height=clampSize(height);
     if (v.children.empty()) { v.contentHeight=0.0f; return; }
     const bool horizontal=v.kind==SWAN_UI_HSTACK, scrolling=v.kind==SWAN_UI_SCROLL_VIEW;
+    const bool grid=v.kind==SWAN_UI_GRID;
     const float ix=x+v.padding[3], iy=y+v.padding[0];
     const float iw=std::max(0.0f,width-v.padding[1]-v.padding[3]);
     const float ih=std::max(0.0f,height-v.padding[0]-v.padding[2]);
@@ -87,6 +89,24 @@ void measureAndLayout(Context *c, View &v, float x, float y, float width, float 
         if(requested>=0.0f) fixed+=requested;
         else if(!scrolling && ch->flex>0.0f) flexTotal+=ch->flex;
         else fixed+=intrinsicMain(*ch,horizontal);
+    }
+    if(grid) {
+        const int64_t columns=std::max<int64_t>(1,v.gridColumns);
+        const size_t rows=(count+static_cast<size_t>(columns)-1)/static_cast<size_t>(columns);
+        const float cellWidth=std::max(0.0f,(iw-v.spacing*static_cast<float>(columns-1))/static_cast<float>(columns));
+        const float rowHeight=rows?std::max(0.0f,(ih-v.spacing*static_cast<float>(rows-1))/static_cast<float>(rows)):0.0f;
+        size_t index=0;
+        for(auto id:v.children) {
+            View *ch=view(c,id); if(!ch || !ch->visible) continue;
+            const size_t col=index%static_cast<size_t>(columns), row=index/static_cast<size_t>(columns);
+            const float cw=ch->requestedWidth>=0.0f?ch->requestedWidth:cellWidth;
+            const float hh=ch->requestedHeight>=0.0f?ch->requestedHeight:rowHeight;
+            measureAndLayout(c,*ch,ix+static_cast<float>(col)*(cellWidth+v.spacing),
+                             iy+static_cast<float>(row)*(rowHeight+v.spacing),cw,hh);
+            ++index;
+        }
+        v.contentHeight=rows?rowHeight*static_cast<float>(rows)+v.spacing*static_cast<float>(rows-1):0.0f;
+        return;
     }
     const float available=(horizontal?iw:ih)-v.spacing*static_cast<float>(count?count-1:0);
     const float flexible=std::max(0.0f,available-fixed);
@@ -119,7 +139,9 @@ void append(Context *c, const View &v, int kind, uint32_t color, float clipX, fl
 }
 void render(Context *c, const View &v, float clipX, float clipY, float clipW, float clipH) {
     if(!v.visible) return;
-    if(v.background) append(c,v,SWAN_UI_DRAW_RECT,v.background,clipX,clipY,clipW,clipH);
+    if(v.kind==SWAN_UI_LINEAR_GRADIENT) append(c,v,SWAN_UI_DRAW_LINEAR_GRADIENT,v.background,clipX,clipY,clipW,clipH);
+    else if(v.kind==SWAN_UI_CIRCLE) append(c,v,SWAN_UI_DRAW_CIRCLE,v.background,clipX,clipY,clipW,clipH);
+    else if(v.background) append(c,v,SWAN_UI_DRAW_RECT,v.background,clipX,clipY,clipW,clipH);
     if(v.kind==SWAN_UI_TEXT || v.kind==SWAN_UI_BUTTON || v.kind==SWAN_UI_TEXT_FIELD) {
         const std::string &shown=(v.kind==SWAN_UI_TEXT_FIELD && v.text.empty())?v.placeholder:v.text;
         if(!shown.empty()) append(c,v,SWAN_UI_DRAW_TEXT,v.foreground,clipX,clipY,clipW,clipH,&shown);
@@ -172,7 +194,7 @@ swan_ui_handle swan_ui_view_create(swan_ui_handle id,int64_t kind) {
     if (!c || kind<SWAN_UI_VIEW || kind>SWAN_UI_NAVIGATION_STACK) return 0;
     const auto handle=c->next++;
     View v; v.id=handle; v.kind=kind;
-    if (kind==SWAN_UI_TEXT || kind==SWAN_UI_BUTTON || kind==SWAN_UI_TEXT_FIELD || kind==SWAN_UI_TOGGLE || kind==SWAN_UI_SLIDER || kind==SWAN_UI_IMAGE) v.flex=0.0f;
+    if (kind==SWAN_UI_TEXT || kind==SWAN_UI_BUTTON || kind==SWAN_UI_TEXT_FIELD || kind==SWAN_UI_TOGGLE || kind==SWAN_UI_SLIDER || kind==SWAN_UI_IMAGE || kind==SWAN_UI_CIRCLE || kind==SWAN_UI_LINEAR_GRADIENT) v.flex=0.0f;
     c->views.emplace(handle,std::move(v));
     return handle;
 }
@@ -233,6 +255,12 @@ int64_t swan_ui_set_flex(swan_ui_handle id,swan_ui_handle h,double flex) {
 }
 int64_t swan_ui_set_visible(swan_ui_handle id,swan_ui_handle h,bool visible) {
     View *v=view(get(id),h); if(!v) return 0; v->visible=visible!=0; return 1;
+}
+int64_t swan_ui_set_grid_columns(swan_ui_handle id,swan_ui_handle h,int64_t columns) {
+    View *v=view(get(id),h);
+    if(!v || v->kind!=SWAN_UI_GRID || columns<1 || columns>64) return 0;
+    v->gridColumns=columns;
+    return 1;
 }
 int64_t swan_ui_set_action(swan_ui_handle id,swan_ui_handle h,int64_t action) {
     View *v=view(get(id),h); if(!v || (v->kind!=SWAN_UI_BUTTON && v->kind!=SWAN_UI_TOGGLE && v->kind!=SWAN_UI_MENU)) return 0; v->action=action; return 1;
@@ -342,6 +370,14 @@ int64_t swan_ui_render(swan_ui_handle id,const swan_ui_renderer *renderer) {
                 break;
             case SWAN_UI_DRAW_IMAGE:
                 if(renderer->draw_image) renderer->draw_image(renderer->user_data,cmd.image_id,cmd.x,cmd.y,cmd.width,cmd.height,cmd.clip_x,cmd.clip_y,cmd.clip_width,cmd.clip_height);
+                break;
+            case SWAN_UI_DRAW_CIRCLE:
+                if(renderer->fill_circle) renderer->fill_circle(renderer->user_data,cmd.x+cmd.width/2.0f,cmd.y+cmd.height/2.0f,
+                    std::min(cmd.width,cmd.height)/2.0f,cmd.color,cmd.clip_x,cmd.clip_y,cmd.clip_width,cmd.clip_height);
+                break;
+            case SWAN_UI_DRAW_LINEAR_GRADIENT:
+                if(renderer->fill_linear_gradient) renderer->fill_linear_gradient(renderer->user_data,cmd.x,cmd.y,cmd.width,cmd.height,
+                    cmd.color,0xff000000u,cmd.clip_x,cmd.clip_y,cmd.clip_width,cmd.clip_height);
                 break;
             default: return 0;
         }
