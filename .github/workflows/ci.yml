@@ -31,7 +31,6 @@ jobs:
       - name: Run macro expansion tests
         run: ctest --test-dir build -R '^swan_macro_expansion_tests$' --output-on-failure
 
-
   swanui-native-validation:
     runs-on: ubuntu-latest
     steps:
@@ -54,87 +53,7 @@ jobs:
         run: cmake --build build --target swanc swan_ui_runtime_tests --parallel 2
 
       - name: Run SwanUI runtime and native application tests
-        run: ctest --test-dir build -R '^(swan_ui_runtime_tests|swanc_swanui_import)    runs-on: ubuntu-latest
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
-
-      - name: Install Clang, CMake, and LLVM
-        run: |
-          sudo apt-get update
-          sudo apt-get install --yes clang cmake ninja-build llvm-dev lld
-
-      - name: Configure
-        run: >-
-          cmake -S . -B build -G Ninja
-          -DCMAKE_C_COMPILER=clang
-          -DCMAKE_CXX_COMPILER=clang++
-          -DCMAKE_BUILD_TYPE=Release
-
-      - name: Build
-        run: cmake --build build --parallel 2
-
-      - name: Run SIL optimizer tests
-        run: ctest --test-dir build -R '^swan_sil_optimizer_tests$' --output-on-failure
-
-      - name: Generate Goose-shaped Swan workloads
-        run: python3 benchmarks/generate_workloads.py --output build/bench-workloads
-
-      - name: Benchmark Swan compilation
-        run: >-
-          python3 benchmarks/run_compilation.py
-          --compiler ./build/swanc
-          --workloads build/bench-workloads
-          --output build/benchmark-results
-          --warmups 1
-          --repetitions 5
-
-      - name: Upload benchmark results
-        uses: actions/upload-artifact@v4
-        with:
-          name: swan-benchmark-results
-          path: |
-            build/benchmark-results/results.json
-            build/benchmark-results/results.csv
-          if-no-files-found: error
-
-      - name: Run tests
-        run: ctest --test-dir build --output-on-failure
-
-      - name: Configure runtime memory sanitizers
-        run: >-
-          cmake -S . -B build-runtime-sanitized -G Ninja
-          -DCMAKE_C_COMPILER=clang
-          -DCMAKE_CXX_COMPILER=clang++
-          -DCMAKE_BUILD_TYPE=Debug
-          -DSWAN_ENABLE_RUNTIME_SANITIZERS=ON
-
-      - name: Build sanitized runtime stress tests
-        run: cmake --build build-runtime-sanitized --target swan_runtime_memory_tests swan_runtime_api_tests swan_ui_runtime_tests --parallel 2
-
-      - name: Run AddressSanitizer and UndefinedBehaviorSanitizer runtime tests
-        run: ctest --test-dir build-runtime-sanitized -R 'swan_(runtime_(memory|api)_tests|ui_runtime_tests)' --output-on-failure
-
-      - name: Configure lexer and parser fuzz targets
-        run: >-
-          cmake -S . -B build-fuzz -G Ninja
-          -DCMAKE_C_COMPILER=clang
-          -DCMAKE_CXX_COMPILER=clang++
-          -DCMAKE_BUILD_TYPE=Debug
-          -DBASIC_C_ENABLE_FUZZING=ON
-
-      - name: Build lexer fuzz target
-        run: cmake --build build-fuzz --target basicc_lexer_fuzz --parallel 2
-
-      - name: Build parser fuzz target
-        run: cmake --build build-fuzz --target basicc_parser_fuzz --parallel 2
-
-      - name: Smoke-test lexer fuzz target
-        run: ./build-fuzz/basicc_lexer_fuzz -runs=1000 -max_len=2048
-
-      - name: Smoke-test parser fuzz target
-        run: ./build-fuzz/basicc_parser_fuzz -runs=1000 -max_len=2048 tests/parser_fuzz_corpus
- --output-on-failure
+        run: ctest --test-dir build -R '^(swan_ui_runtime_tests|swanc_swanui_import)$' --output-on-failure
 
   clang-build-and-test:
     runs-on: ubuntu-latest
