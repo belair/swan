@@ -22,16 +22,19 @@ GUI process or a hosted runtime, not direct use inside a freestanding kernel.
 | Text | Intrinsic text bounds and draw command |
 | Button | Hit testing and action ID dispatch |
 | Image | Image-ID draw command |
-| ScrollView | Vertical content layout, bounded scroll offset and clip rectangle |
+| ScrollView / List | Vertical content layout, bounded scroll offset and clip rectangle |
 | TextField | Focus, UTF-8 text insertion and backspace |
 | Toggle | Boolean state and click-to-toggle |
 | Slider | Numeric value/range storage and pointer-up value selection |
 | Menu | Container node with action ID support |
+| Sheet | Generic container only; modal presentation is not implemented |
 | NavigationStack | Container node suitable for application-managed navigation |
 
 The Slider currently updates its value on pointer-up; continuous pointer dragging is not yet implemented. Menu and
 NavigationStack are structural primitives; menu presentation and navigation history are
-application-managed. Text shaping, font rasterization, image decoding, focus traversal,
+application-managed. Canvas, Path, Grid, GeometryReader, animation, reactive state/binding,
+observed objects, environment/query propagation, and tap/view macros are not yet
+implemented. Text shaping, font rasterization, image decoding, focus traversal,
 keyboard navigation, accessibility, animation, Canvas/Path, Grid, and Sheet are not yet
 implemented.
 
@@ -66,13 +69,13 @@ import swanui
 
 fn main()
     let context Int = swanui.create_context()
-    let root Int = swanui.VStack(context)
-    let title Int = swanui.Text(context, "Swan OS")
-    let launch Int = swanui.Button(context, "Launch", 1)
+    let root Int = swanui.vstack(context)
+    let title Int = swanui.text(context, "Swan OS")
+    let launch Int = swanui.button(context, "Launch", 1)
     swanui.add(context, root, title)
     swanui.add(context, root, launch)
-    swanui.root(context, root)
-    swanui.render(context, 1280.0, 720.0, 0xff101820)
+    swanui.set_root(context, root)
+    swanui.render(context, 1280.0, 720.0, 4279244832)
 ```
 
 ## Build
