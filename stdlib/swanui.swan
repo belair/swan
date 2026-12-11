@@ -30,6 +30,12 @@ namespace swanui
     extern fn swan_ui_set_action(context Int, view Int, action_id Int) -> Int
     extern fn swan_ui_layout(context Int, width Float, height Float, background Int) -> Int
     extern fn swan_ui_command_count(context Int) -> Int
+    extern fn swan_ui_command_kind_at(context Int, index Int) -> Int
+    extern fn swan_ui_command_number_at(context Int, index Int, field Int) -> Float
+    extern fn swan_ui_command_color_at(context Int, index Int) -> Int
+    extern fn swan_ui_command_text_at(context Int, index Int) -> String
+    extern fn swan_ui_command_image_at(context Int, index Int) -> Int
+    extern fn swan_ui_command_view_at(context Int, index Int) -> Int
     extern fn swan_ui_pointer_up(context Int, x Float, y Float) -> Int
 
     fn create_context() -> Int
