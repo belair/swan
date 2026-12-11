@@ -722,3 +722,379 @@ the authority and update this guide with the discovered behavior.
 - [LLVM backend](../src/LLVMBackend.cpp)
 - [Linker](../src/Linker.cpp)
 - [Runtime](../runtime/Runtime.cpp)
+
+---
+
+## 21. Standard-library catalog
+
+This section documents the Swan modules currently checked into \`stdlib/\`. It is an inventory of actual library source, not a roadmap. A function being present in source does not by itself guarantee every target/backend supports it; compile and test against the target runtime you use.
+
+### 21.1 Available modules
+
+| Module | Import | Purpose | Status |
+|---|---|---|---|
+| \`std\` | \`import std\` | Printing/logging/assertions, integer sorting and binary search | Available in source |
+| \`math\` | \`import math\` | Integer and floating-point helper functions | Available in source |
+| \`swanui\` | \`import swanui\` | Native view tree, layout, controls, input, state, accessibility and scalar animation | Available; hosted native runtime required |
+
+The current \`stdlib/\` directory does not contain importable modules named \`io\`, \`fs\`, \`net\`, \`thread\`, \`process\`, \`graphics\`, \`window\`, \`json\`, or \`collections\`. Do not assume these imports exist. The compiler/runtime may expose built-ins separately, but they are not modules in this library directory.
+
+### 21.2 \`std\`
+
+Import:
+
+~~~swan
+import std
+~~~
+
+Top-level functions:
+
+| Function | Signature | Description |
+|---|---|---|
+| \`println\` | \`println(value String)\` | Print a string and newline. |
+| \`debug\` | \`debug(value String)\` | Send a string to the runtime log. |
+| \`assert\` | \`assert(condition Bool)\` | Abort if the condition is false. |
+| \`panic\` | \`panic(message String)\` | Abort with a message. |
+
+Sorting and searching are namespaces inside \`std\`, not separate modules. All sort functions accept \`Array<Int>\`, mutate it in place, sort ascending, and return \`Void\`.
+
+| Call | Algorithm | Notes |
+|---|---|---|
+| \`std.sort.auto(a)\` | Adaptive | Insertion sort for arrays of 16 or fewer elements; heapsort otherwise. |
+| \`std.sort.heap(a)\` | Heapsort | O(n log n) worst case, O(1) auxiliary storage. |
+| \`std.sort.quick(a)\` | Quicksort | Average O(n log n), worst O(n²); smaller-side recursion limits stack depth. |
+| \`std.sort.insertion(a)\` | Insertion sort | O(n²); useful for small/nearly sorted input. |
+| \`std.sort.bubble(a)\` | Bubble sort | O(n²), exits early if no swaps occur. |
+| \`std.sort.selection(a)\` | Selection sort | O(n²). |
+| \`std.sort.comb(a)\` | Comb sort | Gap-based comparison sort; O(n²) worst case. |
+| \`std.sort.shell(a)\` | Shell sort | Halving-gap insertion sort; complexity depends on gap sequence. |
+| \`std.sort.merge(a)\` | Stable in-place merge sort | O(n log² n) worst case; rotation-based merge avoids a temporary array. |
+| \`std.sort.counting(a)\` | Counting sort | Uses counting only for nonnegative values with range <= 4096; otherwise falls back to heapsort. |
+| \`std.sort.radix(a)\` | Signed integer radix | In-place stable rotations over 63 binary digit passes; not the usual buffered linear-time radix implementation. |
+| \`std.search.binary(a, target)\` | Binary search | Requires ascending sorted input; returns an index or -1. |
+
+Example:
+
+~~~swan
+import std
+
+fn main() -> Int
+    var values Array<Int> = [9, 2, 7, 1, 5, 2]
+    std.sort.auto(values)
+
+    let index Int = std.search.binary(values, 7)
+    if index < 0
+        std.println("not found")
+        return 1
+
+    std.println("found")
+    return 0
+~~~
+
+Algorithm selection:
+- Prefer \`std.sort.auto\` for the default choice.
+- Prefer \`std.sort.heap\` when worst-case O(n log n) is important.
+- Use \`std.sort.insertion\` for very small or nearly sorted arrays.
+- Use \`std.sort.merge\` when stable ordering matters and its O(n log² n) in-place trade-off is acceptable.
+- Binary search is only correct when the array is already sorted using the same ordering.
+- The API is currently integer-array-specific; do not assume generic sorting for strings or user-defined structs.
+- Bogo sort is not part of the standard library.
+
+### 21.3 \`math\`
+
+Import:
+
+~~~swan
+import math
+~~~
+
+| Function | Signature | Description |
+|---|---|---|
+| \`abs\` | \`(Int) -> Int\` | Integer absolute value. |
+| \`min\`, \`max\` | \`(Int, Int) -> Int\` | Integer minimum/maximum. |
+| \`clamp\` | \`(value, lower, upper Int) -> Int\` | Clamp integer to inclusive bounds. |
+| \`pow\` | \`(base, exponent Int) -> Int\` | Integer power by repeated multiplication; use nonnegative exponent. |
+| \`factorial\` | \`(value Int) -> Int\` | Iterative factorial. |
+| \`gcd\` | \`(left, right Int) -> Int\` | Euclidean greatest common divisor. |
+| \`sum\` | \`(Array<Int>) -> Int\` | Sum integer elements. |
+| \`absFloat\` | \`(Float) -> Float\` | Floating-point absolute value. |
+| \`minFloat\`, \`maxFloat\` | \`(Float, Float) -> Float\` | Floating-point minimum/maximum. |
+| \`clampFloat\` | \`(value, lower, upper Float) -> Float\` | Clamp float to inclusive bounds. |
+| \`sqrt\` | \`(Float) -> Float\` | Newton iteration (32 iterations); returns 0 for values <= 0. |
+| \`powFloat\` | \`(base Float, exponent Int) -> Float\` | Floating-point base raised to an integer exponent. |
+| \`sumFloat\` | \`(Array<Float>) -> Float\` | Sum floating-point elements. |
+| \`mean\` | \`(Array<Float>) -> Float\` | Arithmetic mean; returns 0.0 for empty input. |
+
+Example:
+
+~~~swan
+import math
+
+fn calculate() -> Int
+    let distance Int = math.abs(-12)
+    let bounded Int = math.clamp(distance, 0, 10)
+    let divisor Int = math.gcd(84, 30)
+    let total Int = math.sum([2, 4, 6, 8])
+
+    if distance != 12
+        return 1
+    if bounded != 10
+        return 2
+    if divisor != 6
+        return 3
+    if total != 20
+        return 4
+    return 0
+~~~
+
+Floating-point example:
+
+~~~swan
+import math
+
+fn average_sample() -> Float
+    let samples Array<Float> = [21.5, 22.0, 23.5]
+    return math.mean(samples)
+
+fn root_two() -> Float
+    return math.sqrt(2.0)
+~~~
+
+Numerical limits:
+- These are basic source-level helpers, not a complete IEEE/libm implementation.
+- Integer operations can overflow; there is no checked-arithmetic guarantee.
+- \`factorial\`, \`pow\`, \`sum\`, and \`powFloat\` can overflow for large inputs.
+- \`sqrt\` returns 0 for zero and negative input rather than reporting a domain error.
+- \`mean([])\` returns 0.0, so check length separately if an empty sample must be distinguished.
+- Trigonometry, logarithms, random numbers, matrices, vectors and complex arithmetic are not provided by this module.
+
+### 21.4 \`swanui\`
+
+Import:
+
+~~~swan
+import swanui
+~~~
+
+SwanUI is a native C++ runtime with a Swan wrapper. It builds a retained view tree, computes layout, and exposes drawing commands for a host renderer. It does not itself create an OS window or directly present pixels. The host must provide a display surface and renderer, forward pointer/keyboard/text/scroll events, resolve image IDs, and render the returned commands.
+
+**Availability:** core view construction, layout, controls, pointer and keyboard dispatch, numeric/string state bindings, accessibility metadata, and scalar animation scheduling are implemented in the checked-in runtime. The library is hosted/user-space code; it is not a freestanding kernel UI library.
+
+#### Context and tree lifecycle
+
+| Function | Purpose |
+|---|---|
+| \`create_context() -> Int\` | Create a context and its view/state storage. |
+| \`destroy_context(context) -> Int\` | Destroy the context. Do not use its handles afterward. |
+| \`view(context) -> Int\` | Generic container node. |
+| \`vstack(context) -> Int\` | Vertical stack. |
+| \`hstack(context) -> Int\` | Horizontal stack. |
+| \`add(context, parent, child) -> Int\` | Append a child to a parent. |
+| \`set_root(context, node) -> Int\` | Set the root view. |
+| \`render(context, width, height, background_argb) -> Int\` | Run layout and create a drawing-command buffer. |
+| \`visible(context, node, enabled) -> Int\` | Set visibility. |
+
+View and state handles are opaque integers owned by the context that created them. Do not mix handles from different contexts. Check integer return values for failure where applicable.
+
+#### Components and controls
+
+| Function | Purpose and behavior |
+|---|---|
+| \`text(context, value)\` | Text node. |
+| \`button(context, title, action_id)\` | Button with an application-defined integer action ID. |
+| \`image(context, image_id)\` | Image draw command referencing a host-defined image ID; no image-file decoder is included. |
+| \`textfield(context, placeholder)\` | Editable UTF-8 text field with focus and backspace support. |
+| \`toggle(context, title, enabled, action_id)\` | Boolean toggle with action ID. |
+| \`slider(context, value, minimum, maximum)\` | Numeric slider; pointer dragging changes its value. |
+| \`scrollview(context)\` | Vertical scroll container. |
+| \`list(context)\` | Currently an alias for the vertical scroll-view node, not a virtualized data-source list. |
+| \`menu(context)\` | Structural menu container/action IDs; popup presentation is application-managed. |
+| \`navigationstack(context)\` | Page stack. Adding children pushes pages; active page is rendered. |
+| \`navigation_pop(context, node)\` | Pop a navigation page. |
+| \`navigation_depth(context, node)\` | Return navigation depth. |
+| \`sheet(context)\` | Create a generic node intended to be presented as a modal sheet. |
+| \`present_sheet(context, node)\` | Present modal sheet. |
+| \`dismiss_sheet(context)\` | Dismiss active sheet. |
+
+#### Layout and appearance
+
+| Function | Purpose |
+|---|---|
+| \`padding(context, node, top, right, bottom, left)\` | Set edge padding in pixels. |
+| \`spacing(context, node, pixels)\` | Set stack spacing. |
+| \`frame(context, node, width, height)\` | Set requested frame size in pixels. |
+| \`flex(context, node, weight)\` | Set flex allocation weight. |
+| \`background(context, node, argb)\` | Set background color. |
+| \`foreground(context, node, argb)\` / \`color(...)\` | Set foreground color. |
+| \`font(context, node, pixels)\` | Set font size. |
+| \`grid(context, columns)\` | Create a row-major grid with the requested column count. |
+| \`geometryreader(context)\` | Flexible container that fills its assigned bounds. |
+| \`circle(context, argb)\` | Circle primitive. |
+| \`lineargradient(context, start_argb, end_argb)\` | Linear-gradient primitive. |
+| \`canvas(context)\` | Canvas container. |
+| \`path(context, argb, line_pixels)\` | Path/polyline node. |
+| \`path_move_to(context, node, x, y)\` | Set path start/current point. |
+| \`path_line_to(context, node, x, y)\` | Append a line segment. |
+
+Colors use packed 32-bit ARGB, \`0xAARRGGBB\`; for example opaque white is \`0xFFFFFFFF\` and opaque black is \`0xFF000000\`. Dimensions and coordinates are pixels represented as \`Float\`.
+
+#### Input, focus and values
+
+| Function | Purpose |
+|---|---|
+| \`dispatch_pointer_down(context, x, y)\` | Forward pointer press. |
+| \`dispatch_pointer_move(context, x, y)\` | Forward pointer movement; used for dragging. |
+| \`dispatch_pointer_up(context, x, y)\` | Forward pointer release and activation. |
+| \`type_text(context, value)\` | Forward committed text input. |
+| \`backspace(context)\` | Delete backward in the focused text field. |
+| \`scroll_by(context, node, delta_y)\` | Change scroll offset. |
+| \`focus_next(context, reverse)\` | Move keyboard focus forward/backward. |
+| \`focused_view(context)\` | Get focused view handle. |
+| \`key_down(context, key)\` | Forward a key code; Enter/Space activate focused controls and Escape dismisses a sheet. |
+| \`text_value(context, node)\` | Read text-field value. |
+| \`toggle_value(context, node)\` | Read toggle state as Bool. |
+| \`slider_value(context, node)\` | Read slider value as Float. |
+| \`set_action(context, node, action_id)\` | Assign an application-defined action ID. |
+
+The host event loop is responsible for forwarding real OS events to these functions. A button action ID is metadata for the host/application to interpret; SwanUI does not call an application callback by itself.
+
+#### Numeric and text state
+
+Numeric state functions:
+
+- \`state(context, initial Float) -> Int\`
+- \`state_set(context, state_handle, value Float) -> Int\`
+- \`state_get(context, state_handle) -> Float\`
+- \`bind(context, node, state_handle) -> Int\`
+
+String state functions:
+
+- \`text_state(context, initial_value String) -> Int\`
+- \`text_state_set(context, state_handle, value String) -> Int\`
+- \`text_state_get(context, state_handle) -> String\`
+- \`bind_text(context, node, state_handle) -> Int\`
+
+Bindings synchronize supported controls with the explicit runtime state handles. Numeric state is suitable for slider/toggle values (toggle is represented as 0 or 1); text state is suitable for text fields. These APIs are not compiler-integrated property wrappers: \`#state\`, \`#binding\`, \`#observedobject\`, \`#environment\`, \`#query\`, and \`#bindable\` syntax is not provided by this library.
+
+Example:
+
+~~~swan
+import swanui
+
+fn build_counter(context Int) -> Int
+    let root_view Int = swanui.vstack(context)
+    let count_label Int = swanui.text(context, "0")
+    let count_state Int = swanui.state(context, 0.0)
+
+    swanui.add(context, root_view, count_label)
+    swanui.bind(context, count_label, count_state)
+    swanui.set_root(context, root_view)
+    return count_state
+~~~
+
+A real application updates the state using \`state_set\` when its action/event handler runs, then calls \`render\` again to obtain updated drawing commands. Use a separate text-state handle and \`bind_text\` for text fields.
+
+#### Accessibility
+
+| Function | Purpose |
+|---|---|
+| \`accessibility_label(context, node, label)\` | Set accessible name. |
+| \`accessibility_hint(context, node, hint)\` | Set usage hint. |
+| \`accessibility_role(context, node, role)\` | Set semantic role string. |
+| \`accessible_label(context, node)\` | Read label. |
+| \`accessible_hint(context, node)\` | Read hint. |
+| \`accessible_role(context, node)\` | Read role. |
+| \`accessibility_child_count(context, node)\` | Count visible/accessibility children. |
+| \`accessibility_child_at(context, node, index)\` | Get child handle by index. |
+
+SwanUI exposes accessibility metadata and tree traversal. A platform accessibility bridge still has to map this information to the operating system's accessibility APIs.
+
+#### Scalar animation scheduler
+
+| Function | Purpose |
+|---|---|
+| \`animate(from, to, duration_ms, easing) -> Int\` | Create scalar animation. |
+| \`animate_to(handle, to, duration_ms, easing) -> Int\` | Retarget an animation. |
+| \`animation_value(handle) -> Float\` | Read current interpolated value. |
+| \`animation_running(handle) -> Bool\` | Check whether it is active. |
+| \`advance_animations(delta_ms) -> Int\` | Advance all animations by elapsed milliseconds. |
+| \`cancel_animation(handle) -> Int\` | Cancel it. |
+| \`destroy_animation(handle) -> Int\` | Release animation handle. |
+
+Easing constants: 0 = linear, 1 = ease-in, 2 = ease-out, 3 = ease-in-out. The host should call \`advance_animations\` with elapsed frame time from its event loop, then read values and update view properties. This is a scalar scheduler; it is not automatically connected to view-property transitions.
+
+Example:
+
+~~~swan
+import swanui
+
+fn animate_opacity() -> Int
+    let animation Int = swanui.animate(0.0, 1.0, 250.0, 3)
+    swanui.advance_animations(16.0)
+    let current Float = swanui.animation_value(animation)
+    return animation
+~~~
+
+#### Rendering command interface
+
+After \`render(context, width, height, background_argb)\`, inspect the generated command buffer with:
+
+- \`swan_ui_command_count(context)\`
+- \`swan_ui_command_kind_at(context, index)\`
+- \`swan_ui_command_number_at(context, index, field)\`
+- \`swan_ui_command_color_at(context, index)\`
+- \`swan_ui_command_text_at(context, index)\`
+- \`swan_ui_command_image_at(context, index)\`
+- \`swan_ui_command_view_at(context, index)\`
+
+The lower-level \`swan_ui_*\` functions are declared in \`stdlib/swanui.swan\` as extern ABI functions. The host renderer consumes these commands and performs actual rasterization/presentation. It must honor clipping rectangles emitted by layout.
+
+#### Complete small UI example
+
+~~~swan
+import swanui
+
+fn build_ui() -> Int
+    let context Int = swanui.create_context()
+    let root_view Int = swanui.vstack(context)
+    let heading Int = swanui.text(context, "Swan application")
+    let content Int = swanui.text(context, "Ready")
+    let action Int = swanui.button(context, "Continue", 100)
+
+    swanui.spacing(context, root_view, 12.0)
+    swanui.padding(context, root_view, 20.0, 20.0, 20.0, 20.0)
+    swanui.font(context, heading, 24.0)
+    swanui.add(context, root_view, heading)
+    swanui.add(context, root_view, content)
+    swanui.add(context, root_view, action)
+    swanui.set_root(context, root_view)
+    swanui.render(context, 800.0, 600.0, 0xFF20242A)
+    return context
+~~~
+
+This example constructs and lays out a view tree. A host application must retain the context, draw the command buffer, forward input events, interpret action IDs, and call render again when state changes.
+
+#### SwanUI unavailable/incomplete features
+
+The following are not supplied as complete features by the current SwanUI library:
+
+- Compiler-integrated \`#state\`, \`#binding\`, \`#observedobject\`, \`#environment\`, \`#query\`, and \`#bindable\` declarations.
+- Declarative \`@view\` and \`@tap\` event/view syntax.
+- Automatic view-property animation and transition modifiers.
+- Advanced text shaping, font fallback and full Unicode layout.
+- Image-file decoding and resource loading; image IDs are host-resolved.
+- A native OS window manager, display driver, compositor or hardware-accelerated renderer.
+- A platform accessibility API bridge.
+- A virtualized list/data-source abstraction and automatic menu popup presentation.
+
+### 21.5 Writing correct library-using Swan code
+
+1. Import the exact module filename without the \`.swan\` extension.
+2. Use the namespace and function names shown in that module; do not assume APIs from other languages.
+3. Match argument and return types exactly. In particular, the current sort/search APIs operate on \`Array<Int>\`.
+4. Prefer explicit return types on reusable functions.
+5. For SwanUI, create one context, keep all handles within it, set a root, render, and destroy the context when finished.
+6. Forward host input events to SwanUI; do not expect the library to poll hardware itself.
+7. Treat render output as drawing commands, not as a displayed window.
+8. Check the current source and tests when documentation, examples, and compiler behavior differ.
+
