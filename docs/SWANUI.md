@@ -25,15 +25,19 @@ GUI process or a hosted runtime, not direct use inside a freestanding kernel.
 | ScrollView / List | Vertical content layout, bounded scroll offset and clip rectangle |
 | TextField | Focus, UTF-8 text insertion and backspace |
 | Toggle | Boolean state and click-to-toggle |
-| Slider | Numeric value/range storage and pointer-up value selection |
+| Slider | Numeric value/range storage and continuous pointer-drag updates |
 | Menu | Container node with action ID support |
 | Sheet | Generic container only; modal presentation is not implemented |
 | NavigationStack | Container node suitable for application-managed navigation |
+| Grid | Row-major grid with configurable column count |
+| GeometryReader | Flexible container that fills its assigned bounds |
+| Circle | Native circle draw command |
+| LinearGradient | Native gradient draw command with configurable start and end colors |
 
-The Slider currently updates its value on pointer-up; continuous pointer dragging is not yet implemented. Menu and
+Slider values update continuously during pointer movement. Menu and
 NavigationStack are structural primitives; menu presentation and navigation history are
 application-managed. Sheet is currently only a generic container, not a modal presentation
-system. Canvas, Path, Grid, GeometryReader, animation, reactive state/binding, observed
+system. Canvas, Path, animation, reactive state/binding, observed
 objects, environment/query propagation, and tap/view macros are not implemented yet.
 Text shaping, font rasterization, image decoding, focus traversal, keyboard navigation,
 and accessibility are also pending.
@@ -50,7 +54,8 @@ The OS renderer implements:
 - `draw_image`: resolve an image ID through the OS image resource manager.
 
 Colors use packed 0xAARRGGBB integers. Every callback receives a clip rectangle. A renderer must intersect drawing with this
-rectangle to honor ScrollView clipping. The UI library does not assume a framebuffer
+rectangle to honor ScrollView clipping. Circle and LinearGradient use dedicated callbacks.
+The UI library does not assume a framebuffer
 pixel format or own the OS graphics device.
 
 ## Input integration
