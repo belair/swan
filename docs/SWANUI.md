@@ -49,7 +49,7 @@ The OS renderer implements:
 - `draw_text`: rasterize text using the OS font subsystem.
 - `draw_image`: resolve an image ID through the OS image resource manager.
 
-Every callback receives a clip rectangle. A renderer must intersect drawing with this
+Colors use packed 0xAARRGGBB integers. Every callback receives a clip rectangle. A renderer must intersect drawing with this
 rectangle to honor ScrollView clipping. The UI library does not assume a framebuffer
 pixel format or own the OS graphics device.
 
