@@ -38,8 +38,9 @@ GUI process or a hosted runtime, not direct use inside a freestanding kernel.
 
 Slider values update continuously during pointer movement. Keyboard focus traverses visible controls in tree order and wraps; Tab advances, Enter/Space activates the focused control, Escape dismisses a sheet, and Backspace edits the focused text field. The host sends text through the UTF-8 input API. Menu presentation remains
 application-managed. Sheet presentation is modal and blocks pointer input from reaching the
-underlying view tree. Animation, reactive state/binding, observed objects, environment/query
-propagation, and tap/view macros are not implemented yet.
+underlying view tree. The native animation scheduler is implemented as a deterministic scalar primitive; view-property
+transitions and declarative animation modifiers are not yet wired into the view tree. Observed
+objects, environment/query propagation, and tap/view macros are also not implemented yet.
 Text shaping, font rasterization, and image decoding are pending. Focused controls receive a visible blue outline. Accessibility metadata (label, hint, role) and visible-child traversal are exposed to the OS accessibility bridge; speech output and platform-specific accessibility integration remain host responsibilities.
 
 ## Reactive state integration
@@ -50,6 +51,15 @@ calling `state_set` updates every bound control. Toggle values are represented a
 Slider values are clamped to their configured range. TextField supports string state through
 `text_state`, `text_state_set`, `text_state_get`, and `bind_text`; edits and external updates
 synchronize in both directions. State handles are context-local.
+
+## Animation scheduler
+
+Create an animation with `swanui.animate(from, to, durationMs, easing)`. Easing values are
+0 (linear), 1 (ease-in), 2 (ease-out), and 3 (ease-in-out). The OS event loop advances all
+active animations with `swanui.advance_animations(deltaMs)` and reads values with
+`animation_value`. Retargeting begins at the currently sampled value, so it does not jump.
+Zero-duration animations complete immediately. The scheduler owns no timer or thread; the host
+controls frame cadence and applies sampled values to view properties. Destroy handles when done.
 
 ## Accessibility integration
 
