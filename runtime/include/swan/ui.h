@@ -59,7 +59,7 @@ int32_t swan_ui_set_frame(swan_ui_handle context, swan_ui_handle view, float wid
 int32_t swan_ui_set_flex(swan_ui_handle context, swan_ui_handle view, float flex);
 int32_t swan_ui_set_visible(swan_ui_handle context, swan_ui_handle view, int32_t visible);
 int32_t swan_ui_set_action(swan_ui_handle context, swan_ui_handle view, int64_t action_id);
-int32_t swan_ui_layout(swan_ui_handle context, swan_ui_frame frame);
+int32_t swan_ui_layout(swan_ui_handle context, float width, float height, uint32_t background);
 int64_t swan_ui_command_count(swan_ui_handle context);
 int32_t swan_ui_command_get(swan_ui_handle context, int64_t index, swan_ui_command *out_command);
 /* Returns the action ID of the topmost activated control, or zero. */
