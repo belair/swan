@@ -213,7 +213,9 @@ int main() {
     assert(swan_ui_scroll_by(context,scroll,100000));
     assert(swan_ui_scroll_by(context,scroll,-100000));
     // Keyboard focus wraps in tree order and activates controls.
-    assert(swan_ui_focus_next(context,false)==field);
+    assert(swan_ui_focus_next(context,false)==button);
+    assert(swan_ui_focused_view(context)==button);
+    assert(swan_ui_key_down(context,SWAN_UI_KEY_TAB));
     assert(swan_ui_focused_view(context)==field);
     assert(swan_ui_key_down(context,SWAN_UI_KEY_TAB));
     assert(swan_ui_focused_view(context)==toggle);
