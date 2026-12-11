@@ -3,10 +3,12 @@
 #include <cmath>
 #include <string>
 
-static int renderedRects=0, renderedTexts=0, renderedImages=0;
+static int renderedRects=0, renderedTexts=0, renderedImages=0, renderedCircles=0, renderedGradients=0;
 static void fillRect(void*,float,float,float,float,uint32_t,float,float,float,float){++renderedRects;}
 static void drawText(void*,const char*,float,float,float,float,float,uint32_t,float,float,float,float){++renderedTexts;}
 static void drawImage(void*,int64_t,float,float,float,float,float,float,float,float){++renderedImages;}
+static void fillCircle(void*,float,float,float,uint32_t,float,float,float,float){++renderedCircles;}
+static void fillGradient(void*,float,float,float,float,uint32_t,uint32_t,float,float,float,float){++renderedGradients;}
 
 int main() {
     const auto context=swan_ui_create();
@@ -56,8 +58,36 @@ int main() {
     assert(swan_ui_layout(context,640,480,0xff101820u));
     swan_ui_renderer renderer{};
     renderer.fill_rect=fillRect; renderer.draw_text=drawText; renderer.draw_image=drawImage;
+    renderer.fill_circle=fillCircle; renderer.fill_linear_gradient=fillGradient;
     assert(swan_ui_render(context,&renderer));
     assert(renderedRects>0 && renderedTexts>0);
+    const auto circle=swan_ui_view_create(context,SWAN_UI_CIRCLE);
+    const auto gradient=swan_ui_view_create(context,SWAN_UI_LINEAR_GRADIENT);
+    assert(circle && gradient);
+    assert(swan_ui_set_background(context,circle,0xff00ff00u));
+    assert(swan_ui_set_background(context,gradient,0xff112233u));
+    assert(swan_ui_set_foreground(context,gradient,0xffabcdefu));
+    assert(swan_ui_set_frame(context,circle,40,40));
+    assert(swan_ui_set_frame(context,gradient,100,20));
+    assert(swan_ui_view_add(context,root,circle));
+    assert(swan_ui_view_add(context,root,gradient));
+    assert(swan_ui_layout(context,640,480,0xff101820u));
+    assert(swan_ui_render(context,&renderer));
+    assert(renderedCircles==1 && renderedGradients==1);
+    const auto grid=swan_ui_view_create(context,SWAN_UI_GRID);
+    const auto cellA=swan_ui_view_create(context,SWAN_UI_TEXT);
+    const auto cellB=swan_ui_view_create(context,SWAN_UI_TEXT);
+    assert(grid && cellA && cellB);
+    assert(swan_ui_set_frame(context,grid,200,100));
+    assert(swan_ui_set_grid_columns(context,grid,2));
+    assert(swan_ui_view_add(context,root,grid));
+    assert(swan_ui_view_add(context,grid,cellA));
+    assert(swan_ui_view_add(context,grid,cellB));
+    assert(swan_ui_layout(context,640,480,0));
+    float ax=0,ay=0,aw=0,ah=0,bx=0,by=0,bw=0,bh=0;
+    assert(swan_ui_view_bounds(context,cellA,&ax,&ay,&aw,&ah));
+    assert(swan_ui_view_bounds(context,cellB,&bx,&by,&bw,&bh));
+    assert(bx>ax && std::fabs(by-ay)<0.01f);
     assert(swan_ui_view_bounds(context,field,&x,&y,&w,&h));
     assert(swan_ui_pointer_down(context,x+2,y+2)==field);
     assert(swan_ui_text_input(context,"abc"));
