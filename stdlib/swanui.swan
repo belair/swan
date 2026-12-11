@@ -19,6 +19,7 @@ extern fn swan_ui_set_padding(context Int, view Int, top Float, right Float, bot
 extern fn swan_ui_set_spacing(context Int, view Int, pixels Float) -> Int
 extern fn swan_ui_set_frame(context Int, view Int, width Float, height Float) -> Int
 extern fn swan_ui_set_flex(context Int, view Int, weight Float) -> Int
+extern fn swan_ui_set_grid_columns(context Int, view Int, columns Int) -> Int
 extern fn swan_ui_set_visible(context Int, view Int, visible Bool) -> Int
 extern fn swan_ui_set_action(context Int, view Int, action_id Int) -> Int
 extern fn swan_ui_set_toggle(context Int, view Int, enabled Bool) -> Int
@@ -52,6 +53,25 @@ fn hstack(context Int) -> Int
 
 fn vstack(context Int) -> Int
     return swan_ui_view_create(context, 2)
+
+fn grid(context Int, columns Int) -> Int
+    let node Int = swan_ui_view_create(context, 12)
+    swan_ui_set_grid_columns(context, node, columns)
+    return node
+
+fn geometryreader(context Int) -> Int
+    return swan_ui_view_create(context, 13)
+
+fn circle(context Int, argb Int) -> Int
+    let node Int = swan_ui_view_create(context, 14)
+    swan_ui_set_background(context, node, argb)
+    return node
+
+fn lineargradient(context Int, start_argb Int, end_argb Int) -> Int
+    let node Int = swan_ui_view_create(context, 15)
+    swan_ui_set_background(context, node, start_argb)
+    swan_ui_set_foreground(context, node, end_argb)
+    return node
 
 fn text(context Int, value String) -> Int
     let node Int = swan_ui_view_create(context, 3)
