@@ -307,8 +307,12 @@ void Lexer::skipBlockComment() {
 
     if (depth == 0) atLineStart_ = false;
     if (depth != 0) {
-        enqueueError("unterminated block comment", start,
-                     sourceBuffer().substr(start.offset, offset_ - start.offset));
+        const std::string comment = sourceBuffer().substr(start.offset, offset_ - start.offset);
+        // Newline tokens inside the comment have already been queued. Keep
+        // token offsets monotonic by placing the error token at EOF while
+        // retaining the diagnostic's range from the comment opener.
+        error("unterminated block comment", start);
+        enqueue(TokenKind::Error, comment, location());
     }
 }
 void Lexer::scanIdentifier() {
