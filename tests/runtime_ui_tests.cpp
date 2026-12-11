@@ -65,6 +65,7 @@ int main() {
     assert(swan_ui_text_backspace(context));
     assert(std::string(swan_ui_text_value(context,field))=="ab");
     assert(swan_ui_view_bounds(context,toggle,&x,&y,&w,&h));
+    assert(swan_ui_pointer_down(context,x+2,y+2)==0);
     assert(swan_ui_pointer_up(context,x+2,y+2)==84);
     assert(swan_ui_get_toggle(context,toggle)==0);
     assert(swan_ui_view_bounds(context,slider,&x,&y,&w,&h));
