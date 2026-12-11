@@ -143,7 +143,7 @@ View *hit(Context *c, View &v,float x,float y) {
         View *child=view(c,*it);
         if (child) if (View *found=hit(c,*child,x,y)) return found;
     }
-    return (v.kind==SWAN_UI_BUTTON && v.action)?&v:nullptr;
+    return ((v.kind==SWAN_UI_BUTTON || v.kind==SWAN_UI_MENU) && v.action) || v.kind==SWAN_UI_SLIDER ? &v : nullptr;
 }
 }
 extern "C" {
@@ -332,6 +332,11 @@ int64_t swan_ui_pointer_up(swan_ui_handle id,double xValue,double yValue) {
     const float x=static_cast<float>(xValue), y=static_cast<float>(yValue);
     Context *c=get(id); View *root=c?view(c,c->root):nullptr; if(!root || !std::isfinite(x) || !std::isfinite(y)) return 0;
     View *target=hit(c,*root,x,y);
+    if(target && target->kind==SWAN_UI_SLIDER) {
+        const float fraction=target->width>0.0f?std::max(0.0f,std::min(1.0f,(x-target->x)/target->width)):0.0f;
+        target->value=target->minimum+fraction*(target->maximum-target->minimum);
+        return target->action;
+    }
     if(!target) {
         std::vector<swan_ui_handle> pending{c->root};
         while(!pending.empty()) {
