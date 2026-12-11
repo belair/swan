@@ -12,6 +12,6 @@ fn main() -> Int
     swanui.add(context, layout, field)
     swanui.add(context, layout, enabled)
     swanui.set_root(context, layout)
-    swanui.render(context, 800.0, 600.0, 0xff101820)
-    swanui.destroy_context(context)
+    swanui.render(context, 800.0, 600.0, 4279244832)
+    swanui.swan_ui_destroy(context)
     return 0
