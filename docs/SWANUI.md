@@ -32,13 +32,15 @@ GUI process or a hosted runtime, not direct use inside a freestanding kernel.
 | Grid | Row-major grid with configurable column count |
 | GeometryReader | Flexible container that fills its assigned bounds |
 | Circle | Native circle draw command |
+| Canvas | Container for custom drawing primitives |
+| Path | Polyline with configurable stroke color and width |
 | LinearGradient | Native gradient draw command with configurable start and end colors |
 
 Slider values update continuously during pointer movement. Menu and
 NavigationStack are structural primitives; menu presentation and navigation history are
 application-managed. Sheet is currently only a generic container, not a modal presentation
-system. Canvas, Path, animation, reactive state/binding, observed
-objects, environment/query propagation, and tap/view macros are not implemented yet.
+system. Animation, reactive state/binding, observed objects, environment/query propagation,
+and tap/view macros are not implemented yet.
 Text shaping, font rasterization, image decoding, focus traversal, keyboard navigation,
 and accessibility are also pending.
 
@@ -54,6 +56,7 @@ The OS renderer implements:
 - `draw_image`: resolve an image ID through the OS image resource manager.
 - `fill_circle`: rasterize a circle using its center and radius.
 - `fill_linear_gradient`: rasterize a rectangle with the supplied start and end colors.
+- `draw_line`: rasterize a stroked line segment; Path emits one command per segment.
 
 Colors use packed 0xAARRGGBB integers. Every callback receives a clip rectangle. A renderer must intersect drawing with this
 rectangle to honor ScrollView clipping. Circle and LinearGradient use dedicated callbacks.
