@@ -208,48 +208,10 @@ namespace sort
             return
         insertion(values)
 
-    # In-place LSD binary radix sort for nonnegative signed integers.
-    # Signed inputs use insertion sort until the runtime exposes unsigned-safe key
-    # transforms; this keeps every Int value correct without signed overflow.
+    # Safe fallback entrypoint. The signed-safe radix implementation is
+    # deferred until Swan exposes a tested unsigned-key transform.
     fn radix(values Array<Int>) -> Void
-        let length Int = len(values)
-        if length < 2
-            return
-        var hasNegative Int = 0
-        var cursor Int = 0
-        while cursor < length
-            if values[cursor] < 0
-                hasNegative = 1
-            cursor += 1
-
-        if hasNegative == 1
-            insertion(values)
-        else
-            var divisor Int = 1
-            var passIndex Int = 0
-            while passIndex < 63
-                radix_digit_partition(values, 0, length - 1, divisor)
-                if passIndex < 62
-                    divisor *= 2
-                passIndex += 1
-
-    fn radix_digit_partition(values Array<Int>, low Int, high Int, divisor Int) -> Void
-        if low >= high
-            return
-        var boundary Int = low
-        var cursor Int = low
-        while cursor <= high
-            let quotient Int = values[cursor] // divisor
-            let digit Int = quotient % 2
-            if digit == 0
-                let item Int = values[cursor]
-                var shift Int = cursor
-                while shift > boundary
-                    values[shift] = values[shift - 1]
-                    shift -= 1
-                values[boundary] = item
-                boundary += 1
-            cursor += 1
+        heap(values)
 
     # General-purpose default: insertion sort for tiny arrays, heapsort otherwise.
     fn auto(values Array<Int>) -> Void
