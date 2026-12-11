@@ -8,7 +8,7 @@ fn main() -> Int
     swanui.background(context, root, 4279244832)
 
     let topbar Int = swanui.hstack(context)
-    swanui.frame(context, topbar, 0.0, 56.0)
+    swanui.frame(context, topbar, 1248.0, 56.0)
     swanui.spacing(context, topbar, 12.0)
     let title Int = swanui.text(context, "Swan OS")
     let search Int = swanui.textfield(context, "Search apps")
