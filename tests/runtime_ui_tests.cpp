@@ -60,6 +60,7 @@ int main() {
     assert(swan_ui_set_toggle(context,toggle,1));
     assert(swan_ui_set_action(context,toggle,84));
     assert(swan_ui_get_toggle(context,toggle)==1);
+    assert(swan_ui_state_get(context,toggleState)==1.0);
     const auto sliderState=swan_ui_state_create(context,0.25);
     const auto toggleState=swan_ui_state_create(context,1.0);
     assert(sliderState && toggleState);
@@ -73,6 +74,7 @@ int main() {
     assert(std::fabs(swan_ui_state_get(context,sliderState)-0.6)<0.001);
     assert(swan_ui_state_set(context,toggleState,0.0));
     assert(swan_ui_get_toggle(context,toggle)==0);
+    assert(swan_ui_state_get(context,toggleState)==0.0);
     assert(swan_ui_set_value(context,slider,0.75f,0.0f,1.0f));
     assert(std::fabs(swan_ui_state_get(context,sliderState)-0.75)<0.001);
     assert(std::fabs(swan_ui_get_value(context,slider)-0.75f)<0.001f);
@@ -193,8 +195,10 @@ int main() {
     assert(swan_ui_pointer_down(context,x+1,y+h/2)==0);
     assert(swan_ui_pointer_move(context,x+w*0.4,y+h/2));
     assert(std::fabs(swan_ui_get_value(context,slider)-0.4)<0.01);
+    assert(std::fabs(swan_ui_state_get(context,sliderState)-0.4)<0.01);
     assert(swan_ui_pointer_move(context,x+w*0.8,y+h/2));
     assert(std::fabs(swan_ui_get_value(context,slider)-0.8)<0.01);
+    assert(std::fabs(swan_ui_state_get(context,sliderState)-0.8)<0.01);
     assert(swan_ui_pointer_up(context,x+w*0.8,y+h/2)==0);
     assert(swan_ui_get_value(context,slider)>0.79 && swan_ui_get_value(context,slider)<0.81);
     assert(swan_ui_pointer_down(context,x+w/2,y+h/2)==0);
