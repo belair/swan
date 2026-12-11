@@ -43,6 +43,7 @@ int main() {
     assert(swan_ui_set_placeholder(context,field,"Search"));
     assert(std::string(swan_ui_text_value(context,field))=="");
     assert(swan_ui_set_toggle(context,toggle,1));
+    assert(swan_ui_set_action(context,toggle,84));
     assert(swan_ui_get_toggle(context,toggle)==1);
     assert(swan_ui_set_value(context,slider,0.75f,0.0f,1.0f));
     assert(std::fabs(swan_ui_get_value(context,slider)-0.75f)<0.001f);
@@ -61,18 +62,34 @@ int main() {
     assert(std::string(swan_ui_text_value(context,field))=="abc");
     assert(swan_ui_text_backspace(context));
     assert(std::string(swan_ui_text_value(context,field))=="ab");
+    assert(swan_ui_view_bounds(context,toggle,&x,&y,&w,&h));
+    assert(swan_ui_pointer_up(context,x+2,y+2)==84);
+    assert(swan_ui_get_toggle(context,toggle)==0);
     const auto scroll=swan_ui_view_create(context,SWAN_UI_SCROLL_VIEW);
     assert(scroll);
     assert(swan_ui_set_frame(context,scroll,200,60));
     assert(swan_ui_view_add(context,root,scroll));
+    swan_ui_handle firstRow=0;
     for(int n=0;n<5;++n) {
         const auto row=swan_ui_view_create(context,SWAN_UI_TEXT);
+        if(n==0) firstRow=row;
         assert(row && swan_ui_set_text(context,row,"row"));
         assert(swan_ui_view_add(context,scroll,row));
     }
     assert(swan_ui_layout(context,640,480,0xff101820u));
     assert(swan_ui_scroll_by(context,scroll,20));
     assert(swan_ui_view_bounds(context,scroll,&x,&y,&w,&h));
+    bool foundClippedRow=false;
+    for(int64_t index=0;index<swan_ui_command_count(context);++index) {
+        swan_ui_command command{};
+        assert(swan_ui_command_get(context,index,&command));
+        if(command.view==firstRow) {
+            assert(command.clip_x==x && command.clip_y==y);
+            assert(command.clip_width==w && command.clip_height==h);
+            foundClippedRow=true;
+        }
+    }
+    assert(foundClippedRow);
     assert(w==200 && h==60);
     assert(swan_ui_scroll_by(context,scroll,100000));
     assert(swan_ui_scroll_by(context,scroll,-100000));
