@@ -105,22 +105,20 @@ namespace sort
     fn comb(values Array<Int>) -> Void
         let length Int = len(values)
         var gap Int = length
-        var sorted Bool = false
-        while !sorted
+        var swapped Int = 1
+        while gap > 1 or swapped == 1
             gap = gap * 10 // 13
             if gap < 1
                 gap = 1
-            if gap == 1
-                sorted = true
+            swapped = 0
             var index Int = 0
             while index + gap < length
                 if values[index] > values[index + gap]
                     let temporary Int = values[index]
                     values[index] = values[index + gap]
                     values[index + gap] = temporary
-                    sorted = false
+                    swapped = 1
                 index += 1
-
     # Correct in-place fallback while the gap-based implementation is being
     # revalidated against the compiler's mutable-index lowering.
     fn shell(values Array<Int>) -> Void
