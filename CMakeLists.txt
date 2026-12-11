@@ -44,7 +44,7 @@ target_compile_options(swan_runtime PRIVATE -Wall -Wextra -Wpedantic)
 target_link_libraries(swan_runtime PUBLIC Threads::Threads)
 install(DIRECTORY runtime/include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 
-add_library(swan_ui_runtime runtime/src/ui.cpp)
+add_library(swan_ui_runtime runtime/src/ui.cpp runtime/src/ui_animation.cpp)
 target_include_directories(swan_ui_runtime PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/runtime/include>
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
@@ -56,6 +56,11 @@ add_executable(swan_ui_runtime_tests tests/runtime_ui_tests.cpp)
 target_link_libraries(swan_ui_runtime_tests PRIVATE swan_ui_runtime)
 target_compile_options(swan_ui_runtime_tests PRIVATE -UNDEBUG)
 add_test(NAME swan_ui_runtime_tests COMMAND swan_ui_runtime_tests)
+
+add_executable(swan_ui_animation_tests tests/runtime_ui_animation_tests.cpp)
+target_link_libraries(swan_ui_animation_tests PRIVATE swan_ui_runtime)
+target_compile_options(swan_ui_animation_tests PRIVATE -UNDEBUG)
+add_test(NAME swan_ui_animation_tests COMMAND swan_ui_animation_tests)
 
 add_executable(swan_runtime_memory_tests tests/runtime_memory_tests.cpp)
 target_link_libraries(swan_runtime_memory_tests PRIVATE swan_runtime)
