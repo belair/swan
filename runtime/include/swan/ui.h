@@ -126,6 +126,10 @@ swan_ui_handle swan_ui_state_create(swan_ui_handle context, double initial_value
 int64_t swan_ui_state_set(swan_ui_handle context, swan_ui_handle state, double value);
 double swan_ui_state_get(swan_ui_handle context, swan_ui_handle state);
 int64_t swan_ui_bind_value(swan_ui_handle context, swan_ui_handle view, swan_ui_handle state);
+swan_ui_handle swan_ui_text_state_create(swan_ui_handle context, const char *initial_value);
+int64_t swan_ui_text_state_set(swan_ui_handle context, swan_ui_handle state, const char *value);
+const char *swan_ui_text_state_get(swan_ui_handle context, swan_ui_handle state);
+int64_t swan_ui_bind_text(swan_ui_handle context, swan_ui_handle view, swan_ui_handle state);
 int64_t swan_ui_set_toggle(swan_ui_handle context, swan_ui_handle view, bool enabled);
 int64_t swan_ui_get_toggle(swan_ui_handle context, swan_ui_handle view);
 int64_t swan_ui_set_value(swan_ui_handle context, swan_ui_handle view, double value, double minimum, double maximum);
