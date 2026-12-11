@@ -139,19 +139,24 @@ namespace sort
                 index += 1
             gap //= 2
 
-    # Stable in-place merge sort. The merge uses binary cuts and rotations,
-    # requiring O(1) auxiliary storage and O(n log^2 n) worst-case work.
+    # Stable bottom-up merge sort. The in-place merge uses O(1) auxiliary
+    # storage and O(n^2) worst-case work, avoiding recursive merge-stack growth.
     fn merge(values Array<Int>) -> Void
-        merge_sort_range(values, 0, len(values) - 1)
-
-    fn merge_sort_range(values Array<Int>, low Int, high Int) -> Void
-        if low < high
-            let distance Int = high - low
-            let half Int = distance // 2
-            let middle Int = low + half
-            merge_sort_range(values, low, middle)
-            merge_sort_range(values, middle + 1, high)
-            merge_range(values, low, middle, high)
+        let length Int = len(values)
+        var width Int = 1
+        while width < length
+            var low Int = 0
+            while low < length
+                let middle Int = low + width - 1
+                if middle >= length - 1
+                    low = length
+                else
+                    var high Int = middle + width
+                    if high >= length
+                        high = length - 1
+                    merge_range(values, low, middle, high)
+                    low = high + 1
+            width *= 2
 
     fn merge_range(values Array<Int>, low Int, middle Int, high Int) -> Void
         # Merge two adjacent sorted ranges in place. Moving only strictly
