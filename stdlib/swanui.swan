@@ -10,6 +10,14 @@ extern fn swan_ui_view_create(context Int, kind Int) -> Int
 extern fn swan_ui_view_add(context Int, parent Int, child Int) -> Int
 extern fn swan_ui_set_root(context Int, root_view Int) -> Int
 extern fn swan_ui_set_text(context Int, view Int, value String) -> Int
+extern fn swan_ui_set_accessibility_label(context Int, view Int, label String) -> Int
+extern fn swan_ui_set_accessibility_hint(context Int, view Int, hint String) -> Int
+extern fn swan_ui_set_accessibility_role(context Int, view Int, role String) -> Int
+extern fn swan_ui_accessibility_label(context Int, view Int) -> String
+extern fn swan_ui_accessibility_hint(context Int, view Int) -> String
+extern fn swan_ui_accessibility_role(context Int, view Int) -> String
+extern fn swan_ui_accessibility_child_count(context Int, view Int) -> Int
+extern fn swan_ui_accessibility_child_at(context Int, view Int, index Int) -> Int
 extern fn swan_ui_set_placeholder(context Int, view Int, value String) -> Int
 extern fn swan_ui_set_image(context Int, view Int, image_id Int) -> Int
 extern fn swan_ui_set_background(context Int, view Int, rgba Int) -> Int
@@ -236,3 +244,27 @@ fn focused_view(context Int) -> Int
 
 fn key_down(context Int, key Int) -> Int
     return swan_ui_key_down(context, key)
+
+fn accessibility_label(context Int, node Int, label String) -> Int
+    return swan_ui_set_accessibility_label(context, node, label)
+
+fn accessibility_hint(context Int, node Int, hint String) -> Int
+    return swan_ui_set_accessibility_hint(context, node, hint)
+
+fn accessibility_role(context Int, node Int, role String) -> Int
+    return swan_ui_set_accessibility_role(context, node, role)
+
+fn accessible_label(context Int, node Int) -> String
+    return swan_ui_accessibility_label(context, node)
+
+fn accessible_hint(context Int, node Int) -> String
+    return swan_ui_accessibility_hint(context, node)
+
+fn accessible_role(context Int, node Int) -> String
+    return swan_ui_accessibility_role(context, node)
+
+fn accessibility_child_count(context Int, node Int) -> Int
+    return swan_ui_accessibility_child_count(context, node)
+
+fn accessibility_child_at(context Int, node Int, index Int) -> Int
+    return swan_ui_accessibility_child_at(context, node, index)
