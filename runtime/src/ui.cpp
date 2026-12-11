@@ -162,7 +162,7 @@ swan_ui_handle swan_ui_view_create(swan_ui_handle id,int64_t kind) {
     c->views.emplace(handle,std::move(v));
     return handle;
 }
-int32_t swan_ui_view_add(swan_ui_handle id,swan_ui_handle parent,swan_ui_handle child) {
+int64_t swan_ui_view_add(swan_ui_handle id,swan_ui_handle parent,swan_ui_handle child) {
     Context *c=get(id); View *p=view(c,parent); View *ch=view(c,child);
     if (!p || !ch || parent==child) return 0;
     for (const auto &entry:c->views) {
@@ -181,55 +181,55 @@ int32_t swan_ui_view_add(swan_ui_handle id,swan_ui_handle parent,swan_ui_handle 
     }
     p->children.push_back(child); return 1;
 }
-int32_t swan_ui_set_root(swan_ui_handle id,swan_ui_handle root) {
+int64_t swan_ui_set_root(swan_ui_handle id,swan_ui_handle root) {
     Context *c=get(id); if(!view(c,root)) return 0; c->root=root; return 1;
 }
-int32_t swan_ui_set_text(swan_ui_handle id,swan_ui_handle h,const char *s) {
+int64_t swan_ui_set_text(swan_ui_handle id,swan_ui_handle h,const char *s) {
     View *v=view(get(id),h); if(!v) return 0; v->text=s?s:""; return 1;
 }
-int32_t swan_ui_set_placeholder(swan_ui_handle id,swan_ui_handle h,const char *text) {
+int64_t swan_ui_set_placeholder(swan_ui_handle id,swan_ui_handle h,const char *text) {
     View *v=view(get(id),h); if(!v || v->kind!=SWAN_UI_TEXT_FIELD) return 0;
     v->placeholder=text?text:""; return 1;
 }
-int32_t swan_ui_set_image(swan_ui_handle id,swan_ui_handle h,int64_t image) {
+int64_t swan_ui_set_image(swan_ui_handle id,swan_ui_handle h,int64_t image) {
     View *v=view(get(id),h); if(!v) return 0; v->image=image; return 1;
 }
-int32_t swan_ui_set_background(swan_ui_handle id,swan_ui_handle h,int64_t color) {
+int64_t swan_ui_set_background(swan_ui_handle id,swan_ui_handle h,int64_t color) {
     View *v=view(get(id),h); if(!v) return 0; v->background=static_cast<uint32_t>(color); return 1;
 }
-int32_t swan_ui_set_foreground(swan_ui_handle id,swan_ui_handle h,int64_t color) {
+int64_t swan_ui_set_foreground(swan_ui_handle id,swan_ui_handle h,int64_t color) {
     View *v=view(get(id),h); if(!v) return 0; v->foreground=static_cast<uint32_t>(color); return 1;
 }
-int32_t swan_ui_set_font_size(swan_ui_handle id,swan_ui_handle h,double px) {
+int64_t swan_ui_set_font_size(swan_ui_handle id,swan_ui_handle h,double px) {
     View *v=view(get(id),h); if(!v || !std::isfinite(px) || px<=0.0) return 0; v->fontSize=static_cast<float>(px); return 1;
 }
-int32_t swan_ui_set_padding(swan_ui_handle id,swan_ui_handle h,double t,double r,double b,double l) {
+int64_t swan_ui_set_padding(swan_ui_handle id,swan_ui_handle h,double t,double r,double b,double l) {
     View *v=view(get(id),h); if(!v) return 0;
     v->padding[0]=clampSize(static_cast<float>(t)); v->padding[1]=clampSize(static_cast<float>(r)); v->padding[2]=clampSize(static_cast<float>(b)); v->padding[3]=clampSize(static_cast<float>(l)); return 1;
 }
-int32_t swan_ui_set_spacing(swan_ui_handle id,swan_ui_handle h,double px) {
+int64_t swan_ui_set_spacing(swan_ui_handle id,swan_ui_handle h,double px) {
     View *v=view(get(id),h); if(!v || !std::isfinite(px) || px<0.0) return 0; v->spacing=static_cast<float>(px); return 1;
 }
-int32_t swan_ui_set_frame(swan_ui_handle id,swan_ui_handle h,double w,double he) {
+int64_t swan_ui_set_frame(swan_ui_handle id,swan_ui_handle h,double w,double he) {
     View *v=view(get(id),h); if(!v || !std::isfinite(w) || !std::isfinite(he) || w<0.0 || he<0.0) return 0;
     v->requestedWidth=static_cast<float>(w); v->requestedHeight=static_cast<float>(he); return 1;
 }
-int32_t swan_ui_set_flex(swan_ui_handle id,swan_ui_handle h,double flex) {
+int64_t swan_ui_set_flex(swan_ui_handle id,swan_ui_handle h,double flex) {
     View *v=view(get(id),h); if(!v || !std::isfinite(flex) || flex<0.0) return 0; v->flex=static_cast<float>(flex); return 1;
 }
-int32_t swan_ui_set_visible(swan_ui_handle id,swan_ui_handle h,bool visible) {
+int64_t swan_ui_set_visible(swan_ui_handle id,swan_ui_handle h,bool visible) {
     View *v=view(get(id),h); if(!v) return 0; v->visible=visible!=0; return 1;
 }
-int32_t swan_ui_set_action(swan_ui_handle id,swan_ui_handle h,int64_t action) {
+int64_t swan_ui_set_action(swan_ui_handle id,swan_ui_handle h,int64_t action) {
     View *v=view(get(id),h); if(!v || (v->kind!=SWAN_UI_BUTTON && v->kind!=SWAN_UI_TOGGLE && v->kind!=SWAN_UI_MENU)) return 0; v->action=action; return 1;
 }
-int32_t swan_ui_set_toggle(swan_ui_handle id,swan_ui_handle h,bool enabled) {
+int64_t swan_ui_set_toggle(swan_ui_handle id,swan_ui_handle h,bool enabled) {
     View *v=view(get(id),h); if(!v || v->kind!=SWAN_UI_TOGGLE) return 0; v->toggled=enabled!=0; return 1;
 }
-int32_t swan_ui_get_toggle(swan_ui_handle id,swan_ui_handle h) {
+int64_t swan_ui_get_toggle(swan_ui_handle id,swan_ui_handle h) {
     View *v=view(get(id),h); return (!v || v->kind!=SWAN_UI_TOGGLE)?-1:(v->toggled?1:0);
 }
-int32_t swan_ui_set_value(swan_ui_handle id,swan_ui_handle h,double value,double minimum,double maximum) {
+int64_t swan_ui_set_value(swan_ui_handle id,swan_ui_handle h,double value,double minimum,double maximum) {
     View *v=view(get(id),h);
     if(!v || v->kind!=SWAN_UI_SLIDER || !std::isfinite(value) || !std::isfinite(minimum) || !std::isfinite(maximum) || minimum>=maximum) return 0;
     v->minimum=static_cast<float>(minimum); v->maximum=static_cast<float>(maximum); v->value=static_cast<float>(std::max(minimum,std::min(value,maximum))); return 1;
@@ -237,7 +237,7 @@ int32_t swan_ui_set_value(swan_ui_handle id,swan_ui_handle h,double value,double
 double swan_ui_get_value(swan_ui_handle id,swan_ui_handle h) {
     View *v=view(get(id),h); return (!v || v->kind!=SWAN_UI_SLIDER)?NAN:v->value;
 }
-int32_t swan_ui_scroll_by(swan_ui_handle id,swan_ui_handle h,double delta) {
+int64_t swan_ui_scroll_by(swan_ui_handle id,swan_ui_handle h,double delta) {
     Context *c=get(id); View *v=view(c,h);
     if(!c || !v || v->kind!=SWAN_UI_SCROLL_VIEW || !std::isfinite(delta)) return 0;
     v->scrollY=std::max(0.0f,std::min(v->scrollY+static_cast<float>(delta),std::max(0.0f,v->contentHeight-v->height)));
@@ -256,11 +256,11 @@ swan_ui_handle swan_ui_pointer_down(swan_ui_handle id,double xValue,double yValu
     }
     return c->focused;
 }
-int32_t swan_ui_text_input(swan_ui_handle id,const char *input) {
+int64_t swan_ui_text_input(swan_ui_handle id,const char *input) {
     Context *c=get(id); View *v=c?view(c,c->focused):nullptr;
     if(!v || v->kind!=SWAN_UI_TEXT_FIELD || !input) return 0; v->text+=input; return 1;
 }
-int32_t swan_ui_text_backspace(swan_ui_handle id) {
+int64_t swan_ui_text_backspace(swan_ui_handle id) {
     Context *c=get(id); View *v=c?view(c,c->focused):nullptr;
     if(!v || v->kind!=SWAN_UI_TEXT_FIELD || v->text.empty()) return 0;
     size_t n=v->text.size()-1; while(n>0 && (static_cast<unsigned char>(v->text[n])&0xc0)==0x80) --n;
@@ -269,7 +269,7 @@ int32_t swan_ui_text_backspace(swan_ui_handle id) {
 const char *swan_ui_text_value(swan_ui_handle id,swan_ui_handle h) {
     View *v=view(get(id),h); return (!v || v->kind!=SWAN_UI_TEXT_FIELD)?nullptr:v->text.c_str();
 }
-int32_t swan_ui_layout(swan_ui_handle id,double widthValue,double heightValue,int64_t backgroundValue) {
+int64_t swan_ui_layout(swan_ui_handle id,double widthValue,double heightValue,int64_t backgroundValue) {
     Context *c=get(id); if(!c || !view(c,c->root) || !std::isfinite(widthValue) || !std::isfinite(heightValue) || widthValue<0 || heightValue<0) return 0;
     const float width=static_cast<float>(widthValue), height=static_cast<float>(heightValue);
     const uint32_t background=static_cast<uint32_t>(backgroundValue);
@@ -306,7 +306,7 @@ int64_t swan_ui_command_image_at(swan_ui_handle id,int64_t index) {
 int64_t swan_ui_command_view_at(swan_ui_handle id,int64_t index) {
     Context *c=get(id); return (!c || index<0 || static_cast<size_t>(index)>=c->commands.size())?0:c->commands[static_cast<size_t>(index)].view;
 }
-int32_t swan_ui_render(swan_ui_handle id,const swan_ui_renderer *renderer) {
+int64_t swan_ui_render(swan_ui_handle id,const swan_ui_renderer *renderer) {
     Context *c=get(id); if(!c || !renderer) return 0;
     for(const auto &cmd:c->commands) {
         switch(cmd.kind) {
@@ -324,7 +324,7 @@ int32_t swan_ui_render(swan_ui_handle id,const swan_ui_renderer *renderer) {
     }
     return 1;
 }
-int32_t swan_ui_command_get(swan_ui_handle id,int64_t index,swan_ui_command *out) {
+int64_t swan_ui_command_get(swan_ui_handle id,int64_t index,swan_ui_command *out) {
     Context *c=get(id); if(!c || !out || index<0 || static_cast<size_t>(index)>=c->commands.size()) return 0;
     *out=c->commands[static_cast<size_t>(index)]; return 1;
 }
@@ -348,7 +348,7 @@ int64_t swan_ui_pointer_up(swan_ui_handle id,double xValue,double yValue) {
     }
     return target?target->action:0;
 }
-int32_t swan_ui_view_bounds(swan_ui_handle id,swan_ui_handle h,float *x,float *y,float *w,float *he) {
+int64_t swan_ui_view_bounds(swan_ui_handle id,swan_ui_handle h,float *x,float *y,float *w,float *he) {
     View *v=view(get(id),h); if(!v || !x || !y || !w || !he) return 0;
     *x=v->x; *y=v->y; *w=v->width; *he=v->height; return 1;
 }
