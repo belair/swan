@@ -27,7 +27,7 @@ GUI process or a hosted runtime, not direct use inside a freestanding kernel.
 | Toggle | Boolean state and click-to-toggle |
 | Slider | Numeric value/range storage and continuous pointer-drag updates |
 | Menu | Container node with action ID support |
-| Sheet | Generic container only; modal presentation is not implemented |
+| Sheet | Centered modal overlay with dimmed backdrop, input capture, present, and dismiss |
 | NavigationStack | Page stack with push-on-add, active-page rendering, depth, and pop |
 | Grid | Row-major grid with configurable column count |
 | GeometryReader | Flexible container that fills its assigned bounds |
@@ -37,8 +37,7 @@ GUI process or a hosted runtime, not direct use inside a freestanding kernel.
 | LinearGradient | Native gradient draw command with configurable start and end colors |
 
 Slider values update continuously during pointer movement. Menu and
-Menu presentation remains application-managed. Sheet is currently only a generic container,
-not a modal presentation system. Animation, reactive state/binding, observed objects, environment/query propagation,
+Menu presentation remains application-managed. Sheet presentation is modal and blocks pointer input from reaching the underlying view tree. Animation, reactive state/binding, observed objects, environment/query propagation,
 and tap/view macros are not implemented yet.
 Text shaping, font rasterization, image decoding, focus traversal, keyboard navigation,
 and accessibility are also pending.
