@@ -1,3 +1,4 @@
+import std
 from std import sort, search
 
 fn is_sorted(values Array<Int>) -> Bool
