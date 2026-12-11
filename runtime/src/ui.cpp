@@ -16,6 +16,7 @@ struct View {
     int kind{SWAN_UI_VIEW};
     std::vector<swan_ui_handle> children;
     std::string text;
+    std::string placeholder;
     int64_t image{};
     uint32_t background{};
     uint32_t foreground{0xff202020u};
@@ -118,7 +119,8 @@ void render(Context *c, const View &v, float clipX, float clipY, float clipW, fl
     if(!v.visible) return;
     if(v.background) append(c,v,SWAN_UI_DRAW_RECT,v.background,clipX,clipY,clipW,clipH);
     if(v.kind==SWAN_UI_TEXT || v.kind==SWAN_UI_BUTTON || v.kind==SWAN_UI_TEXT_FIELD) {
-        if(!v.text.empty()) append(c,v,SWAN_UI_DRAW_TEXT,v.foreground,clipX,clipY,clipW,clipH,&v.text);
+        const std::string &shown=(v.kind==SWAN_UI_TEXT_FIELD && v.text.empty())?v.placeholder:v.text;
+        if(!shown.empty()) append(c,v,SWAN_UI_DRAW_TEXT,v.foreground,clipX,clipY,clipW,clipH,&shown);
     } else if(v.kind==SWAN_UI_IMAGE && v.image) append(c,v,SWAN_UI_DRAW_IMAGE,0,clipX,clipY,clipW,clipH,nullptr,v.image);
     else if(v.kind==SWAN_UI_TOGGLE) {
         append(c,v,SWAN_UI_DRAW_RECT,v.toggled?0xff2d9d68u:0xff777777u,clipX,clipY,clipW,clipH);
@@ -184,6 +186,10 @@ int32_t swan_ui_set_root(swan_ui_handle id,swan_ui_handle root) {
 }
 int32_t swan_ui_set_text(swan_ui_handle id,swan_ui_handle h,const char *s) {
     View *v=view(get(id),h); if(!v) return 0; v->text=s?s:""; return 1;
+}
+int32_t swan_ui_set_placeholder(swan_ui_handle id,swan_ui_handle h,const char *text) {
+    View *v=view(get(id),h); if(!v || v->kind!=SWAN_UI_TEXT_FIELD) return 0;
+    v->placeholder=text?text:""; return 1;
 }
 int32_t swan_ui_set_image(swan_ui_handle id,swan_ui_handle h,int64_t image) {
     View *v=view(get(id),h); if(!v) return 0; v->image=image; return 1;
