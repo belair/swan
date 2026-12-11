@@ -152,7 +152,6 @@ namespace sort
             merge_sort_range(values, low, middle)
             merge_sort_range(values, middle + 1, high)
             merge_range(values, low, middle, high)
-        else
 
     fn merge_range(values Array<Int>, low Int, middle Int, high Int) -> Void
         if low >= high
