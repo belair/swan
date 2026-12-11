@@ -321,11 +321,12 @@ int64_t swan_ui_present_sheet(swan_ui_handle id,swan_ui_handle sheet) {
     Context *c=get(id); View *v=view(c,sheet);
     if(!c || !v || sheet==c->root) return 0;
     c->sheet=sheet;
+    c->focused=0; c->pressed=0; c->pointerActive=false;
     return 1;
 }
 int64_t swan_ui_dismiss_sheet(swan_ui_handle id) {
     Context *c=get(id); if(!c || !c->sheet) return 0;
-    c->sheet=0; c->pressed=0; c->pointerActive=false;
+    c->sheet=0; c->focused=0; c->pressed=0; c->pointerActive=false;
     return 1;
 }
 int64_t swan_ui_set_action(swan_ui_handle id,swan_ui_handle h,int64_t action) {
