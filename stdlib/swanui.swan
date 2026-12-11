@@ -97,6 +97,9 @@ fn slider(context Int, value Float, minimum Float, maximum Float) -> Int
 fn menu(context Int) -> Int
     return swan_ui_view_create(context, 10)
 
+fn set_action(context Int, node Int, action_id Int)
+    swan_ui_set_action(context, node, action_id)
+
 fn navigationstack(context Int) -> Int
     return swan_ui_view_create(context, 11)
 
