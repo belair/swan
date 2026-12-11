@@ -767,7 +767,7 @@ Sorting and searching are namespaces inside \`std\`, not separate modules. All s
 | \`std.sort.bubble(a)\` | Bubble sort | O(n²), exits early if no swaps occur. |
 | \`std.sort.selection(a)\` | Selection sort | O(n²). |
 | \`std.sort.comb(a)\` | Comb sort | Gap-based comparison sort; O(n²) worst case. |
-| \`std.sort.shell(a)\` | Shell sort | Halving-gap insertion sort; complexity depends on gap sequence. |
+| \`std.sort.shell(a)\` | Insertion-sort fallback | Currently delegates to insertion sort until the gap-based implementation is revalidated. |
 | \`std.sort.merge(a)\` | Stable bottom-up merge sort | O(n²) worst case; in-place insertion merge uses O(1) auxiliary storage. |
 | \`std.sort.counting(a)\` | Safe in-place fallback | Uses insertion sort for nonnegative ranges up to 4096; otherwise heapsort. A buffered counting implementation awaits a scratch-array constructor. |
 | \`std.sort.radix(a)\` | Safe fallback entrypoint | Currently delegates to insertion sort until a signed-safe radix implementation is validated. |
