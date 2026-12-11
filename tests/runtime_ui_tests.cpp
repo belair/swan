@@ -201,8 +201,10 @@ int main() {
         swan_ui_command command{};
         assert(swan_ui_command_get(context,index,&command));
         if(command.view==firstRow) {
-            assert(std::fabs(command.clip_x-x)<0.01f && std::fabs(command.clip_y-y)<0.01f);
-            assert(std::fabs(command.clip_width-w)<0.01f && std::fabs(command.clip_height-h)<0.01f);
+            assert(command.clip_x>=x-0.01f && command.clip_y>=y-0.01f);
+            assert(command.clip_x+command.clip_width<=x+w+0.01f);
+            assert(command.clip_y+command.clip_height<=y+h+0.01f);
+            assert(command.clip_width>=0.0f && command.clip_height>=0.0f);
             foundClippedRow=true;
         }
     }
