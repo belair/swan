@@ -170,6 +170,23 @@ static void testEmptyAndFinalDedent() {
     CHECK(nestedResult.tokens[nestedResult.tokens.size() - 2].kind == TokenKind::Dedent);
 }
 
+static void testUnterminatedMultilineBlockCommentTokenOrder() {
+    basicc::Lexer lexer("|/*\n");
+    const auto result = lexer.tokenize();
+    CHECK(!result.ok());
+    CHECK(!result.errors.empty());
+    CHECK(result.errors.front().message == "unterminated block comment");
+    CHECK(result.errors.front().location.offset == 1);
+
+    std::size_t previousOffset = 0;
+    for (const auto& token : result.tokens) {
+        CHECK(token.location.offset >= previousOffset);
+        CHECK(token.endLocation.offset >= token.location.offset);
+        previousOffset = token.location.offset;
+    }
+    CHECK(result.tokens.back().kind == TokenKind::EndOfFile);
+}
+
 int main() {
     testSwanKeywords();
     testThreadFunctionKeywordBoundaries();
@@ -180,5 +197,6 @@ int main() {
     testArraysAndNestedCalls();
     testMalformedInputAndUtf8();
     testEmptyAndFinalDedent();
+    testUnterminatedMultilineBlockCommentTokenOrder();
     return 0;
 }
