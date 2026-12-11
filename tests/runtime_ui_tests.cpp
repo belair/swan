@@ -139,6 +139,7 @@ int main() {
     assert(swan_ui_set_action(context,modalButton,77));
     assert(swan_ui_view_add(context,modal,modalButton));
     assert(swan_ui_present_sheet(context,modal));
+    assert(!swan_ui_text_input(context,"blocked"));
     assert(swan_ui_layout(context,320,240,0));
     bool modalVisible=false;
     for(int64_t i=0;i<swan_ui_command_count(context);++i) {
