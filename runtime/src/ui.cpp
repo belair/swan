@@ -31,6 +31,8 @@ struct View {
     float x{}, y{}, width{}, height{};
     float scrollY{}, contentHeight{};
     int64_t gridColumns{2};
+    float strokeWidth{2.0f};
+    std::vector<float> pathPoints;
     float value{}, minimum{}, maximum{1.0f};
     bool toggled{};
 };
@@ -141,6 +143,15 @@ void append(Context *c, const View &v, int kind, uint32_t color, float clipX, fl
 void render(Context *c, const View &v, float clipX, float clipY, float clipW, float clipH) {
     if(!v.visible) return;
     if(v.kind==SWAN_UI_LINEAR_GRADIENT) append(c,v,SWAN_UI_DRAW_LINEAR_GRADIENT,v.background,clipX,clipY,clipW,clipH,nullptr,0,v.gradientEnd);
+    else if(v.kind==SWAN_UI_PATH) {
+        for(size_t i=2;i<v.pathPoints.size();i+=2) {
+            append(c,v,SWAN_UI_DRAW_LINE,v.foreground,clipX,clipY,clipW,clipH);
+            auto &line=c->commands.back();
+            line.x=v.x+v.pathPoints[i-2]; line.y=v.y+v.pathPoints[i-1];
+            line.width=v.x+v.pathPoints[i]; line.height=v.y+v.pathPoints[i+1];
+            line.font_size=v.strokeWidth;
+        }
+    }
     else if(v.kind==SWAN_UI_CIRCLE) append(c,v,SWAN_UI_DRAW_CIRCLE,v.background,clipX,clipY,clipW,clipH);
     else if(v.background) append(c,v,SWAN_UI_DRAW_RECT,v.background,clipX,clipY,clipW,clipH);
     if(v.kind==SWAN_UI_TEXT || v.kind==SWAN_UI_BUTTON || v.kind==SWAN_UI_TEXT_FIELD) {
@@ -192,10 +203,10 @@ swan_ui_handle swan_ui_create(void) {
 void swan_ui_destroy(swan_ui_handle id) { contexts.erase(id); }
 swan_ui_handle swan_ui_view_create(swan_ui_handle id,int64_t kind) {
     Context *c=get(id);
-    if (!c || kind<SWAN_UI_VIEW || kind>SWAN_UI_LINEAR_GRADIENT) return 0;
+    if (!c || kind<SWAN_UI_VIEW || kind>SWAN_UI_PATH) return 0;
     const auto handle=c->next++;
     View v; v.id=handle; v.kind=kind;
-    if (kind==SWAN_UI_TEXT || kind==SWAN_UI_BUTTON || kind==SWAN_UI_TEXT_FIELD || kind==SWAN_UI_TOGGLE || kind==SWAN_UI_SLIDER || kind==SWAN_UI_IMAGE || kind==SWAN_UI_CIRCLE || kind==SWAN_UI_LINEAR_GRADIENT) v.flex=0.0f;
+    if (kind==SWAN_UI_TEXT || kind==SWAN_UI_BUTTON || kind==SWAN_UI_TEXT_FIELD || kind==SWAN_UI_TOGGLE || kind==SWAN_UI_SLIDER || kind==SWAN_UI_IMAGE || kind==SWAN_UI_CIRCLE || kind==SWAN_UI_LINEAR_GRADIENT || kind==SWAN_UI_PATH) v.flex=0.0f;
     c->views.emplace(handle,std::move(v));
     return handle;
 }
@@ -261,6 +272,27 @@ int64_t swan_ui_set_grid_columns(swan_ui_handle id,swan_ui_handle h,int64_t colu
     View *v=view(get(id),h);
     if(!v || v->kind!=SWAN_UI_GRID || columns<1 || columns>64) return 0;
     v->gridColumns=columns;
+    return 1;
+}
+int64_t swan_ui_set_line_width(swan_ui_handle id,swan_ui_handle h,double pixels) {
+    View *v=view(get(id),h);
+    if(!v || v->kind!=SWAN_UI_PATH || !std::isfinite(pixels) || pixels<=0.0 || pixels>256.0) return 0;
+    v->strokeWidth=static_cast<float>(pixels);
+    return 1;
+}
+int64_t swan_ui_path_move_to(swan_ui_handle id,swan_ui_handle h,double x,double y) {
+    View *v=view(get(id),h);
+    if(!v || v->kind!=SWAN_UI_PATH || !std::isfinite(x) || !std::isfinite(y)) return 0;
+    v->pathPoints.clear();
+    v->pathPoints.push_back(static_cast<float>(x));
+    v->pathPoints.push_back(static_cast<float>(y));
+    return 1;
+}
+int64_t swan_ui_path_line_to(swan_ui_handle id,swan_ui_handle h,double x,double y) {
+    View *v=view(get(id),h);
+    if(!v || v->kind!=SWAN_UI_PATH || v->pathPoints.empty() || !std::isfinite(x) || !std::isfinite(y)) return 0;
+    v->pathPoints.push_back(static_cast<float>(x));
+    v->pathPoints.push_back(static_cast<float>(y));
     return 1;
 }
 int64_t swan_ui_set_action(swan_ui_handle id,swan_ui_handle h,int64_t action) {
@@ -379,6 +411,10 @@ int64_t swan_ui_render(swan_ui_handle id,const swan_ui_renderer *renderer) {
             case SWAN_UI_DRAW_LINEAR_GRADIENT:
                 if(renderer->fill_linear_gradient) renderer->fill_linear_gradient(renderer->user_data,cmd.x,cmd.y,cmd.width,cmd.height,
                     cmd.color,cmd.secondary_color,cmd.clip_x,cmd.clip_y,cmd.clip_width,cmd.clip_height);
+                break;
+            case SWAN_UI_DRAW_LINE:
+                if(renderer->draw_line) renderer->draw_line(renderer->user_data,cmd.x,cmd.y,cmd.width,cmd.height,cmd.font_size,
+                    cmd.color,cmd.clip_x,cmd.clip_y,cmd.clip_width,cmd.clip_height);
                 break;
             default: return 0;
         }
