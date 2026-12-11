@@ -204,6 +204,27 @@ int32_t swan_ui_layout(swan_ui_handle id,float width,float height,uint32_t backg
 int64_t swan_ui_command_count(swan_ui_handle id) {
     Context *c=get(id); return c?static_cast<int64_t>(c->commands.size()):0;
 }
+int32_t swan_ui_command_kind_at(swan_ui_handle id,int64_t index) {
+    Context *c=get(id); if(!c || index<0 || static_cast<size_t>(index)>=c->commands.size()) return 0;
+    return c->commands[static_cast<size_t>(index)].kind;
+}
+float swan_ui_command_number_at(swan_ui_handle id,int64_t index,int32_t field) {
+    Context *c=get(id); if(!c || index<0 || static_cast<size_t>(index)>=c->commands.size()) return 0.0f;
+    const auto &cmd=c->commands[static_cast<size_t>(index)];
+    switch(field) { case 0:return cmd.x; case 1:return cmd.y; case 2:return cmd.width; case 3:return cmd.height; case 4:return cmd.font_size; default:return 0.0f; }
+}
+uint32_t swan_ui_command_color_at(swan_ui_handle id,int64_t index) {
+    Context *c=get(id); return (!c || index<0 || static_cast<size_t>(index)>=c->commands.size())?0:c->commands[static_cast<size_t>(index)].color;
+}
+const char *swan_ui_command_text_at(swan_ui_handle id,int64_t index) {
+    Context *c=get(id); return (!c || index<0 || static_cast<size_t>(index)>=c->commands.size())?nullptr:c->commands[static_cast<size_t>(index)].text;
+}
+int64_t swan_ui_command_image_at(swan_ui_handle id,int64_t index) {
+    Context *c=get(id); return (!c || index<0 || static_cast<size_t>(index)>=c->commands.size())?0:c->commands[static_cast<size_t>(index)].image_id;
+}
+int64_t swan_ui_command_view_at(swan_ui_handle id,int64_t index) {
+    Context *c=get(id); return (!c || index<0 || static_cast<size_t>(index)>=c->commands.size())?0:c->commands[static_cast<size_t>(index)].view;
+}
 int32_t swan_ui_command_get(swan_ui_handle id,int64_t index,swan_ui_command *out) {
     Context *c=get(id); if(!c || !out || index<0 || static_cast<size_t>(index)>=c->commands.size()) return 0;
     *out=c->commands[static_cast<size_t>(index)]; return 1;
