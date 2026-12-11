@@ -1,7 +1,6 @@
 # SwanUI native interface library
 # Import with: from swanui import View, VStack, HStack, Text, Button, Image, ScrollView
 
-namespace swanui
 # Stable view kinds shared with runtime/include/swan/ui.h
 const VIEW Int = 0
 const HSTACK Int = 1
@@ -21,7 +20,7 @@ extern fn swan_ui_create() -> Int
 extern fn swan_ui_destroy(context Int) -> Void
 extern fn swan_ui_view_create(context Int, kind Int) -> Int
 extern fn swan_ui_view_add(context Int, parent Int, child Int) -> Int
-extern fn swan_ui_set_root(context Int, root Int) -> Int
+extern fn swan_ui_set_root(context Int, root_view Int) -> Int
 extern fn swan_ui_set_text(context Int, view Int, value String) -> Int
 extern fn swan_ui_set_placeholder(context Int, view Int, value String) -> Int
 extern fn swan_ui_set_image(context Int, view Int, image_id Int) -> Int
@@ -113,7 +112,7 @@ fn navigationstack(context Int) -> Int
 fn add(context Int, parent Int, child Int)
     swan_ui_view_add(context, parent, child)
 
-fn root(context Int, node Int)
+fn set_root(context Int, node Int)
     swan_ui_set_root(context, node)
 
 fn padding(context Int, node Int, top Float, right Float, bottom Float, left Float)
@@ -166,30 +165,3 @@ fn toggle_value(context Int, node Int) -> Bool
 
 fn slider_value(context Int, node Int) -> Float
     return swan_ui_get_value(context, node)
-
-fn Text(context Int, value String) -> Int
-    return text(context, value)
-
-fn Button(context Int, value String, action_id Int) -> Int
-    return button(context, value, action_id)
-
-fn Image(context Int, image_id Int) -> Int
-    return image(context, image_id)
-
-fn VStack(context Int) -> Int
-    return vstack(context)
-
-fn HStack(context Int) -> Int
-    return hstack(context)
-
-fn ScrollView(context Int) -> Int
-    return scrollview(context)
-
-fn TextField(context Int, placeholder String) -> Int
-    return textfield(context, placeholder)
-
-fn Toggle(context Int, title String, enabled Bool, action_id Int) -> Int
-    return toggle(context, title, enabled, action_id)
-
-fn Slider(context Int, value Float, minimum Float, maximum Float) -> Int
-    return slider(context, value, minimum, maximum)
