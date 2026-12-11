@@ -145,7 +145,7 @@ View *hit(Context *c, View &v,float x,float y) {
         View *child=view(c,*it);
         if (child) if (View *found=hit(c,*child,x,y)) return found;
     }
-    return ((v.kind==SWAN_UI_BUTTON || v.kind==SWAN_UI_MENU || v.kind==SWAN_UI_TOGGLE) && v.action) || v.kind==SWAN_UI_SLIDER || v.kind==SWAN_UI_TEXT_FIELD ? &v : nullptr;
+    return ((v.kind==SWAN_UI_BUTTON || v.kind==SWAN_UI_MENU) && v.action) || v.kind==SWAN_UI_TOGGLE || v.kind==SWAN_UI_SLIDER || v.kind==SWAN_UI_TEXT_FIELD ? &v : nullptr;
 }
 }
 extern "C" {
