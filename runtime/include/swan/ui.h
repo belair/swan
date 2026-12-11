@@ -98,7 +98,7 @@ int64_t swan_ui_command_view_at(swan_ui_handle context, int64_t index);
 int32_t swan_ui_command_get(swan_ui_handle context, int64_t index, swan_ui_command *out_command);
 int32_t swan_ui_render(swan_ui_handle context, const swan_ui_renderer *renderer);
 /* Returns the action ID of the topmost activated control, or zero. */
-int64_t swan_ui_pointer_up(swan_ui_handle context, float x, float y);
+int64_t swan_ui_pointer_up(swan_ui_handle context, double x, double y);
 int32_t swan_ui_view_bounds(swan_ui_handle context, swan_ui_handle view, float *x, float *y, float *width, float *height);
 
 #ifdef __cplusplus
