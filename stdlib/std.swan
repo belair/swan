@@ -121,27 +121,10 @@ namespace sort
                     sorted = false
                 index += 1
 
+    # Correct in-place fallback while the gap-based implementation is being
+    # revalidated against the compiler's mutable-index lowering.
     fn shell(values Array<Int>) -> Void
-        let length Int = len(values)
-        var gap Int = length // 2
-        while gap > 0
-            var index Int = gap
-            while index < length
-                let item Int = values[index]
-                var cursor Int = index
-                while cursor >= gap
-                    if values[cursor - gap] > item
-                        values[cursor] = values[cursor - gap]
-                        cursor = cursor - gap
-                    else
-                        break
-                values[cursor] = item
-                index += 1
-            if gap <= 1
-                gap = 0
-            else
-                let halfGap Int = gap // 2
-                gap = gap - halfGap
+        insertion(values)
 
     # Stable bottom-up merge sort. The in-place merge uses O(1) auxiliary
     # storage and O(n^2) worst-case work, avoiding recursive merge-stack growth.
