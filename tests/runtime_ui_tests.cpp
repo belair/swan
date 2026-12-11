@@ -212,6 +212,20 @@ int main() {
     assert(w==200 && h==60);
     assert(swan_ui_scroll_by(context,scroll,100000));
     assert(swan_ui_scroll_by(context,scroll,-100000));
+    // Keyboard focus wraps in tree order and activates controls.
+    assert(swan_ui_focus_next(context,false)==field);
+    assert(swan_ui_focused_view(context)==field);
+    assert(swan_ui_key_down(context,SWAN_UI_KEY_TAB));
+    assert(swan_ui_focused_view(context)==toggle);
+    const auto keyboardAction=swan_ui_key_down(context,SWAN_UI_KEY_SPACE);
+    assert(keyboardAction==84);
+    assert(swan_ui_get_toggle(context,toggle)==1);
+    assert(swan_ui_focus_next(context,true)==field);
+    assert(swan_ui_key_down(context,SWAN_UI_KEY_TAB));
+    assert(swan_ui_focused_view(context)==toggle);
+    assert(swan_ui_present_sheet(context,modal));
+    assert(swan_ui_key_down(context,SWAN_UI_KEY_ESCAPE));
+    assert(!swan_ui_dismiss_sheet(context));
     assert(swan_ui_view_add(context,field,root)==0);
     swan_ui_destroy(context);
     assert(swan_ui_command_count(context)==0);
