@@ -192,7 +192,7 @@ swan_ui_handle swan_ui_create(void) {
 void swan_ui_destroy(swan_ui_handle id) { contexts.erase(id); }
 swan_ui_handle swan_ui_view_create(swan_ui_handle id,int64_t kind) {
     Context *c=get(id);
-    if (!c || kind<SWAN_UI_VIEW || kind>SWAN_UI_NAVIGATION_STACK) return 0;
+    if (!c || kind<SWAN_UI_VIEW || kind>SWAN_UI_LINEAR_GRADIENT) return 0;
     const auto handle=c->next++;
     View v; v.id=handle; v.kind=kind;
     if (kind==SWAN_UI_TEXT || kind==SWAN_UI_BUTTON || kind==SWAN_UI_TEXT_FIELD || kind==SWAN_UI_TOGGLE || kind==SWAN_UI_SLIDER || kind==SWAN_UI_IMAGE || kind==SWAN_UI_CIRCLE || kind==SWAN_UI_LINEAR_GRADIENT) v.flex=0.0f;
