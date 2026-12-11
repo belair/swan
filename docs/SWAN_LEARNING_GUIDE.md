@@ -768,9 +768,9 @@ Sorting and searching are namespaces inside \`std\`, not separate modules. All s
 | \`std.sort.selection(a)\` | Selection sort | O(n²). |
 | \`std.sort.comb(a)\` | Comb sort | Gap-based comparison sort; O(n²) worst case. |
 | \`std.sort.shell(a)\` | Shell sort | Halving-gap insertion sort; complexity depends on gap sequence. |
-| \`std.sort.merge(a)\` | Stable in-place merge sort | O(n log² n) worst case; rotation-based merge avoids a temporary array. |
-| \`std.sort.counting(a)\` | Counting sort | Uses counting only for nonnegative values with range <= 4096; otherwise falls back to heapsort. |
-| \`std.sort.radix(a)\` | Signed integer radix | In-place stable rotations over 63 binary digit passes; not the usual buffered linear-time radix implementation. |
+| \`std.sort.merge(a)\` | Stable bottom-up merge sort | O(n²) worst case; in-place insertion merge uses O(1) auxiliary storage. |
+| \`std.sort.counting(a)\` | Safe in-place fallback | Uses insertion sort for nonnegative ranges up to 4096; otherwise heapsort. A buffered counting implementation awaits a scratch-array constructor. |
+| \`std.sort.radix(a)\` | Nonnegative integer radix | Uses 63 stable binary radix passes; negative inputs fall back to heapsort to avoid signed-overflow hazards. |
 | \`std.search.binary(a, target)\` | Binary search | Requires ascending sorted input; returns an index or -1. |
 
 Example:
@@ -795,7 +795,7 @@ Algorithm selection:
 - Prefer \`std.sort.auto\` for the default choice.
 - Prefer \`std.sort.heap\` when worst-case O(n log n) is important.
 - Use \`std.sort.insertion\` for very small or nearly sorted arrays.
-- Use \`std.sort.merge\` when stable ordering matters and its O(n log² n) in-place trade-off is acceptable.
+- Use \`std.sort.merge\` when stable ordering matters and its O(n²) in-place trade-off is acceptable.
 - Binary search is only correct when the array is already sorted using the same ordering.
 - The API is currently integer-array-specific; do not assume generic sorting for strings or user-defined structs.
 - Bogo sort is not part of the standard library.
