@@ -14,6 +14,7 @@ endif()
 
 execute_process(
     COMMAND "${OUTPUT}"
+    TIMEOUT 15
     RESULT_VARIABLE run_result
     OUTPUT_VARIABLE run_stdout
     ERROR_VARIABLE run_stderr
