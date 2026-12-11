@@ -3,7 +3,7 @@
 
 # Stable view kinds shared with runtime/include/swan/ui.h
 
-extern fn swan_ui_animation_create(from Float, to Float, duration_ms Float, easing Int) -> Int
+extern fn swan_ui_animation_create(start_value Float, to Float, duration_ms Float, easing Int) -> Int
 extern fn swan_ui_animation_retarget(animation Int, to Float, duration_ms Float, easing Int) -> Int
 extern fn swan_ui_animation_value(animation Int) -> Float
 extern fn swan_ui_animation_running(animation Int) -> Int
@@ -78,8 +78,8 @@ extern fn swan_ui_command_image_at(context Int, index Int) -> Int
 extern fn swan_ui_command_view_at(context Int, index Int) -> Int
 extern fn swan_ui_pointer_up(context Int, x Float, y Float) -> Int
 
-fn animate(from Float, to Float, duration_ms Float, easing Int) -> Int
-    return swan_ui_animation_create(from, to, duration_ms, easing)
+fn animate(start_value Float, to Float, duration_ms Float, easing Int) -> Int
+    return swan_ui_animation_create(start_value, to, duration_ms, easing)
 
 fn animate_to(animation Int, to Float, duration_ms Float, easing Int) -> Int
     return swan_ui_animation_retarget(animation, to, duration_ms, easing)
