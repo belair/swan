@@ -172,6 +172,21 @@ void render(Context *c, const View &v, float clipX, float clipY, float clipW, fl
     }
     for(auto id:v.children) { auto *child=view(c,id); if(child) render(c,*child,cx,cy,cw,ch); }
 }
+void collectFocusable(Context *c, View &v, std::vector<swan_ui_handle> &out) {
+    if (!v.visible) return;
+    if ((v.kind==SWAN_UI_TEXT_FIELD || v.kind==SWAN_UI_TOGGLE || v.kind==SWAN_UI_SLIDER) ||
+        ((v.kind==SWAN_UI_BUTTON || v.kind==SWAN_UI_MENU) && v.action!=0)) out.push_back(v.id);
+    for (auto id:v.children) {
+        View *child=view(c,id);
+        if (child) collectFocusable(c,*child,out);
+    }
+}
+int64_t activateFocused(Context *c) {
+    View *target=c?view(c,c->focused):nullptr;
+    if (!target || !target->visible) return 0;
+    if (target->kind==SWAN_UI_TOGGLE) target->toggled=!target->toggled;
+    return target->action;
+}
 bool contains(const View &v,float x,float y) {
     return x>=v.x && y>=v.y && x<v.x+v.width && y<v.y+v.height;
 }
@@ -380,6 +395,33 @@ int64_t swan_ui_pointer_move(swan_ui_handle id,double xValue,double yValue) {
 int64_t swan_ui_text_input(swan_ui_handle id,const char *input) {
     Context *c=get(id); View *v=c?view(c,c->focused):nullptr;
     if(!v || v->kind!=SWAN_UI_TEXT_FIELD || !input) return 0; v->text+=input; return 1;
+}
+swan_ui_handle swan_ui_focus_next(swan_ui_handle id,bool reverse) {
+    Context *c=get(id);
+    View *active=c?view(c,c->sheet?c->sheet:c->root):nullptr;
+    if (!c || !active) return 0;
+    std::vector<swan_ui_handle> focusable;
+    collectFocusable(c,*active,focusable);
+    if (focusable.empty()) { c->focused=0; return 0; }
+    auto it=std::find(focusable.begin(),focusable.end(),c->focused);
+    if (it==focusable.end()) c->focused=reverse?focusable.back():focusable.front();
+    else if (reverse) c->focused=(it==focusable.begin())?focusable.back():*(it-1);
+    else c->focused=(std::next(it)==focusable.end())?focusable.front():*std::next(it);
+    return c->focused;
+}
+swan_ui_handle swan_ui_focused_view(swan_ui_handle id) {
+    Context *c=get(id);
+    View *v=c?view(c,c->focused):nullptr;
+    return (v && v->visible)?v->id:0;
+}
+int64_t swan_ui_key_down(swan_ui_handle id,int64_t key) {
+    Context *c=get(id);
+    if (!c) return 0;
+    if (key==SWAN_UI_KEY_TAB) return swan_ui_focus_next(id,false)!=0;
+    if (key==SWAN_UI_KEY_ESCAPE) return swan_ui_dismiss_sheet(id);
+    if (key==SWAN_UI_KEY_BACKSPACE) return swan_ui_text_backspace(id);
+    if (key==SWAN_UI_KEY_ENTER || key==SWAN_UI_KEY_SPACE) return activateFocused(c);
+    return 0;
 }
 int64_t swan_ui_text_backspace(swan_ui_handle id) {
     Context *c=get(id); View *v=c?view(c,c->focused):nullptr;
