@@ -19,8 +19,8 @@ GUI process or a hosted runtime, not direct use inside a freestanding kernel.
 |---|---|
 | View | Generic container and styling |
 | VStack / HStack | Vertical and horizontal stack layout |
-| Text | Intrinsic text bounds and draw command |
-| Button | Hit testing, keyboard focus, and action ID dispatch |
+| Text | Intrinsic text bounds, draw command, and accessible text role |
+| Button | Hit testing, keyboard focus, action dispatch, and accessible button role |
 | Image | Image-ID draw command |
 | ScrollView / List | Vertical content layout, bounded scroll offset and clip rectangle |
 | TextField | Pointer/keyboard focus, UTF-8 text insertion and backspace |
@@ -40,8 +40,15 @@ Slider values update continuously during pointer movement. Keyboard focus traver
 application-managed. Sheet presentation is modal and blocks pointer input from reaching the
 underlying view tree. Animation, reactive state/binding, observed objects, environment/query
 propagation, and tap/view macros are not implemented yet.
-Text shaping, font rasterization, image decoding, focus indicators, and accessibility
-semantics are also pending.
+Text shaping, font rasterization, and image decoding are pending. Focused controls receive a visible blue outline. Accessibility metadata (label, hint, role) and visible-child traversal are exposed to the OS accessibility bridge; speech output and platform-specific accessibility integration remain host responsibilities.
+
+## Accessibility integration
+
+The host can enumerate visible children with `swan_ui_accessibility_child_count` and
+`swan_ui_accessibility_child_at`. Each node exposes a label (explicit label, then text, then
+placeholder fallback), hint, and role. Roles are inferred from common control kinds and can be
+overridden. The OS accessibility bridge should map these values to its native accessibility
+tree and provide speech, braille, and assistive-technology integration.
 
 ## Rendering integration
 
