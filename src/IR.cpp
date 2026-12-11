@@ -1813,8 +1813,11 @@ GenerationResult IRGenerator::generate(
             });
             continue;
         }
-        std::string generatedFunctionName = qualifiedName->second;
-        if (qualifiedNameCounts[generatedFunctionName] > 1)
+        // extern declarations name symbols in the host ABI. Do not namespace-mangle
+        // them: an imported module's C declarations must link to their exact C names.
+        std::string generatedFunctionName = declaration->isExtern
+            ? declaration->name : qualifiedName->second;
+        if (!declaration->isExtern && qualifiedNameCounts[generatedFunctionName] > 1)
             generatedFunctionName += "$" + std::to_string(functionSymbol->id);
         FunctionBuilder builder(
             generatedFunctionName,
