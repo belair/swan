@@ -217,13 +217,13 @@ int32_t swan_ui_set_frame(swan_ui_handle id,swan_ui_handle h,double w,double he)
 int32_t swan_ui_set_flex(swan_ui_handle id,swan_ui_handle h,double flex) {
     View *v=view(get(id),h); if(!v || !std::isfinite(flex) || flex<0.0) return 0; v->flex=static_cast<float>(flex); return 1;
 }
-int32_t swan_ui_set_visible(swan_ui_handle id,swan_ui_handle h,int32_t visible) {
+int32_t swan_ui_set_visible(swan_ui_handle id,swan_ui_handle h,bool visible) {
     View *v=view(get(id),h); if(!v) return 0; v->visible=visible!=0; return 1;
 }
 int32_t swan_ui_set_action(swan_ui_handle id,swan_ui_handle h,int64_t action) {
     View *v=view(get(id),h); if(!v || (v->kind!=SWAN_UI_BUTTON && v->kind!=SWAN_UI_TOGGLE && v->kind!=SWAN_UI_MENU)) return 0; v->action=action; return 1;
 }
-int32_t swan_ui_set_toggle(swan_ui_handle id,swan_ui_handle h,int32_t enabled) {
+int32_t swan_ui_set_toggle(swan_ui_handle id,swan_ui_handle h,bool enabled) {
     View *v=view(get(id),h); if(!v || v->kind!=SWAN_UI_TOGGLE) return 0; v->toggled=enabled!=0; return 1;
 }
 int32_t swan_ui_get_toggle(swan_ui_handle id,swan_ui_handle h) {
