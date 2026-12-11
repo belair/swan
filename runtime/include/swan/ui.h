@@ -98,6 +98,8 @@ int64_t swan_ui_set_flex(swan_ui_handle context, swan_ui_handle view, double fle
 int64_t swan_ui_set_grid_columns(swan_ui_handle context, swan_ui_handle view, int64_t columns);
 int64_t swan_ui_navigation_pop(swan_ui_handle context, swan_ui_handle navigation);
 int64_t swan_ui_navigation_depth(swan_ui_handle context, swan_ui_handle navigation);
+int64_t swan_ui_present_sheet(swan_ui_handle context, swan_ui_handle sheet);
+int64_t swan_ui_dismiss_sheet(swan_ui_handle context);
 int64_t swan_ui_set_line_width(swan_ui_handle context, swan_ui_handle view, double pixels);
 int64_t swan_ui_path_move_to(swan_ui_handle context, swan_ui_handle view, double x, double y);
 int64_t swan_ui_path_line_to(swan_ui_handle context, swan_ui_handle view, double x, double y);
