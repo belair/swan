@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <deque>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -33,7 +34,7 @@ struct Context {
     std::unordered_map<swan_ui_handle, View> views;
     std::vector<swan_ui_command> commands;
     swan_ui_frame frame{};
-    std::vector<std::string> commandText;
+    std::deque<std::string> commandText;
 };
 std::unordered_map<swan_ui_handle, std::unique_ptr<Context>> contexts;
 swan_ui_handle nextContext{1};
@@ -178,13 +179,13 @@ int32_t swan_ui_set_visible(swan_ui_handle id,swan_ui_handle h,int32_t visible) 
 int32_t swan_ui_set_action(swan_ui_handle id,swan_ui_handle h,int64_t action) {
     View *v=view(get(id),h); if(!v || v->kind!=SWAN_UI_BUTTON) return 0; v->action=action; return 1;
 }
-int32_t swan_ui_layout(swan_ui_handle id,swan_ui_frame frame) {
-    Context *c=get(id); if(!c || !view(c,c->root) || !std::isfinite(frame.width) || !std::isfinite(frame.height) || frame.width<0 || frame.height<0) return 0;
-    c->frame=frame; c->commands.clear(); c->commandText.clear();
+int32_t swan_ui_layout(swan_ui_handle id,float width,float height,uint32_t background) {
+    Context *c=get(id); if(!c || !view(c,c->root) || !std::isfinite(width) || !std::isfinite(height) || width<0 || height<0) return 0;
+    c->frame={width,height,background}; c->commands.clear(); c->commandText.clear();
     View *root=view(c,c->root);
-    measureAndLayout(c,*root,0,0,frame.width,frame.height);
-    if(frame.background) {
-        swan_ui_command bg{}; bg.kind=SWAN_UI_DRAW_RECT; bg.width=frame.width; bg.height=frame.height; bg.color=frame.background;
+    measureAndLayout(c,*root,0,0,width,height);
+    if(background) {
+        swan_ui_command bg{}; bg.kind=SWAN_UI_DRAW_RECT; bg.width=width; bg.height=height; bg.color=background;
         c->commands.push_back(bg);
     }
     render(c,*root); return 1;
