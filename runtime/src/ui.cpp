@@ -27,6 +27,9 @@ struct View {
     bool visible{true};
     int64_t action{};
     float x{}, y{}, width{}, height{};
+    float scrollY{}, contentHeight{};
+    float value{}, minimum{}, maximum{1.0f};
+    bool toggled{};
 };
 struct Context {
     swan_ui_handle next{1};
@@ -35,6 +38,7 @@ struct Context {
     std::vector<swan_ui_command> commands;
     swan_ui_frame frame{};
     std::deque<std::string> commandText;
+    swan_ui_handle focused{};
 };
 std::unordered_map<swan_ui_handle, std::unique_ptr<Context>> contexts;
 swan_ui_handle nextContext{1};
@@ -50,60 +54,83 @@ View *view(Context *c, swan_ui_handle id) {
 }
 float clampSize(float value) { return std::isfinite(value) ? std::max(0.0f, value) : 0.0f; }
 
+float intrinsicMain(const View &v, bool horizontal) {
+    if (horizontal) {
+        if (v.kind==SWAN_UI_TEXT) return std::max(8.0f,static_cast<float>(v.text.size())*v.fontSize*0.55f);
+        if (v.kind==SWAN_UI_BUTTON) return std::max(64.0f,static_cast<float>(v.text.size())*v.fontSize*0.58f+28.0f);
+        if (v.kind==SWAN_UI_TEXT_FIELD) return 180.0f;
+        if (v.kind==SWAN_UI_TOGGLE) return 52.0f;
+        if (v.kind==SWAN_UI_SLIDER) return 140.0f;
+        if (v.kind==SWAN_UI_IMAGE) return 64.0f;
+        return 0.0f;
+    }
+    if (v.kind==SWAN_UI_TEXT) return std::max(20.0f,v.fontSize*1.5f);
+    if (v.kind==SWAN_UI_BUTTON || v.kind==SWAN_UI_TEXT_FIELD) return 40.0f;
+    if (v.kind==SWAN_UI_TOGGLE || v.kind==SWAN_UI_SLIDER) return 32.0f;
+    if (v.kind==SWAN_UI_IMAGE) return 64.0f;
+    return 0.0f;
+}
 void measureAndLayout(Context *c, View &v, float x, float y, float width, float height) {
     v.x=x; v.y=y; v.width=clampSize(width); v.height=clampSize(height);
-    if (v.children.empty()) return;
-    const bool horizontal = v.kind == SWAN_UI_HSTACK;
-    const float innerX=x+v.padding[3], innerY=y+v.padding[0];
-    const float innerW=std::max(0.0f,width-v.padding[1]-v.padding[3]);
-    const float innerH=std::max(0.0f,height-v.padding[0]-v.padding[2]);
-    float fixed=0.0f, flexTotal=0.0f;
-    size_t visibleCount=0;
-    for (auto id:v.children) {
-        View *child=view(c,id);
-        if (!child || !child->visible) continue;
-        ++visibleCount;
-        const float requested=horizontal?child->requestedWidth:child->requestedHeight;
-        if (requested>=0.0f) fixed+=requested;
-        else flexTotal+=std::max(0.0f,child->flex);
+    if (v.children.empty()) { v.contentHeight=0.0f; return; }
+    const bool horizontal=v.kind==SWAN_UI_HSTACK, scrolling=v.kind==SWAN_UI_SCROLL_VIEW;
+    const float ix=x+v.padding[3], iy=y+v.padding[0];
+    const float iw=std::max(0.0f,width-v.padding[1]-v.padding[3]);
+    const float ih=std::max(0.0f,height-v.padding[0]-v.padding[2]);
+    float fixed=0.0f, flexTotal=0.0f; size_t count=0;
+    for(auto id:v.children) {
+        View *ch=view(c,id); if(!ch || !ch->visible) continue; ++count;
+        const float requested=horizontal?ch->requestedWidth:ch->requestedHeight;
+        if(requested>=0.0f) fixed+=requested;
+        else if(!scrolling && ch->flex>0.0f) flexTotal+=ch->flex;
+        else fixed+=intrinsicMain(*ch,horizontal);
     }
-    const float available=(horizontal?innerW:innerH)-v.spacing*static_cast<float>(visibleCount>0?visibleCount-1:0);
+    const float available=(horizontal?iw:ih)-v.spacing*static_cast<float>(count?count-1:0);
     const float flexible=std::max(0.0f,available-fixed);
-    float cursor=horizontal?innerX:innerY;
-    for (auto id:v.children) {
-        View *child=view(c,id);
-        if (!child || !child->visible) continue;
-        const float requested=horizontal?child->requestedWidth:child->requestedHeight;
-        const float main=requested>=0.0f?requested:(flexTotal>0.0f?flexible*std::max(0.0f,child->flex)/flexTotal:0.0f);
-        float cw=horizontal?main:innerW, ch=horizontal?innerH:main;
-        if (child->requestedWidth>=0.0f) cw=child->requestedWidth;
-        if (child->requestedHeight>=0.0f) ch=child->requestedHeight;
-        measureAndLayout(c,*child,horizontal?cursor:innerX,horizontal?innerY:cursor,cw,ch);
-        cursor+=main+v.spacing;
+    float cursor=(horizontal?ix:iy)-(scrolling?v.scrollY:0.0f), content=0.0f;
+    for(auto id:v.children) {
+        View *ch=view(c,id); if(!ch || !ch->visible) continue;
+        const float requested=horizontal?ch->requestedWidth:ch->requestedHeight;
+        const float intrinsic=intrinsicMain(*ch,horizontal);
+        const float main=requested>=0.0f?requested:
+            ((!scrolling && ch->flex>0.0f && flexTotal>0.0f)?flexible*ch->flex/flexTotal:intrinsic);
+        float cw=horizontal?main:iw, hh=horizontal?ih:main;
+        if(ch->requestedWidth>=0.0f) cw=ch->requestedWidth;
+        if(ch->requestedHeight>=0.0f) hh=ch->requestedHeight;
+        measureAndLayout(c,*ch,horizontal?cursor:ix,horizontal?iy:cursor,cw,hh);
+        cursor+=main+v.spacing; content+=main+v.spacing;
     }
+    v.contentHeight=scrolling?std::max(0.0f,content-(count?v.spacing:0.0f)):0.0f;
+    if(scrolling) v.scrollY=std::max(0.0f,std::min(v.scrollY,std::max(0.0f,v.contentHeight-ih)));
 }
-void append(Context *c, const View &v, int kind, uint32_t color, const std::string *text=nullptr, int64_t image=0) {
+void append(Context *c, const View &v, int kind, uint32_t color, float clipX, float clipY, float clipW, float clipH, const std::string *text=nullptr, int64_t image=0) {
     swan_ui_command cmd{};
     cmd.kind=kind; cmd.view=v.id; cmd.x=v.x; cmd.y=v.y; cmd.width=v.width; cmd.height=v.height;
     cmd.color=color; cmd.font_size=v.fontSize; cmd.image_id=image;
+    cmd.clip_x=clipX; cmd.clip_y=clipY; cmd.clip_width=clipW; cmd.clip_height=clipH;
     if (text) {
         c->commandText.push_back(*text);
         cmd.text=c->commandText.back().c_str();
     }
     c->commands.push_back(cmd);
 }
-void render(Context *c, const View &v) {
-    if (!v.visible) return;
-    if (v.background) append(c,v,SWAN_UI_DRAW_RECT,v.background);
-    if (v.kind==SWAN_UI_TEXT || v.kind==SWAN_UI_BUTTON) {
-        if (!v.text.empty()) append(c,v,SWAN_UI_DRAW_TEXT,v.foreground,&v.text);
-    } else if (v.kind==SWAN_UI_IMAGE && v.image) {
-        append(c,v,SWAN_UI_DRAW_IMAGE,0,nullptr,v.image);
+void render(Context *c, const View &v, float clipX, float clipY, float clipW, float clipH) {
+    if(!v.visible) return;
+    if(v.background) append(c,v,SWAN_UI_DRAW_RECT,v.background,clipX,clipY,clipW,clipH);
+    if(v.kind==SWAN_UI_TEXT || v.kind==SWAN_UI_BUTTON || v.kind==SWAN_UI_TEXT_FIELD) {
+        if(!v.text.empty()) append(c,v,SWAN_UI_DRAW_TEXT,v.foreground,clipX,clipY,clipW,clipH,&v.text);
+    } else if(v.kind==SWAN_UI_IMAGE && v.image) append(c,v,SWAN_UI_DRAW_IMAGE,0,clipX,clipY,clipW,clipH,nullptr,v.image);
+    else if(v.kind==SWAN_UI_TOGGLE) {
+        append(c,v,SWAN_UI_DRAW_RECT,v.toggled?0xff2d9d68u:0xff777777u,clipX,clipY,clipW,clipH);
+        if(!v.text.empty()) append(c,v,SWAN_UI_DRAW_TEXT,v.foreground,clipX,clipY,clipW,clipH,&v.text);
+    } else if(v.kind==SWAN_UI_SLIDER) append(c,v,SWAN_UI_DRAW_RECT,0xff777777u,clipX,clipY,clipW,clipH);
+    float cx=clipX,cy=clipY,cw=clipW,ch=clipH;
+    if(v.kind==SWAN_UI_SCROLL_VIEW) {
+        const float x1=std::max(clipX,v.x),y1=std::max(clipY,v.y);
+        const float x2=std::min(clipX+clipW,v.x+v.width),y2=std::min(clipY+clipH,v.y+v.height);
+        cx=x1;cy=y1;cw=std::max(0.0f,x2-x1);ch=std::max(0.0f,y2-y1);
     }
-    for (auto id:v.children) {
-        auto *child=view(c,id);
-        if (child) render(c,*child);
-    }
+    for(auto id:v.children) { auto *child=view(c,id); if(child) render(c,*child,cx,cy,cw,ch); }
 }
 bool contains(const View &v,float x,float y) {
     return x>=v.x && y>=v.y && x<v.x+v.width && y<v.y+v.height;
@@ -126,10 +153,10 @@ swan_ui_handle swan_ui_create(void) {
 void swan_ui_destroy(swan_ui_handle id) { contexts.erase(id); }
 swan_ui_handle swan_ui_view_create(swan_ui_handle id,int32_t kind) {
     Context *c=get(id);
-    if (!c || kind<SWAN_UI_VIEW || kind>SWAN_UI_SCROLL_VIEW) return 0;
+    if (!c || kind<SWAN_UI_VIEW || kind>SWAN_UI_NAVIGATION_STACK) return 0;
     const auto handle=c->next++;
     View v; v.id=handle; v.kind=kind;
-    if (kind==SWAN_UI_TEXT) v.flex=0.0f;
+    if (kind==SWAN_UI_TEXT || kind==SWAN_UI_BUTTON || kind==SWAN_UI_TEXT_FIELD || kind==SWAN_UI_TOGGLE || kind==SWAN_UI_SLIDER || kind==SWAN_UI_IMAGE) v.flex=0.0f;
     c->views.emplace(handle,std::move(v));
     return handle;
 }
@@ -188,7 +215,52 @@ int32_t swan_ui_set_visible(swan_ui_handle id,swan_ui_handle h,int32_t visible) 
     View *v=view(get(id),h); if(!v) return 0; v->visible=visible!=0; return 1;
 }
 int32_t swan_ui_set_action(swan_ui_handle id,swan_ui_handle h,int64_t action) {
-    View *v=view(get(id),h); if(!v || v->kind!=SWAN_UI_BUTTON) return 0; v->action=action; return 1;
+    View *v=view(get(id),h); if(!v || (v->kind!=SWAN_UI_BUTTON && v->kind!=SWAN_UI_TOGGLE && v->kind!=SWAN_UI_MENU)) return 0; v->action=action; return 1;
+}
+int32_t swan_ui_set_toggle(swan_ui_handle id,swan_ui_handle h,int32_t enabled) {
+    View *v=view(get(id),h); if(!v || v->kind!=SWAN_UI_TOGGLE) return 0; v->toggled=enabled!=0; return 1;
+}
+int32_t swan_ui_get_toggle(swan_ui_handle id,swan_ui_handle h) {
+    View *v=view(get(id),h); return (!v || v->kind!=SWAN_UI_TOGGLE)?-1:(v->toggled?1:0);
+}
+int32_t swan_ui_set_value(swan_ui_handle id,swan_ui_handle h,float value,float minimum,float maximum) {
+    View *v=view(get(id),h);
+    if(!v || v->kind!=SWAN_UI_SLIDER || !std::isfinite(value) || !std::isfinite(minimum) || !std::isfinite(maximum) || minimum>=maximum) return 0;
+    v->minimum=minimum; v->maximum=maximum; v->value=std::max(minimum,std::min(value,maximum)); return 1;
+}
+float swan_ui_get_value(swan_ui_handle id,swan_ui_handle h) {
+    View *v=view(get(id),h); return (!v || v->kind!=SWAN_UI_SLIDER)?NAN:v->value;
+}
+int32_t swan_ui_scroll_by(swan_ui_handle id,swan_ui_handle h,float delta) {
+    Context *c=get(id); View *v=view(c,h);
+    if(!c || !v || v->kind!=SWAN_UI_SCROLL_VIEW || !std::isfinite(delta)) return 0;
+    v->scrollY=std::max(0.0f,std::min(v->scrollY+delta,std::max(0.0f,v->contentHeight-v->height)));
+    return swan_ui_layout(id,c->frame.width,c->frame.height,c->frame.background);
+}
+swan_ui_handle swan_ui_pointer_down(swan_ui_handle id,float x,float y) {
+    Context *c=get(id); if(!c || !view(c,c->root) || !std::isfinite(x) || !std::isfinite(y)) return 0;
+    c->focused=0;
+    std::vector<swan_ui_handle> pending{c->root};
+    while(!pending.empty()) {
+        const auto current=pending.back(); pending.pop_back();
+        View *v=view(c,current); if(!v || !v->visible || !contains(*v,x,y)) continue;
+        if(v->kind==SWAN_UI_TEXT_FIELD) c->focused=current;
+        for(auto child:v->children) pending.push_back(child);
+    }
+    return c->focused;
+}
+int32_t swan_ui_text_input(swan_ui_handle id,const char *input) {
+    Context *c=get(id); View *v=c?view(c,c->focused):nullptr;
+    if(!v || v->kind!=SWAN_UI_TEXT_FIELD || !input) return 0; v->text+=input; return 1;
+}
+int32_t swan_ui_text_backspace(swan_ui_handle id) {
+    Context *c=get(id); View *v=c?view(c,c->focused):nullptr;
+    if(!v || v->kind!=SWAN_UI_TEXT_FIELD || v->text.empty()) return 0;
+    size_t n=v->text.size()-1; while(n>0 && (static_cast<unsigned char>(v->text[n])&0xc0)==0x80) --n;
+    v->text.erase(n); return 1;
+}
+const char *swan_ui_text_value(swan_ui_handle id,swan_ui_handle h) {
+    View *v=view(get(id),h); return (!v || v->kind!=SWAN_UI_TEXT_FIELD)?nullptr:v->text.c_str();
 }
 int32_t swan_ui_layout(swan_ui_handle id,float width,float height,uint32_t background) {
     Context *c=get(id); if(!c || !view(c,c->root) || !std::isfinite(width) || !std::isfinite(height) || width<0 || height<0) return 0;
@@ -199,7 +271,7 @@ int32_t swan_ui_layout(swan_ui_handle id,float width,float height,uint32_t backg
         swan_ui_command bg{}; bg.kind=SWAN_UI_DRAW_RECT; bg.width=width; bg.height=height; bg.color=background;
         c->commands.push_back(bg);
     }
-    render(c,*root); return 1;
+    render(c,*root,0.0f,0.0f,width,height); return 1;
 }
 int64_t swan_ui_command_count(swan_ui_handle id) {
     Context *c=get(id); return c?static_cast<int64_t>(c->commands.size()):0;
@@ -231,7 +303,17 @@ int32_t swan_ui_command_get(swan_ui_handle id,int64_t index,swan_ui_command *out
 }
 int64_t swan_ui_pointer_up(swan_ui_handle id,float x,float y) {
     Context *c=get(id); View *root=c?view(c,c->root):nullptr; if(!root || !std::isfinite(x) || !std::isfinite(y)) return 0;
-    View *target=hit(c,*root,x,y); return target?target->action:0;
+    View *target=hit(c,*root,x,y);
+    if(!target) {
+        std::vector<swan_ui_handle> pending{c->root};
+        while(!pending.empty()) {
+            auto current=pending.back(); pending.pop_back();
+            View *v=view(c,current); if(!v || !v->visible || !contains(*v,x,y)) continue;
+            if(v->kind==SWAN_UI_TOGGLE) { v->toggled=!v->toggled; return v->action; }
+            for(auto child:v->children) pending.push_back(child);
+        }
+    }
+    return target?target->action:0;
 }
 int32_t swan_ui_view_bounds(swan_ui_handle id,swan_ui_handle h,float *x,float *y,float *w,float *he) {
     View *v=view(get(id),h); if(!v || !x || !y || !w || !he) return 0;
