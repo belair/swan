@@ -770,7 +770,7 @@ Sorting and searching are namespaces inside \`std\`, not separate modules. All s
 | \`std.sort.shell(a)\` | Shell sort | Halving-gap insertion sort; complexity depends on gap sequence. |
 | \`std.sort.merge(a)\` | Stable bottom-up merge sort | O(n²) worst case; in-place insertion merge uses O(1) auxiliary storage. |
 | \`std.sort.counting(a)\` | Safe in-place fallback | Uses insertion sort for nonnegative ranges up to 4096; otherwise heapsort. A buffered counting implementation awaits a scratch-array constructor. |
-| \`std.sort.radix(a)\` | Safe fallback entrypoint | Currently delegates to heapsort until a signed-safe radix implementation is validated. |
+| \`std.sort.radix(a)\` | Safe fallback entrypoint | Currently delegates to insertion sort until a signed-safe radix implementation is validated. |
 | \`std.search.binary(a, target)\` | Binary search | Requires ascending sorted input; returns an index or -1. |
 
 Example:
