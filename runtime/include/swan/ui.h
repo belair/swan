@@ -85,6 +85,7 @@ int64_t swan_ui_set_value(swan_ui_handle context, swan_ui_handle view, double va
 double swan_ui_get_value(swan_ui_handle context, swan_ui_handle view);
 int64_t swan_ui_scroll_by(swan_ui_handle context, swan_ui_handle view, double delta_y);
 swan_ui_handle swan_ui_pointer_down(swan_ui_handle context, double x, double y);
+int64_t swan_ui_pointer_move(swan_ui_handle context, double x, double y);
 int64_t swan_ui_text_input(swan_ui_handle context, const char *utf8_text);
 int64_t swan_ui_text_backspace(swan_ui_handle context);
 const char *swan_ui_text_value(swan_ui_handle context, swan_ui_handle view);
