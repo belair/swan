@@ -31,6 +31,14 @@ typedef enum swan_ui_kind {
     SWAN_UI_PATH = 17
 } swan_ui_kind;
 
+typedef enum swan_ui_key {
+    SWAN_UI_KEY_BACKSPACE = 8,
+    SWAN_UI_KEY_TAB = 9,
+    SWAN_UI_KEY_ENTER = 13,
+    SWAN_UI_KEY_ESCAPE = 27,
+    SWAN_UI_KEY_SPACE = 32
+} swan_ui_key;
+
 typedef enum swan_ui_command_kind {
     SWAN_UI_DRAW_RECT = 1,
     SWAN_UI_DRAW_TEXT = 2,
@@ -114,6 +122,11 @@ swan_ui_handle swan_ui_pointer_down(swan_ui_handle context, double x, double y);
 int64_t swan_ui_pointer_move(swan_ui_handle context, double x, double y);
 int64_t swan_ui_text_input(swan_ui_handle context, const char *utf8_text);
 int64_t swan_ui_text_backspace(swan_ui_handle context);
+/* Keyboard focus traverses visible controls in tree order. */
+swan_ui_handle swan_ui_focus_next(swan_ui_handle context, bool reverse);
+swan_ui_handle swan_ui_focused_view(swan_ui_handle context);
+/* Handles Tab, Enter, Space, Escape, and Backspace. Text arrives via text_input. */
+int64_t swan_ui_key_down(swan_ui_handle context, int64_t key);
 const char *swan_ui_text_value(swan_ui_handle context, swan_ui_handle view);
 int64_t swan_ui_layout(swan_ui_handle context, double width, double height, int64_t background_argb);
 int64_t swan_ui_command_count(swan_ui_handle context);
