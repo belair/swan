@@ -218,7 +218,7 @@ namespace sort
         var cursor Int = 0
         while cursor < length
             if values[cursor] < 0
-                heap(values)
+                insertion(values)
                 return
             cursor += 1
 
