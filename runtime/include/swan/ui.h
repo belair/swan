@@ -43,6 +43,7 @@ typedef struct swan_ui_command {
     swan_ui_handle view;
     float x, y, width, height;
     uint32_t color;
+    uint32_t secondary_color;
     float font_size;
     const char *text;
     int64_t image_id;
