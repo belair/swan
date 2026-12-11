@@ -3,6 +3,16 @@
 
 # Stable view kinds shared with runtime/include/swan/ui.h
 
+extern fn swan_ui_animation_create(from Float, to Float, duration_ms Float, easing Int) -> Int
+extern fn swan_ui_animation_retarget(animation Int, to Float, duration_ms Float, easing Int) -> Int
+extern fn swan_ui_animation_value(animation Int) -> Float
+extern fn swan_ui_animation_running(animation Int) -> Int
+extern fn swan_ui_animation_advance(delta_ms Float) -> Int
+extern fn swan_ui_animation_cancel(animation Int) -> Int
+extern fn swan_ui_animation_destroy(animation Int) -> Int
+
+# Easing constants: 0 linear, 1 ease-in, 2 ease-out, 3 ease-in-out
+
 # Runtime ABI declarations. Handles are context-local opaque integers.
 extern fn swan_ui_create() -> Int
 extern fn swan_ui_destroy(context Int) -> Void
@@ -67,6 +77,27 @@ extern fn swan_ui_command_text_at(context Int, index Int) -> String
 extern fn swan_ui_command_image_at(context Int, index Int) -> Int
 extern fn swan_ui_command_view_at(context Int, index Int) -> Int
 extern fn swan_ui_pointer_up(context Int, x Float, y Float) -> Int
+
+fn animate(from Float, to Float, duration_ms Float, easing Int) -> Int
+    return swan_ui_animation_create(from, to, duration_ms, easing)
+
+fn animate_to(animation Int, to Float, duration_ms Float, easing Int) -> Int
+    return swan_ui_animation_retarget(animation, to, duration_ms, easing)
+
+fn animation_value(animation Int) -> Float
+    return swan_ui_animation_value(animation)
+
+fn animation_running(animation Int) -> Bool
+    return swan_ui_animation_running(animation) == 1
+
+fn advance_animations(delta_ms Float) -> Int
+    return swan_ui_animation_advance(delta_ms)
+
+fn cancel_animation(animation Int) -> Int
+    return swan_ui_animation_cancel(animation)
+
+fn destroy_animation(animation Int) -> Int
+    return swan_ui_animation_destroy(animation)
 
 fn create_context() -> Int
     return swan_ui_create()
