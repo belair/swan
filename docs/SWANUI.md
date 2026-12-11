@@ -56,9 +56,11 @@ pixel format or own the OS graphics device.
 ## Input integration
 
 - Call `swan_ui_pointer_down` with pointer coordinates; it returns the focused TextField
-  handle or zero.
+  handle or zero. The pressed control is captured until pointer-up.
 - Send text through `swan_ui_text_input`; send Backspace through `swan_ui_text_backspace`.
-- Call `swan_ui_pointer_up` after a click. It returns the activated control's action ID and updates a Slider when clicked.
+- Call `swan_ui_pointer_move` while the pointer is held to continuously update a Slider.
+- Call `swan_ui_pointer_up` to complete the interaction. It activates only the control pressed
+  at pointer-down and released inside its bounds; Toggle state changes on activation.
 - Read Toggle and Slider values with their getters.
 - Call `swan_ui_scroll_by` for wheel/touch scroll deltas.
 
