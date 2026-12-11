@@ -24,8 +24,8 @@ GUI process or a hosted runtime, not direct use inside a freestanding kernel.
 | Image | Image-ID draw command |
 | ScrollView / List | Vertical content layout, bounded scroll offset and clip rectangle |
 | TextField | Pointer/keyboard focus, UTF-8 text insertion and backspace |
-| Toggle | Boolean state and click-to-toggle |
-| Slider | Numeric value/range storage and continuous pointer-drag updates |
+| Toggle | Boolean state, click-to-toggle, and two-way numeric state binding |
+| Slider | Numeric value/range storage, continuous pointer-drag updates, and two-way state binding |
 | Menu | Container node with action ID support |
 | Sheet | Centered modal overlay with dimmed backdrop, input capture, present, and dismiss |
 | NavigationStack | Page stack with push-on-add, active-page rendering, depth, and pop |
@@ -41,6 +41,13 @@ application-managed. Sheet presentation is modal and blocks pointer input from r
 underlying view tree. Animation, reactive state/binding, observed objects, environment/query
 propagation, and tap/view macros are not implemented yet.
 Text shaping, font rasterization, and image decoding are pending. Focused controls receive a visible blue outline. Accessibility metadata (label, hint, role) and visible-child traversal are exposed to the OS accessibility bridge; speech output and platform-specific accessibility integration remain host responsibilities.
+
+## Reactive state integration
+
+Create a numeric state slot with `swanui.state(context, initialValue)`, then bind a Toggle or
+Slider with `swanui.bind(context, control, state)`. UI interactions write back to the slot;
+calling `state_set` updates every bound control. Toggle values are represented as 0 or 1.
+Slider values are clamped to their configured range. State handles are context-local.
 
 ## Accessibility integration
 
