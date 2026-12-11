@@ -56,6 +56,10 @@ int main() {
     const auto slider=swan_ui_view_create(context,SWAN_UI_SLIDER);
     assert(field && toggle && slider);
     assert(swan_ui_set_placeholder(context,field,"Search"));
+    const auto fieldState=swan_ui_text_state_create(context,"");
+    assert(fieldState);
+    assert(swan_ui_bind_text(context,field,fieldState));
+    assert(std::string(swan_ui_text_state_get(context,fieldState))=="");
     assert(std::string(swan_ui_text_value(context,field))=="");
     assert(swan_ui_set_toggle(context,toggle,1));
     assert(swan_ui_set_action(context,toggle,84));
@@ -184,8 +188,12 @@ int main() {
     assert(swan_ui_pointer_down(context,x+2,y+2)==field);
     assert(swan_ui_text_input(context,"abc"));
     assert(std::string(swan_ui_text_value(context,field))=="abc");
+    assert(std::string(swan_ui_text_state_get(context,fieldState))=="abc");
     assert(swan_ui_text_backspace(context));
     assert(std::string(swan_ui_text_value(context,field))=="ab");
+    assert(std::string(swan_ui_text_state_get(context,fieldState))=="ab");
+    assert(swan_ui_text_state_set(context,fieldState,"external update"));
+    assert(std::string(swan_ui_text_value(context,field))=="external update");
     assert(swan_ui_view_bounds(context,toggle,&x,&y,&w,&h));
     assert(swan_ui_pointer_down(context,x+2,y+2)==0);
     assert(swan_ui_pointer_up(context,x+2,y+2)==84);
