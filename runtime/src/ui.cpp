@@ -268,7 +268,7 @@ int32_t swan_ui_layout(swan_ui_handle id,float width,float height,uint32_t backg
     View *root=view(c,c->root);
     measureAndLayout(c,*root,0,0,width,height);
     if(background) {
-        swan_ui_command bg{}; bg.kind=SWAN_UI_DRAW_RECT; bg.width=width; bg.height=height; bg.color=background;
+        swan_ui_command bg{}; bg.kind=SWAN_UI_DRAW_RECT; bg.width=width; bg.height=height; bg.color=background; bg.clip_width=width; bg.clip_height=height;
         c->commands.push_back(bg);
     }
     render(c,*root,0.0f,0.0f,width,height); return 1;
@@ -296,6 +296,24 @@ int64_t swan_ui_command_image_at(swan_ui_handle id,int64_t index) {
 }
 int64_t swan_ui_command_view_at(swan_ui_handle id,int64_t index) {
     Context *c=get(id); return (!c || index<0 || static_cast<size_t>(index)>=c->commands.size())?0:c->commands[static_cast<size_t>(index)].view;
+}
+int32_t swan_ui_render(swan_ui_handle id,const swan_ui_renderer *renderer) {
+    Context *c=get(id); if(!c || !renderer) return 0;
+    for(const auto &cmd:c->commands) {
+        switch(cmd.kind) {
+            case SWAN_UI_DRAW_RECT:
+                if(renderer->fill_rect) renderer->fill_rect(renderer->user_data,cmd.x,cmd.y,cmd.width,cmd.height,cmd.color,cmd.clip_x,cmd.clip_y,cmd.clip_width,cmd.clip_height);
+                break;
+            case SWAN_UI_DRAW_TEXT:
+                if(renderer->draw_text) renderer->draw_text(renderer->user_data,cmd.text?cmd.text:"",cmd.x,cmd.y,cmd.width,cmd.height,cmd.font_size,cmd.color,cmd.clip_x,cmd.clip_y,cmd.clip_width,cmd.clip_height);
+                break;
+            case SWAN_UI_DRAW_IMAGE:
+                if(renderer->draw_image) renderer->draw_image(renderer->user_data,cmd.image_id,cmd.x,cmd.y,cmd.width,cmd.height,cmd.clip_x,cmd.clip_y,cmd.clip_width,cmd.clip_height);
+                break;
+            default: return 0;
+        }
+    }
+    return 1;
 }
 int32_t swan_ui_command_get(swan_ui_handle id,int64_t index,swan_ui_command *out) {
     Context *c=get(id); if(!c || !out || index<0 || static_cast<size_t>(index)>=c->commands.size()) return 0;
