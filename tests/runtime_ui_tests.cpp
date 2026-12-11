@@ -250,6 +250,7 @@ int main() {
     const auto keyboardAction=swan_ui_key_down(context,SWAN_UI_KEY_SPACE);
     assert(keyboardAction==84);
     assert(swan_ui_get_toggle(context,toggle)==1);
+    assert(swan_ui_state_get(context,toggleState)==1.0);
     assert(swan_ui_focus_next(context,true)==field);
     assert(swan_ui_key_down(context,SWAN_UI_KEY_TAB));
     assert(swan_ui_focused_view(context)==toggle);
