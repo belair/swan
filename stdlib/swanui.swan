@@ -52,6 +52,9 @@ extern fn swan_ui_pointer_up(context Int, x Float, y Float) -> Int
 fn create_context() -> Int
     return swan_ui_create()
 
+fn destroy_context(context Int)
+    swan_ui_destroy(context)
+
 fn view(context Int) -> Int
     return swan_ui_view_create(context, 0)
 
