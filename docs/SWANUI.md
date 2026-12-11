@@ -20,10 +20,10 @@ GUI process or a hosted runtime, not direct use inside a freestanding kernel.
 | View | Generic container and styling |
 | VStack / HStack | Vertical and horizontal stack layout |
 | Text | Intrinsic text bounds and draw command |
-| Button | Hit testing and action ID dispatch |
+| Button | Hit testing, keyboard focus, and action ID dispatch |
 | Image | Image-ID draw command |
 | ScrollView / List | Vertical content layout, bounded scroll offset and clip rectangle |
-| TextField | Focus, UTF-8 text insertion and backspace |
+| TextField | Pointer/keyboard focus, UTF-8 text insertion and backspace |
 | Toggle | Boolean state and click-to-toggle |
 | Slider | Numeric value/range storage and continuous pointer-drag updates |
 | Menu | Container node with action ID support |
@@ -36,7 +36,7 @@ GUI process or a hosted runtime, not direct use inside a freestanding kernel.
 | Path | Polyline with configurable stroke color and width |
 | LinearGradient | Native gradient draw command with configurable start and end colors |
 
-Slider values update continuously during pointer movement. Menu presentation remains
+Slider values update continuously during pointer movement. Keyboard focus traverses visible controls in tree order and wraps; Tab advances, Enter/Space activates the focused control, Escape dismisses a sheet, and Backspace edits the focused text field. The host sends text through the UTF-8 input API. Menu presentation remains
 application-managed. Sheet presentation is modal and blocks pointer input from reaching the
 underlying view tree. Animation, reactive state/binding, observed objects, environment/query
 propagation, and tap/view macros are not implemented yet.
