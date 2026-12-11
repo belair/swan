@@ -2,15 +2,15 @@ import swanui
 
 fn main() -> Int
     let context Int = swanui.create_context()
-    let layout Int = swanui.VStack(context)
-    let title Int = swanui.Text(context, "Swan OS")
-    let launch Int = swanui.Button(context, "Launch", 1)
-    let field Int = swanui.TextField(context, "Search")
-    let enabled Int = swanui.Toggle(context, "Wi-Fi", true, 2)
+    let layout Int = swanui.vstack(context)
+    let title Int = swanui.text(context, "Swan OS")
+    let launch Int = swanui.button(context, "Launch", 1)
+    let field Int = swanui.textfield(context, "Search")
+    let enabled Int = swanui.toggle(context, "Wi-Fi", true, 2)
     swanui.add(context, layout, title)
     swanui.add(context, layout, launch)
     swanui.add(context, layout, field)
     swanui.add(context, layout, enabled)
-    swanui.root(context, layout)
+    swanui.set_root(context, layout)
     swanui.render(context, 800.0, 600.0, 0xff101820)
     return 0
