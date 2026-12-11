@@ -39,14 +39,17 @@ struct View {
     float value{}, minimum{}, maximum{1.0f};
     bool toggled{};
     swan_ui_handle state{};
+    swan_ui_handle textState{};
 };
 struct Context {
     swan_ui_handle next{1};
     swan_ui_handle nextState{1};
+    swan_ui_handle nextTextState{1};
     swan_ui_handle root{};
     swan_ui_handle sheet{};
     std::unordered_map<swan_ui_handle, View> views;
     std::unordered_map<swan_ui_handle, double> states;
+    std::unordered_map<swan_ui_handle, std::string> textStates;
     std::vector<swan_ui_command> commands;
     swan_ui_frame frame{};
     std::deque<std::string> commandText;
@@ -276,7 +279,7 @@ int64_t swan_ui_set_root(swan_ui_handle id,swan_ui_handle root) {
     Context *c=get(id); if(!view(c,root)) return 0; c->root=root; return 1;
 }
 int64_t swan_ui_set_text(swan_ui_handle id,swan_ui_handle h,const char *s) {
-    View *v=view(get(id),h); if(!v) return 0; v->text=s?s:""; return 1;
+    View *v=view(get(id),h); if(!v) return 0; v->text=s?s:""; if(v->textState) get(id)->textStates[v->textState]=v->text; return 1;
 }
 int64_t swan_ui_set_accessibility_label(swan_ui_handle id,swan_ui_handle h,const char *label) {
     auto *v=view(get(id),h); if(!v || !label) return 0;
@@ -451,6 +454,29 @@ int64_t swan_ui_bind_value(swan_ui_handle id,swan_ui_handle h,swan_ui_handle sta
     else v->value=static_cast<float>(std::max(static_cast<double>(v->minimum),std::min(it->second,static_cast<double>(v->maximum))));
     return 1;
 }
+swan_ui_handle swan_ui_text_state_create(swan_ui_handle id,const char *initial) {
+    Context *c=get(id); if(!c || !initial) return 0;
+    const auto handle=c->nextTextState++;
+    c->textStates.emplace(handle,initial);
+    return handle;
+}
+int64_t swan_ui_text_state_set(swan_ui_handle id,swan_ui_handle state,const char *value) {
+    Context *c=get(id); if(!c || !value) return 0;
+    auto it=c->textStates.find(state); if(it==c->textStates.end()) return 0;
+    it->second=value;
+    for(auto &entry:c->views) if(entry.second.textState==state) entry.second.text=it->second;
+    return 1;
+}
+const char *swan_ui_text_state_get(swan_ui_handle id,swan_ui_handle state) {
+    Context *c=get(id); if(!c) return "";
+    auto it=c->textStates.find(state); return it==c->textStates.end()?"":it->second.c_str();
+}
+int64_t swan_ui_bind_text(swan_ui_handle id,swan_ui_handle h,swan_ui_handle state) {
+    Context *c=get(id); View *v=view(c,h);
+    if(!c || !v || v->kind!=SWAN_UI_TEXT_FIELD) return 0;
+    auto it=c->textStates.find(state); if(it==c->textStates.end()) return 0;
+    v->textState=state; v->text=it->second; return 1;
+}
 int64_t swan_ui_set_toggle(swan_ui_handle id,swan_ui_handle h,bool enabled) {
     Context *c=get(id); View *v=view(c,h);
     if(!c || !v || v->kind!=SWAN_UI_TOGGLE) return 0;
@@ -507,7 +533,7 @@ int64_t swan_ui_pointer_move(swan_ui_handle id,double xValue,double yValue) {
 }
 int64_t swan_ui_text_input(swan_ui_handle id,const char *input) {
     Context *c=get(id); View *v=c?view(c,c->focused):nullptr;
-    if(!v || v->kind!=SWAN_UI_TEXT_FIELD || !input) return 0; v->text+=input; return 1;
+    if(!v || v->kind!=SWAN_UI_TEXT_FIELD || !input) return 0; v->text+=input; if(v->textState) c->textStates[v->textState]=v->text; return 1;
 }
 swan_ui_handle swan_ui_focus_next(swan_ui_handle id,bool reverse) {
     Context *c=get(id);
