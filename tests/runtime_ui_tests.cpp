@@ -152,6 +152,8 @@ int main() {
     assert(swan_ui_dismiss_sheet(context));
     assert(!swan_ui_dismiss_sheet(context));
     assert(swan_ui_layout(context,320,240,0));
+    assert(swan_ui_set_root(context,root));
+    assert(swan_ui_layout(context,640,480,0xff101820u));
     assert(swan_ui_view_bounds(context,field,&x,&y,&w,&h));
     assert(swan_ui_pointer_down(context,x+2,y+2)==field);
     assert(swan_ui_text_input(context,"abc"));
