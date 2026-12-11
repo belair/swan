@@ -40,6 +40,7 @@ struct View {
 struct Context {
     swan_ui_handle next{1};
     swan_ui_handle root{};
+    swan_ui_handle sheet{};
     std::unordered_map<swan_ui_handle, View> views;
     std::vector<swan_ui_command> commands;
     swan_ui_frame frame{};
@@ -316,6 +317,17 @@ int64_t swan_ui_navigation_depth(swan_ui_handle id,swan_ui_handle navigation) {
     View *v=view(get(id),navigation);
     return (!v || v->kind!=SWAN_UI_NAVIGATION_STACK)?-1:static_cast<int64_t>(v->navigationPages.size());
 }
+int64_t swan_ui_present_sheet(swan_ui_handle id,swan_ui_handle sheet) {
+    Context *c=get(id); View *v=view(c,sheet);
+    if(!c || !v || sheet==c->root) return 0;
+    c->sheet=sheet;
+    return 1;
+}
+int64_t swan_ui_dismiss_sheet(swan_ui_handle id) {
+    Context *c=get(id); if(!c || !c->sheet) return 0;
+    c->sheet=0; c->pressed=0; c->pointerActive=false;
+    return 1;
+}
 int64_t swan_ui_set_action(swan_ui_handle id,swan_ui_handle h,int64_t action) {
     View *v=view(get(id),h); if(!v || (v->kind!=SWAN_UI_BUTTON && v->kind!=SWAN_UI_TOGGLE && v->kind!=SWAN_UI_MENU)) return 0; v->action=action; return 1;
 }
@@ -346,7 +358,9 @@ swan_ui_handle swan_ui_pointer_down(swan_ui_handle id,double xValue,double yValu
     c->focused=0;
     c->pressed=0;
     c->pointerActive=true;
-    View *target=hit(c,*root,x,y,0.0f,0.0f,c->frame.width,c->frame.height);
+    View *sheet=view(c,c->sheet);
+    View *target=sheet?hit(c,*sheet,x,y,0.0f,0.0f,c->frame.width,c->frame.height):nullptr;
+    if(!target) target=hit(c,*root,x,y,0.0f,0.0f,c->frame.width,c->frame.height);
     if(target) {
         c->pressed=target->id;
         if(target->kind==SWAN_UI_TEXT_FIELD) c->focused=target->id;
@@ -386,7 +400,17 @@ int64_t swan_ui_layout(swan_ui_handle id,double widthValue,double heightValue,in
         swan_ui_command bg{}; bg.kind=SWAN_UI_DRAW_RECT; bg.width=width; bg.height=height; bg.color=background; bg.clip_width=width; bg.clip_height=height;
         c->commands.push_back(bg);
     }
-    render(c,*root,0.0f,0.0f,width,height); return 1;
+    render(c,*root,0.0f,0.0f,width,height);
+    if(View *sheet=view(c,c->sheet)) {
+        swan_ui_command dim{}; dim.kind=SWAN_UI_DRAW_RECT; dim.color=0x99000000u;
+        dim.width=width; dim.height=height; dim.clip_width=width; dim.clip_height=height;
+        c->commands.push_back(dim);
+        const float sheetWidth=sheet->requestedWidth>=0.0f?std::min(width,sheet->requestedWidth):width*0.8f;
+        const float sheetHeight=sheet->requestedHeight>=0.0f?std::min(height,sheet->requestedHeight):height*0.8f;
+        measureAndLayout(c,*sheet,(width-sheetWidth)/2.0f,(height-sheetHeight)/2.0f,sheetWidth,sheetHeight);
+        render(c,*sheet,0.0f,0.0f,width,height);
+    }
+    return 1;
 }
 int64_t swan_ui_command_count(swan_ui_handle id) {
     Context *c=get(id); return c?static_cast<int64_t>(c->commands.size()):0;
