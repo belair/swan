@@ -41,6 +41,10 @@ extern fn swan_ui_state_create(context Int, initial Float) -> Int
 extern fn swan_ui_state_set(context Int, state Int, value Float) -> Int
 extern fn swan_ui_state_get(context Int, state Int) -> Float
 extern fn swan_ui_bind_value(context Int, view Int, state Int) -> Int
+extern fn swan_ui_text_state_create(context Int, initial_value String) -> Int
+extern fn swan_ui_text_state_set(context Int, state Int, value String) -> Int
+extern fn swan_ui_text_state_get(context Int, state Int) -> String
+extern fn swan_ui_bind_text(context Int, view Int, state Int) -> Int
 extern fn swan_ui_set_toggle(context Int, view Int, enabled Bool) -> Int
 extern fn swan_ui_get_toggle(context Int, view Int) -> Int
 extern fn swan_ui_set_value(context Int, view Int, value Float, minimum Float, maximum Float) -> Int
@@ -284,3 +288,15 @@ fn state_get(context Int, state_handle Int) -> Float
 
 fn bind(context Int, node Int, state_handle Int) -> Int
     return swan_ui_bind_value(context, node, state_handle)
+
+fn text_state(context Int, initial_value String) -> Int
+    return swan_ui_text_state_create(context, initial_value)
+
+fn text_state_set(context Int, state_handle Int, value String) -> Int
+    return swan_ui_text_state_set(context, state_handle, value)
+
+fn text_state_get(context Int, state_handle Int) -> String
+    return swan_ui_text_state_get(context, state_handle)
+
+fn bind_text(context Int, node Int, state_handle Int) -> Int
+    return swan_ui_bind_text(context, node, state_handle)
