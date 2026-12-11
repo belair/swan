@@ -570,7 +570,9 @@ int64_t swan_ui_text_backspace(swan_ui_handle id) {
     Context *c=get(id); View *v=c?view(c,c->focused):nullptr;
     if(!v || v->kind!=SWAN_UI_TEXT_FIELD || v->text.empty()) return 0;
     size_t n=v->text.size()-1; while(n>0 && (static_cast<unsigned char>(v->text[n])&0xc0)==0x80) --n;
-    v->text.erase(n); return 1;
+    v->text.erase(n);
+    if(v->textState) c->textStates[v->textState]=v->text;
+    return 1;
 }
 const char *swan_ui_text_value(swan_ui_handle id,swan_ui_handle h) {
     View *v=view(get(id),h); return (!v || v->kind!=SWAN_UI_TEXT_FIELD)?nullptr:v->text.c_str();
