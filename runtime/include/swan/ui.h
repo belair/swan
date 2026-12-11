@@ -16,7 +16,12 @@ typedef enum swan_ui_kind {
     SWAN_UI_TEXT = 3,
     SWAN_UI_BUTTON = 4,
     SWAN_UI_IMAGE = 5,
-    SWAN_UI_SCROLL_VIEW = 6
+    SWAN_UI_SCROLL_VIEW = 6,
+    SWAN_UI_TEXT_FIELD = 7,
+    SWAN_UI_TOGGLE = 8,
+    SWAN_UI_SLIDER = 9,
+    SWAN_UI_MENU = 10,
+    SWAN_UI_NAVIGATION_STACK = 11
 } swan_ui_kind;
 
 typedef enum swan_ui_command_kind {
@@ -34,6 +39,7 @@ typedef struct swan_ui_command {
     float font_size;
     const char *text;
     int64_t image_id;
+    float clip_x, clip_y, clip_width, clip_height;
 } swan_ui_command;
 
 typedef struct swan_ui_frame {
@@ -59,6 +65,15 @@ int32_t swan_ui_set_frame(swan_ui_handle context, swan_ui_handle view, float wid
 int32_t swan_ui_set_flex(swan_ui_handle context, swan_ui_handle view, float flex);
 int32_t swan_ui_set_visible(swan_ui_handle context, swan_ui_handle view, int32_t visible);
 int32_t swan_ui_set_action(swan_ui_handle context, swan_ui_handle view, int64_t action_id);
+int32_t swan_ui_set_toggle(swan_ui_handle context, swan_ui_handle view, int32_t enabled);
+int32_t swan_ui_get_toggle(swan_ui_handle context, swan_ui_handle view);
+int32_t swan_ui_set_value(swan_ui_handle context, swan_ui_handle view, float value, float minimum, float maximum);
+float swan_ui_get_value(swan_ui_handle context, swan_ui_handle view);
+int32_t swan_ui_scroll_by(swan_ui_handle context, swan_ui_handle view, float delta_y);
+swan_ui_handle swan_ui_pointer_down(swan_ui_handle context, float x, float y);
+int32_t swan_ui_text_input(swan_ui_handle context, const char *utf8_text);
+int32_t swan_ui_text_backspace(swan_ui_handle context);
+const char *swan_ui_text_value(swan_ui_handle context, swan_ui_handle view);
 int32_t swan_ui_layout(swan_ui_handle context, float width, float height, uint32_t background);
 int64_t swan_ui_command_count(swan_ui_handle context);
 int32_t swan_ui_command_kind_at(swan_ui_handle context, int64_t index);
