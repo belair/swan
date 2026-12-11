@@ -208,10 +208,10 @@ namespace sort
             return
         insertion(values)
 
-    # Safe fallback entrypoint. The signed-safe radix implementation is
+    # Safe fallback entrypoint. A signed-safe radix implementation is
     # deferred until Swan exposes a tested unsigned-key transform.
     fn radix(values Array<Int>) -> Void
-        heap(values)
+        insertion(values)
 
     # General-purpose default: insertion sort for tiny arrays, heapsort otherwise.
     fn auto(values Array<Int>) -> Void
