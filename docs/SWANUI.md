@@ -87,6 +87,7 @@ fn main()
     swanui.add(context, rootView, launch)
     swanui.set_root(context, rootView)
     swanui.render(context, 1280.0, 720.0, 4279244832)
+    swanui.destroy_context(context)
 ```
 
 ## Build
