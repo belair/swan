@@ -101,6 +101,36 @@ int main() {
     assert(swan_ui_view_bounds(context,cellA,&ax,&ay,&aw,&ah));
     assert(swan_ui_view_bounds(context,cellB,&bx,&by,&bw,&bh));
     assert(bx>ax && std::fabs(by-ay)<0.01f);
+    const auto navigation=swan_ui_view_create(context,SWAN_UI_NAVIGATION_STACK);
+    const auto pageOne=swan_ui_view_create(context,SWAN_UI_TEXT);
+    const auto pageTwo=swan_ui_view_create(context,SWAN_UI_TEXT);
+    assert(navigation && pageOne && pageTwo);
+    assert(swan_ui_set_text(context,pageOne,"Page one"));
+    assert(swan_ui_set_text(context,pageTwo,"Page two"));
+    assert(swan_ui_view_add(context,navigation,pageOne));
+    assert(swan_ui_navigation_depth(context,navigation)==1);
+    assert(swan_ui_view_add(context,navigation,pageTwo));
+    assert(swan_ui_navigation_depth(context,navigation)==2);
+    assert(swan_ui_set_root(context,navigation));
+    assert(swan_ui_layout(context,320,240,0));
+    bool pageOneVisible=false,pageTwoVisible=false;
+    for(int64_t i=0;i<swan_ui_command_count(context);++i) {
+        swan_ui_command command{}; assert(swan_ui_command_get(context,i,&command));
+        if(command.view==pageOne) pageOneVisible=true;
+        if(command.view==pageTwo) pageTwoVisible=true;
+    }
+    assert(!pageOneVisible && pageTwoVisible);
+    assert(swan_ui_navigation_pop(context,navigation));
+    assert(swan_ui_navigation_depth(context,navigation)==1);
+    assert(swan_ui_layout(context,320,240,0));
+    pageOneVisible=false; pageTwoVisible=false;
+    for(int64_t i=0;i<swan_ui_command_count(context);++i) {
+        swan_ui_command command{}; assert(swan_ui_command_get(context,i,&command));
+        if(command.view==pageOne) pageOneVisible=true;
+        if(command.view==pageTwo) pageTwoVisible=true;
+    }
+    assert(pageOneVisible && !pageTwoVisible);
+    assert(!swan_ui_navigation_pop(context,navigation));
     assert(swan_ui_view_bounds(context,field,&x,&y,&w,&h));
     assert(swan_ui_pointer_down(context,x+2,y+2)==field);
     assert(swan_ui_text_input(context,"abc"));
