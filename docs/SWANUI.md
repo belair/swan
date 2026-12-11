@@ -47,7 +47,9 @@ Text shaping, font rasterization, and image decoding are pending. Focused contro
 Create a numeric state slot with `swanui.state(context, initialValue)`, then bind a Toggle or
 Slider with `swanui.bind(context, control, state)`. UI interactions write back to the slot;
 calling `state_set` updates every bound control. Toggle values are represented as 0 or 1.
-Slider values are clamped to their configured range. State handles are context-local.
+Slider values are clamped to their configured range. TextField supports string state through
+`text_state`, `text_state_set`, `text_state_get`, and `bind_text`; edits and external updates
+synchronize in both directions. State handles are context-local.
 
 ## Accessibility integration
 
