@@ -43,9 +43,6 @@ extern fn swan_ui_pointer_up(context Int, x Float, y Float) -> Int
 fn create_context() -> Int
     return swan_ui_create()
 
-fn destroy_context(context Int)
-    swan_ui_destroy(context)
-
 fn view(context Int) -> Int
     return swan_ui_view_create(context, 0)
 
@@ -97,8 +94,8 @@ fn slider(context Int, value Float, minimum Float, maximum Float) -> Int
 fn menu(context Int) -> Int
     return swan_ui_view_create(context, 10)
 
-fn set_action(context Int, node Int, action_id Int)
-    swan_ui_set_action(context, node, action_id)
+fn set_action(context Int, node Int, action_id Int) -> Int
+    return swan_ui_set_action(context, node, action_id)
 
 fn navigationstack(context Int) -> Int
     return swan_ui_view_create(context, 11)
@@ -106,41 +103,41 @@ fn navigationstack(context Int) -> Int
 fn sheet(context Int) -> Int
     return swan_ui_view_create(context, 0)
 
-fn add(context Int, parent Int, child Int)
-    swan_ui_view_add(context, parent, child)
+fn add(context Int, parent Int, child Int) -> Int
+    return swan_ui_view_add(context, parent, child)
 
-fn set_root(context Int, node Int)
-    swan_ui_set_root(context, node)
+fn set_root(context Int, node Int) -> Int
+    return swan_ui_set_root(context, node)
 
-fn padding(context Int, node Int, top Float, right Float, bottom Float, left Float)
-    swan_ui_set_padding(context, node, top, right, bottom, left)
+fn padding(context Int, node Int, top Float, right Float, bottom Float, left Float) -> Int
+    return swan_ui_set_padding(context, node, top, right, bottom, left)
 
-fn spacing(context Int, node Int, pixels Float)
-    swan_ui_set_spacing(context, node, pixels)
+fn spacing(context Int, node Int, pixels Float) -> Int
+    return swan_ui_set_spacing(context, node, pixels)
 
-fn frame(context Int, node Int, width Float, height Float)
-    swan_ui_set_frame(context, node, width, height)
+fn frame(context Int, node Int, width Float, height Float) -> Int
+    return swan_ui_set_frame(context, node, width, height)
 
-fn flex(context Int, node Int, weight Float)
-    swan_ui_set_flex(context, node, weight)
+fn flex(context Int, node Int, weight Float) -> Int
+    return swan_ui_set_flex(context, node, weight)
 
-fn background(context Int, node Int, rgba Int)
-    swan_ui_set_background(context, node, rgba)
+fn background(context Int, node Int, rgba Int) -> Int
+    return swan_ui_set_background(context, node, rgba)
 
-fn foreground(context Int, node Int, rgba Int)
-    swan_ui_set_foreground(context, node, rgba)
+fn foreground(context Int, node Int, rgba Int) -> Int
+    return swan_ui_set_foreground(context, node, rgba)
 
-fn color(context Int, node Int, rgba Int)
-    swan_ui_set_foreground(context, node, rgba)
+fn color(context Int, node Int, rgba Int) -> Int
+    return swan_ui_set_foreground(context, node, rgba)
 
-fn font(context Int, node Int, pixels Float)
-    swan_ui_set_font_size(context, node, pixels)
+fn font(context Int, node Int, pixels Float) -> Int
+    return swan_ui_set_font_size(context, node, pixels)
 
-fn visible(context Int, node Int, enabled Bool)
-    swan_ui_set_visible(context, node, enabled)
+fn visible(context Int, node Int, enabled Bool) -> Int
+    return swan_ui_set_visible(context, node, enabled)
 
-fn render(context Int, width Float, height Float, background_rgba Int)
-    swan_ui_layout(context, width, height, background_rgba)
+fn render(context Int, width Float, height Float, background_rgba Int) -> Int
+    return swan_ui_layout(context, width, height, background_rgba)
 
 fn dispatch_pointer_down(context Int, x Float, y Float) -> Int
     return swan_ui_pointer_down(context, x, y)
@@ -148,17 +145,17 @@ fn dispatch_pointer_down(context Int, x Float, y Float) -> Int
 fn dispatch_pointer_up(context Int, x Float, y Float) -> Int
     return swan_ui_pointer_up(context, x, y)
 
-fn type_text(context Int, value String)
-    swan_ui_text_input(context, value)
+fn type_text(context Int, value String) -> Int
+    return swan_ui_text_input(context, value)
 
-fn backspace(context Int)
-    swan_ui_text_backspace(context)
+fn backspace(context Int) -> Int
+    return swan_ui_text_backspace(context)
 
 fn text_value(context Int, node Int) -> String
     return swan_ui_text_value(context, node)
 
-fn scroll_by(context Int, node Int, delta_y Float)
-    swan_ui_scroll_by(context, node, delta_y)
+fn scroll_by(context Int, node Int, delta_y Float) -> Int
+    return swan_ui_scroll_by(context, node, delta_y)
 
 fn toggle_value(context Int, node Int) -> Bool
     return swan_ui_get_toggle(context, node) == 1
