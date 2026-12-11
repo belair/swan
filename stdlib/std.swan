@@ -140,7 +140,8 @@ namespace sort
             if gap <= 1
                 gap = 0
             else
-                gap = gap - (gap // 2)
+                let halfGap Int = gap // 2
+                gap = gap - halfGap
 
     # Stable bottom-up merge sort. The in-place merge uses O(1) auxiliary
     # storage and O(n^2) worst-case work, avoiding recursive merge-stack growth.
