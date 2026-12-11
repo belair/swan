@@ -1,39 +1,81 @@
 # SwanUI
 
-SwanUI is Swan's native, backend-independent UI layer for operating-system interfaces.
-It does not depend on a browser, DOM, JavaScript, window server, or reference counting.
+SwanUI is Swan's native, backend-independent UI runtime for OS user-interface processes.
+It has no browser, DOM, JavaScript, or reference-counting dependency. The current runtime
+uses C++ standard-library containers and allocation, so it is intended for a user-space
+GUI process or a hosted runtime, not direct use inside a freestanding kernel.
 
 ## Architecture
 
-- `stdlib/swanui.swan`: Swan-facing component and layout API.
-- `runtime/include/swan/ui.h`: stable C ABI used by the compiler/runtime and OS platform adapter.
-- `runtime/src/ui.cpp`: view tree, deterministic layout, draw-command generation, and pointer hit testing.
-- The OS supplies a framebuffer/GPU renderer and translates hardware input into SwanUI events.
+- `stdlib/swanui.swan`: Swan module and component constructors.
+- `runtime/include/swan/ui.h`: stable C ABI for OS integration.
+- `runtime/src/ui.cpp`: view tree, intrinsic sizing, stack layout, scroll offsets,
+  hit testing, input state, and draw-command generation.
+- The OS provides a renderer and translates hardware input into SwanUI calls.
 
-The runtime deliberately emits draw commands instead of talking directly to a graphics device.
-This keeps the UI library usable with a boot framebuffer first and a GPU compositor later.
+## Implemented components
 
-## First implementation
+| Component | Current behavior |
+|---|---|
+| View | Generic container and styling |
+| VStack / HStack | Vertical and horizontal stack layout |
+| Text | Intrinsic text bounds and draw command |
+| Button | Hit testing and action ID dispatch |
+| Image | Image-ID draw command |
+| ScrollView | Vertical content layout, bounded scroll offset and clip rectangle |
+| TextField | Focus, UTF-8 text insertion and backspace |
+| Toggle | Boolean state and click-to-toggle |
+| Slider | Numeric value and range storage |
+| Menu | Container node with action ID support |
+| NavigationStack | Container node suitable for application-managed navigation |
 
-Supported view kinds: `View`, `HStack`, `VStack`, `Text`, `Button`, `Image`, and `ScrollView`.
-Supported properties: background/foreground RGBA colors, text, font size, padding, spacing,
-fixed frame, flex weight, visibility, image IDs, and action IDs.
-The layout engine performs horizontal/vertical flex distribution. Pointer-up hit testing
-returns an action ID; the application dispatches that ID to its Swan event handler.
+The Slider currently stores values but does not yet implement pointer dragging. Menu and
+NavigationStack are structural primitives; menu presentation and navigation history are
+application-managed. Text shaping, font rasterization, image decoding, focus traversal,
+keyboard navigation, accessibility, animation, Canvas/Path, Grid, and Sheet are not yet
+implemented.
 
-Colors are packed RGBA values in a 32-bit integer. View handles are opaque, context-local
-integers. The context owns all nodes and command data; destroy the context to release it.
+## Rendering integration
 
-## Minimal C ABI usage
+Call `swan_ui_layout(context, width, height, background)` after a resize or state change.
+Then either inspect the command buffer with `swan_ui_command_get` or provide a
+`swan_ui_renderer` callback table to `swan_ui_render`.
 
-1. Create a context.
-2. Create views and attach children.
-3. Set the root.
-4. Call `swan_ui_layout` for the current framebuffer dimensions.
-5. Iterate `swan_ui_command_count` / `swan_ui_command_get` and draw each command.
-6. Pass pointer-up coordinates to `swan_ui_pointer_up` and dispatch a nonzero action ID.
+The OS renderer implements:
+- `fill_rect`: rasterize a rectangle into the framebuffer or GPU target.
+- `draw_text`: rasterize text using the OS font subsystem.
+- `draw_image`: resolve an image ID through the OS image resource manager.
 
-The C ABI is intentionally small and suitable for a kernel-owned platform adapter. The current
-implementation does not yet include text shaping, font rasterization, clipping/scroll physics,
-keyboard focus, accessibility semantics, GPU acceleration, or a window manager. Those belong
-in subsequent platform/runtime milestones and are not silently emulated here.
+Every callback receives a clip rectangle. A renderer must intersect drawing with this
+rectangle to honor ScrollView clipping. The UI library does not assume a framebuffer
+pixel format or own the OS graphics device.
+
+## Input integration
+
+- Call `swan_ui_pointer_down` with pointer coordinates; it returns the focused TextField
+  handle or zero.
+- Send text through `swan_ui_text_input`; send Backspace through `swan_ui_text_backspace`.
+- Call `swan_ui_pointer_up` after a click. It returns the activated control's action ID.
+- Read Toggle and Slider values with their getters.
+- Call `swan_ui_scroll_by` for wheel/touch scroll deltas.
+
+## Minimal Swan usage
+
+```swan
+import swanui
+
+fn main()
+    let context Int = swanui.create_context()
+    let root Int = swanui.VStack(context)
+    let title Int = swanui.Text(context, "Swan OS")
+    let launch Int = swanui.Button(context, "Launch", 1)
+    swanui.add(context, root, title)
+    swanui.add(context, root, launch)
+    swanui.root(context, root)
+    swanui.render(context, 1280.0, 720.0, 0xff101820)
+```
+
+## Build
+
+CMake builds `swan_ui_runtime` and `swan_ui_runtime_tests`. The public header is installed
+under `include/swan/ui.h`, and the Swan module is installed with the standard library.
