@@ -20,6 +20,8 @@ extern fn swan_ui_set_spacing(context Int, view Int, pixels Float) -> Int
 extern fn swan_ui_set_frame(context Int, view Int, width Float, height Float) -> Int
 extern fn swan_ui_set_flex(context Int, view Int, weight Float) -> Int
 extern fn swan_ui_set_grid_columns(context Int, view Int, columns Int) -> Int
+extern fn swan_ui_navigation_pop(context Int, navigation Int) -> Int
+extern fn swan_ui_navigation_depth(context Int, navigation Int) -> Int
 extern fn swan_ui_set_line_width(context Int, view Int, pixels Float) -> Int
 extern fn swan_ui_path_move_to(context Int, view Int, x Float, y Float) -> Int
 extern fn swan_ui_path_line_to(context Int, view Int, x Float, y Float) -> Int
@@ -138,6 +140,12 @@ fn set_action(context Int, node Int, action_id Int) -> Int
 
 fn navigationstack(context Int) -> Int
     return swan_ui_view_create(context, 11)
+
+fn navigation_pop(context Int, node Int) -> Int
+    return swan_ui_navigation_pop(context, node)
+
+fn navigation_depth(context Int, node Int) -> Int
+    return swan_ui_navigation_depth(context, node)
 
 fn sheet(context Int) -> Int
     return swan_ui_view_create(context, 0)
