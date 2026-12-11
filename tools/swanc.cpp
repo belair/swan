@@ -135,6 +135,33 @@ std::string findRuntimeLibrary(const char* executablePath) {
     return {};
 }
 
+std::string findUiRuntimeLibrary(const char* executablePath) {
+    std::vector<std::filesystem::path> candidates;
+    if (const char* configured = std::getenv("SWAN_UI_RUNTIME_LIBRARY"))
+        if (*configured) candidates.emplace_back(configured);
+#ifdef SWAN_UI_RUNTIME_LIBRARY_PATH
+    candidates.emplace_back(SWAN_UI_RUNTIME_LIBRARY_PATH);
+#endif
+#ifdef SWAN_UI_RUNTIME_LIBRARY_FILENAME
+    if (executablePath && *executablePath) {
+        std::error_code executableError;
+        const auto executable = std::filesystem::absolute(executablePath, executableError);
+        if (!executableError) {
+#ifdef SWAN_INSTALL_LIBDIR
+            candidates.push_back(executable.parent_path().parent_path() /
+                SWAN_INSTALL_LIBDIR / SWAN_UI_RUNTIME_LIBRARY_FILENAME);
+#endif
+        }
+    }
+#endif
+    for (const auto& candidate : candidates) {
+        std::error_code error;
+        if (std::filesystem::is_regular_file(candidate, error) && !error)
+            return std::filesystem::absolute(candidate).lexically_normal().string();
+    }
+    return {};
+}
+
 void printDiagnostics(const std::string& filename,
                       const basicc::CompilationResult& result) {
     for (const auto& diagnostic : result.diagnostics) {
@@ -278,6 +305,12 @@ int compileSource(const std::string& filename, const Options& options, const cha
         return 1;
     }
     request.objectFiles.push_back(runtimeLibrary);
+    const std::string uiRuntimeLibrary = findUiRuntimeLibrary(executablePath);
+    if (uiRuntimeLibrary.empty()) {
+        std::cerr << "error: SwanUI runtime library was not found; set SWAN_UI_RUNTIME_LIBRARY\\n";
+        return 1;
+    }
+    request.objectFiles.push_back(uiRuntimeLibrary);
 #ifndef _WIN32
     request.arguments.push_back("-pthread");
 #endif
