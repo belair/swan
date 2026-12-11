@@ -27,6 +27,7 @@ extern fn swan_ui_set_value(context Int, view Int, value Float, minimum Float, m
 extern fn swan_ui_get_value(context Int, view Int) -> Float
 extern fn swan_ui_scroll_by(context Int, view Int, delta_y Float) -> Int
 extern fn swan_ui_pointer_down(context Int, x Float, y Float) -> Int
+extern fn swan_ui_pointer_move(context Int, x Float, y Float) -> Int
 extern fn swan_ui_text_input(context Int, value String) -> Int
 extern fn swan_ui_text_backspace(context Int) -> Int
 extern fn swan_ui_text_value(context Int, view Int) -> String
@@ -141,6 +142,9 @@ fn render(context Int, width Float, height Float, background_rgba Int) -> Int
 
 fn dispatch_pointer_down(context Int, x Float, y Float) -> Int
     return swan_ui_pointer_down(context, x, y)
+
+fn dispatch_pointer_move(context Int, x Float, y Float) -> Int
+    return swan_ui_pointer_move(context, x, y)
 
 fn dispatch_pointer_up(context Int, x Float, y Float) -> Int
     return swan_ui_pointer_up(context, x, y)
