@@ -154,61 +154,20 @@ namespace sort
             merge_range(values, low, middle, high)
 
     fn merge_range(values Array<Int>, low Int, middle Int, high Int) -> Void
-        if low >= high
-            return
-        if middle < low
-            return
-        if middle >= high
-            return
-        if high - low == 1
-            if values[low] > values[high]
-                let temporary Int = values[low]
-                values[low] = values[high]
-                values[high] = temporary
-            return
-
-        let leftLength Int = middle - low + 1
-        let rightLength Int = high - middle
-        var firstCut Int = low
-        var secondCut Int = middle + 1
-        if leftLength > rightLength
-            let leftHalf Int = leftLength // 2
-            firstCut = low + leftHalf
-            secondCut = merge_lower_bound(values, middle + 1, high, values[firstCut])
-        else
-            let rightHalf Int = rightLength // 2
-            secondCut = middle + 1 + rightHalf
-            firstCut = merge_upper_bound(values, low, middle, values[secondCut])
-
-        reverse_range(values, firstCut, middle)
-        reverse_range(values, middle + 1, secondCut - 1)
-        reverse_range(values, firstCut, secondCut - 1)
-
-        let newMiddle Int = firstCut + secondCut - middle - 2
-        merge_range(values, low, firstCut - 1, newMiddle)
-        merge_range(values, newMiddle + 1, secondCut - 1, high)
-
-    fn merge_lower_bound(values Array<Int>, low Int, high Int, target Int) -> Int
-        var first Int = low
-        var last Int = high + 1
-        while first < last
-            let middle Int = first + (last - first) // 2
-            if values[middle] < target
-                first = middle + 1
-            else
-                last = middle
-        return first
-
-    fn merge_upper_bound(values Array<Int>, low Int, high Int, target Int) -> Int
-        var first Int = low
-        var last Int = high + 1
-        while first < last
-            let middle Int = first + (last - first) // 2
-            if values[middle] <= target
-                first = middle + 1
-            else
-                last = middle
-        return first
+        # Merge two adjacent sorted ranges in place. Moving only strictly
+        # greater values preserves the left-before-right order of equal keys.
+        var right Int = middle + 1
+        while right <= high
+            let item Int = values[right]
+            var cursor Int = right
+            while cursor > low
+                if values[cursor - 1] > item
+                    values[cursor] = values[cursor - 1]
+                    cursor -= 1
+                else
+                    break
+            values[cursor] = item
+            right += 1
 
     fn reverse_range(values Array<Int>, low Int, high Int) -> Void
         var left Int = low
