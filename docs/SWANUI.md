@@ -75,7 +75,7 @@ fn main()
     let title Int = swanui.text(context, "Swan OS")
     let launch Int = swanui.button(context, "Launch", 1)
     swanui.add(context, rootView, title)
-    swanui.add(context, root, launch)
+    swanui.add(context, rootView, launch)
     swanui.set_root(context, rootView)
     swanui.render(context, 1280.0, 720.0, 4279244832)
 ```
