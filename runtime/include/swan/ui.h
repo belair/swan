@@ -26,7 +26,9 @@ typedef enum swan_ui_kind {
     SWAN_UI_GRID = 12,
     SWAN_UI_GEOMETRY_READER = 13,
     SWAN_UI_CIRCLE = 14,
-    SWAN_UI_LINEAR_GRADIENT = 15
+    SWAN_UI_LINEAR_GRADIENT = 15,
+    SWAN_UI_CANVAS = 16,
+    SWAN_UI_PATH = 17
 } swan_ui_kind;
 
 typedef enum swan_ui_command_kind {
@@ -34,7 +36,8 @@ typedef enum swan_ui_command_kind {
     SWAN_UI_DRAW_TEXT = 2,
     SWAN_UI_DRAW_IMAGE = 3,
     SWAN_UI_DRAW_CIRCLE = 4,
-    SWAN_UI_DRAW_LINEAR_GRADIENT = 5
+    SWAN_UI_DRAW_LINEAR_GRADIENT = 5,
+    SWAN_UI_DRAW_LINE = 6
 } swan_ui_command_kind;
 
 typedef struct swan_ui_command {
@@ -71,6 +74,9 @@ typedef struct swan_ui_renderer {
     void (*fill_linear_gradient)(void *user_data, float x, float y, float width, float height,
                                  uint32_t start_argb, uint32_t end_argb,
                                  float clip_x, float clip_y, float clip_width, float clip_height);
+    void (*draw_line)(void *user_data, float x1, float y1, float x2, float y2,
+                      float line_width, uint32_t argb,
+                      float clip_x, float clip_y, float clip_width, float clip_height);
 } swan_ui_renderer;
 
 /* A context owns its view tree and frame command buffer. Handles are context-local. */
@@ -90,6 +96,9 @@ int64_t swan_ui_set_spacing(swan_ui_handle context, swan_ui_handle view, double 
 int64_t swan_ui_set_frame(swan_ui_handle context, swan_ui_handle view, double width, double height);
 int64_t swan_ui_set_flex(swan_ui_handle context, swan_ui_handle view, double flex);
 int64_t swan_ui_set_grid_columns(swan_ui_handle context, swan_ui_handle view, int64_t columns);
+int64_t swan_ui_set_line_width(swan_ui_handle context, swan_ui_handle view, double pixels);
+int64_t swan_ui_path_move_to(swan_ui_handle context, swan_ui_handle view, double x, double y);
+int64_t swan_ui_path_line_to(swan_ui_handle context, swan_ui_handle view, double x, double y);
 int64_t swan_ui_set_visible(swan_ui_handle context, swan_ui_handle view, bool visible);
 int64_t swan_ui_set_action(swan_ui_handle context, swan_ui_handle view, int64_t action_id);
 int64_t swan_ui_set_toggle(swan_ui_handle context, swan_ui_handle view, bool enabled);
