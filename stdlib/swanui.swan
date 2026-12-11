@@ -2,18 +2,6 @@
 # Import with: import swanui
 
 # Stable view kinds shared with runtime/include/swan/ui.h
-const VIEW Int = 0
-const HSTACK Int = 1
-const VSTACK Int = 2
-const TEXT Int = 3
-const BUTTON Int = 4
-const IMAGE Int = 5
-const SCROLL_VIEW Int = 6
-const TEXT_FIELD Int = 7
-const TOGGLE Int = 8
-const SLIDER Int = 9
-const MENU Int = 10
-const NAVIGATION_STACK Int = 11
 
 # Runtime ABI declarations. Handles are context-local opaque integers.
 extern fn swan_ui_create() -> Int
@@ -59,61 +47,61 @@ fn destroy_context(context Int)
     swan_ui_destroy(context)
 
 fn view(context Int) -> Int
-    return swan_ui_view_create(context, VIEW)
+    return swan_ui_view_create(context, 0)
 
 fn hstack(context Int) -> Int
-    return swan_ui_view_create(context, HSTACK)
+    return swan_ui_view_create(context, 1)
 
 fn vstack(context Int) -> Int
-    return swan_ui_view_create(context, VSTACK)
+    return swan_ui_view_create(context, 2)
 
 fn text(context Int, value String) -> Int
-    let node Int = swan_ui_view_create(context, TEXT)
+    let node Int = swan_ui_view_create(context, 3)
     swan_ui_set_text(context, node, value)
     return node
 
 fn button(context Int, title String, action_id Int) -> Int
-    let node Int = swan_ui_view_create(context, BUTTON)
+    let node Int = swan_ui_view_create(context, 4)
     swan_ui_set_text(context, node, title)
     swan_ui_set_action(context, node, action_id)
     return node
 
 fn image(context Int, image_id Int) -> Int
-    let node Int = swan_ui_view_create(context, IMAGE)
+    let node Int = swan_ui_view_create(context, 5)
     swan_ui_set_image(context, node, image_id)
     return node
 
 fn scrollview(context Int) -> Int
-    return swan_ui_view_create(context, SCROLL_VIEW)
+    return swan_ui_view_create(context, 6)
 
 fn list(context Int) -> Int
-    return swan_ui_view_create(context, SCROLL_VIEW)
+    return swan_ui_view_create(context, 6)
 
 fn textfield(context Int, placeholder String) -> Int
-    let node Int = swan_ui_view_create(context, TEXT_FIELD)
+    let node Int = swan_ui_view_create(context, 7)
     swan_ui_set_placeholder(context, node, placeholder)
     return node
 
 fn toggle(context Int, title String, enabled Bool, action_id Int) -> Int
-    let node Int = swan_ui_view_create(context, TOGGLE)
+    let node Int = swan_ui_view_create(context, 8)
     swan_ui_set_text(context, node, title)
     swan_ui_set_toggle(context, node, enabled)
     swan_ui_set_action(context, node, action_id)
     return node
 
 fn slider(context Int, value Float, minimum Float, maximum Float) -> Int
-    let node Int = swan_ui_view_create(context, SLIDER)
+    let node Int = swan_ui_view_create(context, 9)
     swan_ui_set_value(context, node, value, minimum, maximum)
     return node
 
 fn menu(context Int) -> Int
-    return swan_ui_view_create(context, MENU)
+    return swan_ui_view_create(context, 10)
 
 fn navigationstack(context Int) -> Int
-    return swan_ui_view_create(context, NAVIGATION_STACK)
+    return swan_ui_view_create(context, 11)
 
 fn sheet(context Int) -> Int
-    return swan_ui_view_create(context, VIEW)
+    return swan_ui_view_create(context, 0)
 
 fn add(context Int, parent Int, child Int)
     swan_ui_view_add(context, parent, child)
