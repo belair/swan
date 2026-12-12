@@ -1043,6 +1043,24 @@ Result Pipeline::run(const std::string& source) {
                     }
                 }
             }
+            // Materialize the pre-lexer keyword phase as typed compiler
+            // annotations. These are not source tokens and never reach the
+            // normal lexer/parser.
+            InternalKeywordKind keyword = InternalKeywordKind::StackStorage;
+            switch (lifetime.storageClass) {
+            case StorageClass::Stack:
+                keyword = InternalKeywordKind::StackStorage;
+                break;
+            case StorageClass::Heap:
+                keyword = InternalKeywordKind::HeapStorage;
+                break;
+            case StorageClass::AsyncFrame:
+                keyword = InternalKeywordKind::AsyncFrameStorage;
+                break;
+            }
+            result.internalKeywords.push_back({
+                keyword, index, lifetime.declarationOffset
+            });
             result.operations.push_back({
                 OperationKind::SelectStorage, index, lifetime.declarationOffset
             });
@@ -1060,6 +1078,7 @@ Result Pipeline::run(const std::string& source) {
             }
         );
         result.plannedOperations = result.operations.size();
+        result.insertedKeywords = result.internalKeywords.size();
 
         // Validate the source-level plan before it is consumed by the normal
         // lexer. This catches stale binding indices and inconsistent lifetime
@@ -1068,6 +1087,31 @@ Result Pipeline::run(const std::string& source) {
         std::vector<std::size_t> writes(result.lifetimes.size(), 0);
         std::vector<std::size_t> declarations(result.lifetimes.size(), 0);
         std::vector<std::size_t> storageSelections(result.lifetimes.size(), 0);
+        std::vector<std::size_t> keywordSelections(result.lifetimes.size(), 0);
+        for (const InternalKeyword& keyword : result.internalKeywords) {
+            if (keyword.bindingIndex >= result.lifetimes.size() ||
+                keyword.offset != result.lifetimes[keyword.bindingIndex].declarationOffset) {
+                result.diagnostics.push_back({
+                    "CMM internal keyword references an invalid binding or offset",
+                    keyword.offset
+                });
+                continue;
+            }
+            ++keywordSelections[keyword.bindingIndex];
+            const StorageClass storage = result.lifetimes[keyword.bindingIndex].storageClass;
+            const bool matches =
+                (storage == StorageClass::Stack &&
+                 keyword.kind == InternalKeywordKind::StackStorage) ||
+                (storage == StorageClass::Heap &&
+                 keyword.kind == InternalKeywordKind::HeapStorage) ||
+                (storage == StorageClass::AsyncFrame &&
+                 keyword.kind == InternalKeywordKind::AsyncFrameStorage);
+            if (!matches)
+                result.diagnostics.push_back({
+                    "CMM internal keyword does not match selected storage",
+                    keyword.offset
+                });
+        }
         std::vector<std::size_t> lifetimeEnds(result.lifetimes.size(), 0);
         std::vector<std::size_t> escapes(result.lifetimes.size(), 0);
         std::vector<std::size_t> aggregates(result.lifetimes.size(), 0);
@@ -1125,7 +1169,8 @@ Result Pipeline::run(const std::string& source) {
             }
             if (uses[index] != lifetime.useCount ||
                 writes[index] != lifetime.writeCount || declarations[index] != 1 ||
-                storageSelections[index] != 1 || lifetimeEnds[index] != 1 ||
+                storageSelections[index] != 1 || keywordSelections[index] != 1 ||
+                lifetimeEnds[index] != 1 ||
                 escapes[index] != (lifetime.escapes ? 1u : 0u) ||
                 aggregates[index] != (lifetime.aggregateMember ? 1u : 0u)) {
                 result.diagnostics.push_back({
