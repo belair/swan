@@ -218,6 +218,39 @@ let value = "ok"
     assert(overflowExpressionPreserved);
     assert(hir::Verifier::verify(overflowHIR.module).empty());
 
+    ast::Program overloadedOperatorProgram;
+    auto operatorFunction = std::make_unique<ast::Stmt>();
+    operatorFunction->kind = ast::Stmt::Kind::Function;
+    operatorFunction->name = "customAdd";
+    operatorFunction->isOperator = true;
+    operatorFunction->operatorSymbol = "+";
+    operatorFunction->annotation = "int";
+    operatorFunction->parameters = {"left: int", "right: int"};
+    overloadedOperatorProgram.statements.push_back(std::move(operatorFunction));
+    auto overloadedVariable = std::make_unique<ast::Stmt>();
+    overloadedVariable->kind = ast::Stmt::Kind::Variable;
+    overloadedVariable->name = "customResult";
+    overloadedVariable->expression = std::make_unique<ast::Expr>();
+    overloadedVariable->expression->kind = ast::Expr::Kind::Binary;
+    overloadedVariable->expression->value = "+";
+    overloadedVariable->expression->left = std::make_unique<ast::Expr>();
+    overloadedVariable->expression->left->kind = ast::Expr::Kind::Integer;
+    overloadedVariable->expression->left->value = "20";
+    overloadedVariable->expression->right = std::make_unique<ast::Expr>();
+    overloadedVariable->expression->right->kind = ast::Expr::Kind::Integer;
+    overloadedVariable->expression->right->value = "22";
+    overloadedOperatorProgram.statements.push_back(std::move(overloadedVariable));
+    auto overloadedHIR = hir::Lowering::run(overloadedOperatorProgram);
+    assert(overloadedHIR.ok());
+    const auto overloadedOptimization = hir::Optimizer::run(overloadedHIR.module);
+    assert(overloadedOptimization.ok());
+    assert(overloadedOptimization.statistics.integerExpressionsFolded == 0);
+    bool overloadedExpressionPreserved = false;
+    for (const auto& node : overloadedHIR.module.nodes)
+        if (node.kind == hir::NodeKind::Binary && node.value == "+")
+            overloadedExpressionPreserved = true;
+    assert(overloadedExpressionPreserved);
+
     for (const auto& node : groupedHIR.module.nodes)
         assert(node.kind != hir::NodeKind::Group);
     assert(hir::Verifier::verify(groupedHIR.module).empty());
