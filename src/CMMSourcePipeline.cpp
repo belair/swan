@@ -22,6 +22,21 @@ bool identifierContinue(unsigned char c) noexcept {
     return c == '_' || std::isalnum(c) || c >= 0x80;
 }
 
+bool isSwanAttribute(const std::string& source, std::size_t offset) {
+    if (offset >= source.size() || source[offset] != '#') return false;
+    std::size_t end = offset + 1;
+    while (end < source.size() &&
+           identifierContinue(static_cast<unsigned char>(source[end]))) ++end;
+    if (end == offset + 1) return false;
+    const std::string_view name(source.data() + offset + 1, end - offset - 1);
+    constexpr std::string_view attributes[] = {
+        "state", "binding", "observedobject", "environment",
+        "query", "bindable", "event"
+    };
+    return std::find(std::begin(attributes), std::end(attributes), name) !=
+           std::end(attributes);
+}
+
 char matchingClose(char open) noexcept {
     switch (open) {
     case '(': return ')';
@@ -130,6 +145,16 @@ Result Pipeline::run(const std::string& source) {
                 emit(TokenKind::String, begin, offset, tokenLine, tokenColumn);
                 continue;
             }
+        }
+
+        // Swift-style SwanUI attributes beginning with # are syntax,
+        // not comments. Preserve their marker as punctuation so the CMM
+        // binding planner can still see a same-line let/var declaration.
+        if (c == '#' && isSwanAttribute(source, offset)) {
+            emit(TokenKind::Punctuation, offset, offset + 1, line, column);
+            ++offset;
+            ++column;
+            continue;
         }
 
         // Swan supports both # and // line comments. Ignore delimiters and
