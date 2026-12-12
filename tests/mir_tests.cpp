@@ -368,7 +368,7 @@ int main() {
     assert(storageReplacementPlan.ok());
     assert(std::any_of(storageReplacementPlan.operations.begin(),
         storageReplacementPlan.operations.end(), [](const cmm::InternalOperation& operation) {
-            return operation.kind == cmm::InternalOperationKind::Release &&
+            return operation.kind == cmm::InternalOperationKind::ReleaseReplacedValue &&
                    operation.local == 2 && operation.sourceInstructionIndex == 1;
         }));
 
