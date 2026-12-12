@@ -1186,9 +1186,11 @@ let value = "ok"
     assert(booleanNegationOptimization.statistics.passesExecuted == 17);
     assert(thir::Optimizer::applyToAST(
         booleanNegationProgram, booleanNegationTHIR.module).empty());
+    // The semantic model resolves this operator through a symbol. THIR must
+    // preserve that overload rather than replacing it with built-in negation.
     assert(booleanNegationProgram.statements.front()->expression->kind ==
-           ast::Expr::Kind::Boolean);
-    assert(booleanNegationProgram.statements.front()->expression->value == "false");
+           ast::Expr::Kind::Unary);
+    assert(booleanNegationProgram.statements.front()->expression->value == "!");
 
 
 
