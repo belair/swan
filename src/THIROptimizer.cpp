@@ -1023,6 +1023,11 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
         // Pass 21: propagate string constants through immutable bindings after
         // string literal discovery. Symbol identity keeps shadowed names apart.
         ++result.statistics.passesExecuted;
+        std::unordered_set<hir::NodeId> assignmentTargets;
+        for (const hir::Node& candidate : module.source.nodes)
+            if (candidate.kind == hir::NodeKind::Assignment &&
+                candidate.left != hir::InvalidNode)
+                assignmentTargets.insert(candidate.left);
         for (std::size_t iteration = 0; iteration < module.nodes.size(); ++iteration) {
             std::unordered_map<semantic::SymbolId, std::string> constants;
             for (std::size_t i = 0; i < module.source.nodes.size(); ++i) {
@@ -1045,12 +1050,7 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
                 if (node.kind != hir::NodeKind::Identifier || !typed.hasSymbol ||
                     typed.hasConstantValue || !typed.hasType ||
                     typed.type.category != TypeCategory::String) continue;
-                const auto parent = std::find_if(module.source.nodes.begin(),
-                    module.source.nodes.end(), [&](const hir::Node& candidate) {
-                        return candidate.kind == hir::NodeKind::Assignment &&
-                               candidate.left == node.id;
-                    });
-                if (parent != module.source.nodes.end()) continue;
+                if (assignmentTargets.count(node.id)) continue;
                 const auto found = constants.find(typed.symbol);
                 if (found == constants.end()) continue;
                 typed.constantValue = found->second;
