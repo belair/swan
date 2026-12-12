@@ -355,15 +355,23 @@ void BorrowAnalysis::run(const mir::Module& module, AnalysisResult& result) {
                 local.ownership = OwnershipKind::Borrowed;
             }
             if (declaration && declaration->argument &&
-                resolvedType(module, *declaration).kind == ir::TypeKind::Pointer) {
-                for (const auto& block : sourceFunction.blocks) {
-                    if (block.terminator.kind != mir::TerminatorKind::Return ||
-                        block.terminator.returnValue != local.local) continue;
-                    local.borrowedEscape = true;
-                    addDiagnostic(result, "borrowed value escapes its proven lifetime",
-                                  sourceFunction, block.id, local.local);
-                    break;
+                resolvedType(module, *declaration).kind == ir::TypeKind::Pointer &&
+                local.escape != EscapeKind::None) {
+                // A borrowed pointer is invalid to return, store into an
+                // escaping object, or pass to an unknown callee. Checking only
+                // Return missed the latter two and could silently allow a
+                // caller-owned pointer to outlive its owner.
+                local.borrowedEscape = true;
+                std::string reason;
+                switch (local.escape) {
+                case EscapeKind::Return: reason = "returned"; break;
+                case EscapeKind::HeapStore: reason = "stored into escaping storage"; break;
+                case EscapeKind::UnknownCall: reason = "passed to an unknown callee"; break;
+                case EscapeKind::None: break;
                 }
+                addDiagnostic(result,
+                    "borrowed value escapes its proven lifetime (" + reason + ")",
+                    sourceFunction, mir::InvalidBlock, local.local);
             }
         }
     }
