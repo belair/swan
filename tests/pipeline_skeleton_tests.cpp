@@ -62,17 +62,17 @@ int main() {
     assert(plannedEscape);
 
     const auto groupedReturn = cmm::source::Pipeline::run(
-        "func main():\\n"
-        "    let item = 1\\n"
-        "    return (item + 1)\\n");
+        "func main():\n"
+        "    let item = 1\n"
+        "    return (item + 1)\n");
     assert(groupedReturn.ok());
     assert(groupedReturn.lifetimes.size() == 1);
     assert(groupedReturn.lifetimes.front().escapes);
 
     const auto passedToCall = cmm::source::Pipeline::run(
-        "func main():\\n"
-        "    let item = 1\\n"
-        "    consume(item)\\n");
+        "func main():\n"
+        "    let item = 1\n"
+        "    consume(item)\n");
     assert(passedToCall.ok());
     assert(passedToCall.lifetimes.size() == 1);
     assert(passedToCall.lifetimes.front().escapes);
