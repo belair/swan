@@ -39,7 +39,8 @@ int main() {
     assert(cmmSource.tokens.front().kind == cmm::source::TokenKind::Identifier);
 
     const auto nestedComments = cmm::source::Pipeline::run(
-        R"(let value = (1 /* outer /* nested */ comment */ + 2) // tail
+        R"(let value = (1 /* outer
+ /* nested */ comment */ + 2) // tail
 )"
     );
     assert(nestedComments.ok());
@@ -47,7 +48,7 @@ int main() {
     std::size_t commentNewlines = 0;
     for (const auto& token : nestedComments.tokens)
         if (token.kind == cmm::source::TokenKind::Newline) ++commentNewlines;
-    assert(commentNewlines == 1);
+    assert(commentNewlines == 2);
 
     const auto quotedDelimiters = cmm::source::Pipeline::run(
         R"(let text = "not a ) or } delimiter")"
