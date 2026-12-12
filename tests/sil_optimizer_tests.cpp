@@ -96,6 +96,80 @@ static void narrowIntegerOverflowIsNotFolded() {
     assert(unary.functions[0].blocks[0].instructions.back().opcode == Opcode::Unary);
 }
 
+
+static void overloadedConstantOperatorsArePreserved() {
+    Module module;
+    Function function;
+    function.name = "overloaded_constant_operator";
+    function.returnType = i64();
+    BasicBlock block;
+    block.id = 1;
+    Instruction lhs;
+    lhs.opcode = Opcode::Constant;
+    lhs.result = 1;
+    lhs.type = i64();
+    lhs.literal = "20";
+    Instruction rhs = lhs;
+    rhs.result = 2;
+    rhs.literal = "22";
+    Instruction addition;
+    addition.opcode = Opcode::Binary;
+    addition.result = 3;
+    addition.type = i64();
+    addition.operation = "+";
+    addition.operands = {1, 2};
+    addition.symbol = 77;
+    block.instructions = {lhs, rhs, addition};
+    block.terminator.kind = Terminator::Kind::Return;
+    block.terminator.value = 3;
+    function.blocks = {block};
+    module.functions = {function};
+
+    const auto result = Optimizer::run(module);
+    assert(result.ok());
+    assert(result.statistics.constantsFolded == 0);
+    assert(result.statistics.integerIdentitiesSimplified == 0);
+    assert(module.functions[0].blocks[0].instructions.size() == 3);
+    assert(module.functions[0].blocks[0].instructions.back().opcode == Opcode::Binary);
+    assert(module.functions[0].blocks[0].instructions.back().symbol == 77);
+}
+
+static void booleanConstantsAreFolded() {
+    Module module;
+    Function function;
+    function.name = "boolean_constant_fold";
+    function.returnType = boolean();
+    BasicBlock block;
+    block.id = 1;
+    Instruction lhs;
+    lhs.opcode = Opcode::Constant;
+    lhs.result = 1;
+    lhs.type = boolean();
+    lhs.literal = "true";
+    Instruction rhs = lhs;
+    rhs.result = 2;
+    rhs.literal = "false";
+    Instruction conjunction;
+    conjunction.opcode = Opcode::Binary;
+    conjunction.result = 3;
+    conjunction.type = boolean();
+    conjunction.operation = "&&";
+    conjunction.operands = {1, 2};
+    block.instructions = {lhs, rhs, conjunction};
+    block.terminator.kind = Terminator::Kind::Return;
+    block.terminator.value = 3;
+    function.blocks = {block};
+    module.functions = {function};
+
+    const auto result = Optimizer::run(module);
+    assert(result.ok());
+    assert(result.statistics.constantsFolded == 1);
+    const auto& instructions = module.functions[0].blocks[0].instructions;
+    assert(instructions.size() == 1);
+    assert(instructions[0].opcode == Opcode::Constant);
+    assert(instructions[0].literal == "false");
+}
+
 static void sideEffectsAndTraps() {
     Module dead; Function df; df.name = "dead"; BasicBlock db; db.id = 1;
     Instruction value; value.opcode = Opcode::Constant; value.result = 1; value.type = i64(); value.literal = "9";
@@ -824,6 +898,8 @@ static void typedThirSignatureValidation() {
 
 int main() {
     arithmeticAndAdapters();
+    overloadedConstantOperatorsArePreserved();
+    booleanConstantsAreFolded();
     narrowIntegerOverflowIsNotFolded();
     sideEffectsAndTraps();
     malformedCfgAndReachability();
