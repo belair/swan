@@ -23,6 +23,9 @@ bool produces(const Instruction& instruction) {
 bool sameType(const Type& left, const Type& right) {
  if (left.kind == TypeKind::Unknown || right.kind == TypeKind::Unknown) return true;
  if (left.kind != right.kind) {
+  if ((left.kind == TypeKind::Aggregate && right.kind == TypeKind::Enum) ||
+      (left.kind == TypeKind::Enum && right.kind == TypeKind::Aggregate))
+   return left.name == right.name;
   const bool leftPointerLike = left.kind == TypeKind::Pointer ||
       left.kind == TypeKind::Aggregate || left.kind == TypeKind::Array ||
       left.kind == TypeKind::Task || left.kind == TypeKind::Iterator;
