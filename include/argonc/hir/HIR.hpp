@@ -93,6 +93,7 @@ struct OptimizationStatistics {
     std::size_t groupExpressionsEliminated{0};
     std::size_t integerExpressionsFolded{0};
     std::size_t constantBranchesFolded{0};
+    std::size_t constantLoopsEliminated{0};
 };
 
 struct OptimizationResult {
