@@ -836,19 +836,29 @@ Result Pipeline::run(const std::string& source) {
                     if (candidate.kind != TokenKind::Identifier) continue;
                     const std::string_view spelling(
                         source.data() + candidate.begin, candidate.end - candidate.begin);
-                    for (std::size_t sourceIndex = 0;
-                         sourceIndex < result.lifetimes.size(); ++sourceIndex) {
-                        const BindingLifetime& possibleSource = result.lifetimes[sourceIndex];
+                    // Resolve shadowed names to the nearest preceding
+                    // declaration whose lexical scope contains this use.
+                    // Choosing the first declaration would incorrectly attach
+                    // nested aggregates to an outer binding with the same name.
+                    std::size_t sourceIndex = result.lifetimes.size();
+                    std::size_t latestDeclaration = 0;
+                    for (std::size_t candidateIndex = 0;
+                         candidateIndex < result.lifetimes.size(); ++candidateIndex) {
+                        const BindingLifetime& possibleSource =
+                            result.lifetimes[candidateIndex];
                         if (possibleSource.name == spelling &&
                             possibleSource.declarationOffset < candidate.begin &&
-                            candidate.begin < possibleSource.scopeEndOffset) {
-                            if (std::find(owner.containedBindings.begin(),
-                                          owner.containedBindings.end(), sourceIndex) ==
-                                owner.containedBindings.end())
-                                owner.containedBindings.push_back(sourceIndex);
-                            break;
+                            candidate.begin < possibleSource.scopeEndOffset &&
+                            possibleSource.declarationOffset >= latestDeclaration) {
+                            sourceIndex = candidateIndex;
+                            latestDeclaration = possibleSource.declarationOffset;
                         }
                     }
+                    if (sourceIndex < result.lifetimes.size() &&
+                        std::find(owner.containedBindings.begin(),
+                                  owner.containedBindings.end(), sourceIndex) ==
+                            owner.containedBindings.end())
+                        owner.containedBindings.push_back(sourceIndex);
                 }
             }
             owner.aggregateMember = aggregateInitializer &&
