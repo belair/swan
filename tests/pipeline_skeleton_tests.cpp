@@ -33,6 +33,32 @@ int main() {
     assert(cmmSource.source == rawSource);
     assert(cmmSource.plannedOperations == 0);
     assert(cmmSource.insertedKeywords == 0);
+    assert(!cmmSource.tokens.empty());
+    assert(cmmSource.tokens.front().kind == cmm::source::TokenKind::Identifier);
+
+    const auto nestedComments = cmm::source::Pipeline::run(
+        "let value = (1 /* outer /* nested */ comment */ + 2) // tail\\n"
+    );
+    assert(nestedComments.ok());
+    assert(nestedComments.source.find("nested") != std::string::npos);
+
+    const auto quotedDelimiters = cmm::source::Pipeline::run(
+        "let text = \"not a ) or } delimiter\"\\n"
+    );
+    assert(quotedDelimiters.ok());
+
+    const auto unclosedComment = cmm::source::Pipeline::run("let x = 1 /* never closed");
+    assert(!unclosedComment.ok());
+    assert(unclosedComment.diagnostics.front().message == "unterminated block comment");
+
+    const auto unclosedString = cmm::source::Pipeline::run("let x = \"never closed");
+    assert(!unclosedString.ok());
+    assert(unclosedString.diagnostics.front().message == "unterminated string literal");
+
+    const auto unclosedDelimiter = cmm::source::Pipeline::run("let x = (1 + 2");
+    assert(!unclosedDelimiter.ok());
+    assert(unclosedDelimiter.diagnostics.front().message == "unclosed delimiter");
+
     assert(std::string(cmm::source::stageName(cmm::source::Stage::OperationPlanning)) ==
            "CMM operation planning");
     assert(std::string(cmm::source::stageName(cmm::source::Stage::Optimization)) ==
