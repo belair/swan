@@ -320,8 +320,8 @@ void InitializationPlanner::run(const mir::Module& module, Plan& plan) {
                 // A Store replaces the value in a symbol-backed storage slot.
                 // Retain the incoming value first (above), then release the
                 // previous owned value before the raw store. The retain-first
-                // order also makes self-assignment safe. Only same-block
-                // predecessors are considered definitely initialized here.
+                // order also makes self-assignment safe. Cross-block facts are
+                // accepted only when every reachable predecessor agrees.
                 const std::string storagePlace =
                     storagePlaceForStatement(function, statement);
                 const bool writesStorage =
