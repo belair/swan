@@ -180,6 +180,4 @@ registrations (missing implementation, empty name, invalid stage, or a
 preferred stage absent from the compatibility mask) are reported rather than
 silently dropped.
 
-This scheduler is now implemented and regression-tested. It is not yet wired
-into the existing HIR/SIL/IR/MIR optimizer implementations, so it does not
-yet establish the 250 concrete pass registrations or their execution order.
+This scheduler is now implemented and regression-tested. Its executor runs scheduled callbacks in stage order and stops on the first scaffolded or failed pass result. It is not yet wired into the existing HIR/SIL/IR/MIR optimizer implementations, so it does not yet establish the 250 concrete pass registrations or their execution order.
