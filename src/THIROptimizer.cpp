@@ -305,7 +305,7 @@ MonomorphizationPlan Monomorphizer::collect(const Module& module) {
         const TypedNode& typed = module.nodes[i];
         if (source.kind != hir::NodeKind::Function ||
             source.genericParameters.empty()) continue;
-        if (!typed.hasSymbol || typed.symbol == 0) {
+        if (!typed.hasSymbol) {
             plan.diagnostics.push_back({
                 "generic function has no resolved semantic symbol", source.location
             });
