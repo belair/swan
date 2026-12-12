@@ -831,6 +831,76 @@ let value = "ok"
     assert(!retainedWhile && !retainedUnreachableReturn && retainedEmptyBlock);
     assert(hir::Verifier::verify(falseLoopHIR.module).empty());
 
+    ast::Program booleanHIRProgram;
+    auto booleanVariable = std::make_unique<ast::Stmt>();
+    booleanVariable->kind = ast::Stmt::Kind::Variable;
+    booleanVariable->name = "flag";
+    booleanVariable->expression = std::make_unique<ast::Expr>();
+    booleanVariable->expression->kind = ast::Expr::Kind::Binary;
+    booleanVariable->expression->value = "&&";
+    booleanVariable->expression->left = std::make_unique<ast::Expr>();
+    booleanVariable->expression->left->kind = ast::Expr::Kind::Boolean;
+    booleanVariable->expression->left->value = "true";
+    booleanVariable->expression->right = std::make_unique<ast::Expr>();
+    booleanVariable->expression->right->kind = ast::Expr::Kind::Boolean;
+    booleanVariable->expression->right->value = "false";
+    booleanHIRProgram.statements.push_back(std::move(booleanVariable));
+    auto booleanHIR = hir::Lowering::run(booleanHIRProgram);
+    assert(booleanHIR.ok());
+    const auto booleanOptimization = hir::Optimizer::run(booleanHIR.module);
+    assert(booleanOptimization.ok());
+    assert(booleanOptimization.statistics.booleanExpressionsFolded == 1);
+    bool foundFalseLiteral = false;
+    for (const auto& node : booleanHIR.module.nodes)
+        if (node.kind == hir::NodeKind::Boolean && node.value == "false")
+            foundFalseLiteral = true;
+    assert(foundFalseLiteral && hir::Verifier::verify(booleanHIR.module).empty());
+
+    // Boolean folding precedes branch pruning so a constant expression can
+    // select the reachable branch in the same optimizer invocation.
+    ast::Program booleanBranchProgram;
+    auto booleanConditional = std::make_unique<ast::Stmt>();
+    booleanConditional->kind = ast::Stmt::Kind::If;
+    booleanConditional->condition = std::make_unique<ast::Expr>();
+    booleanConditional->condition->kind = ast::Expr::Kind::Binary;
+    booleanConditional->condition->value = "||";
+    booleanConditional->condition->left = std::make_unique<ast::Expr>();
+    booleanConditional->condition->left->kind = ast::Expr::Kind::Boolean;
+    booleanConditional->condition->left->value = "false";
+    booleanConditional->condition->right = std::make_unique<ast::Expr>();
+    booleanConditional->condition->right->kind = ast::Expr::Kind::Boolean;
+    booleanConditional->condition->right->value = "true";
+    auto trueBranchReturn = std::make_unique<ast::Stmt>();
+    trueBranchReturn->kind = ast::Stmt::Kind::Return;
+    trueBranchReturn->expression = std::make_unique<ast::Expr>();
+    trueBranchReturn->expression->kind = ast::Expr::Kind::Integer;
+    trueBranchReturn->expression->value = "7";
+    booleanConditional->body.push_back(std::move(trueBranchReturn));
+    auto falseBranchReturn = std::make_unique<ast::Stmt>();
+    falseBranchReturn->kind = ast::Stmt::Kind::Return;
+    falseBranchReturn->expression = std::make_unique<ast::Expr>();
+    falseBranchReturn->expression->kind = ast::Expr::Kind::Integer;
+    falseBranchReturn->expression->value = "9";
+    booleanConditional->alternative.push_back(std::move(falseBranchReturn));
+    booleanBranchProgram.statements.push_back(std::move(booleanConditional));
+    auto booleanBranchHIR = hir::Lowering::run(booleanBranchProgram);
+    assert(booleanBranchHIR.ok());
+    const auto booleanBranchOptimization = hir::Optimizer::run(booleanBranchHIR.module);
+    assert(booleanBranchOptimization.ok());
+    assert(booleanBranchOptimization.statistics.booleanExpressionsFolded == 1);
+    assert(booleanBranchOptimization.statistics.constantBranchesFolded == 1);
+    bool booleanBranchSelected = false;
+    bool booleanBranchDiscarded = false;
+    for (const auto& node : booleanBranchHIR.module.nodes) {
+        assert(node.kind != hir::NodeKind::If);
+        if (node.kind == hir::NodeKind::Integer && node.value == "7")
+            booleanBranchSelected = true;
+        if (node.kind == hir::NodeKind::Integer && node.value == "9")
+            booleanBranchDiscarded = true;
+    }
+    assert(booleanBranchSelected && !booleanBranchDiscarded);
+    assert(hir::Verifier::verify(booleanBranchHIR.module).empty());
+
     ast::Program branchProgram;
     auto conditionalStatement = std::make_unique<ast::Stmt>();
     conditionalStatement->kind = ast::Stmt::Kind::If;
