@@ -45,9 +45,9 @@ and uses compile-time assertions to prevent accidental changes to the 250-pass
 budget. The manifest defines the target contract; it does not silently reorder
 or pretend to implement compiler stages.
 
-The optimization budget is exactly **250 passes**: CMM 15 + HIR 25 + THIR
-35 + SIL 40 + IR 90 + MIR 65 + LLVM 100. These are planned budgets, not a
-claim that 370 optimizer passes currently exist or execute. A pass is counted
+The optimization budget is exactly **250 passes**: CMM 10 + HIR 20 + THIR
+25 + SIL 30 + IR 55 + MIR 40 + LLVM 70. These are planned budgets, not a
+claim that 250 optimizer passes currently exist or execute. A pass is counted
 only when it has a concrete implementation, is registered in its stage's pass
 manager, and is exercised by tests.
 
