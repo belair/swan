@@ -880,6 +880,26 @@ int main() {
     auto integerMemoryPlan = cmm::Pipeline::run(built.module);
     assert(integerMemoryPlan.ok());
 
+    // The CMM verifier rejects aliased frame bytes when either lifetime is
+    // unknown, even if a malformed planner output tries to reuse the slot.
+    auto invalidFrameColoring = integerMemoryPlan;
+    auto& invalidFrameFacts = invalidFrameColoring.analysis.functions.front();
+    assert(invalidFrameFacts.locals.size() >= 2);
+    invalidFrameFacts.stackSize = 8;
+    for (std::size_t index = 0; index < 2; ++index) {
+        invalidFrameFacts.locals[index].storage = cmm::StorageKind::Stack;
+        invalidFrameFacts.locals[index].offset = 0;
+        invalidFrameFacts.locals[index].size = 8;
+        invalidFrameFacts.locals[index].alignment = 8;
+        invalidFrameFacts.locals[index].liveBlocks.clear();
+    }
+    const auto invalidFrameDiagnostics =
+        cmm::Verifier::verify(built.module, invalidFrameColoring);
+    assert(std::any_of(invalidFrameDiagnostics.begin(), invalidFrameDiagnostics.end(),
+        [](const cmm::Diagnostic& diagnostic) {
+            return diagnostic.message.find("overlapping frame slots") != std::string::npos;
+        }));
+
     mir::Module uninitializedModule;
     mir::Function uninitializedFunction;
     uninitializedFunction.name = "uninitialized";
