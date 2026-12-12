@@ -127,10 +127,29 @@ std::vector<Diagnostic> Verifier::verify(const mir::Module& module, const Plan& 
                 report("internal operation references an invalid cleanup edge",
                        operation.function, operation.block, operation.local);
         }
-        if (!function->local(operation.local)) {
+        const auto* operationLocal = function->local(operation.local);
+        if (!operationLocal) {
             report("internal operation references an unknown local", operation.function,
                    operation.block, operation.local);
             continue;
+        }
+        if (operation.kind == InternalOperationKind::Transfer) {
+            const bool validTransfer =
+                operation.statementIndex < block->statements.size() &&
+                operation.sourceInstructionIndex != static_cast<std::size_t>(-1) &&
+                block->statements[operation.statementIndex].sourceOpcode == ir::Opcode::Store &&
+                block->statements[operation.statementIndex].operands.size() >= 2 &&
+                block->statements[operation.statementIndex].operands.back() == operation.local &&
+                operationLocal->originOpcode != ir::Opcode::Load &&
+                operationLocal->originOpcode != ir::Opcode::GetMember &&
+                !operationLocal->argument && !operationLocal->storageAddress &&
+                (operationLocal->originOpcode == ir::Opcode::Binary ||
+                 operationLocal->originOpcode == ir::Opcode::ArrayConstruct ||
+                 operationLocal->originOpcode == ir::Opcode::EnumConstruct ||
+                 operationLocal->originOpcode == ir::Opcode::TaskConstruct);
+            if (!validTransfer)
+                report("ownership transfer is not a fresh value stored into local storage",
+                       operation.function, operation.block, operation.local);
         }
         const auto facts = std::find_if(plan.analysis.functions.begin(),
                                         plan.analysis.functions.end(),
@@ -142,7 +161,8 @@ std::vector<Diagnostic> Verifier::verify(const mir::Module& module, const Plan& 
                 operation.kind == InternalOperationKind::Destroy ||
                 operation.kind == InternalOperationKind::Retain ||
                 operation.kind == InternalOperationKind::Release ||
-                operation.kind == InternalOperationKind::ReleaseReplacedValue;
+                operation.kind == InternalOperationKind::ReleaseReplacedValue ||
+                operation.kind == InternalOperationKind::Transfer;
             if (ownershipOperation && localFacts.ownership != OwnershipKind::Owned)
                 report("ownership operation targets a non-owned local", operation.function,
                        operation.block, operation.local);

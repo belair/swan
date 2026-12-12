@@ -23,6 +23,49 @@ void addOperation(Plan& plan, const mir::Function& function, mir::BlockId block,
         {function.name, block, index, local, kind, sourceIndex, edgeTarget});
 }
 
+std::unordered_map<mir::LocalId, std::size_t> countReachableUses(
+    const mir::Function& function,
+    const std::unordered_set<mir::BlockId>& reachable) {
+    std::unordered_map<mir::LocalId, std::size_t> uses;
+    auto count = [&](mir::LocalId local) {
+        if (local) ++uses[local];
+    };
+    for (const auto& block : function.blocks) {
+        if (!reachable.count(block.id)) continue;
+        for (const auto& statement : block.statements)
+            for (const auto operand : statement.operands) count(operand);
+        count(block.terminator.condition);
+        count(block.terminator.returnValue);
+        for (const auto argument : block.terminator.callArguments) count(argument);
+    }
+    return uses;
+}
+
+bool isFreshOwnedValue(const mir::LocalDecl& local) {
+    if (local.originOpcode == ir::Opcode::Binary)
+        return local.type.kind == ir::TypeKind::String;
+    return local.originOpcode == ir::Opcode::ArrayConstruct ||
+           local.originOpcode == ir::Opcode::EnumConstruct ||
+           local.originOpcode == ir::Opcode::TaskConstruct;
+}
+
+bool isTransferStore(const mir::Function& function,
+                     const mir::Statement& statement,
+                     const std::unordered_map<mir::LocalId, std::size_t>& uses,
+                     const FunctionFacts& facts) {
+    if (statement.sourceOpcode != ir::Opcode::Store ||
+        statement.operands.size() < 2) return false;
+    const auto* destination = function.local(statement.operands.front());
+    const auto* source = function.local(statement.operands.back());
+    const auto* sourceFacts = localFacts(const_cast<FunctionFacts&>(facts), statement.operands.back());
+    const auto use = uses.find(statement.operands.back());
+    return destination && destination->storageAddress && source &&
+           !source->storageAddress && !source->argument &&
+           isFreshOwnedValue(*source) && sourceFacts &&
+           sourceFacts->ownership == OwnershipKind::Owned &&
+           use != uses.end() && use->second == 1;
+}
+
 ir::Type typeByName(const mir::Module& module, const std::string& name) {
     auto declaration = std::find_if(module.types.begin(), module.types.end(),
         [&](const ir::TypeDeclaration& item) { return item.name == name; });
@@ -86,6 +129,7 @@ void InitializationPlanner::run(const mir::Module& module, Plan& plan) {
         if (!controlFlow.ok()) continue;
         const std::unordered_set<mir::BlockId> reachableBlocks(
             controlFlow.reachableBlocks.begin(), controlFlow.reachableBlocks.end());
+        const auto reachableUses = countReachableUses(function, reachableBlocks);
 
         for (auto argument : function.arguments) {
             auto* item = localFacts(facts, argument);
@@ -126,9 +170,17 @@ void InitializationPlanner::run(const mir::Module& module, Plan& plan) {
                      !statement.operands.empty())) {
                     const mir::LocalId storedValue = statement.operands.back();
                     auto* valueFacts = localFacts(facts, storedValue);
-                    if (valueFacts && valueFacts->ownership == OwnershipKind::Owned)
-                        addOperation(plan, function, block.id, i, storedValue,
-                                     InternalOperationKind::Retain, statement.sourceIndex);
+                    const bool transfer = isTransferStore(
+                        function, statement, reachableUses, facts);
+                    if (valueFacts && valueFacts->ownership == OwnershipKind::Owned) {
+                        if (transfer) {
+                            addOperation(plan, function, block.id, i, storedValue,
+                                         InternalOperationKind::Transfer, statement.sourceIndex);
+                        } else {
+                            addOperation(plan, function, block.id, i, storedValue,
+                                         InternalOperationKind::Retain, statement.sourceIndex);
+                        }
+                    }
                 }
 
                 // A Store replaces the value in a symbol-backed storage slot.
@@ -194,6 +246,7 @@ void DestructionPlanner::run(const mir::Module& module, Plan& plan) {
         if (!flow.ok()) continue;
         const std::unordered_set<mir::BlockId> reachableBlocks(
             flow.reachableBlocks.begin(), flow.reachableBlocks.end());
+        const auto reachableUses = countReachableUses(function, reachableBlocks);
         std::unordered_map<mir::BlockId, std::unordered_set<mir::LocalId>> liveIn;
         std::unordered_map<mir::BlockId, std::unordered_set<mir::LocalId>> liveOut;
         for (const auto& blockFacts : flow.blocks) {
@@ -334,7 +387,11 @@ void DestructionPlanner::run(const mir::Module& module, Plan& plan) {
                                        function.arguments.end()) {
                                 const bool movedIntoStorage =
                                     statement.sourceOpcode == ir::Opcode::EnumConstruct ||
-                                    statement.sourceOpcode == ir::Opcode::TaskConstruct;
+                                    statement.sourceOpcode == ir::Opcode::TaskConstruct ||
+                                    (statement.sourceOpcode == ir::Opcode::Store &&
+                                     !statement.operands.empty() &&
+                                     statement.operands.back() == operand &&
+                                     isTransferStore(function, statement, reachableUses, facts));
                                 if (!movedIntoStorage)
                                     addOperation(plan, function, block.id, index + 1,
                                                  operand, InternalOperationKind::Release,
@@ -596,6 +653,7 @@ LoweringResult Lowering::apply(const mir::Module& mirModule, const Plan& plan,
 
     for (const auto& operation : plan.operations) {
         if (operation.kind == InternalOperationKind::Initialize ||
+            operation.kind == InternalOperationKind::Transfer ||
             operation.kind == InternalOperationKind::StorageLive ||
             operation.kind == InternalOperationKind::StorageDead) continue;
 

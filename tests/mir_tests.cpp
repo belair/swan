@@ -696,6 +696,92 @@ int main() {
     assert(loweredPredecessor->terminator.second == 5);
     assert(ir::Verifier{}.verify(loweredJoinCleanupIR).empty());
 
+    // A fresh owned result whose only use is a direct local Store transfers
+    // its reference into the slot: no retain and no source-local release.
+    mir::Module transferModule;
+    mir::Function transferFunction;
+    transferFunction.name = "fresh_value_transfer";
+    transferFunction.returnType = {ir::TypeKind::Void, "void"};
+    transferFunction.nextLocal = 5;
+    mir::LocalDecl transferSlot;
+    transferSlot.id = 1;
+    transferSlot.name = "slot";
+    transferSlot.type = {ir::TypeKind::Pointer, "String*"};
+    transferSlot.storageAddress = true;
+    transferSlot.originOpcode = ir::Opcode::Allocate;
+    transferSlot.sourceValue = 1;
+    mir::LocalDecl transferValue;
+    transferValue.id = 2;
+    transferValue.name = "fresh";
+    transferValue.type = {ir::TypeKind::String, "String"};
+    transferValue.originOpcode = ir::Opcode::Binary;
+    transferValue.sourceValue = 2;
+    mir::LocalDecl transferLeft;
+    transferLeft.id = 3;
+    transferLeft.name = "left";
+    transferLeft.type = {ir::TypeKind::String, "String"};
+    transferLeft.originOpcode = ir::Opcode::Constant;
+    transferLeft.sourceValue = 3;
+    mir::LocalDecl transferRight = transferLeft;
+    transferRight.id = 4;
+    transferRight.name = "right";
+    transferRight.sourceValue = 4;
+    transferFunction.locals = {transferSlot, transferValue, transferLeft, transferRight};
+    mir::BasicBlock transferEntry;
+    transferEntry.id = 1;
+    transferEntry.name = "entry";
+    mir::Statement allocateSlot;
+    allocateSlot.kind = mir::StatementKind::Assign;
+    allocateSlot.destination = 1;
+    allocateSlot.sourceOpcode = ir::Opcode::Allocate;
+    allocateSlot.type = transferSlot.type;
+    allocateSlot.sourceIndex = 0;
+    transferEntry.statements.push_back(allocateSlot);
+    mir::Statement leftConstant;
+    leftConstant.kind = mir::StatementKind::Assign;
+    leftConstant.destination = 3;
+    leftConstant.sourceOpcode = ir::Opcode::Constant;
+    leftConstant.type = transferLeft.type;
+    leftConstant.sourceIndex = 1;
+    transferEntry.statements.push_back(leftConstant);
+    mir::Statement rightConstant = leftConstant;
+    rightConstant.destination = 4;
+    rightConstant.sourceIndex = 2;
+    transferEntry.statements.push_back(rightConstant);
+    mir::Statement concatenate;
+    concatenate.kind = mir::StatementKind::Assign;
+    concatenate.destination = 2;
+    concatenate.sourceOpcode = ir::Opcode::Binary;
+    concatenate.operands = {3, 4};
+    concatenate.type = transferValue.type;
+    concatenate.operation = "+";
+    concatenate.sourceIndex = 3;
+    transferEntry.statements.push_back(concatenate);
+    mir::Statement storeFresh;
+    storeFresh.kind = mir::StatementKind::Evaluate;
+    storeFresh.sourceOpcode = ir::Opcode::Store;
+    storeFresh.operands = {1, 2};
+    storeFresh.sourceIndex = 4;
+    transferEntry.statements.push_back(storeFresh);
+    transferEntry.terminator.kind = mir::TerminatorKind::Return;
+    transferFunction.blocks.push_back(transferEntry);
+    transferModule.functions.push_back(transferFunction);
+    const auto transferPlan = cmm::Pipeline::run(transferModule);
+    assert(transferPlan.ok());
+    assert(std::any_of(transferPlan.operations.begin(), transferPlan.operations.end(),
+        [](const cmm::InternalOperation& operation) {
+            return operation.function == "fresh_value_transfer" &&
+                   operation.local == 2 &&
+                   operation.kind == cmm::InternalOperationKind::Transfer;
+        }));
+    assert(std::none_of(transferPlan.operations.begin(), transferPlan.operations.end(),
+        [](const cmm::InternalOperation& operation) {
+            return operation.function == "fresh_value_transfer" &&
+                   operation.local == 2 &&
+                   (operation.kind == cmm::InternalOperationKind::Retain ||
+                    operation.kind == cmm::InternalOperationKind::Release);
+        }));
+
     // Returning a borrowed array parameter is rejected rather than silently
     // transferring a caller-owned reference.
     mir::Module escapingArrayModule;
