@@ -314,6 +314,62 @@ static void effectfulIdentityOperationsArePreserved() {
     assert(constantModule.functions[0].blocks[0].instructions.back().opcode == Opcode::Binary);
 }
 
+
+static void integerSignednessIsVerified() {
+    Module module;
+    Function function;
+    function.name = "signedness_phi";
+    function.returnType = {TypeKind::Int, "i64"};
+    BasicBlock entry;
+    entry.id = 1;
+    Instruction condition;
+    condition.opcode = Opcode::Parameter;
+    condition.result = 1;
+    condition.type = boolean();
+    Instruction signedValue;
+    signedValue.opcode = Opcode::Parameter;
+    signedValue.result = 2;
+    signedValue.type = {TypeKind::Int, "i64"};
+    Instruction unsignedValue;
+    unsignedValue.opcode = Opcode::Constant;
+    unsignedValue.result = 3;
+    unsignedValue.type = {TypeKind::Int, "u64"};
+    unsignedValue.literal = "7";
+    entry.instructions = {condition, signedValue, unsignedValue};
+    entry.terminator.kind = Terminator::Kind::Conditional;
+    entry.terminator.condition = 1;
+    entry.terminator.first = 2;
+    entry.terminator.second = 3;
+
+    BasicBlock left;
+    left.id = 2;
+    left.terminator.kind = Terminator::Kind::Branch;
+    left.terminator.first = 4;
+    BasicBlock right = left;
+    right.id = 3;
+    BasicBlock join;
+    join.id = 4;
+    Instruction phi;
+    phi.opcode = Opcode::Phi;
+    phi.result = 4;
+    phi.type = {TypeKind::Int, "i64"};
+    phi.operands = {2, 3};
+    phi.incomingBlocks = {2, 3};
+    join.instructions = {phi};
+    join.terminator.kind = Terminator::Kind::Return;
+    join.terminator.value = 4;
+    function.blocks = {entry, left, right, join};
+    module.functions = {function};
+
+    const auto verification = Verifier::verify(module);
+    assert(!verification.ok());
+    bool mismatchReported = false;
+    for (const auto& diagnostic : verification.diagnostics)
+        mismatchReported = mismatchReported ||
+            diagnostic.message.find("phi incoming value type") != std::string::npos;
+    assert(mismatchReported);
+}
+
 static void sideEffectsAndTraps() {
     Module dead; Function df; df.name = "dead"; BasicBlock db; db.id = 1;
     Instruction value; value.opcode = Opcode::Constant; value.result = 1; value.type = i64(); value.literal = "9";
@@ -1097,6 +1153,7 @@ int main() {
     sideEffectsAndTraps();
     effectfulIdentityOperationsArePreserved();
     malformedCfgAndReachability();
+    integerSignednessIsVerified();
     ssaOrderingAndDominance();
     phiValidation();
     phiSimplificationAfterBranchFolding();
