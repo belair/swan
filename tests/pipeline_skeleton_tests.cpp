@@ -108,6 +108,14 @@ int main() {
     assert(aggregateEscape.lifetimes[0].storageClass == cmm::source::StorageClass::Heap);
     assert(aggregateEscape.lifetimes[1].storageClass == cmm::source::StorageClass::Heap);
 
+    const auto heapFieldStore = cmm::source::Pipeline::run(
+        "fn save(self):\n"
+        "    let payload = 9\n"
+        "    self.value = payload\n");
+    assert(heapFieldStore.ok());
+    assert(heapFieldStore.lifetimes.size() == 1);
+    assert(heapFieldStore.lifetimes.front().escapes);
+    assert(heapFieldStore.lifetimes.front().storageClass == cmm::source::StorageClass::Heap);
 
     const auto incrementWrites = cmm::source::Pipeline::run(
         "fn main():\n"
