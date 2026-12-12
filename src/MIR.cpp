@@ -651,19 +651,156 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
             changed = false;
             ++result.statistics.passesExecuted;
 
-            // Forward constant propagation within each block. Constants are
-            // invalidated by every non-constant write to the same local.
-            for (auto& block : function.blocks) {
+            // Forward constant propagation across the CFG. The lattice is
+            // Unknown (not yet reached), Constant(value), or Overdefined.
+            // Joins retain a constant only when every reachable predecessor
+            // agrees; writes and call destinations kill stale facts.
+            const auto controlFlow = DataflowAnalysis::run(function);
+            if (!controlFlow.ok()) {
+                result.diagnostics.insert(result.diagnostics.end(),
+                    controlFlow.diagnostics.begin(), controlFlow.diagnostics.end());
+                break;
+            }
+            struct ConstantFact {
+                unsigned char state{0}; // 0 = Unknown, 1 = Constant, 2 = Overdefined
+                ConstantValue value{};
+            };
+            const std::size_t localCount = function.locals.size();
+            const std::size_t blockCount = function.blocks.size();
+            std::unordered_map<BlockId, std::size_t> blockIndices;
+            blockIndices.reserve(blockCount);
+            for (std::size_t index = 0; index < blockCount; ++index)
+                blockIndices.emplace(function.blocks[index].id, index);
+            std::unordered_set<BlockId> reachable(
+                controlFlow.reachableBlocks.begin(), controlFlow.reachableBlocks.end());
+            std::vector<std::vector<std::size_t>> predecessors(blockCount);
+            for (std::size_t index = 0; index < blockCount; ++index) {
+                const auto& block = function.blocks[index];
+                for (BlockId target : successors(block)) {
+                    const auto found = blockIndices.find(target);
+                    if (found != blockIndices.end() && reachable.count(target))
+                        predecessors[found->second].push_back(index);
+                }
+            }
+
+            std::vector<std::vector<ConstantFact>> incoming(
+                blockCount, std::vector<ConstantFact>(localCount + 1));
+            std::vector<std::vector<ConstantFact>> outgoing(
+                blockCount, std::vector<ConstantFact>(localCount + 1));
+            const auto sameFact = [](const ConstantFact& left, const ConstantFact& right) {
+                if (left.state != right.state) return false;
+                if (left.state != 1) return true;
+                return left.value.type.kind == right.value.type.kind &&
+                       left.value.literal == right.value.literal;
+            };
+            const auto joinFact = [&](const ConstantFact& left, const ConstantFact& right) {
+                if (left.state == 0) return right;
+                if (right.state == 0) return left;
+                if (left.state == 1 && right.state == 1 &&
+                    left.value.type.kind == right.value.type.kind &&
+                    left.value.literal == right.value.literal) return left;
+                ConstantFact overdefined;
+                overdefined.state = 2;
+                return overdefined;
+            };
+            const std::size_t entryIndex = blockIndices.at(function.blocks.front().id);
+            for (std::size_t local = 1; local <= localCount; ++local)
+                incoming[entryIndex][local].state = 2;
+
+            auto transferConstants = [&](const BasicBlock& block,
+                                         std::vector<ConstantFact> state) {
                 std::unordered_map<LocalId, ConstantValue> constants;
+                for (std::size_t local = 1; local <= localCount; ++local)
+                    if (state[local].state == 1)
+                        constants.emplace(static_cast<LocalId>(local), state[local].value);
+                for (const auto& statement : block.statements) {
+                    if (statement.kind == StatementKind::Assign && statement.destination) {
+                        std::string folded;
+                        if (statement.sourceOpcode == ir::Opcode::Constant) {
+                            state[statement.destination] = {1, {statement.type, statement.operation}};
+                            constants[statement.destination] = {statement.type, statement.operation};
+                        } else if (foldStatement(statement, constants, folded)) {
+                            state[statement.destination] = {1, {statement.type, folded}};
+                            constants[statement.destination] = {statement.type, std::move(folded)};
+                        } else {
+                            state[statement.destination].state = 2;
+                            constants.erase(statement.destination);
+                        }
+                    } else if ((statement.kind == StatementKind::StorageLive ||
+                                statement.kind == StatementKind::StorageDead ||
+                                statement.kind == StatementKind::Deinit) &&
+                               statement.destination) {
+                        state[statement.destination].state = 2;
+                        constants.erase(statement.destination);
+                    }
+                }
+                if (block.terminator.callDestination) {
+                    state[block.terminator.callDestination].state = 2;
+                }
+                return state;
+            };
+
+            bool factsChanged = true;
+            while (factsChanged) {
+                factsChanged = false;
+                for (std::size_t index = 0; index < blockCount; ++index) {
+                    const auto& block = function.blocks[index];
+                    if (!reachable.count(block.id)) continue;
+                    std::vector<ConstantFact> nextIn(localCount + 1);
+                    if (index == entryIndex) {
+                        for (std::size_t local = 1; local <= localCount; ++local)
+                            nextIn[local].state = 2;
+                    } else if (!predecessors[index].empty()) {
+                        nextIn = outgoing[predecessors[index].front()];
+                        for (std::size_t pred = 1; pred < predecessors[index].size(); ++pred) {
+                            const auto& predecessorState =
+                                outgoing[predecessors[index][pred]];
+                            for (std::size_t local = 1; local <= localCount; ++local)
+                                nextIn[local] = joinFact(nextIn[local], predecessorState[local]);
+                        }
+                    }
+                    auto nextOut = transferConstants(block, nextIn);
+                    bool blockChanged = false;
+                    for (std::size_t local = 1; local <= localCount; ++local) {
+                        if (!sameFact(nextIn[local], incoming[index][local]) ||
+                            !sameFact(nextOut[local], outgoing[index][local])) {
+                            blockChanged = true;
+                            break;
+                        }
+                    }
+                    if (blockChanged) {
+                        incoming[index] = std::move(nextIn);
+                        outgoing[index] = std::move(nextOut);
+                        factsChanged = true;
+                    }
+                }
+            }
+
+            for (std::size_t index = 0; index < blockCount; ++index) {
+                auto& block = function.blocks[index];
+                if (!reachable.count(block.id)) continue;
+                std::unordered_map<LocalId, ConstantValue> constants;
+                std::unordered_set<LocalId> incomingConstants;
+                for (std::size_t local = 1; local <= localCount; ++local) {
+                    if (incoming[index][local].state != 1) continue;
+                    const auto id = static_cast<LocalId>(local);
+                    constants.emplace(id, incoming[index][local].value);
+                    incomingConstants.insert(id);
+                }
                 for (auto& statement : block.statements) {
                     std::string folded;
                     if (foldStatement(statement, constants, folded)) {
+                        const bool usesIncomingConstant = std::any_of(
+                            statement.operands.begin(), statement.operands.end(),
+                            [&](LocalId operand) { return incomingConstants.count(operand) != 0; });
                         statement.sourceOpcode = ir::Opcode::Constant;
                         statement.operation = std::move(folded);
                         statement.operands.clear();
                         statement.sideEffect = false;
                         statement.mayTrap = false;
                         ++result.statistics.constantsFolded;
+                        if (usesIncomingConstant)
+                            ++result.statistics.crossBlockConstantsFolded;
                         changed = true;
                     }
                     if (statement.kind != StatementKind::Assign || !statement.destination)
