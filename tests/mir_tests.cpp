@@ -1050,6 +1050,39 @@ int main() {
             return diagnostic.message.find("borrowed value escapes") != std::string::npos;
         }));
 
+    // Unreachable return paths must not turn an otherwise local owner into
+    // an escaping value (and must not force heap storage or a false borrow error).
+    mir::Module unreachableEscapeModule;
+    mir::Function unreachableEscapeFunction;
+    unreachableEscapeFunction.name = "unreachable_escape";
+    unreachableEscapeFunction.returnType = {ir::TypeKind::Void, "void"};
+    mir::LocalDecl unreachableOwned;
+    unreachableOwned.id = 1;
+    unreachableOwned.name = "local_string";
+    unreachableOwned.type = {ir::TypeKind::String, "String"};
+    unreachableOwned.originOpcode = ir::Opcode::Constant;
+    unreachableEscapeFunction.locals.push_back(unreachableOwned);
+    unreachableEscapeFunction.nextLocal = 2;
+    mir::BasicBlock reachableExit;
+    reachableExit.id = 1;
+    reachableExit.name = "entry";
+    reachableExit.terminator.kind = mir::TerminatorKind::Unreachable;
+    mir::BasicBlock deadReturn;
+    deadReturn.id = 2;
+    deadReturn.name = "dead_return";
+    deadReturn.terminator.kind = mir::TerminatorKind::Return;
+    deadReturn.terminator.returnValue = 1;
+    unreachableEscapeFunction.blocks = {reachableExit, deadReturn};
+    unreachableEscapeModule.functions.push_back(unreachableEscapeFunction);
+    cmm::AnalysisResult unreachableEscapeFacts;
+    cmm::OwnershipAnalysis::run(unreachableEscapeModule, unreachableEscapeFacts);
+    cmm::EscapeAnalysis::run(unreachableEscapeModule, unreachableEscapeFacts);
+    cmm::BorrowAnalysis::run(unreachableEscapeModule, unreachableEscapeFacts);
+    assert(unreachableEscapeFacts.functions.size() == 1);
+    assert(unreachableEscapeFacts.functions.front().locals.front().escape ==
+           cmm::EscapeKind::None);
+    assert(!unreachableEscapeFacts.functions.front().locals.front().borrowedEscape);
+
     auto malformed = built.module;
     malformed.functions.front().blocks.front().terminator.target = 999;
     malformed.functions.front().blocks.front().terminator.kind = mir::TerminatorKind::Goto;
