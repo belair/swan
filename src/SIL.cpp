@@ -399,6 +399,85 @@ DemandAnalysis::Result DemandAnalysis::run(const Function&f){
  while(!todo.empty()){auto v=todo.back();todo.pop_back();if(!live.insert(v).second)continue;auto it=defs.find(v);if(it!=defs.end())for(auto x:it->second->operands)todo.push_back(x);}
  r.demandedValues.assign(live.begin(),live.end());r.reachableBlocks.assign(reach.begin(),reach.end());std::sort(r.demandedValues.begin(),r.demandedValues.end());std::sort(r.reachableBlocks.begin(),r.reachableBlocks.end());return r;
 }
+namespace {
+bool eliminateCommonExpressions(Function& function, OptimizationStatistics& statistics) {
+ if (function.blocks.empty()) return false;
+ std::unordered_map<ValueId, ValueId> replacements;
+ const auto resolve = [&](ValueId value) {
+  std::size_t remaining = replacements.size() + 1;
+  while (value && remaining--) {
+   const auto found = replacements.find(value);
+   if (found == replacements.end() || found->second == value) break;
+   value = found->second;
+  }
+  return value;
+ };
+ bool changed = false;
+ for (auto& block : function.blocks) {
+  std::unordered_map<std::string, ValueId> expressions;
+  std::vector<Instruction> retained;
+  retained.reserve(block.instructions.size());
+  for (auto instruction : block.instructions) {
+   for (auto& operand : instruction.operands) operand = resolve(operand);
+   const bool eligible = instruction.result && !instruction.sideEffect &&
+       !instruction.mayTrap &&
+       (instruction.opcode == Opcode::Constant ||
+        instruction.opcode == Opcode::Unary ||
+        instruction.opcode == Opcode::Binary ||
+        instruction.opcode == Opcode::Cast ||
+        instruction.opcode == Opcode::FunctionReference);
+   if (!eligible) {
+    retained.push_back(std::move(instruction));
+    continue;
+   }
+   std::string key;
+   key += std::to_string(static_cast<unsigned>(instruction.opcode));
+   key.push_back('|');
+   key += std::to_string(static_cast<unsigned>(instruction.type.kind));
+   key.push_back(':');
+   key += std::to_string(instruction.type.name.size());
+   key.push_back(':');
+   key += instruction.type.name;
+   key.push_back('|');
+   key += std::to_string(instruction.operation.size());
+   key.push_back(':');
+   key += instruction.operation;
+   key.push_back('|');
+   key += std::to_string(instruction.literal.size());
+   key.push_back(':');
+   key += instruction.literal;
+   key.push_back('|');
+   key += std::to_string(instruction.symbol);
+   key.push_back('|');
+   for (ValueId operand : instruction.operands) {
+    key += std::to_string(operand);
+    key.push_back(',');
+   }
+   const auto found = expressions.find(key);
+   if (found != expressions.end()) {
+    replacements.emplace(instruction.result, resolve(found->second));
+    ++statistics.commonExpressionsEliminated;
+    changed = true;
+   } else {
+    expressions.emplace(std::move(key), instruction.result);
+    retained.push_back(std::move(instruction));
+   }
+  }
+  if (retained.size() != block.instructions.size())
+   block.instructions = std::move(retained);
+ }
+ if (changed) {
+  for (auto& block : function.blocks) {
+   for (auto& instruction : block.instructions)
+    for (auto& operand : instruction.operands) operand = resolve(operand);
+   block.terminator.condition = resolve(block.terminator.condition);
+   block.terminator.value = resolve(block.terminator.value);
+  }
+ }
+ return changed;
+}
+} // namespace
+
 OptimizationResult Optimizer::run(Module&m,bool verifyInput){
  OptimizationResult r;auto initial=Verifier::verify(m);if(verifyInput&&!initial.ok()){r.diagnostics=std::move(initial.diagnostics);return r;}
  for(auto&f:m.functions){if(f.blocks.empty())continue;++r.statistics.passesExecuted;
@@ -408,6 +487,7 @@ OptimizationResult Optimizer::run(Module&m,bool verifyInput){
  bool changed=true;while(changed){changed=false;Defs defs;for(const auto&b:f.blocks)for(const auto&i:b.instructions)if(i.result)defs[i.result]=&i;
  for(auto&b:f.blocks)for(auto&i:b.instructions){std::string lit;if(fold(i,defs,lit)){i.opcode=Opcode::Constant;i.literal=std::move(lit);i.operation.clear();i.operands.clear();++r.statistics.constantsFolded;changed=true;}}
  if(simplifyIntegerIdentities(f,r.statistics))changed=true;
+ if(eliminateCommonExpressions(f,r.statistics))changed=true;
  defs.clear();for(const auto&b:f.blocks)for(const auto&i:b.instructions)if(i.result)defs[i.result]=&i;
  for(auto&b:f.blocks)if(b.terminator.kind==Terminator::Kind::Conditional){auto it=defs.find(b.terminator.condition);if(it!=defs.end()&&it->second->opcode==Opcode::Constant){auto&s=it->second->literal;if(s=="true"||s=="false"||s=="1"||s=="0"){bool yes=s=="true"||s=="1";b.terminator.first=yes?b.terminator.first:b.terminator.second;b.terminator.second=0;b.terminator.condition=0;b.terminator.kind=Terminator::Kind::Branch;++r.statistics.branchesFolded;changed=true;}}}
  auto d=DemandAnalysis::run(f);std::unordered_set<ValueId> live(d.demandedValues.begin(),d.demandedValues.end());
