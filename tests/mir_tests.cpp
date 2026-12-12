@@ -690,6 +690,28 @@ int main() {
                    operation.local == 2;
         }));
 
+    for (const ir::Opcode invalidatingOpcode : {
+             ir::Opcode::TaskGet, ir::Opcode::IteratorBegin,
+             ir::Opcode::IteratorHasNext, ir::Opcode::IteratorNext}) {
+        mir::Module invalidatingModule = callInvalidationModule;
+        auto& invalidatingFunction = invalidatingModule.functions.front();
+        invalidatingFunction.name = "storage_protocol_invalidation_" +
+            std::to_string(static_cast<int>(invalidatingOpcode));
+        invalidatingFunction.blocks.front().statements[1].sourceOpcode =
+            invalidatingOpcode;
+        cmm::Plan invalidatingPlan;
+        cmm::FunctionFacts invalidatingFacts = callInvalidationFacts;
+        invalidatingFacts.name = invalidatingFunction.name;
+        invalidatingPlan.analysis.functions.push_back(invalidatingFacts);
+        cmm::InitializationPlanner::run(invalidatingModule, invalidatingPlan);
+        assert(std::none_of(invalidatingPlan.operations.begin(),
+            invalidatingPlan.operations.end(),
+            [](const cmm::InternalOperation& operation) {
+                return operation.kind == cmm::InternalOperationKind::ReleaseReplacedValue &&
+                       operation.local == 2;
+            }));
+    }
+
     // Repeated writes to the same aggregate member or provably identical
     // indexed place release the previous owned element after retaining the new one.
     mir::Module projectedReplacementModule;
