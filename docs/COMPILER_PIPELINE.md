@@ -113,7 +113,7 @@ production-complete.
 | `src/SourceManagerAndModuleResolver.cpp` | Finished (S) | Source identity and dependency resolution are implemented and tested. |
 | `src/HIR.cpp` | In progress | AST-to-HIR lowering, structural verification, and three tested passes (group-expression elimination, checked signed-64-bit integer folding for unary negation and +, -, *, /, and % (with overload, overflow, and divide-by-zero guards), and constant-boolean branch elimination) execute in the compiler; the 20-pass target manager is not complete. |
 | `src/SemanticAnalyzer.cpp` | Finished (S) | Production semantic analysis; see the limitations below. |
-| `src/THIR.cpp`, `src/THIROptimizer.cpp` | In progress | Typed HIR representation/verification plus five checked typed constant-analysis passes; 25-pass target manager and consumers of typed constant facts are not complete. |
+| `src/THIR.cpp`, `src/THIROptimizer.cpp` | In progress | Typed HIR representation/verification, five checked typed constant passes consumed before IR generation, and THIR generic-instantiation collection/validation; 25-pass target manager and THIR-native body specialization remain incomplete. |
 | `src/Monomorphization.cpp` | Finished (S) | Generic specialization currently consumes the legacy IR representation. |
 | `src/IR.cpp`, `src/Optimizer.cpp` | In progress | Production IR generation; five conservative optimizer passes (checked integer constant folding, safe integer identity simplification, constant-boolean branch folding, unreachable-block elimination, dead pure-instruction elimination) execute per function. The 55-pass target manager is not complete. |
 | `src/SIL.cpp` | Finished (S) | Substantial SIL generation, verification, and optimization; generation still depends on legacy IR input. |
@@ -224,3 +224,16 @@ the decision in the CMM operation plan. These decisions are planning metadata
 only: source rewriting, frame layout, allocation/lifetime cleanup lowering,
 and sound branch-sensitive liveness are still required before these choices
 can drive code generation.
+
+
+### THIR generic-instantiation planning
+
+THIR lowering now preserves the semantic model's per-call generic substitutions
+on typed call nodes. Before IR generation, the THIR monomorphization planner
+collects generic function symbols, validates call-site type arguments against
+the declaration's generic parameters, and deduplicates specialization keys.
+This makes generic-instantiation discovery a typed-stage operation and reports
+unresolved/mismatched instantiations before backend lowering. The existing
+specializer still clones function bodies and remaps symbols in legacy IR after
+IR generation; the planner does not claim that body specialization has already
+moved to THIR.
