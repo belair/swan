@@ -758,7 +758,7 @@ let value = "ok"
     assert(typedConstants.ok());
     const auto typedOptimization = thir::Optimizer::run(typedConstants.module);
     assert(typedOptimization.ok());
-    assert(typedOptimization.statistics.passesExecuted == 14);
+    assert(typedOptimization.statistics.passesExecuted == 16);
     assert(typedOptimization.statistics.integerConstantsDiscovered == 2);
     assert(typedOptimization.statistics.binaryExpressionsFolded == 1);
     bool typedAnswerFolded = false;
@@ -950,7 +950,7 @@ let value = "ok"
     auto integerIdentityOptimization = thir::Optimizer::run(integerIdentityTHIR.module);
     assert(integerIdentityOptimization.ok());
     assert(integerIdentityOptimization.statistics.identityRewrites == 1);
-    assert(integerIdentityOptimization.statistics.passesExecuted == 14);
+    assert(integerIdentityOptimization.statistics.passesExecuted == 16);
     assert(thir::Optimizer::applyToAST(
         integerIdentityProgram, integerIdentityTHIR.module).empty());
     assert(integerIdentityProgram.statements[1]->expression->kind ==
@@ -1013,7 +1013,7 @@ let value = "ok"
     auto booleanNegationOptimization = thir::Optimizer::run(booleanNegationTHIR.module);
     assert(booleanNegationOptimization.ok());
     assert(booleanNegationOptimization.statistics.unaryExpressionsFolded == 1);
-    assert(booleanNegationOptimization.statistics.passesExecuted == 14);
+    assert(booleanNegationOptimization.statistics.passesExecuted == 16);
     assert(thir::Optimizer::applyToAST(
         booleanNegationProgram, booleanNegationTHIR.module).empty());
     assert(booleanNegationProgram.statements.front()->expression->kind ==
@@ -1054,13 +1054,85 @@ let value = "ok"
         doubleNegationTHIR.module);
     assert(doubleNegationOptimization.ok());
     assert(doubleNegationOptimization.statistics.identityRewrites == 1);
-    assert(doubleNegationOptimization.statistics.passesExecuted == 14);
+    assert(doubleNegationOptimization.statistics.passesExecuted == 16);
     assert(thir::Optimizer::applyToAST(
         doubleBooleanNegationProgram, doubleNegationTHIR.module).empty());
     assert(doubleBooleanNegationProgram.statements[1]->expression->kind ==
            ast::Expr::Kind::Identifier);
     assert(doubleBooleanNegationProgram.statements[1]->expression->value ==
            "doubleNegationInput");
+
+
+    ast::Program shortCircuitProgram;
+    auto shortCircuitFlag = std::make_unique<ast::Stmt>();
+    shortCircuitFlag->kind = ast::Stmt::Kind::Variable;
+    shortCircuitFlag->bindingKind = ast::Stmt::BindingKind::Var;
+    shortCircuitFlag->name = "shortCircuitFlag";
+    shortCircuitFlag->expression = std::make_unique<ast::Expr>();
+    shortCircuitFlag->expression->kind = ast::Expr::Kind::Boolean;
+    shortCircuitFlag->expression->value = "true";
+    shortCircuitProgram.statements.push_back(std::move(shortCircuitFlag));
+    auto shortCircuitResult = std::make_unique<ast::Stmt>();
+    shortCircuitResult->kind = ast::Stmt::Kind::Variable;
+    shortCircuitResult->name = "shortCircuitResult";
+    shortCircuitResult->expression = std::make_unique<ast::Expr>();
+    shortCircuitResult->expression->kind = ast::Expr::Kind::Binary;
+    shortCircuitResult->expression->value = "&&";
+    shortCircuitResult->expression->left = std::make_unique<ast::Expr>();
+    shortCircuitResult->expression->left->kind = ast::Expr::Kind::Boolean;
+    shortCircuitResult->expression->left->value = "false";
+    shortCircuitResult->expression->right = std::make_unique<ast::Expr>();
+    shortCircuitResult->expression->right->kind = ast::Expr::Kind::Identifier;
+    shortCircuitResult->expression->right->value = "shortCircuitFlag";
+    shortCircuitProgram.statements.push_back(std::move(shortCircuitResult));
+    auto shortCircuitSemantics = semanticAnalyzer.analyze(shortCircuitProgram);
+    assert(shortCircuitSemantics.ok());
+    auto shortCircuitTHIR = thir::Lowering::run(
+        shortCircuitProgram, shortCircuitSemantics.model);
+    assert(shortCircuitTHIR.ok());
+    auto shortCircuitOptimization = thir::Optimizer::run(shortCircuitTHIR.module);
+    assert(shortCircuitOptimization.ok());
+    assert(shortCircuitOptimization.statistics.binaryExpressionsFolded == 1);
+    assert(shortCircuitOptimization.statistics.passesExecuted == 16);
+    assert(thir::Optimizer::applyToAST(
+        shortCircuitProgram, shortCircuitTHIR.module).empty());
+    assert(shortCircuitProgram.statements[1]->expression->kind ==
+           ast::Expr::Kind::Boolean);
+    assert(shortCircuitProgram.statements[1]->expression->value == "false");
+
+    ast::Program unaryPlusProgram;
+    auto unaryPlusInput = std::make_unique<ast::Stmt>();
+    unaryPlusInput->kind = ast::Stmt::Kind::Variable;
+    unaryPlusInput->bindingKind = ast::Stmt::BindingKind::Var;
+    unaryPlusInput->name = "unaryPlusInput";
+    unaryPlusInput->expression = std::make_unique<ast::Expr>();
+    unaryPlusInput->expression->kind = ast::Expr::Kind::Integer;
+    unaryPlusInput->expression->value = "9";
+    unaryPlusProgram.statements.push_back(std::move(unaryPlusInput));
+    auto unaryPlusResult = std::make_unique<ast::Stmt>();
+    unaryPlusResult->kind = ast::Stmt::Kind::Variable;
+    unaryPlusResult->name = "unaryPlusResult";
+    unaryPlusResult->expression = std::make_unique<ast::Expr>();
+    unaryPlusResult->expression->kind = ast::Expr::Kind::Unary;
+    unaryPlusResult->expression->value = "+";
+    unaryPlusResult->expression->left = std::make_unique<ast::Expr>();
+    unaryPlusResult->expression->left->kind = ast::Expr::Kind::Identifier;
+    unaryPlusResult->expression->left->value = "unaryPlusInput";
+    unaryPlusProgram.statements.push_back(std::move(unaryPlusResult));
+    auto unaryPlusSemantics = semanticAnalyzer.analyze(unaryPlusProgram);
+    assert(unaryPlusSemantics.ok());
+    auto unaryPlusTHIR = thir::Lowering::run(
+        unaryPlusProgram, unaryPlusSemantics.model);
+    assert(unaryPlusTHIR.ok());
+    auto unaryPlusOptimization = thir::Optimizer::run(unaryPlusTHIR.module);
+    assert(unaryPlusOptimization.ok());
+    assert(unaryPlusOptimization.statistics.identityRewrites == 1);
+    assert(unaryPlusOptimization.statistics.passesExecuted == 16);
+    assert(thir::Optimizer::applyToAST(
+        unaryPlusProgram, unaryPlusTHIR.module).empty());
+    assert(unaryPlusProgram.statements[1]->expression->kind ==
+           ast::Expr::Kind::Identifier);
+    assert(unaryPlusProgram.statements[1]->expression->value == "unaryPlusInput");
 
     ast::Program floatingFoldProgram;
     auto floatingFoldResult = std::make_unique<ast::Stmt>();
@@ -1085,7 +1157,7 @@ let value = "ok"
     assert(floatingFoldOptimization.ok());
     assert(floatingFoldOptimization.statistics.floatingConstantsDiscovered == 2);
     assert(floatingFoldOptimization.statistics.floatingExpressionsFolded == 1);
-    assert(floatingFoldOptimization.statistics.passesExecuted == 14);
+    assert(floatingFoldOptimization.statistics.passesExecuted == 16);
     assert(thir::Optimizer::applyToAST(
         floatingFoldProgram, floatingFoldTHIR.module).empty());
     assert(floatingFoldProgram.statements.front()->expression->kind ==
@@ -1153,7 +1225,7 @@ let value = "ok"
         floatingIdentityTHIR.module);
     assert(floatingIdentityOptimization.ok());
     assert(floatingIdentityOptimization.statistics.identityRewrites == 1);
-    assert(floatingIdentityOptimization.statistics.passesExecuted == 14);
+    assert(floatingIdentityOptimization.statistics.passesExecuted == 16);
     assert(thir::Optimizer::applyToAST(
         floatingIdentityProgram, floatingIdentityTHIR.module).empty());
     assert(floatingIdentityProgram.statements[1]->expression->kind ==
@@ -1184,7 +1256,7 @@ let value = "ok"
     auto constantLoopOptimization = thir::Optimizer::run(constantLoopTHIR.module);
     assert(constantLoopOptimization.ok());
     assert(constantLoopOptimization.statistics.constantLoopsEliminated == 1);
-    assert(constantLoopOptimization.statistics.passesExecuted == 14);
+    assert(constantLoopOptimization.statistics.passesExecuted == 16);
     assert(thir::Optimizer::applyToAST(
         constantLoopProgram, constantLoopTHIR.module).empty());
     assert(constantLoopProgram.statements.front()->kind == ast::Stmt::Kind::Block);
