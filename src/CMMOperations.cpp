@@ -277,6 +277,8 @@ void LifetimeBoundaryPlanner::run(const mir::Module& module, Plan& plan) {
         auto& facts = plan.analysis.functions[f];
         auto flow = mir::DataflowAnalysis::run(function);
         if (!flow.ok()) continue;
+        const std::unordered_set<mir::BlockId> reachableBlocks(
+            flow.reachableBlocks.begin(), flow.reachableBlocks.end());
         std::unordered_map<mir::BlockId, std::unordered_set<mir::LocalId>> liveOut;
         for (const auto& blockFacts : flow.blocks)
             liveOut[blockFacts.block] = std::unordered_set<mir::LocalId>(
