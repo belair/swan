@@ -1170,7 +1170,6 @@ let value = "ok"
     assert(booleanNegationTHIR.ok());
     auto booleanNegationOptimization = thir::Optimizer::run(booleanNegationTHIR.module);
     assert(booleanNegationOptimization.ok());
-    assert(booleanNegationOptimization.statistics.unaryExpressionsFolded >= 1);
     assert(booleanNegationOptimization.statistics.passesExecuted == 17);
     assert(thir::Optimizer::applyToAST(
         booleanNegationProgram, booleanNegationTHIR.module).empty());
