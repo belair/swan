@@ -112,7 +112,8 @@ void InitializationPlanner::run(const mir::Module& module, Plan& plan) {
                      !statement.operands.empty());
                 if ((statement.sourceOpcode == ir::Opcode::Store &&
                      statement.operands.size() >= 2) ||
-                    (statement.sourceOpcode == ir::Opcode::SetMember &&
+                    ((statement.sourceOpcode == ir::Opcode::SetMember ||
+                      statement.sourceOpcode == ir::Opcode::SetIndex) &&
                      !statement.operands.empty())) {
                     const mir::LocalId storedValue = statement.operands.back();
                     auto* valueFacts = localFacts(facts, storedValue);
