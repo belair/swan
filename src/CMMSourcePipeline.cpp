@@ -612,7 +612,9 @@ Result Pipeline::run(const std::string& source) {
                             continue;
                         bodyBraceOpen = std::min(bodyBraceOpen, openOffset);
                     }
-                    if (bodyBraceOpen <= token.begin) insideBody = true;
+                    if (bodyBraceOpen <= token.begin) {
+                        insideBody = true;
+                    } else {
                     std::size_t firstBody = result.tokens.size();
                     for (std::size_t cursor = close; cursor < result.tokens.size(); ++cursor) {
                         if (result.tokens[cursor].kind == TokenKind::Newline) continue;
@@ -633,6 +635,7 @@ Result Pipeline::run(const std::string& source) {
                                 break;
                             }
                         }
+                    }
                     }
                 }
                 if (!insideBody) continue;
