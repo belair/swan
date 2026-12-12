@@ -296,6 +296,18 @@ int main() {
     addZero.operands = {1, 2};
     addZero.text = "+";
     identityEntry.instructions.push_back(addZero);
+    Instruction reflexiveIntegerComparison;
+    reflexiveIntegerComparison.opcode = Opcode::Binary;
+    reflexiveIntegerComparison.result = 4;
+    reflexiveIntegerComparison.type = {TypeKind::Bool, "bool"};
+    reflexiveIntegerComparison.operands = {1, 1};
+    reflexiveIntegerComparison.text = "==";
+    identityEntry.instructions.push_back(reflexiveIntegerComparison);
+    Instruction observeComparison;
+    observeComparison.opcode = Opcode::Call;
+    observeComparison.operands = {4};
+    observeComparison.sideEffect = true;
+    identityEntry.instructions.push_back(observeComparison);
     identityEntry.terminator.kind = Terminator::Kind::Return;
     identityEntry.terminator.value = 3;
     identityFunction.blocks.push_back(identityEntry);
@@ -304,10 +316,16 @@ int main() {
     const OptimizationResult identityResult =
         optimizer.optimize(identityModule, OptimizationLevel::Basic);
     assert(identityResult.ok());
-    assert(identityResult.statistics.integerIdentitiesSimplified == 1);
+    assert(identityResult.statistics.integerIdentitiesSimplified == 2);
     const auto& identityInstructions =
         identityModule.functions.front().blocks.front().instructions;
-    assert(identityInstructions.empty());
+    assert(identityInstructions.size() == 2);
+    assert(identityInstructions[0].opcode == Opcode::Constant);
+    assert(identityInstructions[0].result == 4);
+    assert(identityInstructions[0].type.kind == TypeKind::Bool);
+    assert(identityInstructions[0].text == "true");
+    assert(identityInstructions[1].opcode == Opcode::Call);
+    assert(identityInstructions[1].operands == std::vector<ValueId>{4});
     assert(identityModule.functions.front().blocks.front().terminator.value == 1);
 
     // Boolean identities preserve the already-evaluated SSA operands,
