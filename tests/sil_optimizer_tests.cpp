@@ -144,38 +144,40 @@ static void commonSubexpressionElimination() {
     function.returnType = i64();
     BasicBlock entry;
     entry.id = 1;
+    Instruction parameter;
+    parameter.opcode = Opcode::Parameter;
+    parameter.result = 1;
+    parameter.type = i64();
     Instruction firstConstant;
     firstConstant.opcode = Opcode::Constant;
-    firstConstant.result = 1;
+    firstConstant.result = 2;
     firstConstant.type = i64();
     firstConstant.literal = "9";
     Instruction duplicateConstant = firstConstant;
-    duplicateConstant.result = 2;
+    duplicateConstant.result = 3;
     Instruction firstAdd;
     firstAdd.opcode = Opcode::Binary;
-    firstAdd.result = 3;
+    firstAdd.result = 4;
     firstAdd.type = i64();
     firstAdd.operation = "+";
-    firstAdd.operands = {1, 1};
+    firstAdd.operands = {1, 2};
     Instruction duplicateAdd = firstAdd;
-    duplicateAdd.result = 4;
-    duplicateAdd.operands = {2, 2};
-    entry.instructions = {firstConstant, duplicateConstant, firstAdd, duplicateAdd};
-    entry.terminator.kind = Terminator::Kind::Branch;
-    entry.terminator.first = 2;
-    BasicBlock exit;
-    exit.id = 2;
-    exit.terminator.kind = Terminator::Kind::Return;
-    exit.terminator.value = 4;
-    function.blocks = {entry, exit};
+    duplicateAdd.result = 5;
+    duplicateAdd.operands = {1, 3};
+    entry.instructions = {parameter, firstConstant, duplicateConstant,
+                          firstAdd, duplicateAdd};
+    entry.terminator.kind = Terminator::Kind::Return;
+    entry.terminator.value = 5;
+    function.blocks = {entry};
     module.functions.push_back(function);
 
     const auto result = Optimizer::run(module);
     assert(result.ok());
     assert(result.statistics.commonExpressionsEliminated == 2);
-    assert(module.functions[0].blocks[0].instructions.size() == 2);
-    assert(module.functions[0].blocks[1].terminator.value == 3);
+    assert(module.functions[0].blocks[0].instructions.size() == 3);
+    assert(module.functions[0].blocks[0].terminator.value == 4);
 }
+
 
 static void branchAndTypeOptimization() {
     Module branch; Function f; f.name = "branch";
