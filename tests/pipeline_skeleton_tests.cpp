@@ -108,6 +108,19 @@ int main() {
     assert(aggregateEscape.lifetimes[0].storageClass == cmm::source::StorageClass::Heap);
     assert(aggregateEscape.lifetimes[1].storageClass == cmm::source::StorageClass::Heap);
 
+
+    const auto incrementWrites = cmm::source::Pipeline::run(
+        "fn main():\n"
+        "    var counter = 0\n"
+        "    counter++\n"
+        "    ++counter\n"
+        "    counter--\n"
+        "    --counter\n");
+    assert(incrementWrites.ok());
+    assert(incrementWrites.lifetimes.size() == 1);
+    assert(incrementWrites.lifetimes.front().writeCount == 4);
+    assert(incrementWrites.lifetimes.front().useCount == 0);
+
     const std::string bracedScopeSource =
         "fn main() {\n"
         "    let scoped = 1\n"
