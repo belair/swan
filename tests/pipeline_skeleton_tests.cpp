@@ -128,6 +128,21 @@ int main() {
     assert(shadowedAggregateEscape.lifetimes[1].escapes);
     assert(shadowedAggregateEscape.lifetimes[2].escapes);
 
+    // Identifiers participating in computed aggregate elements are reads,
+    // not stored aliases whose lifetimes must be extended with the container.
+    const auto computedAggregateElement = cmm::source::Pipeline::run(
+        "fn build():\\n"
+        "    let payload = 1\\n"
+        "    let index = 2\\n"
+        "    let items = [payload + index]\\n"
+        "    return items\\n");
+    assert(computedAggregateElement.ok());
+    assert(computedAggregateElement.lifetimes.size() == 3);
+    assert(!computedAggregateElement.lifetimes[0].escapes);
+    assert(!computedAggregateElement.lifetimes[1].escapes);
+    assert(computedAggregateElement.lifetimes[2].escapes);
+    assert(!computedAggregateElement.lifetimes[2].aggregateMember);
+
     const auto multilineAggregateEscape = cmm::source::Pipeline::run(
         "fn build():\n"
         "    let payload = 11\n"
