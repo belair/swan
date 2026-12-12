@@ -363,6 +363,13 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
     // every operation is representable in signed 64-bit arithmetic. Any
     // overflow or unsupported operator leaves the original tree untouched.
     const std::size_t optimizedCount = module.nodes.size();
+    bool hasPlusOverload = false;
+    bool hasMinusOverload = false;
+    for (const Node& node : module.nodes) {
+        if (!node.isOperator) continue;
+        hasPlusOverload = hasPlusOverload || node.operatorSymbol == "+";
+        hasMinusOverload = hasMinusOverload || node.operatorSymbol == "-";
+    }
     auto evaluateInteger = [&](auto&& self, NodeId id, std::size_t depth,
                                std::int64_t& value) -> bool {
         if (id == InvalidNode || static_cast<std::size_t>(id) > optimizedCount ||
@@ -377,6 +384,8 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
         }
         if (node.kind != NodeKind::Binary ||
             (node.value != "+" && node.value != "-") ||
+            (node.value == "+" && hasPlusOverload) ||
+            (node.value == "-" && hasMinusOverload) ||
             node.left == InvalidNode || node.right == InvalidNode ||
             node.children.size() != 2 ||
             node.children[0] != node.left || node.children[1] != node.right ||
