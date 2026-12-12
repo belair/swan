@@ -1,6 +1,7 @@
 #include "basicc/Compiler.hpp"
 
 #include "basicc/Lexer.hpp"
+#include "basicc/cmm/SourcePipeline.hpp"
 #include "basicc/parser/Parser.hpp"
 #include "basicc/semantic/SemanticAnalyzer.hpp"
 #include "basicc/semantic/TraitResolution.hpp"
@@ -89,9 +90,16 @@ CompilationResult Compiler::compile(
 
     // Keep the lexer's owned source copy scoped to tokenization. Retaining it
     // until compile() returns needlessly overlaps it with every later IR stage.
+    // CMM runs on raw source before the normal lexer.
+    const cmm::source::Result cmmSource = cmm::source::Pipeline::run(source);
+    if (!cmmSource.ok()) {
+        for (const auto& diagnostic : cmmSource.diagnostics)
+            result.diagnostics.push_back({CompilationStage::CMMPreprocessing, filename, diagnostic.message, {}});
+        return result;
+    }
     LexResult lexed;
     {
-        Lexer lexer(source, filename, BorrowedSourceTag{});
+        Lexer lexer(cmmSource.source, filename, BorrowedSourceTag{});
         lexed = lexer.tokenize();
     }
     result.statistics.tokenCount = lexed.tokens.size();
@@ -213,9 +221,15 @@ CompilationResult Compiler::compile(
             const std::string moduleFilename = modulePath->string();
 
             // Transfer the file buffer and release it as soon as tokenization ends.
+            const cmm::source::Result moduleCmm = cmm::source::Pipeline::run(moduleSource);
+            if (!moduleCmm.ok()) {
+                for (const auto& diagnostic : moduleCmm.diagnostics)
+                    result.diagnostics.push_back({CompilationStage::CMMPreprocessing, moduleFilename, diagnostic.message, {}});
+                continue;
+            }
             LexResult moduleLexed;
             {
-                Lexer moduleLexer(std::move(moduleSource), moduleFilename);
+                Lexer moduleLexer(moduleCmm.source, moduleFilename);
                 moduleLexed = moduleLexer.tokenize();
             }
             result.statistics.tokenCount += moduleLexed.tokens.size();
