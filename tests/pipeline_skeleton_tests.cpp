@@ -118,7 +118,7 @@ int main() {
 
 
     const auto asyncLifetime = cmm::source::Pipeline::run(
-        "async func main():\n"
+        "async fn main():\n"
         "    let value = 1\n"
         "    await task\n"
         "    let result = value + 1\n");
