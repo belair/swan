@@ -40,6 +40,8 @@ Result Pipeline::run(const std::string& source) {
 
     std::vector<Delimiter> delimiters;
     delimiters.reserve(16);
+    std::vector<std::pair<std::size_t, std::size_t>> bracePairs;
+    bracePairs.reserve(16);
     std::size_t offset = 0;
     std::size_t line = 1;
     std::size_t column = 1;
@@ -269,6 +271,10 @@ Result Pipeline::run(const std::string& source) {
                 });
                 break;
             }
+            if (punctuation == '}') {
+                const Delimiter open = delimiters.back();
+                if (open.value == '{') bracePairs.emplace_back(open.offset, begin);
+            }
             delimiters.pop_back();
         }
 
@@ -310,6 +316,18 @@ Result Pipeline::run(const std::string& source) {
                 if (candidate.line > name.line && candidate.column < keyword.column) {
                     lifetime.scopeEndOffset = candidate.begin;
                     break;
+                }
+            }
+            // Braced Swan blocks define lexical scope independently of
+            // indentation. Prefer the innermost enclosing brace pair when
+            // one exists; otherwise retain the indentation-based scope end.
+            std::size_t enclosingBraceWidth = source.size() + 1;
+            for (const auto& [openOffset, closeOffset] : bracePairs) {
+                if (openOffset >= name.begin || closeOffset <= name.begin) continue;
+                const std::size_t width = closeOffset - openOffset;
+                if (width < enclosingBraceWidth) {
+                    enclosingBraceWidth = width;
+                    lifetime.scopeEndOffset = closeOffset;
                 }
             }
             declarationName[index + 1] = true;
