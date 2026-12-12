@@ -1,4 +1,4 @@
-#include "basicc/Compiler.hpp"
+#include "argonc/Compiler.hpp"
 
 #include <cassert>
 #include <filesystem>
@@ -7,14 +7,14 @@
 #include <string>
 
 int main() {
-    basicc::Compiler compiler;
+    argonc::Compiler compiler;
 
     const std::string validSource =
         "fn main()\n"
         "    print(\"Hello, World!\")\n";
 
-    const basicc::CompilationResult valid =
-        compiler.compile(validSource, "valid.swan");
+    const argonc::CompilationResult valid =
+        compiler.compile(validSource, "valid.argon");
 
     assert(valid.ok());
     assert(valid.statistics.tokenCount > 0);
@@ -28,8 +28,8 @@ int main() {
         if (node.hasSymbol) hasTypedFunction = true;
     }
     assert(hasTypedFunction);
-    assert(valid.hirModule.root != basicc::hir::InvalidNode);
-    assert(basicc::hir::Verifier::verify(valid.hirModule).empty());
+    assert(valid.hirModule.root != argonc::hir::InvalidNode);
+    assert(argonc::hir::Verifier::verify(valid.hirModule).empty());
     assert(valid.statistics.functionCount > 0);
     assert(valid.statistics.hirOptimization.passesExecuted == 1);
     assert(valid.statistics.silDemandedValueCount > 0);
@@ -37,7 +37,7 @@ int main() {
     assert(!valid.mirModule.functions.empty());
     assert(valid.statistics.mirBlockCount > 0);
     assert(valid.statistics.mirLocalCount > 0);
-    assert(basicc::mir::Verifier::verify(valid.mirModule).empty());
+    assert(argonc::mir::Verifier::verify(valid.mirModule).empty());
     // CMM performs source planning before lexing, then verifies typed MIR
     // ownership/storage facts and materializes the runtime operations into IR.
     assert(valid.cmmPlan.ok());
@@ -45,17 +45,17 @@ int main() {
     assert(valid.statistics.cmmOperationCount == valid.cmmPlan.operations.size());
     assert(valid.statistics.cmmBindingCount == 0);
     assert(valid.statistics.cmmPlannedOperationCount == 0);
-    assert(basicc::ir::Verifier{}.verify(valid.module).empty());
+    assert(argonc::ir::Verifier{}.verify(valid.module).empty());
 
     const std::string genericSource =
         "fn identity<T>(value T) -> T\n"
         "    return value\n"
         "fn main() -> int\n"
         "    let number int = identity(42)\n"
-        "    let word String = identity(\"swan\")\n"
+        "    let word String = identity(\"argon\")\n"
         "    return number\n";
-    const basicc::CompilationResult genericResult =
-        compiler.compile(genericSource, "generic.swan");
+    const argonc::CompilationResult genericResult =
+        compiler.compile(genericSource, "generic.argon");
     if (!genericResult.ok()) {
         for (const auto& diagnostic : genericResult.diagnostics)
             std::cerr << diagnostic.message << "\n";
@@ -67,21 +67,21 @@ int main() {
     assert(genericResult.statistics.cmmPlannedOperationCount >= 4);
     assert(genericResult.statistics.cmmEscapeCount >= 1);
 
-    const auto moduleRoot = std::filesystem::temp_directory_path() / "swan-module-resolution-test";
+    const auto moduleRoot = std::filesystem::temp_directory_path() / "argon-module-resolution-test";
     std::filesystem::create_directories(moduleRoot);
     {
-        std::ofstream helper(moduleRoot / "helper.swan", std::ios::binary);
+        std::ofstream helper(moduleRoot / "helper.argon", std::ios::binary);
         helper << "fn addOne(value Int) -> Int\n"
                   "    return value + 1\n";
     }
-    basicc::CompilerOptions moduleOptions;
+    argonc::CompilerOptions moduleOptions;
     moduleOptions.moduleSearchPaths.push_back(moduleRoot.string());
-    basicc::Compiler moduleCompiler(moduleOptions);
+    argonc::Compiler moduleCompiler(moduleOptions);
     const auto importedModule = moduleCompiler.compile(
         "import helper\n"
         "fn main() -> Int\n"
         "    return helper.addOne(41)\n",
-        "module-entry.swan"
+        "module-entry.argon"
     );
     if (!importedModule.ok()) {
         for (const auto& diagnostic : importedModule.diagnostics)
@@ -91,15 +91,15 @@ int main() {
     assert(importedModule.statistics.functionCount >= 2);
     std::filesystem::remove_all(moduleRoot);
 
-#ifdef SWAN_TEST_STDLIB_DIR
-    basicc::CompilerOptions mathOptions;
-    mathOptions.moduleSearchPaths.push_back(SWAN_TEST_STDLIB_DIR);
-    basicc::Compiler mathCompiler(mathOptions);
+#ifdef ARGON_TEST_STDLIB_DIR
+    argonc::CompilerOptions mathOptions;
+    mathOptions.moduleSearchPaths.push_back(ARGON_TEST_STDLIB_DIR);
+    argonc::Compiler mathCompiler(mathOptions);
     const auto mathResult = mathCompiler.compile(
         "import math\n"
         "fn main() -> Int\n"
         "    return math.sum([1, 2, 3])\n",
-        "math-entry.swan"
+        "math-entry.argon"
     );
     if (!mathResult.ok()) {
         for (const auto& diagnostic : mathResult.diagnostics)
@@ -110,9 +110,9 @@ int main() {
     const auto stdResult = mathCompiler.compile(
         "import std\n"
         "fn main()\n"
-        "    std.println(\"Swan\")\n"
+        "    std.println(\"Argon\")\n"
         "    std.assert(true)\n",
-        "std-entry.swan"
+        "std-entry.argon"
     );
     if (!stdResult.ok()) {
         for (const auto& diagnostic : stdResult.diagnostics)
@@ -120,12 +120,12 @@ int main() {
     }
     assert(stdResult.ok());
 #endif
-    assert(genericResult.hirModule.root != basicc::hir::InvalidNode);
-    assert(genericResult.thirModule.root != basicc::hir::InvalidNode);
+    assert(genericResult.hirModule.root != argonc::hir::InvalidNode);
+    assert(genericResult.thirModule.root != argonc::hir::InvalidNode);
     assert(genericResult.statistics.thirNodeCount == genericResult.statistics.hirNodeCount);
     bool hirHasGenericDeclaration = false;
     for (const auto& node : genericResult.hirModule.nodes) {
-        if (node.kind == basicc::hir::NodeKind::Function &&
+        if (node.kind == argonc::hir::NodeKind::Function &&
             node.name == "identity" && node.genericParameters.size() == 1)
             hirHasGenericDeclaration = true;
     }
@@ -139,7 +139,7 @@ int main() {
     std::size_t genericSpecializations = 0;
     for (const auto& function : genericResult.module.functions) {
         if (function.isGenericTemplate) ++genericTemplates;
-        if (function.genericSpecializationOf != basicc::ir::InvalidSymbol)
+        if (function.genericSpecializationOf != argonc::ir::InvalidSymbol)
             ++genericSpecializations;
     }
     assert(genericTemplates == 1);
@@ -152,12 +152,12 @@ int main() {
         "    return inner(value)\n"
         "fn main() -> int\n"
         "    return outer(42)\n";
-    const basicc::CompilationResult nestedGenericResult =
-        compiler.compile(nestedGenericSource, "nested-generic.swan");
+    const argonc::CompilationResult nestedGenericResult =
+        compiler.compile(nestedGenericSource, "nested-generic.argon");
     assert(nestedGenericResult.ok());
     std::size_t nestedSpecializations = 0;
     for (const auto& function : nestedGenericResult.module.functions) {
-        if (function.genericSpecializationOf != basicc::ir::InvalidSymbol)
+        if (function.genericSpecializationOf != argonc::ir::InvalidSymbol)
             ++nestedSpecializations;
     }
     assert(nestedSpecializations == 2);
@@ -167,7 +167,7 @@ int main() {
         "    return value\n"
         "fn main() -> int\n"
         "    return constrained(42)\n";
-    const auto validTraitResult = compiler.compile(validTraitSource, "valid-trait.swan");
+    const auto validTraitResult = compiler.compile(validTraitSource, "valid-trait.argon");
     assert(validTraitResult.ok());
 
     const std::string invalidTraitSource =
@@ -175,10 +175,10 @@ int main() {
         "    return value\n"
         "fn main() -> String\n"
         "    return numeric(\"not numeric\")\n";
-    const auto invalidTraitResult = compiler.compile(invalidTraitSource, "invalid-trait.swan");
+    const auto invalidTraitResult = compiler.compile(invalidTraitSource, "invalid-trait.argon");
     assert(!invalidTraitResult.ok());
     assert(invalidTraitResult.diagnostics.front().stage ==
-           basicc::CompilationStage::TraitResolution);
+           argonc::CompilationStage::TraitResolution);
 
     const std::string userTraitSource =
         "trait Printable\n"
@@ -192,13 +192,13 @@ int main() {
         "    return value\n"
         "fn main() -> Player\n"
         "    return preserve(Player(0))\n";
-    const auto userTraitResult = compiler.compile(userTraitSource, "user-trait.swan");
+    const auto userTraitResult = compiler.compile(userTraitSource, "user-trait.argon");
     assert(userTraitResult.ok());
     bool hirHasTrait = false;
     bool hirHasImplementation = false;
     for (const auto& node : userTraitResult.hirModule.nodes) {
-        hirHasTrait = hirHasTrait || node.kind == basicc::hir::NodeKind::Trait;
-        hirHasImplementation = hirHasImplementation || node.kind == basicc::hir::NodeKind::Impl;
+        hirHasTrait = hirHasTrait || node.kind == argonc::hir::NodeKind::Trait;
+        hirHasImplementation = hirHasImplementation || node.kind == argonc::hir::NodeKind::Impl;
     }
     assert(hirHasTrait && hirHasImplementation);
 
@@ -214,63 +214,63 @@ int main() {
         "fn main() -> Player\n"
         "    return preserve(Player(0))\n";
     const auto incompleteTraitResult =
-        compiler.compile(incompleteTraitSource, "incomplete-trait.swan");
+        compiler.compile(incompleteTraitSource, "incomplete-trait.argon");
     assert(!incompleteTraitResult.ok());
     assert(incompleteTraitResult.diagnostics.front().stage ==
-           basicc::CompilationStage::TraitResolution);
+           argonc::CompilationStage::TraitResolution);
 
     const std::string unknownTraitSource =
         "fn custom<T is MadeUp>(value T) -> T\n"
         "    return value\n"
         "fn main() -> int\n"
         "    return custom(1)\n";
-    const auto unknownTraitResult = compiler.compile(unknownTraitSource, "unknown-trait.swan");
+    const auto unknownTraitResult = compiler.compile(unknownTraitSource, "unknown-trait.argon");
     assert(!unknownTraitResult.ok());
     assert(unknownTraitResult.diagnostics.front().stage ==
-           basicc::CompilationStage::TraitResolution);
+           argonc::CompilationStage::TraitResolution);
 
     const std::string lexicalError =
         "let value = \"unterminated\n";
 
-    const basicc::CompilationResult invalidLexical =
-        compiler.compile(lexicalError, "invalid-lexical.swan");
+    const argonc::CompilationResult invalidLexical =
+        compiler.compile(lexicalError, "invalid-lexical.argon");
 
     assert(!invalidLexical.ok());
     assert(!invalidLexical.diagnostics.empty());
     // CMM runs before the regular lexer and owns malformed quoted spans
     // encountered while scanning raw source.
     assert(invalidLexical.diagnostics.front().stage ==
-           basicc::CompilationStage::CMMPreprocessing);
+           argonc::CompilationStage::CMMPreprocessing);
     assert(invalidLexical.diagnostics.front().location.line == 1);
     assert(invalidLexical.diagnostics.front().location.column == 13);
 
     const std::string multilineLexicalError =
         "let first = 1\r\nlet broken = \"unterminated\n";
     const auto invalidMultiline =
-        compiler.compile(multilineLexicalError, "invalid-multiline.swan");
+        compiler.compile(multilineLexicalError, "invalid-multiline.argon");
     assert(!invalidMultiline.ok());
     assert(invalidMultiline.diagnostics.front().stage ==
-           basicc::CompilationStage::CMMPreprocessing);
+           argonc::CompilationStage::CMMPreprocessing);
     assert(invalidMultiline.diagnostics.front().location.line == 2);
     assert(invalidMultiline.diagnostics.front().location.column == 14);
 
     const std::string semanticError =
         "let value MissingType = 1\n";
 
-    const basicc::CompilationResult invalidSemantic =
-        compiler.compile(semanticError, "invalid-semantic.swan");
+    const argonc::CompilationResult invalidSemantic =
+        compiler.compile(semanticError, "invalid-semantic.argon");
 
     assert(!invalidSemantic.ok());
     assert(!invalidSemantic.diagnostics.empty());
     assert(invalidSemantic.diagnostics.front().stage ==
-           basicc::CompilationStage::SemanticAnalysis);
+           argonc::CompilationStage::SemanticAnalysis);
 
     const std::string macroSource =
         "macro identity($value)\n"
         "    $value\n"
         "fn main() -> int\n"
         "    return identity!(42)\n";
-    const auto macroResult = compiler.compile(macroSource, "macro.swan");
+    const auto macroResult = compiler.compile(macroSource, "macro.argon");
     assert(macroResult.ok());
     assert(macroResult.statistics.functionCount == 1);
 
@@ -280,18 +280,18 @@ int main() {
         "fn main() -> int\n"
         "    return identity!()\n";
     const auto invalidMacroResult =
-        compiler.compile(invalidMacroSource, "invalid-macro.swan");
+        compiler.compile(invalidMacroSource, "invalid-macro.argon");
     assert(!invalidMacroResult.ok());
     assert(invalidMacroResult.diagnostics.front().stage ==
-           basicc::CompilationStage::MacroExpansion);
+           argonc::CompilationStage::MacroExpansion);
 
-    basicc::CompilerOptions noOptimizationOptions;
+    argonc::CompilerOptions noOptimizationOptions;
     noOptimizationOptions.optimizationLevel =
-        basicc::ir::OptimizationLevel::None;
+        argonc::ir::OptimizationLevel::None;
 
-    basicc::Compiler noOptimizationCompiler(noOptimizationOptions);
-    const basicc::CompilationResult unoptimized =
-        noOptimizationCompiler.compile(validSource, "unoptimized.swan");
+    argonc::Compiler noOptimizationCompiler(noOptimizationOptions);
+    const argonc::CompilationResult unoptimized =
+        noOptimizationCompiler.compile(validSource, "unoptimized.argon");
 
     assert(unoptimized.ok());
     assert(unoptimized.statistics.optimization.instructionsRemoved == 0);
