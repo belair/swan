@@ -30,6 +30,7 @@ struct TypedNode {
     bool isMutable{false};
     bool isConstant{false};
     std::vector<semantic::SymbolId> parameters;
+    std::vector<Type> parameterTypes;
     std::vector<std::pair<std::string, std::string>> genericTypeArguments;
     std::string constantValue;
     bool hasConstantValue{false};
