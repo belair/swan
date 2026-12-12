@@ -92,7 +92,7 @@ int main() {
 
     char* joined = __argon_string_concat("argon", " runtime");
     assert(joined && std::strcmp(joined, "argon runtime") == 0);
-    assert(__argon_string_length(joined) == 12);
+    assert(__argon_string_length(joined) == 13);
     assert(__argon_string_compare(joined, "argon runtime") == 0);
     __argon_release(joined);
     assert(__argon_string_compare(nullptr, "") == 0);
