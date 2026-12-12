@@ -60,12 +60,18 @@ valid there. If no later stage can host it without changing semantics, it stays
 in its original stage and the aggregate budget is revised; correctness takes
 priority over an arbitrary count.
 
-CMM is a compile-time source transformation and analysis phase. It must finish
-before the normal Swan lexer runs. Its scanner/parser must understand source
-structure; it must not infer lifetimes with regular expressions or unsafe text
-substitution. CMM-generated internal keywords are then consumed by the normal
-lexer. The programmer-facing language remains free of manual ownership,
-retain/release, allocation, and deallocation annotations.
+CMM begins with a pre-lexer source scanner and lifetime planner. It records
+lexical declarations, reads/writes, aggregate and alias dependencies, escapes,
+and stack/heap/async-frame decisions without rewriting source bytes. Its
+keyword-insertion substage now emits one typed compiler-owned storage annotation
+per planned binding; these annotations are metadata, not lexer-visible source
+tokens. After parsing and type analysis, the MIR CMM pipeline performs the
+control-flow-aware ownership/lifetime analyses, verifies storage decisions,
+and lowers required runtime allocation, retain/release, initialization, and
+destruction operations into executable IR. This split keeps syntax independent
+of compiler-internal storage choices. The programmer-facing language remains
+free of manual ownership, retain/release, allocation, and deallocation
+annotations.
 
 The native backend is the final sequence: LLVM lowering, LLVM verification and
 optimization, target machine-code generation, linking, and emission. The
