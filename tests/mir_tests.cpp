@@ -631,7 +631,8 @@ int main() {
     valueUse.name = "value_use";
     ir::Instruction consumeOwnedString;
     consumeOwnedString.opcode = ir::Opcode::Unary;
-    consumeOwnedString.type = {ir::TypeKind::Void, "void"};
+    consumeOwnedString.result = 4;
+    consumeOwnedString.type = {ir::TypeKind::Int, "Int"};
     consumeOwnedString.operands = {1};
     consumeOwnedString.text = "consume";
     valueUse.instructions.push_back(consumeOwnedString);
