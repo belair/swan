@@ -508,8 +508,13 @@ async-frame planning; verification; and MIR-driven lowering of internal
 operations. Stack and async-frame slots can be reused when their proven
 live-block sets are disjoint. The allocator is deliberately conservative:
 unknown/empty liveness and any shared live block prevent slot reuse. CMM records
-frame sizes and retain/release/destroy operations. The runtime contains support
-routines for managed arrays, iterators, tasks, enums, and allocation headers.
+frame sizes and retain/release/destroy operations. Repeated writes to symbol-backed
+storage and exact aggregate/index projections are analyzed across reachable CFG
+edges. A previous owner is released at a join only when every incoming path
+proves the same stored value; missing or conflicting path facts remain unknown.
+Calls, unknown pointer stores, and potentially aliasing projection writes
+invalidate stale storage facts. The runtime contains support routines for
+managed arrays, iterators, tasks, enums, and allocation headers.
 
 Do not interpret the language-level prohibition on manual memory management as a
 claim that the implementation never allocates memory internally. Compiler/runtime
