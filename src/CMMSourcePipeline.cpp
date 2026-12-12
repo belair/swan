@@ -1,6 +1,7 @@
 #include "basicc/cmm/SourcePipeline.hpp"
 
 #include <cctype>
+#include <string_view>
 #include <utility>
 #include <vector>
 
