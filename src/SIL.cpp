@@ -765,6 +765,8 @@ VerificationResult Verifier::verify(const Module&m){
      }
      if (fixedArity && instruction.operands.size() != expectedOperands)
          err("instruction operand count does not match opcode arity",f,b.id,instruction.result);
+     if (instruction.opcode == Opcode::IndirectCall && instruction.operands.empty())
+         err("indirect call requires a callee operand",f,b.id,instruction.result);
      for(auto value:instruction.operands)checkUse(value,b.id,n);
     }
    }
