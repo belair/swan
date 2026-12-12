@@ -836,6 +836,27 @@ Result Pipeline::run(const std::string& source) {
                     if (candidate.kind != TokenKind::Identifier) continue;
                     const std::string_view spelling(
                         source.data() + candidate.begin, candidate.end - candidate.begin);
+                    // Only a standalone aggregate element creates an alias/
+                    // containment edge. Identifiers used by arithmetic,
+                    // indexing, member access, or calls are evaluated to a
+                    // value and must not be promoted as if stored by reference.
+                    const auto punctuationAt = [&](std::size_t token) {
+                        if (token >= result.tokens.size() ||
+                            result.tokens[token].kind != TokenKind::Punctuation)
+                            return '\\0';
+                        return source[result.tokens[token].begin];
+                    };
+                    const bool standaloneElement =
+                        cursor > initializerStart && cursor + 1 < expressionEnd &&
+                        (punctuationAt(cursor - 1) == '[' ||
+                         punctuationAt(cursor - 1) == '(' ||
+                         punctuationAt(cursor - 1) == ',' ||
+                         punctuationAt(cursor - 1) == ':') &&
+                        (punctuationAt(cursor + 1) == ']' ||
+                         punctuationAt(cursor + 1) == ')' ||
+                         punctuationAt(cursor + 1) == '}' ||
+                         punctuationAt(cursor + 1) == ',');
+                    if (!simpleAliasInitializer && !standaloneElement) continue;
                     // Resolve shadowed names to the nearest preceding
                     // declaration whose lexical scope contains this use.
                     // Choosing the first declaration would incorrectly attach
