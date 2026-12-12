@@ -567,13 +567,33 @@ through CMM: lexing, macro expansion, parsing, module resolution, HIR, semantic
 analysis, trait resolution, THIR, Argon IR, monomorphization, SIL, Argon IR
 optimization, MIR, MIR optimization, and CMM planning/lowering.
 
-The native LLVM/object/linker path is a separate backend boundary driven by
-`argonc`. The repository contains LLVM IR/backend and linker implementation files,
-but a stage should only be called production-complete when the driver consumes its
-output and end-to-end tests validate generated artifacts. Check the current
-`docs/COMPILER_PIPELINE.md`, backend tests, and CI before treating every backend
-feature as complete. The older C code-generation library remains in the repository
-as a transitional component; it is not the intended source compilation architecture.
+The LLVM/object/linker path is implemented behind the `argonc` native-output
+driver. Treat a backend capability as supported only when its target-specific
+integration tests and the corresponding CI jobs pass. The pipeline is evolving:
+the target stage allocation is 250 optimization passes, but that allocation is
+not a claim that all 250 are implemented or scheduled today. Existing passes are
+preserved; compatible overflow may move to a later stage only when its
+representation and semantic preconditions are satisfied. Do not assume the
+presence of a stage name or allocation means the stage is production-complete.
+
+### Current Argon IR optimization passes
+
+The Argon IR optimizer currently executes six passes for each non-external
+function at Basic and Aggressive optimization levels:
+
+1. Constant-expression folding.
+2. Integer identity simplification.
+3. Boolean identity simplification and constant Boolean folding.
+4. Constant-branch folding.
+5. Unreachable-block elimination.
+6. Dead pure-instruction elimination.
+
+The Boolean pass is restricted to Boolean-typed operands. It handles identity
+and absorbing values for `&&`/`||`, and Boolean self-equality/inequality.
+It does not fold floating-point self-comparisons because IEEE NaN semantics make
+`x == x` false for NaN. The None optimization level skips transformation passes.
+The pass count is per visited function, not a count of all optimization passes
+implemented across every compiler stage.
 
 ## 15. Command-line reference
 
