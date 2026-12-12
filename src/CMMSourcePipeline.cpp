@@ -82,8 +82,10 @@ Result Pipeline::run(const std::string& source) {
             continue;
         }
 
-        // Line comments are ignored without interpreting delimiters inside.
-        if (c == '/' && offset + 1 < source.size() && source[offset + 1] == '/') {
+        // Swan supports both # and // line comments. Ignore delimiters and
+        // quote characters inside comments; preserve the terminating newline.
+        if (c == '#' || (c == '/' && offset + 1 < source.size() &&
+                         source[offset + 1] == '/')) {
             while (offset < source.size() && source[offset] != '\r' &&
                    source[offset] != '\n') {
                 ++offset;
@@ -111,7 +113,7 @@ Result Pipeline::run(const std::string& source) {
                     offset += 2;
                     column += 2;
                     --depth;
-                } else if (source[offset] == '\\r' || source[offset] == '\\n') {
+                } else if (source[offset] == '\r' || source[offset] == '\n') {
                     const std::size_t newlineBegin = offset;
                     const std::size_t newlineLine = line;
                     const std::size_t newlineColumn = column;
