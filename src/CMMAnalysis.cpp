@@ -577,7 +577,8 @@ void EscapeAnalysis::run(const mir::Module& module, AnalysisResult& result) {
                             isBorrowedArrayArgument(statement.operands[i]);
                         const bool stableArrayStorage =
                             argumentDeclaration &&
-                            argumentDeclaration->symbol != ir::InvalidSymbol;
+                            (argumentDeclaration->argument ||
+                             argumentDeclaration->symbol != ir::InvalidSymbol);
                         if ((knownBorrowedParameter && stableArrayStorage) ||
                             nonEscapingArrayBuiltin ||
                             (selfRecursive && borrowedArrayArgument))
@@ -620,7 +621,8 @@ void EscapeAnalysis::run(const mir::Module& module, AnalysisResult& result) {
                     const bool borrowedArrayArgument = isBorrowedArrayArgument(argument);
                     const bool stableArrayStorage =
                         argumentDeclaration &&
-                        argumentDeclaration->symbol != ir::InvalidSymbol;
+                        (argumentDeclaration->argument ||
+                         argumentDeclaration->symbol != ir::InvalidSymbol);
                     if ((knownBorrowedParameter && stableArrayStorage) ||
                         (selfRecursive && borrowedArrayArgument)) continue;
                     if (auto* item = findFacts(facts, argument))
