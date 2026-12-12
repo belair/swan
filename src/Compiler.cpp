@@ -632,36 +632,9 @@ CompilationResult Compiler::compile(
         result.statistics.mirBlockCount += function.blocks.size();
     }
 
-    // CMM is now entered before lexing through cmm::source::Pipeline.
-    // The old MIR-dependent CMM planner is intentionally no longer invoked here;
-    // its analysis/lowering implementation will be migrated into the source pipeline.
-    return result;
-    }
-    result.statistics.cmmOperationCount = result.cmmPlan.operations.size();
-    const auto cmmLowered = cmm::Lowering::apply(result.mirModule, result.cmmPlan, result.module);
-    if (!cmmLowered.ok()) {
-        for (const cmm::Diagnostic& diagnostic : cmmLowered.diagnostics) {
-            result.diagnostics.push_back({
-                CompilationStage::CMMLowering,
-                filename,
-                diagnostic.message,
-                {}
-            });
-        }
-        result.mirModule = mir::Module{};
-        result.cmmPlan = cmm::Plan{};
-        return result;
-    }
-    for (const auto& operation : result.cmmPlan.operations) {
-        if (operation.kind == cmm::InternalOperationKind::Retain ||
-            operation.kind == cmm::InternalOperationKind::Release ||
-            operation.kind == cmm::InternalOperationKind::Destroy)
-            ++result.statistics.cmmRuntimeCallCount;
-    }
-    for (const auto& function : result.cmmPlan.analysis.functions) {
-        result.statistics.stackFrameBytes += function.stackSize;
-        result.statistics.asyncFrameBytes += function.asyncFrameSize;
-    }
+    // The pre-lexer CMM source pipeline owns CMM work. The previous
+    // MIR-dependent planner is intentionally disconnected until its analysis
+    // and lowering are migrated to source-level representations.
     return result;
 }
 
