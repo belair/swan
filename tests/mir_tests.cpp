@@ -994,6 +994,20 @@ int main() {
             return diagnostic.message.find("overlapping frame slots") != std::string::npos;
         }));
 
+    auto misalignedFrame = integerMemoryPlan;
+    auto& misalignedFacts = misalignedFrame.analysis.functions.front();
+    misalignedFacts.stackSize = 16;
+    misalignedFacts.locals.front().storage = cmm::StorageKind::Stack;
+    misalignedFacts.locals.front().offset = 1;
+    misalignedFacts.locals.front().size = 8;
+    misalignedFacts.locals.front().alignment = 8;
+    const auto misalignedDiagnostics = cmm::Verifier::verify(built.module, misalignedFrame);
+    assert(std::any_of(misalignedDiagnostics.begin(), misalignedDiagnostics.end(),
+        [](const cmm::Diagnostic& diagnostic) {
+            return diagnostic.message.find("does not satisfy its required alignment") !=
+                   std::string::npos;
+        }));
+
     mir::Module uninitializedModule;
     mir::Function uninitializedFunction;
     uninitializedFunction.name = "uninitialized";
