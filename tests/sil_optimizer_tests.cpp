@@ -699,6 +699,42 @@ static void iteratorProtocolEffectsArePreserved() {
     assert(optimized.statistics.commonExpressionsEliminated == 0);
 }
 
+
+static void doubleBooleanNegationIsRemoved() {
+    Module module;
+    Function function;
+    function.name = "double_boolean_negation";
+    function.returnType = boolean();
+    BasicBlock block;
+    block.id = 1;
+    Instruction parameter;
+    parameter.opcode = Opcode::Parameter;
+    parameter.result = 1;
+    parameter.type = boolean();
+    Instruction inner;
+    inner.opcode = Opcode::Unary;
+    inner.result = 2;
+    inner.type = boolean();
+    inner.operation = "!";
+    inner.operands = {1};
+    Instruction outer = inner;
+    outer.result = 3;
+    outer.operation = "not";
+    outer.operands = {2};
+    block.instructions = {parameter, inner, outer};
+    block.terminator.kind = Terminator::Kind::Return;
+    block.terminator.value = 3;
+    function.blocks = {block};
+    module.functions = {function};
+
+    const auto result = Optimizer::run(module);
+    assert(result.ok());
+    assert(result.statistics.booleanIdentitiesSimplified == 1);
+    assert(module.functions[0].blocks[0].instructions.size() == 1);
+    assert(module.functions[0].blocks[0].instructions[0].opcode == Opcode::Parameter);
+    assert(module.functions[0].blocks[0].terminator.value == 1);
+}
+
 static void typedThirSignatureValidation() {
     argonc::thir::Module typed;
     typed.root = 1;
@@ -801,6 +837,7 @@ int main() {
     typedThirSignatureValidation();
     integerIdentitySimplification();
     booleanIdentitySimplification();
+    doubleBooleanNegationIsRemoved();
     redundantCastElimination();
     iteratorProtocolEffectsArePreserved();
     commonSubexpressionElimination();
