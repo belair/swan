@@ -859,7 +859,7 @@ static void reflexiveBooleanIdentitiesAreSimplified() {
     Module module;
     Function function;
     function.name = "reflexive_boolean_identities";
-    function.returnType = boolean();
+    function.returnType = {TypeKind::Void, "void"};
     BasicBlock block;
     block.id = 1;
     Instruction parameter;
@@ -875,9 +875,13 @@ static void reflexiveBooleanIdentitiesAreSimplified() {
     Instruction disjunction = equality;
     disjunction.result = 3;
     disjunction.operation = "||";
-    block.instructions = {parameter, equality, disjunction};
+    Instruction consume;
+    consume.opcode = Opcode::Call;
+    consume.type = {TypeKind::Void, "void"};
+    consume.operands = {2, 3};
+    consume.sideEffect = true;
+    block.instructions = {parameter, equality, disjunction, consume};
     block.terminator.kind = Terminator::Kind::Return;
-    block.terminator.value = 2;
     function.blocks = {block};
     module.functions = {function};
 
@@ -885,11 +889,12 @@ static void reflexiveBooleanIdentitiesAreSimplified() {
     assert(result.ok());
     assert(result.statistics.booleanIdentitiesSimplified == 2);
     const auto& instructions = module.functions[0].blocks[0].instructions;
-    assert(instructions.size() == 2);
+    assert(instructions.size() == 3);
     assert(instructions[0].opcode == Opcode::Parameter);
     assert(instructions[1].opcode == Opcode::Constant);
     assert(instructions[1].literal == "true");
-    assert(module.functions[0].blocks[0].terminator.value == 2);
+    assert(instructions[2].opcode == Opcode::Call);
+    assert(instructions[2].operands == std::vector<ValueId>({2, 1}));
 }
 
 static void typedThirSignatureValidation() {
