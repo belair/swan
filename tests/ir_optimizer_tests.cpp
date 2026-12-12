@@ -131,7 +131,7 @@ int main() {
     const OptimizationResult arithmeticResult =
         optimizer.optimize(arithmeticModule, OptimizationLevel::Basic);
     assert(arithmeticResult.ok());
-    assert(arithmeticResult.statistics.passesExecuted == 6);
+    assert(arithmeticResult.statistics.passesExecuted == 7);
     assert(arithmeticResult.statistics.constantExpressionsFolded == 2);
     const auto& arithmeticInstructions =
         arithmeticModule.functions.front().blocks.front().instructions;
@@ -289,6 +289,47 @@ int main() {
     assert(floatingSelfComparisonResult.statistics.booleanIdentitiesSimplified == 0);
     assert(floatingSelfComparisonModule.functions.front().blocks.front()
                .instructions.front().opcode == Opcode::Binary);
+
+    // Exact SSA expressions are shared within a block. Uses in successor
+    // blocks must be rewritten even though CSE itself does not cross blocks.
+    Module cseModule;
+    Function cseFunction;
+    cseFunction.name = "common_subexpression_fixture";
+    cseFunction.parameters.push_back(
+        Parameter{1, InvalidSymbol, "value", {TypeKind::Int, "i64"}}
+    );
+    BasicBlock cseEntry;
+    cseEntry.id = 1;
+    cseEntry.name = "entry";
+    cseEntry.instructions.push_back(makeConstant(2, "5"));
+    cseEntry.instructions.push_back(makeConstant(3, "5"));
+    Instruction firstAdd;
+    firstAdd.opcode = Opcode::Binary;
+    firstAdd.result = 4;
+    firstAdd.type = {TypeKind::Int, "i64"};
+    firstAdd.operands = {1, 2};
+    firstAdd.text = "+";
+    cseEntry.instructions.push_back(firstAdd);
+    Instruction repeatedAdd = firstAdd;
+    repeatedAdd.result = 5;
+    repeatedAdd.operands = {1, 3};
+    cseEntry.instructions.push_back(repeatedAdd);
+    cseEntry.terminator.kind = Terminator::Kind::Branch;
+    cseEntry.terminator.first = 2;
+    BasicBlock cseExit;
+    cseExit.id = 2;
+    cseExit.name = "exit";
+    cseExit.terminator.kind = Terminator::Kind::Return;
+    cseExit.terminator.value = 5;
+    cseFunction.blocks = {cseEntry, cseExit};
+    cseModule.functions.push_back(cseFunction);
+
+    const OptimizationResult cseResult =
+        optimizer.optimize(cseModule, OptimizationLevel::Basic);
+    assert(cseResult.ok());
+    assert(cseResult.statistics.commonExpressionsEliminated == 2);
+    assert(cseModule.functions.front().blocks[0].instructions.size() == 2);
+    assert(cseModule.functions.front().blocks[1].terminator.value == 4);
 
     Module overflowModule;
     Function overflowFunction;
