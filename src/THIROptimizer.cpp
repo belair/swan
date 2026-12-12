@@ -981,7 +981,9 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
             if (!lhs.hasConstantValue || !rhs.hasConstantValue ||
                 !lhs.hasType || !rhs.hasType ||
                 lhs.type.category != TypeCategory::String ||
-                rhs.type.category != TypeCategory::String) continue;
+                rhs.type.category != TypeCategory::String ||
+                lhs.constantValue.find(char{}) != std::string::npos ||
+                rhs.constantValue.find(char{}) != std::string::npos) continue;
             typed.constantValue = lhs.constantValue + rhs.constantValue;
             typed.hasConstantValue = true;
             ++result.statistics.stringExpressionsFolded;
