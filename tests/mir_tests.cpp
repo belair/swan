@@ -278,7 +278,7 @@ int main() {
     indexedStoreValue.id = 3;
     indexedStoreValue.name = "value";
     indexedStoreValue.type = {ir::TypeKind::String, "String"};
-    indexedStoreValue.originOpcode = ir::Opcode::Constant;
+    indexedStoreValue.originOpcode = ir::Opcode::GetMember;
     indexedStoreFunction.locals.push_back(indexedStoreValue);
     indexedStoreFunction.nextLocal = 4;
     mir::BasicBlock indexedStoreBlock;
@@ -300,9 +300,9 @@ int main() {
     mir::Statement indexedStringInit;
     indexedStringInit.kind = mir::StatementKind::Assign;
     indexedStringInit.destination = 3;
-    indexedStringInit.sourceOpcode = ir::Opcode::Constant;
+    indexedStringInit.sourceOpcode = ir::Opcode::GetMember;
+    indexedStringInit.operands = {1};
     indexedStringInit.type = {ir::TypeKind::String, "String"};
-    indexedStringInit.operation = "value";
     indexedStoreBlock.statements.push_back(indexedStringInit);
     mir::Statement indexedStore;
     indexedStore.kind = mir::StatementKind::Evaluate;
