@@ -1039,15 +1039,15 @@ OptimizationResult Optimizer::optimize(
         ++result.statistics.passesExecuted;
         eliminateUnreachableBlocks(function, result.statistics);
 
+        if (level == OptimizationLevel::Aggressive) {
+            ++result.statistics.passesExecuted;
+            mergeLinearBlocks(function, result.statistics);
+        }
+
         if (level == OptimizationLevel::Basic ||
             level == OptimizationLevel::Aggressive) {
             ++result.statistics.passesExecuted;
             eliminateCommonSubexpressions(function, result.statistics);
-        }
-
-        if (level == OptimizationLevel::Aggressive) {
-            ++result.statistics.passesExecuted;
-            mergeLinearBlocks(function, result.statistics);
         }
 
         if (level == OptimizationLevel::Basic ||
