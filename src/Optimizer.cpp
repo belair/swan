@@ -49,6 +49,43 @@ void addUse(std::unordered_map<ValueId, std::size_t>& uses, ValueId value) {
 
 } // namespace
 
+bool Optimizer::foldConstantBranches(
+    Function& function,
+    OptimizationStatistics& statistics
+) {
+    if (function.external || function.blocks.empty()) return false;
+
+    // Boolean constants are immutable SSA definitions, so their value is
+    // independent of predecessor execution. Only exact Bool literals qualify.
+    std::unordered_map<ValueId, bool> constants;
+    for (const BasicBlock& block : function.blocks) {
+        for (const Instruction& instruction : block.instructions) {
+            if (instruction.opcode != Opcode::Constant ||
+                instruction.result == InvalidValue ||
+                instruction.type.kind != TypeKind::Bool) continue;
+            if (instruction.text == "true") constants.emplace(instruction.result, true);
+            else if (instruction.text == "false") constants.emplace(instruction.result, false);
+        }
+    }
+
+    bool changed = false;
+    for (BasicBlock& block : function.blocks) {
+        Terminator& terminator = block.terminator;
+        if (terminator.kind != Terminator::Kind::ConditionalBranch ||
+            terminator.condition == InvalidValue) continue;
+        const auto found = constants.find(terminator.condition);
+        if (found == constants.end()) continue;
+
+        terminator.kind = Terminator::Kind::Branch;
+        terminator.first = found->second ? terminator.first : terminator.second;
+        terminator.second = InvalidBlock;
+        terminator.condition = InvalidValue;
+        ++statistics.constantBranchesFolded;
+        changed = true;
+    }
+    return changed;
+}
+
 bool Optimizer::eliminateUnreachableBlocks(
     Function& function,
     OptimizationStatistics& statistics
@@ -454,6 +491,9 @@ OptimizationResult Optimizer::optimize(
         }
 
         ++result.statistics.functionsVisited;
+
+        ++result.statistics.passesExecuted;
+        foldConstantBranches(function, result.statistics);
 
         ++result.statistics.passesExecuted;
         eliminateUnreachableBlocks(function, result.statistics);
