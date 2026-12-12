@@ -265,6 +265,7 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
     for (std::size_t i = module.nodes.size(); i-- > 0;) {
         const hir::Node& node = module.source.nodes[i];
         TypedNode& typed = module.nodes[i];
+        if (typed.hasConstantValue) continue;
         if (node.kind == hir::NodeKind::Unary && node.value == "-" &&
             !typed.hasSymbol && typed.hasType &&
             typed.type.category == TypeCategory::Integer) {
