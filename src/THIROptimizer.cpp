@@ -181,7 +181,140 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
         }
     }
 
-    // Pass 4: expose constant branch decisions without mutating source CFG.
+    // Pass 4: propagate constants from immutable scalar bindings to reads.
+    // Symbol IDs distinguish shadowed names; mutable variables and write
+    // targets are never replaced.
+    ++result.statistics.passesExecuted;
+    struct ImmutableConstant {
+        TypeCategory category{TypeCategory::Unknown};
+        std::string value;
+    };
+    std::unordered_map<semantic::SymbolId, ImmutableConstant> immutableConstants;
+    std::vector<hir::NodeId> parents(module.source.nodes.size() + 1, hir::InvalidNode);
+    std::vector<bool> patternNodes(module.source.nodes.size() + 1, false);
+    for (const hir::Node& node : module.source.nodes) {
+        for (hir::NodeId child : node.children)
+            if (child != hir::InvalidNode &&
+                static_cast<std::size_t>(child) < parents.size())
+                parents[child] = node.id;
+        for (hir::NodeId child : node.alternative)
+            if (child != hir::InvalidNode &&
+                static_cast<std::size_t>(child) < parents.size())
+                parents[child] = node.id;
+        if (node.pattern != hir::InvalidNode &&
+            static_cast<std::size_t>(node.pattern) < patternNodes.size()) {
+            std::vector<hir::NodeId> pending{node.pattern};
+            while (!pending.empty()) {
+                const hir::NodeId pattern = pending.back();
+                pending.pop_back();
+                if (pattern == hir::InvalidNode ||
+                    static_cast<std::size_t>(pattern) >= patternNodes.size() ||
+                    patternNodes[pattern]) continue;
+                patternNodes[pattern] = true;
+                const hir::Node* patternNode = module.source.get(pattern);
+                if (!patternNode) continue;
+                pending.insert(pending.end(), patternNode->children.begin(),
+                               patternNode->children.end());
+                pending.insert(pending.end(), patternNode->alternative.begin(),
+                               patternNode->alternative.end());
+            }
+        }
+    }
+
+    for (std::size_t i = 0; i < module.source.nodes.size(); ++i) {
+        const hir::Node& declaration = module.source.nodes[i];
+        const TypedNode& typedDeclaration = module.nodes[i];
+        if (declaration.kind != hir::NodeKind::Variable ||
+            !typedDeclaration.hasSymbol || typedDeclaration.isMutable ||
+            declaration.expression == hir::InvalidNode ||
+            static_cast<std::size_t>(declaration.expression) > module.nodes.size())
+            continue;
+        const TypedNode& initializer =
+            module.nodes[static_cast<std::size_t>(declaration.expression) - 1];
+        if (!initializer.hasConstantValue || !initializer.hasType) continue;
+        immutableConstants[typedDeclaration.symbol] = {
+            initializer.type.category, initializer.constantValue
+        };
+    }
+
+    for (std::size_t i = 0; i < module.source.nodes.size(); ++i) {
+        const hir::Node& node = module.source.nodes[i];
+        TypedNode& typed = module.nodes[i];
+        if (node.kind != hir::NodeKind::Identifier || !typed.hasSymbol ||
+            patternNodes[node.id]) continue;
+        if (parents[node.id] != hir::InvalidNode) {
+            const hir::Node* parent = module.source.get(parents[node.id]);
+            if (parent && parent->kind == hir::NodeKind::Assignment &&
+                parent->left == node.id) continue;
+        }
+        const auto constant = immutableConstants.find(typed.symbol);
+        if (constant == immutableConstants.end() || !typed.hasType ||
+            typed.type.category != constant->second.category) continue;
+        typed.constantValue = constant->second.value;
+        typed.hasConstantValue = true;
+        ++result.statistics.immutableBindingsPropagated;
+    }
+
+    // Pass 5: fold expressions that became constant through immutable reads.
+    ++result.statistics.passesExecuted;
+    for (std::size_t i = module.nodes.size(); i-- > 0;) {
+        const hir::Node& node = module.source.nodes[i];
+        TypedNode& typed = module.nodes[i];
+        if (node.kind == hir::NodeKind::Unary && node.value == "-" &&
+            !typed.hasSymbol && typed.hasType &&
+            typed.type.category == TypeCategory::Integer) {
+            const hir::NodeId operandId = node.left != hir::InvalidNode
+                ? node.left : node.right;
+            if (operandId != hir::InvalidNode &&
+                static_cast<std::size_t>(operandId) <= module.nodes.size()) {
+                const TypedNode& operand =
+                    module.nodes[static_cast<std::size_t>(operandId) - 1];
+                std::int64_t value = 0;
+                if (operand.hasConstantValue && operand.hasType &&
+                    operand.type.category == TypeCategory::Integer &&
+                    parseInteger(operand.constantValue, value) && value != INT64_MIN) {
+                    typed.constantValue = std::to_string(-value);
+                    typed.hasConstantValue = true;
+                    ++result.statistics.unaryExpressionsFolded;
+                }
+            }
+        }
+        if (node.kind != hir::NodeKind::Binary || typed.hasSymbol ||
+            node.left == hir::InvalidNode || node.right == hir::InvalidNode ||
+            static_cast<std::size_t>(node.left) > module.nodes.size() ||
+            static_cast<std::size_t>(node.right) > module.nodes.size()) continue;
+        const TypedNode& lhs = module.nodes[static_cast<std::size_t>(node.left) - 1];
+        const TypedNode& rhs = module.nodes[static_cast<std::size_t>(node.right) - 1];
+        if (!lhs.hasConstantValue || !rhs.hasConstantValue ||
+            !lhs.hasType || !rhs.hasType) continue;
+        if (lhs.type.category == TypeCategory::Integer &&
+            rhs.type.category == TypeCategory::Integer) {
+            std::int64_t left = 0, right = 0, value = 0;
+            if (!parseInteger(lhs.constantValue, left) ||
+                !parseInteger(rhs.constantValue, right)) continue;
+            if (typed.hasType && typed.type.category == TypeCategory::Boolean) {
+                bool folded = false;
+                if (!compareInteger(node.value, left, right, folded)) continue;
+                typed.constantValue = folded ? "true" : "false";
+            } else if (typed.hasType && typed.type.category == TypeCategory::Integer) {
+                if (!foldInteger(node.value, left, right, value)) continue;
+                typed.constantValue = std::to_string(value);
+            } else continue;
+            typed.hasConstantValue = true;
+            ++result.statistics.binaryExpressionsFolded;
+        } else if (lhs.type.category == TypeCategory::Boolean &&
+                   rhs.type.category == TypeCategory::Boolean &&
+                   typed.hasType && typed.type.category == TypeCategory::Boolean) {
+            bool folded = false;
+            if (!foldBoolean(node.value, lhs.constantValue == "true",
+                             rhs.constantValue == "true", folded)) continue;
+            typed.constantValue = folded ? "true" : "false";
+            typed.hasConstantValue = true;
+            ++result.statistics.binaryExpressionsFolded;
+        }
+    }
+
+    // Pass 6: expose constant branch decisions without mutating source CFG.
     ++result.statistics.passesExecuted;
     for (std::size_t i = 0; i < module.nodes.size(); ++i) {
         const auto& node = module.source.nodes[i];
@@ -196,7 +329,7 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
         ++result.statistics.constantBranchesIdentified;
     }
 
-    // Pass 5: validate typed facts and all preserved HIR ownership edges.
+    // Pass 7: validate typed facts and all preserved HIR ownership edges.
     ++result.statistics.passesExecuted;
     result.diagnostics = verifyStructure(module);
     return result;
