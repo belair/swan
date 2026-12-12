@@ -512,8 +512,8 @@ frame sizes and retain/release/destroy operations. Repeated writes to symbol-bac
 storage and exact aggregate/index projections are analyzed across reachable CFG
 edges. A previous owner is released at a join only when every incoming path
 proves the same stored value; missing or conflicting path facts remain unknown.
-Calls, unknown pointer stores, and potentially aliasing projection writes
-invalidate stale storage facts. The runtime contains support routines for
+Calls, task resumes, iterator-protocol operations, unknown pointer stores, and
+potentially aliasing projection writes invalidate stale storage facts. The runtime contains support routines for
 managed arrays, iterators, tasks, enums, and allocation headers.
 
 Do not interpret the language-level prohibition on manual memory management as a
