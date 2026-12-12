@@ -27,6 +27,8 @@ struct TypedNode {
     semantic::SymbolId symbol{0};
     bool hasType{false};
     bool hasSymbol{false};
+    bool isMutable{false};
+    bool isConstant{false};
     std::vector<semantic::SymbolId> parameters;
     std::vector<std::pair<std::string, std::string>> genericTypeArguments;
     std::string constantValue;
@@ -76,6 +78,7 @@ struct OptimizationStatistics {
     std::size_t nodesVisited{0};
     std::size_t integerConstantsDiscovered{0};
     std::size_t booleanConstantsDiscovered{0};
+    std::size_t immutableBindingsPropagated{0};
     std::size_t unaryExpressionsFolded{0};
     std::size_t binaryExpressionsFolded{0};
     std::size_t constantBranchesIdentified{0};
