@@ -533,6 +533,22 @@ CompilationResult Compiler::compile(
         return result;
     }
 
+    const thir::OptimizationResult thirOptimized =
+        thir::Optimizer::run(result.thirModule, options_.verifyIR);
+    result.statistics.thirOptimization = thirOptimized.statistics;
+    if (!thirOptimized.ok()) {
+        for (const thir::Diagnostic& diagnostic : thirOptimized.diagnostics) {
+            result.diagnostics.push_back({
+                CompilationStage::THIRVerification,
+                filename,
+                diagnostic.message,
+                diagnostic.location
+            });
+        }
+        result.thirModule = thir::Module{};
+        return result;
+    }
+
     ir::IRGenerator generator;
     ir::GenerationResult generated = generator.generate(combinedProgram, analyzed);
     if (!generated.ok()) {
