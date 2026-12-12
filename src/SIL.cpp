@@ -1,4 +1,4 @@
-#include "basicc/sil/SIL.hpp"
+#include "argonc/sil/SIL.hpp"
 #include <algorithm>
 #include <cerrno>
 #include <climits>
@@ -8,7 +8,7 @@
 #include <unordered_set>
 #include <utility>
 
-namespace basicc::sil {
+namespace argonc::sil {
 namespace {
 using Defs = std::unordered_map<ValueId,const Instruction*>;
 bool produces(const Instruction& instruction) {
@@ -535,4 +535,4 @@ pipeline::StageResult Optimizer::runStage(Module& module, bool verifyInput) {
  for(const auto& diagnostic:optimized.diagnostics) result.diagnostics.push_back(diagnostic.function+": "+diagnostic.message);
  return result;
 }
-} // namespace basicc::sil
+} // namespace argonc::sil

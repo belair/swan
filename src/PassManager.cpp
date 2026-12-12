@@ -1,10 +1,10 @@
-#include "basicc/driver/PassManager.hpp"
+#include "argonc/driver/PassManager.hpp"
 
 #include <algorithm>
 #include <limits>
 #include <unordered_set>
 
-namespace basicc::driver {
+namespace argonc::driver {
 void PassManager::add(Pass pass) {
     if (pass) passes_.push_back(pass);
 }
