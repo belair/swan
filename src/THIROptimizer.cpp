@@ -229,6 +229,12 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
                 typed.hasConstantValue = true;
                 ++result.statistics.integerConstantsDiscovered;
             }
+        } else if (node.kind == hir::NodeKind::Boolean &&
+                   typed.type.category == TypeCategory::Boolean &&
+                   (node.value == "true" || node.value == "false")) {
+            typed.constantValue = node.value;
+            typed.hasConstantValue = true;
+            ++result.statistics.booleanConstantsDiscovered;
         } else if (node.kind == hir::NodeKind::Float &&
                    typed.type.category == TypeCategory::Floating) {
             double value = 0.0;
