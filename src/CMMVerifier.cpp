@@ -94,6 +94,44 @@ std::vector<Diagnostic> Verifier::verify(const mir::Module& module, const Plan& 
                 report("escaping address remains in stack storage", function.name,
                        mir::InvalidBlock, local.id);
         }
+
+        // Independently validate frame-slot coloring. Byte ranges may overlap
+        // only when both locals have known, disjoint live-block sets.
+        for (std::size_t leftIndex = 0; leftIndex < function.locals.size(); ++leftIndex) {
+            const auto& leftLocal = function.locals[leftIndex];
+            if (!leftLocal.id || static_cast<std::size_t>(leftLocal.id) > facts.locals.size())
+                continue;
+            const auto& left = facts.locals[static_cast<std::size_t>(leftLocal.id - 1)];
+            if (left.offset == static_cast<std::size_t>(-1) ||
+                (left.storage != StorageKind::Stack &&
+                 left.storage != StorageKind::AsyncFrame)) continue;
+            for (std::size_t rightIndex = leftIndex + 1;
+                 rightIndex < function.locals.size(); ++rightIndex) {
+                const auto& rightLocal = function.locals[rightIndex];
+                if (!rightLocal.id ||
+                    static_cast<std::size_t>(rightLocal.id) > facts.locals.size()) continue;
+                const auto& right = facts.locals[static_cast<std::size_t>(rightLocal.id - 1)];
+                if (left.storage != right.storage ||
+                    right.offset == static_cast<std::size_t>(-1)) continue;
+                const bool overlapsBytes =
+                    left.offset < right.offset + right.size &&
+                    right.offset < left.offset + left.size;
+                if (!overlapsBytes) continue;
+                bool overlapsLifetime = left.liveBlocks.empty() || right.liveBlocks.empty();
+                if (!overlapsLifetime) {
+                    for (const auto block : left.liveBlocks) {
+                        if (std::find(right.liveBlocks.begin(), right.liveBlocks.end(), block) !=
+                            right.liveBlocks.end()) {
+                            overlapsLifetime = true;
+                            break;
+                        }
+                    }
+                }
+                if (overlapsLifetime)
+                    report("overlapping frame slots have overlapping or unknown local lifetimes",
+                           function.name, mir::InvalidBlock, rightLocal.id);
+            }
+        }
     }
 
     std::unordered_set<std::string> operationKeys;
