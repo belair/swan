@@ -44,6 +44,10 @@ int main() {
     );
     assert(nestedComments.ok());
     assert(nestedComments.source.find("nested") != std::string::npos);
+    std::size_t commentNewlines = 0;
+    for (const auto& token : nestedComments.tokens)
+        if (token.kind == cmm::source::TokenKind::Newline) ++commentNewlines;
+    assert(commentNewlines == 1);
 
     const auto quotedDelimiters = cmm::source::Pipeline::run(
         R"(let text = "not a ) or } delimiter")"
