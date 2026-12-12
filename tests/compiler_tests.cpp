@@ -31,6 +31,9 @@ int main() {
     assert(valid.hirModule.root != basicc::hir::InvalidNode);
     assert(basicc::hir::Verifier::verify(valid.hirModule).empty());
     assert(valid.statistics.functionCount > 0);
+    assert(valid.statistics.hirOptimization.passesExecuted == 1);
+    assert(valid.statistics.silDemandedValueCount > 0);
+    assert(valid.statistics.silDemandReachableBlockCount > 0);
     assert(!valid.mirModule.functions.empty());
     assert(valid.statistics.mirBlockCount > 0);
     assert(valid.statistics.mirLocalCount > 0);
