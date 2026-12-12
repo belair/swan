@@ -108,7 +108,8 @@ bool simplifyIntegerIdentities(Function& function,
  bool changed = false;
  for (auto& block : function.blocks) {
   for (auto& instruction : block.instructions) {
-   if (instruction.opcode != Opcode::Binary || instruction.operands.size() != 2)
+   if (instruction.opcode != Opcode::Binary || instruction.operands.size() != 2 ||
+       instruction.symbol != ir::InvalidSymbol)
     continue;
    const ValueId lhs = instruction.operands[0];
    const ValueId rhs = instruction.operands[1];
@@ -403,6 +404,7 @@ OptimizationResult Optimizer::run(Module&m,bool verifyInput){
  repairPhiNodes(f,r.statistics);
  bool changed=true;while(changed){changed=false;Defs defs;for(const auto&b:f.blocks)for(const auto&i:b.instructions)if(i.result)defs[i.result]=&i;
  for(auto&b:f.blocks)for(auto&i:b.instructions){std::string lit;if(fold(i,defs,lit)){i.opcode=Opcode::Constant;i.literal=std::move(lit);i.operation.clear();i.operands.clear();++r.statistics.constantsFolded;changed=true;}}
+ if(simplifyIntegerIdentities(f,r.statistics))changed=true;
  defs.clear();for(const auto&b:f.blocks)for(const auto&i:b.instructions)if(i.result)defs[i.result]=&i;
  for(auto&b:f.blocks)if(b.terminator.kind==Terminator::Kind::Conditional){auto it=defs.find(b.terminator.condition);if(it!=defs.end()&&it->second->opcode==Opcode::Constant){auto&s=it->second->literal;if(s=="true"||s=="false"||s=="1"||s=="0"){bool yes=s=="true"||s=="1";b.terminator.first=yes?b.terminator.first:b.terminator.second;b.terminator.second=0;b.terminator.condition=0;b.terminator.kind=Terminator::Kind::Branch;++r.statistics.branchesFolded;changed=true;}}}
  auto d=DemandAnalysis::run(f);std::unordered_set<ValueId> live(d.demandedValues.begin(),d.demandedValues.end());
