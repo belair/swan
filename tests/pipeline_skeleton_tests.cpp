@@ -715,6 +715,13 @@ let value = "ok"
     immutableBase->expression->kind = ast::Expr::Kind::Integer;
     immutableBase->expression->value = "20";
     immutablePropagationProgram.statements.push_back(std::move(immutableBase));
+    auto immutableIntermediate = std::make_unique<ast::Stmt>();
+    immutableIntermediate->kind = ast::Stmt::Kind::Variable;
+    immutableIntermediate->name = "intermediate";
+    immutableIntermediate->expression = std::make_unique<ast::Expr>();
+    immutableIntermediate->expression->kind = ast::Expr::Kind::Identifier;
+    immutableIntermediate->expression->value = "base";
+    immutablePropagationProgram.statements.push_back(std::move(immutableIntermediate));
     auto immutableAnswer = std::make_unique<ast::Stmt>();
     immutableAnswer->kind = ast::Stmt::Kind::Variable;
     immutableAnswer->name = "answer";
@@ -723,7 +730,7 @@ let value = "ok"
     immutableAnswer->expression->value = "+";
     immutableAnswer->expression->left = std::make_unique<ast::Expr>();
     immutableAnswer->expression->left->kind = ast::Expr::Kind::Identifier;
-    immutableAnswer->expression->left->value = "base";
+    immutableAnswer->expression->left->value = "intermediate";
     immutableAnswer->expression->right = std::make_unique<ast::Expr>();
     immutableAnswer->expression->right->kind = ast::Expr::Kind::Integer;
     immutableAnswer->expression->right->value = "22";
@@ -735,13 +742,13 @@ let value = "ok"
     assert(immutableTHIR.ok());
     auto immutableOptimization = thir::Optimizer::run(immutableTHIR.module);
     assert(immutableOptimization.ok());
-    assert(immutableOptimization.statistics.immutableBindingsPropagated == 1);
+    assert(immutableOptimization.statistics.immutableBindingsPropagated == 2);
     assert(immutableOptimization.statistics.binaryExpressionsFolded == 1);
     assert(thir::Optimizer::applyToAST(
         immutablePropagationProgram, immutableTHIR.module).empty());
-    assert(immutablePropagationProgram.statements[1]->expression->kind ==
+    assert(immutablePropagationProgram.statements[2]->expression->kind ==
            ast::Expr::Kind::Integer);
-    assert(immutablePropagationProgram.statements[1]->expression->value == "42");
+    assert(immutablePropagationProgram.statements[2]->expression->value == "42");
 
 
     ast::Program mutablePropagationProgram;
