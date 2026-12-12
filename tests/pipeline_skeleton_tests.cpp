@@ -325,6 +325,55 @@ let value = "ok"
             divideByZeroPreserved = true;
     assert(divideByZeroPreserved);
 
+    ast::Program remainderProgram;
+    auto remainderVariable = std::make_unique<ast::Stmt>();
+    remainderVariable->kind = ast::Stmt::Kind::Variable;
+    remainderVariable->name = "remainder";
+    remainderVariable->expression = std::make_unique<ast::Expr>();
+    remainderVariable->expression->kind = ast::Expr::Kind::Binary;
+    remainderVariable->expression->value = "%";
+    remainderVariable->expression->left = std::make_unique<ast::Expr>();
+    remainderVariable->expression->left->kind = ast::Expr::Kind::Integer;
+    remainderVariable->expression->left->value = "17";
+    remainderVariable->expression->right = std::make_unique<ast::Expr>();
+    remainderVariable->expression->right->kind = ast::Expr::Kind::Integer;
+    remainderVariable->expression->right->value = "5";
+    remainderProgram.statements.push_back(std::move(remainderVariable));
+    auto remainderHIR = hir::Lowering::run(remainderProgram);
+    assert(remainderHIR.ok());
+    const auto remainderOptimization = hir::Optimizer::run(remainderHIR.module);
+    assert(remainderOptimization.ok());
+    bool foundRemainder = false;
+    for (const auto& node : remainderHIR.module.nodes)
+        if (node.kind == hir::NodeKind::Integer && node.value == "2")
+            foundRemainder = true;
+    assert(foundRemainder);
+
+    ast::Program divisionOverflowProgram;
+    auto divisionOverflowVariable = std::make_unique<ast::Stmt>();
+    divisionOverflowVariable->kind = ast::Stmt::Kind::Variable;
+    divisionOverflowVariable->name = "divisionOverflow";
+    divisionOverflowVariable->expression = std::make_unique<ast::Expr>();
+    divisionOverflowVariable->expression->kind = ast::Expr::Kind::Binary;
+    divisionOverflowVariable->expression->value = "/";
+    divisionOverflowVariable->expression->left = std::make_unique<ast::Expr>();
+    divisionOverflowVariable->expression->left->kind = ast::Expr::Kind::Integer;
+    divisionOverflowVariable->expression->left->value = "-9223372036854775808";
+    divisionOverflowVariable->expression->right = std::make_unique<ast::Expr>();
+    divisionOverflowVariable->expression->right->kind = ast::Expr::Kind::Integer;
+    divisionOverflowVariable->expression->right->value = "-1";
+    divisionOverflowProgram.statements.push_back(std::move(divisionOverflowVariable));
+    auto divisionOverflowHIR = hir::Lowering::run(divisionOverflowProgram);
+    assert(divisionOverflowHIR.ok());
+    const auto divisionOverflowOptimization =
+        hir::Optimizer::run(divisionOverflowHIR.module);
+    assert(divisionOverflowOptimization.ok());
+    bool divisionOverflowPreserved = false;
+    for (const auto& node : divisionOverflowHIR.module.nodes)
+        if (node.kind == hir::NodeKind::Binary && node.value == "/")
+            divisionOverflowPreserved = true;
+    assert(divisionOverflowPreserved);
+
     ast::Program unaryProgram;
     auto unaryVariable = std::make_unique<ast::Stmt>();
     unaryVariable->kind = ast::Stmt::Kind::Variable;
