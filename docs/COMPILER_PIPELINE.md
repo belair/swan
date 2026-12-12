@@ -75,7 +75,7 @@ optimization. The CLI's native-output path then invokes LLVM IR generation,
 LLVM verification and optimization, target machine-code generation, artifact
 emission, and linking for executable output.
 
-The current IR optimizer performs checked signed-64-bit constant folding for unary negation and integer +, -, *, /, and % (preserving divide-by-zero and overflow cases), plus integer comparisons, constant-boolean branch folding, unreachable-block elimination, and dead pure-instruction elimination. The compiler still uses legacy IR as the bridge into SIL and MIR. SIL accepts
+The current IR optimizer performs safe integer identity simplification (e.g. `x + 0`, `x * 1`, `x / 1`), checked signed-64-bit constant folding for unary negation and integer +, -, *, /, and % (preserving divide-by-zero and overflow cases), plus integer comparisons, constant-boolean branch folding, unreachable-block elimination, and dead pure-instruction elimination. The compiler still uses legacy IR as the bridge into SIL and MIR. SIL accepts
 THIR as validation input but currently derives its instructions from legacy IR,
 so it is not independent of IR generation and does not yet satisfy the target
 ordering. CMM runs before lexing and performs structural scanning with source
@@ -104,7 +104,7 @@ production-complete.
 | `src/SemanticAnalyzer.cpp` | Finished (S) | Production semantic analysis; see the limitations below. |
 | `src/THIR.cpp` | Finished (S) | Typed HIR representation and verification. |
 | `src/Monomorphization.cpp` | Finished (S) | Generic specialization currently consumes the legacy IR representation. |
-| `src/IR.cpp`, `src/Optimizer.cpp` | In progress | Production IR generation; four conservative optimizer passes (checked integer constant folding, constant-boolean branch folding, unreachable-block elimination, dead pure-instruction elimination) execute per function. The 90-pass target manager is not complete. |
+| `src/IR.cpp`, `src/Optimizer.cpp` | In progress | Production IR generation; five conservative optimizer passes (checked integer constant folding, safe integer identity simplification, constant-boolean branch folding, unreachable-block elimination, dead pure-instruction elimination) execute per function. The 90-pass target manager is not complete. |
 | `src/SIL.cpp` | Finished (S) | Substantial SIL generation, verification, and optimization; generation still depends on legacy IR input. |
 | `src/MIR.cpp` | Finished (S) | MIR construction, verification, dataflow, and optimization are implemented. |
 | `src/CMMAnalysis.cpp`, `src/CMMStoragePlanner.cpp`, `src/CMMOperations.cpp`, `src/CMMVerifier.cpp` | Legacy implementation | Substantial MIR-based CMM work exists, but it is not the required pre-lexer CMM implementation and is disconnected from the current compile path. |
