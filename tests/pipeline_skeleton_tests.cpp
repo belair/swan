@@ -714,7 +714,7 @@ let value = "ok"
     assert(typedConstants.ok());
     const auto typedOptimization = thir::Optimizer::run(typedConstants.module);
     assert(typedOptimization.ok());
-    assert(typedOptimization.statistics.passesExecuted == 10);
+    assert(typedOptimization.statistics.passesExecuted == 11);
     assert(typedOptimization.statistics.integerConstantsDiscovered == 2);
     assert(typedOptimization.statistics.binaryExpressionsFolded == 1);
     bool typedAnswerFolded = false;
@@ -906,7 +906,7 @@ let value = "ok"
     auto integerIdentityOptimization = thir::Optimizer::run(integerIdentityTHIR.module);
     assert(integerIdentityOptimization.ok());
     assert(integerIdentityOptimization.statistics.identityRewrites == 1);
-    assert(integerIdentityOptimization.statistics.passesExecuted == 10);
+    assert(integerIdentityOptimization.statistics.passesExecuted == 11);
     assert(thir::Optimizer::applyToAST(
         integerIdentityProgram, integerIdentityTHIR.module).empty());
     assert(integerIdentityProgram.statements[1]->expression->kind ==
@@ -969,12 +969,72 @@ let value = "ok"
     auto booleanNegationOptimization = thir::Optimizer::run(booleanNegationTHIR.module);
     assert(booleanNegationOptimization.ok());
     assert(booleanNegationOptimization.statistics.unaryExpressionsFolded == 1);
-    assert(booleanNegationOptimization.statistics.passesExecuted == 10);
+    assert(booleanNegationOptimization.statistics.passesExecuted == 11);
     assert(thir::Optimizer::applyToAST(
         booleanNegationProgram, booleanNegationTHIR.module).empty());
     assert(booleanNegationProgram.statements.front()->expression->kind ==
            ast::Expr::Kind::Boolean);
     assert(booleanNegationProgram.statements.front()->expression->value == "false");
+
+
+    ast::Program floatingFoldProgram;
+    auto floatingFoldResult = std::make_unique<ast::Stmt>();
+    floatingFoldResult->kind = ast::Stmt::Kind::Variable;
+    floatingFoldResult->name = "floatingResult";
+    floatingFoldResult->expression = std::make_unique<ast::Expr>();
+    floatingFoldResult->expression->kind = ast::Expr::Kind::Binary;
+    floatingFoldResult->expression->value = "+";
+    floatingFoldResult->expression->left = std::make_unique<ast::Expr>();
+    floatingFoldResult->expression->left->kind = ast::Expr::Kind::Float;
+    floatingFoldResult->expression->left->value = "1.5";
+    floatingFoldResult->expression->right = std::make_unique<ast::Expr>();
+    floatingFoldResult->expression->right->kind = ast::Expr::Kind::Float;
+    floatingFoldResult->expression->right->value = "2.25";
+    floatingFoldProgram.statements.push_back(std::move(floatingFoldResult));
+    auto floatingFoldSemantics = semanticAnalyzer.analyze(floatingFoldProgram);
+    assert(floatingFoldSemantics.ok());
+    auto floatingFoldTHIR = thir::Lowering::run(
+        floatingFoldProgram, floatingFoldSemantics.model);
+    assert(floatingFoldTHIR.ok());
+    auto floatingFoldOptimization = thir::Optimizer::run(floatingFoldTHIR.module);
+    assert(floatingFoldOptimization.ok());
+    assert(floatingFoldOptimization.statistics.floatingConstantsDiscovered == 2);
+    assert(floatingFoldOptimization.statistics.floatingExpressionsFolded == 1);
+    assert(floatingFoldOptimization.statistics.passesExecuted == 11);
+    assert(thir::Optimizer::applyToAST(
+        floatingFoldProgram, floatingFoldTHIR.module).empty());
+    assert(floatingFoldProgram.statements.front()->expression->kind ==
+           ast::Expr::Kind::Float);
+    assert(floatingFoldProgram.statements.front()->expression->value == "3.75");
+
+    ast::Program floatingDivideByZeroProgram;
+    auto floatingDivideByZero = std::make_unique<ast::Stmt>();
+    floatingDivideByZero->kind = ast::Stmt::Kind::Variable;
+    floatingDivideByZero->name = "notFolded";
+    floatingDivideByZero->expression = std::make_unique<ast::Expr>();
+    floatingDivideByZero->expression->kind = ast::Expr::Kind::Binary;
+    floatingDivideByZero->expression->value = "/";
+    floatingDivideByZero->expression->left = std::make_unique<ast::Expr>();
+    floatingDivideByZero->expression->left->kind = ast::Expr::Kind::Float;
+    floatingDivideByZero->expression->left->value = "1.0";
+    floatingDivideByZero->expression->right = std::make_unique<ast::Expr>();
+    floatingDivideByZero->expression->right->kind = ast::Expr::Kind::Float;
+    floatingDivideByZero->expression->right->value = "0.0";
+    floatingDivideByZeroProgram.statements.push_back(std::move(floatingDivideByZero));
+    auto floatingDivideByZeroSemantics = semanticAnalyzer.analyze(
+        floatingDivideByZeroProgram);
+    assert(floatingDivideByZeroSemantics.ok());
+    auto floatingDivideByZeroTHIR = thir::Lowering::run(
+        floatingDivideByZeroProgram, floatingDivideByZeroSemantics.model);
+    assert(floatingDivideByZeroTHIR.ok());
+    auto floatingDivideByZeroOptimization = thir::Optimizer::run(
+        floatingDivideByZeroTHIR.module);
+    assert(floatingDivideByZeroOptimization.ok());
+    assert(floatingDivideByZeroOptimization.statistics.floatingExpressionsFolded == 0);
+    assert(thir::Optimizer::applyToAST(
+        floatingDivideByZeroProgram, floatingDivideByZeroTHIR.module).empty());
+    assert(floatingDivideByZeroProgram.statements.front()->expression->kind ==
+           ast::Expr::Kind::Binary);
 
     thir::Module genericTHIR;
     genericTHIR.root = 1;
