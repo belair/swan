@@ -102,13 +102,17 @@ writes from value reads, tracks local alias and aggregate containment edges, and
 propagates escape requirements through nested alias/aggregate chains. It
 recognizes expression-, indentation-block-, and brace-block-bodied closures,
 excludes shadowing lambda parameters, and selects async-frame storage for
-locals live across `await`. A source-plan verifier checks binding indices,
-operation counts, source ranges, lifetime boundaries, and escape/storage
-consistency before lexing proceeds. The analysis remains conservative and is
-not yet a sound control-flow/borrow checker: branch-sensitive liveness, complete
-heap-store and aggregate semantics, source rewriting, internal-keyword
-insertion, executable cleanup/storage lowering, and the 10 CMM optimization
-passes are not implemented. LLVM, linker, and emitter are wired
+locals live across `await`. A source-plan verifier checks binding indices, operation counts, source
+ranges, lifetime boundaries, and escape/storage consistency before lexing
+proceeds. Its keyword-insertion substage emits typed stack/heap/async-frame
+annotations for every binding without modifying source text. The later MIR
+analysis uses CFG liveness and propagates array and pointer parameter escapes
+through synchronous direct/function-reference calls to a fixed point; pointer
+borrows are rejected on return, escaping stores, and unknown calls. This is
+still conservative rather than a complete language-wide borrow checker:
+ownership transfer/move semantics, all aggregate/heap alias forms, precise
+branch-sensitive escape proofs, executable cleanup edge cases, and the 10 CMM
+optimization passes remain incomplete. LLVM, linker, and emitter are wired
 through the CLI, but their target 70-pass LLVM optimization budget is not
 implemented as a 70-pass compiler pass manager. The legacy C code-generation
 library remains transitional.
@@ -133,8 +137,8 @@ production-complete.
 | `src/IR.cpp`, `src/Optimizer.cpp` | In progress | Production IR generation; five conservative optimizer passes (checked integer constant folding, safe integer identity simplification, constant-boolean branch folding, unreachable-block elimination, dead pure-instruction elimination) execute per function. The 55-pass target manager is not complete. |
 | `src/SIL.cpp` | Finished (S) | Substantial SIL generation, verification, and optimization; generation still depends on legacy IR input. |
 | `src/MIR.cpp` | Finished (S) | MIR construction, verification, dataflow, and optimization are implemented. |
-| `src/CMMAnalysis.cpp`, `src/CMMStoragePlanner.cpp`, `src/CMMOperations.cpp`, `src/CMMVerifier.cpp` | In progress | Integrated verified MIR-based CMM materialization: CFG lifetime/escape/borrow/initialization analysis, aggregate layout, storage selection and frame layout, ownership/cleanup planning, plan verification, and runtime allocation/retain/release lowering into IR. This is a typed backend materialization boundary, not a replacement for the pre-lexer source planner; edge-case ownership semantics and end-to-end runtime coverage remain incomplete. |
-| `src/CMMSourcePipeline.cpp` | In progress | Structural pre-lexer scanner preserving SwanUI hash attributes; conservative indentation- and brace-scoped binding/use analysis for single-/multiline return escapes, unknown-call escapes, closure captures, lambda-parameter shadowing, read/write distinction (including compound and prefix/postfix updates), local alias and aggregate dependency tracking, global/field/index store escapes, stack/heap/async-frame storage planning, and source-plan invariant verification. Internal-keyword insertion, move-based (non-reference-counted) storage/cleanup lowering, whole-language lifetime soundness, and the 10-pass manager remain incomplete. |
+| `src/CMMAnalysis.cpp`, `src/CMMStoragePlanner.cpp`, `src/CMMOperations.cpp`, `src/CMMVerifier.cpp` | In progress | Integrated verified MIR-based CMM materialization: CFG lifetime/escape/borrow/initialization analysis, array and pointer call-graph escape propagation, aggregate layout, storage/frame selection, ownership/cleanup planning, plan verification, and runtime allocation/retain/release lowering into IR. Move semantics, all alias forms, cleanup edge cases, and end-to-end runtime coverage remain incomplete. |
+| `src/CMMSourcePipeline.cpp` | In progress | Structural pre-lexer scanner preserving SwanUI hash attributes; indentation- and brace-scoped binding/use analysis for return/call/closure escapes, lambda shadowing, reads/writes, alias/aggregate dependencies, field/index stores, stack/heap/async-frame planning, typed internal storage-keyword annotations, and source-plan invariant verification. It does not rewrite source text or perform typed ownership lowering. |
 | `include/basicc/pipeline/PipelinePlan.hpp` | In progress | Canonical target order and compile-time 250-pass budget contract; not yet a complete stage orchestrator. |
 | `src/LLVMIR.cpp`, `src/LLVMBackend.cpp` | In progress | Wired into native-output CLI; the exact 70-pass LLVM optimization budget and final pipeline orchestration are not implemented. |
 | `src/Linker.cpp`, `src/Emitter.cpp` | Finished (S) | Wired into native executable/object/LLVM-IR output paths; platform-specific packaging remains. |
