@@ -21,6 +21,7 @@ enum class CompilationStage {
     Parsing,
     HIRLowering,
     HIRVerification,
+    HIROptimization,
     SemanticAnalysis,
     THIRLowering,
     THIRVerification,
@@ -59,6 +60,7 @@ struct CompilationStatistics {
     std::size_t tokenCount{0};
     std::size_t topLevelStatementCount{0};
     std::size_t hirNodeCount{0};
+    hir::OptimizationStatistics hirOptimization;
     std::size_t thirNodeCount{0};
     std::size_t symbolCount{0};
     std::size_t functionCount{0};
