@@ -607,8 +607,9 @@ The HIR optimizer currently performs six structural/source-level transformations
 6. Eliminate structurally ordinary `while false` loops, including their unreachable
    bodies. Loops with additional expression/pattern edges are left unchanged.
 
-Boolean folding runs before constant control-flow pruning, so a constant Boolean
-expression can make an `if` or `while` eligible in the same optimizer invocation.
+Integer comparison and Boolean folding run before constant control-flow
+pruning, so a literal comparison or Boolean expression can make an `if` or
+`while` eligible in the same optimizer invocation.
 These are implemented passes, not the 20-pass HIR target allocation.
 
 ### Current SIL optimization behavior
