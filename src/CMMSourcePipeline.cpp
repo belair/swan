@@ -687,6 +687,85 @@ Result Pipeline::run(const std::string& source) {
             }
         }
 
+        // Preserve ownership dependencies through local aliases and
+        // aggregate initializers. If an aggregate/alias later escapes, the
+        // values stored inside it must be promoted as well.
+        for (std::size_t bindingIndex = 0;
+             bindingIndex < result.lifetimes.size(); ++bindingIndex) {
+            BindingLifetime& owner = result.lifetimes[bindingIndex];
+            std::size_t declarationToken = result.tokens.size();
+            for (std::size_t tokenIndex = 0; tokenIndex < result.tokens.size(); ++tokenIndex) {
+                const Token& candidate = result.tokens[tokenIndex];
+                if (candidate.begin == owner.declarationOffset) {
+                    declarationToken = tokenIndex;
+                    break;
+                }
+            }
+            if (declarationToken == result.tokens.size()) continue;
+            std::size_t expressionEnd = declarationToken + 1;
+            while (expressionEnd < result.tokens.size() &&
+                   result.tokens[expressionEnd].kind != TokenKind::Newline) {
+                if (result.tokens[expressionEnd].kind == TokenKind::Punctuation &&
+                    source[result.tokens[expressionEnd].begin] == ';') break;
+                ++expressionEnd;
+            }
+            bool aggregateInitializer = false;
+            for (std::size_t cursor = declarationToken + 1;
+                 cursor < expressionEnd; ++cursor) {
+                const Token& candidate = result.tokens[cursor];
+                if (candidate.kind == TokenKind::Punctuation) {
+                    const char punctuation = source[candidate.begin];
+                    aggregateInitializer = aggregateInitializer ||
+                        punctuation == '[' || punctuation == '{';
+                }
+                if (candidate.kind != TokenKind::Identifier) continue;
+                const std::string_view spelling(
+                    source.data() + candidate.begin, candidate.end - candidate.begin);
+                for (std::size_t sourceIndex = 0; sourceIndex < result.lifetimes.size(); ++sourceIndex) {
+                    const BindingLifetime& possibleSource = result.lifetimes[sourceIndex];
+                    if (possibleSource.name == spelling &&
+                        possibleSource.declarationOffset < candidate.begin &&
+                        candidate.begin < possibleSource.scopeEndOffset) {
+                        if (std::find(owner.containedBindings.begin(),
+                                      owner.containedBindings.end(), sourceIndex) ==
+                            owner.containedBindings.end())
+                            owner.containedBindings.push_back(sourceIndex);
+                        break;
+                    }
+                }
+            }
+            owner.aggregateMember = aggregateInitializer &&
+                                    !owner.containedBindings.empty();
+            if (owner.aggregateMember)
+                result.operations.push_back({
+                    OperationKind::AggregateBinding, bindingIndex,
+                    owner.declarationOffset
+                });
+        }
+
+        // Escape facts flow backwards through alias/aggregate dependencies.
+        // Iterate to a fixed point because aggregates can contain aggregates.
+        bool escapeChanged = true;
+        while (escapeChanged) {
+            escapeChanged = false;
+            for (std::size_t ownerIndex = 0;
+                 ownerIndex < result.lifetimes.size(); ++ownerIndex) {
+                const BindingLifetime& owner = result.lifetimes[ownerIndex];
+                if (!owner.escapes) continue;
+                for (const std::size_t contained : owner.containedBindings) {
+                    if (contained >= result.lifetimes.size() ||
+                        result.lifetimes[contained].escapes) continue;
+                    BindingLifetime& child = result.lifetimes[contained];
+                    child.escapes = true;
+                    result.operations.push_back({
+                        OperationKind::EscapeBinding, contained,
+                        owner.declarationOffset
+                    });
+                    escapeChanged = true;
+                }
+            }
+        }
+
         for (std::size_t index = 0; index < result.lifetimes.size(); ++index) {
             BindingLifetime& lifetime = result.lifetimes[index];
             if (lifetime.escapes) {
@@ -824,6 +903,7 @@ Result Pipeline::run(const std::string& source) {
                 ++escapes[operation.bindingIndex];
                 break;
             case OperationKind::CaptureBinding:
+            case OperationKind::AggregateBinding:
                 break;
             }
         }
