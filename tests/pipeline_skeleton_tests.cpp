@@ -996,6 +996,7 @@ let value = "ok"
     assert(typedBranchHIR.ok());
     auto typedBranchOptimization = thir::Optimizer::run(typedBranchHIR.module);
     assert(typedBranchOptimization.ok());
+    assert(typedBranchOptimization.statistics.booleanConstantsDiscovered == 1);
     assert(typedBranchOptimization.statistics.constantBranchesIdentified == 1);
     assert(thir::Optimizer::applyToAST(
         typedBranchProgram, typedBranchHIR.module).empty());
