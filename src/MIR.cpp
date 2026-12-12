@@ -236,7 +236,7 @@ bool parseInteger(const std::string& text, long long& value) {
     return errno != ERANGE && end == text.c_str() + text.size();
 }
 
-bool foldStatement(Statement& statement,
+bool foldStatement(const Statement& statement,
                    const std::unordered_map<LocalId, ConstantValue>& constants,
                    std::string& literal) {
     if (statement.mayTrap || statement.kind != StatementKind::Assign ||
@@ -671,14 +671,14 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
             blockIndices.reserve(blockCount);
             for (std::size_t index = 0; index < blockCount; ++index)
                 blockIndices.emplace(function.blocks[index].id, index);
-            std::unordered_set<BlockId> reachable(
-                controlFlow.reachableBlocks.begin(), controlFlow.reachableBlocks.end());
+            std::unordered_set<BlockId> constantReachable(
+                controlFlow.constantReachableBlocks.begin(), controlFlow.constantReachableBlocks.end());
             std::vector<std::vector<std::size_t>> predecessors(blockCount);
             for (std::size_t index = 0; index < blockCount; ++index) {
                 const auto& block = function.blocks[index];
                 for (BlockId target : successors(block)) {
                     const auto found = blockIndices.find(target);
-                    if (found != blockIndices.end() && reachable.count(target))
+                    if (found != blockIndices.end() && constantReachable.count(target))
                         predecessors[found->second].push_back(index);
                 }
             }
@@ -759,7 +759,7 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
                 factsChanged = false;
                 for (std::size_t index = 0; index < blockCount; ++index) {
                     const auto& block = function.blocks[index];
-                    if (!reachable.count(block.id)) continue;
+                    if (!constantReachable.count(block.id)) continue;
                     std::vector<ConstantFact> nextIn(localCount + 1);
                     if (index == entryIndex) {
                         for (std::size_t local = 1; local <= localCount; ++local)
@@ -792,7 +792,7 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
 
             for (std::size_t index = 0; index < blockCount; ++index) {
                 auto& block = function.blocks[index];
-                if (!reachable.count(block.id)) continue;
+                if (!constantReachable.count(block.id)) continue;
                 std::unordered_map<LocalId, ConstantValue> constants;
                 std::unordered_set<LocalId> incomingConstants;
                 for (std::size_t local = 1; local <= localCount; ++local) {
