@@ -226,6 +226,7 @@ bool Optimizer::simplifyBooleanIdentities(
             if (instruction.opcode != Opcode::Binary ||
                 instruction.type.kind != TypeKind::Bool ||
                 instruction.result == InvalidValue ||
+                instruction.symbol != InvalidSymbol ||
                 instruction.operands.size() != 2) continue;
 
             const ValueId lhs = instruction.operands[0];
