@@ -49,6 +49,99 @@ int main() {
         assert(plan.diagnostics.empty());
     }
 
+    // MIR constants propagate through a diamond only when every reachable
+    // predecessor establishes the same value.
+    {
+        auto makeDiamond = [] {
+            mir::Module module;
+            mir::Function function;
+            function.name = "cross_block_constants";
+            function.returnType = {ir::TypeKind::Int, "Int"};
+            mir::LocalDecl condition;
+            condition.id = 1;
+            condition.name = "condition";
+            condition.type = {ir::TypeKind::Bool, "Bool"};
+            condition.argument = true;
+            mir::LocalDecl shared;
+            shared.id = 2;
+            shared.name = "shared";
+            shared.type = {ir::TypeKind::Int, "Int"};
+            shared.originOpcode = ir::Opcode::Constant;
+            mir::LocalDecl result;
+            result.id = 3;
+            result.name = "result";
+            result.type = {ir::TypeKind::Int, "Int"};
+            result.originOpcode = ir::Opcode::Binary;
+            function.locals = {condition, shared, result};
+            function.arguments = {1};
+            function.nextLocal = 4;
+
+            mir::BasicBlock entry;
+            entry.id = 1;
+            entry.name = "entry";
+            entry.terminator.kind = mir::TerminatorKind::Switch;
+            entry.terminator.condition = 1;
+            entry.terminator.target = 2;
+            entry.terminator.otherwise = 3;
+
+            mir::BasicBlock left;
+            left.id = 2;
+            left.name = "left";
+            mir::Statement leftConstant;
+            leftConstant.kind = mir::StatementKind::Assign;
+            leftConstant.destination = 2;
+            leftConstant.sourceOpcode = ir::Opcode::Constant;
+            leftConstant.type = {ir::TypeKind::Int, "Int"};
+            leftConstant.operation = "20";
+            left.statements.push_back(leftConstant);
+            left.terminator.kind = mir::TerminatorKind::Goto;
+            left.terminator.target = 4;
+
+            mir::BasicBlock right = left;
+            right.id = 3;
+            right.name = "right";
+            right.terminator.target = 4;
+
+            mir::BasicBlock join;
+            join.id = 4;
+            join.name = "join";
+            mir::Statement sum;
+            sum.kind = mir::StatementKind::Assign;
+            sum.destination = 3;
+            sum.sourceOpcode = ir::Opcode::Binary;
+            sum.type = {ir::TypeKind::Int, "Int"};
+            sum.operation = "+";
+            sum.operands = {2, 2};
+            join.statements.push_back(sum);
+            join.terminator.kind = mir::TerminatorKind::Return;
+            join.terminator.returnValue = 3;
+
+            function.blocks = {entry, left, right, join};
+            module.functions.push_back(function);
+            return module;
+        };
+
+        auto equalDiamond = makeDiamond();
+        assert(mir::Verifier::verify(equalDiamond).empty());
+        auto equalResult = mir::Optimizer::run(equalDiamond);
+        assert(equalResult.ok());
+        assert(equalResult.statistics.crossBlockConstantsFolded == 1);
+        const auto* folded = equalDiamond.functions.front().block(4);
+        assert(folded && folded->statements.size() == 1);
+        assert(folded->statements.front().sourceOpcode == ir::Opcode::Constant);
+        assert(folded->statements.front().operation == "40");
+
+        auto conflictingDiamond = makeDiamond();
+        conflictingDiamond.functions.front().block(3)->statements.front().operation = "21";
+        assert(mir::Verifier::verify(conflictingDiamond).empty());
+        auto conflictingResult = mir::Optimizer::run(conflictingDiamond);
+        assert(conflictingResult.ok());
+        const auto* unoptimized = conflictingDiamond.functions.front().block(4);
+        assert(unoptimized && unoptimized->statements.size() == 1);
+        assert(unoptimized->statements.front().sourceOpcode == ir::Opcode::Binary);
+        assert(conflictingResult.statistics.crossBlockConstantsFolded == 0);
+    }
+
     ir::Module source;
     source.name = "mir.test";
 
