@@ -743,6 +743,43 @@ let value = "ok"
            ast::Expr::Kind::Integer);
     assert(immutablePropagationProgram.statements[1]->expression->value == "42");
 
+
+    ast::Program mutablePropagationProgram;
+    auto mutableBase = std::make_unique<ast::Stmt>();
+    mutableBase->kind = ast::Stmt::Kind::Variable;
+    mutableBase->bindingKind = ast::Stmt::BindingKind::Var;
+    mutableBase->name = "mutableBase";
+    mutableBase->expression = std::make_unique<ast::Expr>();
+    mutableBase->expression->kind = ast::Expr::Kind::Integer;
+    mutableBase->expression->value = "20";
+    mutablePropagationProgram.statements.push_back(std::move(mutableBase));
+    auto mutableAnswer = std::make_unique<ast::Stmt>();
+    mutableAnswer->kind = ast::Stmt::Kind::Variable;
+    mutableAnswer->name = "mutableAnswer";
+    mutableAnswer->expression = std::make_unique<ast::Expr>();
+    mutableAnswer->expression->kind = ast::Expr::Kind::Binary;
+    mutableAnswer->expression->value = "+";
+    mutableAnswer->expression->left = std::make_unique<ast::Expr>();
+    mutableAnswer->expression->left->kind = ast::Expr::Kind::Identifier;
+    mutableAnswer->expression->left->value = "mutableBase";
+    mutableAnswer->expression->right = std::make_unique<ast::Expr>();
+    mutableAnswer->expression->right->kind = ast::Expr::Kind::Integer;
+    mutableAnswer->expression->right->value = "22";
+    mutablePropagationProgram.statements.push_back(std::move(mutableAnswer));
+    auto mutableSemantics = semanticAnalyzer.analyze(mutablePropagationProgram);
+    assert(mutableSemantics.ok());
+    auto mutableTHIR = thir::Lowering::run(
+        mutablePropagationProgram, mutableSemantics.model);
+    assert(mutableTHIR.ok());
+    auto mutableOptimization = thir::Optimizer::run(mutableTHIR.module);
+    assert(mutableOptimization.ok());
+    assert(mutableOptimization.statistics.immutableBindingsPropagated == 0);
+    assert(mutableOptimization.statistics.binaryExpressionsFolded == 0);
+    assert(thir::Optimizer::applyToAST(
+        mutablePropagationProgram, mutableTHIR.module).empty());
+    assert(mutablePropagationProgram.statements[1]->expression->kind ==
+           ast::Expr::Kind::Binary);
+
     ast::Program typedBranchProgram;
     auto typedBranch = std::make_unique<ast::Stmt>();
     typedBranch->kind = ast::Stmt::Kind::If;
