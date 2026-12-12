@@ -780,28 +780,59 @@ Result Pipeline::run(const std::string& source) {
                 }
                 ++expressionEnd;
             }
-            bool aggregateInitializer = false;
+            std::size_t initializerStart = expressionEnd;
             for (std::size_t cursor = declarationToken + 1;
                  cursor < expressionEnd; ++cursor) {
+                if (result.tokens[cursor].kind == TokenKind::Punctuation &&
+                    source[result.tokens[cursor].begin] == '=') {
+                    initializerStart = cursor + 1;
+                    break;
+                }
+            }
+            bool aggregateInitializer = false;
+            std::size_t initializerIdentifierCount = 0;
+            std::size_t initializerSignificantCount = 0;
+            bool tupleInitializer = false;
+            std::size_t parenDepth = 0;
+            for (std::size_t cursor = initializerStart;
+                 cursor < expressionEnd; ++cursor) {
                 const Token& candidate = result.tokens[cursor];
+                if (candidate.kind == TokenKind::Newline) continue;
+                ++initializerSignificantCount;
+                if (candidate.kind == TokenKind::Identifier)
+                    ++initializerIdentifierCount;
                 if (candidate.kind == TokenKind::Punctuation) {
                     const char punctuation = source[candidate.begin];
                     aggregateInitializer = aggregateInitializer ||
                         punctuation == '[' || punctuation == '{';
+                    if (punctuation == '(') ++parenDepth;
+                    else if (punctuation == ')' && parenDepth != 0) --parenDepth;
+                    else if (punctuation == ',' && parenDepth == 1)
+                        tupleInitializer = true;
                 }
-                if (candidate.kind != TokenKind::Identifier) continue;
-                const std::string_view spelling(
-                    source.data() + candidate.begin, candidate.end - candidate.begin);
-                for (std::size_t sourceIndex = 0; sourceIndex < result.lifetimes.size(); ++sourceIndex) {
-                    const BindingLifetime& possibleSource = result.lifetimes[sourceIndex];
-                    if (possibleSource.name == spelling &&
-                        possibleSource.declarationOffset < candidate.begin &&
-                        candidate.begin < possibleSource.scopeEndOffset) {
-                        if (std::find(owner.containedBindings.begin(),
-                                      owner.containedBindings.end(), sourceIndex) ==
-                            owner.containedBindings.end())
-                            owner.containedBindings.push_back(sourceIndex);
-                        break;
+            }
+            aggregateInitializer = aggregateInitializer || tupleInitializer;
+            const bool simpleAliasInitializer =
+                initializerSignificantCount == 1 && initializerIdentifierCount == 1;
+            if (aggregateInitializer || simpleAliasInitializer) {
+                for (std::size_t cursor = initializerStart;
+                     cursor < expressionEnd; ++cursor) {
+                    const Token& candidate = result.tokens[cursor];
+                    if (candidate.kind != TokenKind::Identifier) continue;
+                    const std::string_view spelling(
+                        source.data() + candidate.begin, candidate.end - candidate.begin);
+                    for (std::size_t sourceIndex = 0;
+                         sourceIndex < result.lifetimes.size(); ++sourceIndex) {
+                        const BindingLifetime& possibleSource = result.lifetimes[sourceIndex];
+                        if (possibleSource.name == spelling &&
+                            possibleSource.declarationOffset < candidate.begin &&
+                            candidate.begin < possibleSource.scopeEndOffset) {
+                            if (std::find(owner.containedBindings.begin(),
+                                          owner.containedBindings.end(), sourceIndex) ==
+                                owner.containedBindings.end())
+                                owner.containedBindings.push_back(sourceIndex);
+                            break;
+                        }
                     }
                 }
             }
