@@ -266,7 +266,6 @@ int main() {
     indexedStoreArray.id = 1;
     indexedStoreArray.name = "items";
     indexedStoreArray.type = {ir::TypeKind::Array, "Array<String>"};
-    indexedStoreArray.storageAddress = true;
     indexedStoreArray.originOpcode = ir::Opcode::ArrayConstruct;
     indexedStoreFunction.locals.push_back(indexedStoreArray);
     mir::LocalDecl indexedStoreIndex;
