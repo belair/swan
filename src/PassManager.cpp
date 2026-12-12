@@ -115,6 +115,10 @@ pipeline::StageResult OptimizationPassManager::run(
     const OptimizationSchedule& schedule
 ) {
     if (!schedule.ok()) return failed("cannot execute an invalid optimization schedule");
+
+    // Validate the complete schedule before running any pass. Otherwise an
+    // invalid later-stage entry could be hidden by an earlier pass that stops
+    // with a scaffolded result after partially executing the schedule.
     for (std::size_t stage = 0; stage < schedule.stages.size(); ++stage) {
         for (const auto& scheduled : schedule.stages[stage]) {
             if (static_cast<std::size_t>(scheduled.assignedStage) != stage ||
@@ -125,6 +129,11 @@ pipeline::StageResult OptimizationPassManager::run(
             if (!scheduled.pass.run)
                 return failed("scheduled optimization pass '" + scheduled.pass.name +
                               "' has no implementation");
+        }
+    }
+
+    for (std::size_t stage = 0; stage < schedule.stages.size(); ++stage) {
+        for (const auto& scheduled : schedule.stages[stage]) {
             pipeline::StageResult result = scheduled.pass.run();
             if (result.state != pipeline::StageState::Implemented) {
                 if (result.stage.empty()) result.stage = scheduled.pass.name;
