@@ -656,7 +656,9 @@ level and adds an eighth CFG pass at Aggressive level:
 
 The Boolean pass is restricted to Boolean-typed operands. It handles identity
 and absorbing values for `&&`/`||`, and Boolean self-equality/inequality.
-It does not fold floating-point self-comparisons because IEEE NaN semantics make
+All IR unary/binary folding and identity passes skip instructions with a resolved
+operator symbol, preserving user-defined overload semantics. The optimizer also
+does not fold floating-point self-comparisons because IEEE NaN semantics make
 `x == x` false for NaN. The None optimization level skips transformation passes.
 The pass count is per visited function, not a count of all optimization passes
 implemented across every compiler stage.
