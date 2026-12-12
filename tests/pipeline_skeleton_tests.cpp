@@ -4,6 +4,7 @@
 #include "argonc/hir/HIR.hpp"
 #include "argonc/semantic/SemanticAnalyzer.hpp"
 #include "argonc/thir/THIR.hpp"
+#include <algorithm>
 #include <cassert>
 #include <memory>
 #include <string>
