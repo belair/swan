@@ -111,6 +111,13 @@ Result Pipeline::run(const std::string& source) {
                     offset += 2;
                     column += 2;
                     --depth;
+                } else if (source[offset] == '\\r' || source[offset] == '\\n') {
+                    const std::size_t newlineBegin = offset;
+                    const std::size_t newlineLine = line;
+                    const std::size_t newlineColumn = column;
+                    advance(offset, line, column);
+                    emit(TokenKind::Newline, newlineBegin, offset,
+                         newlineLine, newlineColumn);
                 } else {
                     advance(offset, line, column);
                 }
