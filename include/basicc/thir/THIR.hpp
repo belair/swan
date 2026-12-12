@@ -80,9 +80,11 @@ struct OptimizationStatistics {
     std::size_t nodesVisited{0};
     std::size_t integerConstantsDiscovered{0};
     std::size_t booleanConstantsDiscovered{0};
+    std::size_t floatingConstantsDiscovered{0};
     std::size_t immutableBindingsPropagated{0};
     std::size_t unaryExpressionsFolded{0};
     std::size_t binaryExpressionsFolded{0};
+    std::size_t floatingExpressionsFolded{0};
     std::size_t constantBranchesIdentified{0};
     std::size_t identityRewrites{0};
     std::size_t passesExecuted{0};
