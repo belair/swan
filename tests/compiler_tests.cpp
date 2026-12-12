@@ -232,6 +232,8 @@ int main() {
     // encountered while scanning raw source.
     assert(invalidLexical.diagnostics.front().stage ==
            basicc::CompilationStage::CMMPreprocessing);
+    assert(invalidLexical.diagnostics.front().location.line == 1);
+    assert(invalidLexical.diagnostics.front().location.column == 13);
 
     const std::string semanticError =
         "let value MissingType = 1\n";
