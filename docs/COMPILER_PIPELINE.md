@@ -106,11 +106,11 @@ production-complete.
 | `src/SemanticAnalyzer.cpp` | Finished (S) | Production semantic analysis; see the limitations below. |
 | `src/THIR.cpp` | Finished (S) | Typed HIR representation and verification. |
 | `src/Monomorphization.cpp` | Finished (S) | Generic specialization currently consumes the legacy IR representation. |
-| `src/IR.cpp`, `src/Optimizer.cpp` | In progress | Production IR generation; five conservative optimizer passes (checked integer constant folding, safe integer identity simplification, constant-boolean branch folding, unreachable-block elimination, dead pure-instruction elimination) execute per function. The 90-pass target manager is not complete. |
+| `src/IR.cpp`, `src/Optimizer.cpp` | In progress | Production IR generation; five conservative optimizer passes (checked integer constant folding, safe integer identity simplification, constant-boolean branch folding, unreachable-block elimination, dead pure-instruction elimination) execute per function. The 55-pass target manager is not complete. |
 | `src/SIL.cpp` | Finished (S) | Substantial SIL generation, verification, and optimization; generation still depends on legacy IR input. |
 | `src/MIR.cpp` | Finished (S) | MIR construction, verification, dataflow, and optimization are implemented. |
 | `src/CMMAnalysis.cpp`, `src/CMMStoragePlanner.cpp`, `src/CMMOperations.cpp`, `src/CMMVerifier.cpp` | Legacy implementation | Substantial MIR-based CMM work exists, but it is not the required pre-lexer CMM implementation and is disconnected from the current compile path. |
-| `src/CMMSourcePipeline.cpp` | In progress | Structural pre-lexer scanner plus conservative indentation-scoped binding/use analysis that marks grouped returns and unknown call arguments as escapes; storage selection, internal-keyword insertion, lowering, and the 15-pass manager remain incomplete. |
+| `src/CMMSourcePipeline.cpp` | In progress | Structural pre-lexer scanner plus conservative indentation-scoped binding/use analysis that marks grouped returns and unknown call arguments as escapes; storage selection, internal-keyword insertion, lowering, and the 10-pass manager remain incomplete. |
 | `include/basicc/pipeline/PipelinePlan.hpp` | In progress | Canonical target order and compile-time 250-pass budget contract; not yet a complete stage orchestrator. |
 | `src/LLVMIR.cpp`, `src/LLVMBackend.cpp` | In progress | Wired into native-output CLI; the exact 70-pass LLVM optimization budget and final pipeline orchestration are not implemented. |
 | `src/Linker.cpp`, `src/Emitter.cpp` | Finished (S) | Wired into native executable/object/LLVM-IR output paths; platform-specific packaging remains. |
