@@ -3,6 +3,9 @@
 #include <charconv>
 #include <cstdint>
 #include <limits>
+#include <sstream>
+#include <unordered_map>
+#include <unordered_set>
 
 namespace basicc::thir {
 namespace {
@@ -288,6 +291,117 @@ std::vector<Diagnostic> Optimizer::applyToAST(ast::Program& program,
         expression.isOptionalAccess = false;
     }
     return errors;
+}
+
+
+MonomorphizationPlan Monomorphizer::collect(const Module& module) {
+    MonomorphizationPlan plan;
+    plan.diagnostics = verifyStructure(module);
+    if (!plan.diagnostics.empty()) return plan;
+
+    std::unordered_map<semantic::SymbolId, const hir::Node*> genericFunctions;
+    for (std::size_t i = 0; i < module.source.nodes.size(); ++i) {
+        const hir::Node& source = module.source.nodes[i];
+        const TypedNode& typed = module.nodes[i];
+        if (source.kind != hir::NodeKind::Function ||
+            source.genericParameters.empty()) continue;
+        if (!typed.hasSymbol || typed.symbol == 0) {
+            plan.diagnostics.push_back({
+                "generic function has no resolved semantic symbol", source.location
+            });
+            continue;
+        }
+        if (!genericFunctions.emplace(typed.symbol, &source).second) {
+            plan.diagnostics.push_back({
+                "duplicate THIR generic function symbol", source.location
+            });
+        }
+    }
+    if (!plan.diagnostics.empty()) return plan;
+
+    std::unordered_set<std::string> specializations;
+    for (std::size_t i = 0; i < module.source.nodes.size(); ++i) {
+        const hir::Node& call = module.source.nodes[i];
+        const TypedNode& typed = module.nodes[i];
+        if (call.kind != hir::NodeKind::Call) continue;
+
+        if (!typed.hasSymbol) {
+            if (!typed.genericTypeArguments.empty())
+                plan.diagnostics.push_back({
+                    "generic call-site arguments have no resolved function symbol",
+                    call.location
+                });
+            continue;
+        }
+        const auto generic = genericFunctions.find(typed.symbol);
+        if (generic == genericFunctions.end()) {
+            if (!typed.genericTypeArguments.empty())
+                plan.diagnostics.push_back({
+                    "generic call-site arguments target a non-generic function",
+                    call.location
+                });
+            continue;
+        }
+        if (typed.genericTypeArguments.empty()) {
+            plan.diagnostics.push_back({
+                "generic call is missing THIR instantiation facts", call.location
+            });
+            continue;
+        }
+
+        std::unordered_map<std::string, std::string> supplied;
+        for (const auto& argument : typed.genericTypeArguments) {
+            if (argument.first.empty() || argument.second.empty() ||
+                argument.second == "unknown") {
+                plan.diagnostics.push_back({
+                    "generic call contains an unresolved type argument", call.location
+                });
+                continue;
+            }
+            if (!supplied.emplace(argument.first, argument.second).second) {
+                plan.diagnostics.push_back({
+                    "generic call contains a duplicate type argument '" +
+                    argument.first + "'", call.location
+                });
+            }
+        }
+        const auto& parameters = generic->second->genericParameters;
+        if (supplied.size() != parameters.size()) {
+            plan.diagnostics.push_back({
+                "generic call type-argument count does not match its declaration",
+                call.location
+            });
+            continue;
+        }
+
+        GenericSpecialization specialization;
+        specialization.callSite = call.id;
+        specialization.genericFunction = typed.symbol;
+        std::ostringstream key;
+        key << typed.symbol;
+        for (const auto& parameter : parameters) {
+            const auto value = supplied.find(parameter.name);
+            if (value == supplied.end()) {
+                plan.diagnostics.push_back({
+                    "generic call is missing type parameter '" + parameter.name + "'",
+                    call.location
+                });
+                continue;
+            }
+            specialization.typeArguments.emplace_back(parameter.name, value->second);
+            key << '|' << parameter.name << '=' << value->second;
+        }
+        if (specialization.typeArguments.size() != parameters.size()) continue;
+        specializations.insert(key.str());
+        plan.callSites.push_back(std::move(specialization));
+    }
+
+    if (!plan.diagnostics.empty()) {
+        plan.callSites.clear();
+        return plan;
+    }
+    plan.uniqueSpecializations = specializations.size();
+    return plan;
 }
 
 } // namespace basicc::thir
