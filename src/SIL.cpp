@@ -531,6 +531,30 @@ pipeline::StageResult Generator::run(const thir::Module& typed,
         }
     }
 
+    const auto lowerTypedType = [](const thir::Type& sourceType) {
+        Type lowered;
+        switch (sourceType.category) {
+        case thir::TypeCategory::Void: lowered.kind = TypeKind::Void; break;
+        case thir::TypeCategory::Boolean: lowered.kind = TypeKind::Bool; break;
+        case thir::TypeCategory::Integer: lowered.kind = TypeKind::Int; break;
+        case thir::TypeCategory::Floating: lowered.kind = TypeKind::Float; break;
+        case thir::TypeCategory::String: lowered.kind = TypeKind::String; break;
+        case thir::TypeCategory::Array: lowered.kind = TypeKind::Array; break;
+        case thir::TypeCategory::Tuple: lowered.kind = TypeKind::Aggregate; break;
+        case thir::TypeCategory::Function: lowered.kind = TypeKind::Function; break;
+        case thir::TypeCategory::Aggregate: lowered.kind = TypeKind::Aggregate; break;
+        case thir::TypeCategory::Enum: lowered.kind = TypeKind::Enum; break;
+        case thir::TypeCategory::Pointer: lowered.kind = TypeKind::Pointer; break;
+        case thir::TypeCategory::Task: lowered.kind = TypeKind::Task; break;
+        case thir::TypeCategory::Iterator: lowered.kind = TypeKind::Iterator; break;
+        case thir::TypeCategory::Null: lowered.kind = TypeKind::Null; break;
+        case thir::TypeCategory::Never: lowered.kind = TypeKind::Void; break;
+        case thir::TypeCategory::Unknown: lowered.kind = TypeKind::Unknown; break;
+        }
+        lowered.name = sourceType.spelling;
+        return lowered;
+    };
+
     for (const auto& function : source.functions) {
         if (function.external) continue;
         const semantic::SymbolId declarationSymbol =
@@ -549,26 +573,7 @@ pipeline::StageResult Generator::run(const thir::Module& typed,
         const auto* typedFunction = declaration->second;
         if (typedFunction->hasType &&
             function.genericSpecializationOf == ir::InvalidSymbol) {
-            Type typedReturn;
-            switch (typedFunction->type.category) {
-            case thir::TypeCategory::Void: typedReturn.kind = TypeKind::Void; break;
-            case thir::TypeCategory::Boolean: typedReturn.kind = TypeKind::Bool; break;
-            case thir::TypeCategory::Integer: typedReturn.kind = TypeKind::Int; break;
-            case thir::TypeCategory::Floating: typedReturn.kind = TypeKind::Float; break;
-            case thir::TypeCategory::String: typedReturn.kind = TypeKind::String; break;
-            case thir::TypeCategory::Array: typedReturn.kind = TypeKind::Array; break;
-            case thir::TypeCategory::Tuple: typedReturn.kind = TypeKind::Aggregate; break;
-            case thir::TypeCategory::Function: typedReturn.kind = TypeKind::Function; break;
-            case thir::TypeCategory::Aggregate: typedReturn.kind = TypeKind::Aggregate; break;
-            case thir::TypeCategory::Enum: typedReturn.kind = TypeKind::Enum; break;
-            case thir::TypeCategory::Pointer: typedReturn.kind = TypeKind::Pointer; break;
-            case thir::TypeCategory::Task: typedReturn.kind = TypeKind::Task; break;
-            case thir::TypeCategory::Iterator: typedReturn.kind = TypeKind::Iterator; break;
-            case thir::TypeCategory::Null: typedReturn.kind = TypeKind::Null; break;
-            case thir::TypeCategory::Never: typedReturn.kind = TypeKind::Void; break;
-            case thir::TypeCategory::Unknown: typedReturn.kind = TypeKind::Unknown; break;
-            }
-            typedReturn.name = typedFunction->type.spelling;
+            const Type typedReturn = lowerTypedType(typedFunction->type);
             if (!sameType(typedReturn, lowerType(function.returnType))) {
                 failed.state = pipeline::StageState::Failed;
                 failed.diagnostics.push_back(
@@ -577,12 +582,12 @@ pipeline::StageResult Generator::run(const thir::Module& typed,
                 return failed;
             }
         }
-        if (function.genericSpecializationOf == ir::InvalidSymbol &&
-            !typedFunction->parameters.empty()) {
-            if (typedFunction->parameters.size() != function.parameters.size()) {
+        if (function.genericSpecializationOf == ir::InvalidSymbol) {
+            if (typedFunction->parameters.size() != function.parameters.size() ||
+                typedFunction->parameterTypes.size() != function.parameters.size()) {
                 failed.state = pipeline::StageState::Failed;
                 failed.diagnostics.push_back(
-                    "typed THIR parameter count disagrees with IR function signature: " +
+                    "typed THIR parameter count/type facts disagree with IR function signature: " +
                     function.name);
                 return failed;
             }
@@ -593,6 +598,18 @@ pipeline::StageResult Generator::run(const thir::Module& typed,
                         "typed THIR parameter order disagrees with IR function signature: " +
                         function.name);
                     return failed;
+                }
+                if (typedFunction->parameterTypes[index].category !=
+                    thir::TypeCategory::Unknown) {
+                    const Type typedParameter =
+                        lowerTypedType(typedFunction->parameterTypes[index]);
+                    if (!sameType(typedParameter, lowerType(function.parameters[index].type))) {
+                        failed.state = pipeline::StageState::Failed;
+                        failed.diagnostics.push_back(
+                            "typed THIR parameter type disagrees with IR function signature: " +
+                            function.name + " parameter " + std::to_string(index));
+                        return failed;
+                    }
                 }
             }
         }
