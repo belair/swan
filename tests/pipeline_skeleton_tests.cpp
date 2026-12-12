@@ -82,6 +82,28 @@ int main() {
     assert(bracedScope.lifetimes.front().scopeEndOffset ==
            bracedScopeSource.find("}"));
 
+
+    const std::string nestedBracedScopeSource =
+        "fn main() {\n"
+        "    let outer = 1\n"
+        "    {\n"
+        "        let inner = 2\n"
+        "        use(inner)\n"
+        "    }\n"
+        "    use(inner)\n"
+        "    use(outer)\n"
+        "}\n";
+    const auto nestedBracedScope =
+        cmm::source::Pipeline::run(nestedBracedScopeSource);
+    assert(nestedBracedScope.ok());
+    assert(nestedBracedScope.lifetimes.size() == 2);
+    assert(nestedBracedScope.lifetimes[0].name == "outer");
+    assert(nestedBracedScope.lifetimes[1].name == "inner");
+    assert(nestedBracedScope.lifetimes[0].useCount == 1);
+    assert(nestedBracedScope.lifetimes[1].useCount == 1);
+    assert(nestedBracedScope.lifetimes[1].scopeEndOffset ==
+           nestedBracedScopeSource.find("    }"));
+
     const auto groupedReturn = cmm::source::Pipeline::run(
         "func main():\n"
         "    let item = 1\n"
