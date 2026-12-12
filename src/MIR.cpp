@@ -672,7 +672,7 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
             for (std::size_t index = 0; index < blockCount; ++index)
                 blockIndices.emplace(function.blocks[index].id, index);
             std::unordered_set<BlockId> constantReachable(
-                controlFlow.constantReachableBlocks.begin(), controlFlow.constantReachableBlocks.end());
+                controlFlow.reachableBlocks.begin(), controlFlow.reachableBlocks.end());
             std::vector<std::vector<std::size_t>> predecessors(blockCount);
             for (std::size_t index = 0; index < blockCount; ++index) {
                 const auto& block = function.blocks[index];
