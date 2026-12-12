@@ -77,6 +77,14 @@ int main() {
     assert(passedToCall.lifetimes.size() == 1);
     assert(passedToCall.lifetimes.front().escapes);
 
+    const auto nestedCallArgument = cmm::source::Pipeline::run(
+        "func main():\n"
+        "    let item = 1\n"
+        "    consume(((item)))\n");
+    assert(nestedCallArgument.ok());
+    assert(nestedCallArgument.lifetimes.size() == 1);
+    assert(nestedCallArgument.lifetimes.front().escapes);
+
     const auto nestedComments = cmm::source::Pipeline::run(
         R"(let value = (1 /* outer
  /* nested */ comment */ + 2) // tail
