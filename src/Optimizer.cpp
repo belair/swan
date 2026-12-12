@@ -921,6 +921,7 @@ bool Optimizer::eliminateCommonSubexpressions(
             if (previous != expressions.end()) {
                 replacements.emplace(instruction.result, resolve(previous->second));
                 ++statistics.commonExpressionsEliminated;
+                ++statistics.instructionsRemoved;
                 changed = true;
                 continue;
             }
