@@ -1,0 +1,201 @@
+#include "basicc/thir/THIR.hpp"
+
+#include <charconv>
+#include <cstdint>
+#include <limits>
+
+namespace basicc::thir {
+namespace {
+bool parseInteger(const std::string& text, std::int64_t& value) {
+    if (text.empty()) return false;
+    const char* begin = text.data();
+    const auto parsed = std::from_chars(begin, begin + text.size(), value);
+    return parsed.ec == std::errc{} && parsed.ptr == begin + text.size();
+}
+
+bool foldInteger(const std::string& op, std::int64_t lhs,
+                 std::int64_t rhs, std::int64_t& out) {
+    if (op == "+") {
+        if ((rhs > 0 && lhs > INT64_MAX - rhs) ||
+            (rhs < 0 && lhs < INT64_MIN - rhs)) return false;
+        out = lhs + rhs; return true;
+    }
+    if (op == "-") {
+        if ((rhs < 0 && lhs > INT64_MAX + rhs) ||
+            (rhs > 0 && lhs < INT64_MIN + rhs)) return false;
+        out = lhs - rhs; return true;
+    }
+    if (op == "*") return !__builtin_mul_overflow(lhs, rhs, &out);
+    if (op == "/" || op == "%") {
+        if (rhs == 0 || (lhs == INT64_MIN && rhs == -1)) return false;
+        out = op == "/" ? lhs / rhs : lhs % rhs; return true;
+    }
+    return false;
+}
+
+bool compareInteger(const std::string& op, std::int64_t lhs,
+                    std::int64_t rhs, bool& out) {
+    if (op == "==") out = lhs == rhs;
+    else if (op == "!=") out = lhs != rhs;
+    else if (op == "<") out = lhs < rhs;
+    else if (op == "<=") out = lhs <= rhs;
+    else if (op == ">") out = lhs > rhs;
+    else if (op == ">=") out = lhs >= rhs;
+    else return false;
+    return true;
+}
+
+bool foldBoolean(const std::string& op, bool lhs, bool rhs, bool& out) {
+    if (op == "&&") out = lhs && rhs;
+    else if (op == "||") out = lhs || rhs;
+    else if (op == "==") out = lhs == rhs;
+    else if (op == "!=") out = lhs != rhs;
+    else return false;
+    return true;
+}
+
+std::vector<Diagnostic> verifyStructure(const Module& module) {
+    std::vector<Diagnostic> errors;
+    if (module.root == hir::InvalidNode || module.root != module.source.root)
+        errors.push_back({"THIR root does not match source HIR", {}});
+    for (const auto& error : hir::Verifier::verify(module.source))
+        errors.push_back({error.message, error.location});
+    if (module.nodes.size() != module.source.nodes.size()) {
+        errors.push_back({"THIR node count does not match source HIR", {}});
+        return errors;
+    }
+    for (std::size_t i = 0; i < module.nodes.size(); ++i) {
+        const auto& typed = module.nodes[i];
+        const auto& source = module.source.nodes[i];
+        if (typed.id != source.id || typed.id != static_cast<hir::NodeId>(i + 1))
+            errors.push_back({"THIR node identity does not match source HIR", source.location});
+        if (typed.hasType && typed.type.spelling.empty())
+            errors.push_back({"THIR typed node has an empty type spelling", source.location});
+        if (typed.hasConstantValue && !typed.hasType)
+            errors.push_back({"THIR constant fact has no resolved type", source.location});
+        if (typed.hasConstantBranch && source.kind != hir::NodeKind::If)
+            errors.push_back({"THIR branch fact is attached to a non-branch node", source.location});
+    }
+    return errors;
+}
+} // namespace
+
+OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
+    OptimizationResult result;
+    if (verifyInput) {
+        result.diagnostics = verifyStructure(module);
+        if (!result.diagnostics.empty()) return result;
+    }
+    if (module.nodes.size() != module.source.nodes.size()) {
+        result.diagnostics.push_back({"THIR optimizer requires a one-to-one typed HIR mapping", {}});
+        return result;
+    }
+
+    // Pass 1: seed typed integer and boolean literal facts.
+    ++result.statistics.passesExecuted;
+    for (std::size_t i = 0; i < module.nodes.size(); ++i) {
+        auto& typed = module.nodes[i];
+        const auto& node = module.source.nodes[i];
+        ++result.statistics.nodesVisited;
+        if (!typed.hasType) continue;
+        if (node.kind == hir::NodeKind::Integer &&
+            typed.type.category == TypeCategory::Integer) {
+            std::int64_t value = 0;
+            if (parseInteger(node.value, value)) {
+                typed.constantValue = std::to_string(value);
+                typed.hasConstantValue = true;
+                ++result.statistics.integerConstantsDiscovered;
+            }
+        } else if (node.kind == hir::NodeKind::Boolean &&
+                   typed.type.category == TypeCategory::Boolean &&
+                   (node.value == "true" || node.value == "false")) {
+            typed.constantValue = node.value;
+            typed.hasConstantValue = true;
+            ++result.statistics.booleanConstantsDiscovered;
+        }
+    }
+
+    // Pass 2: checked typed unary negation.
+    ++result.statistics.passesExecuted;
+    for (std::size_t i = module.nodes.size(); i-- > 0;) {
+        const auto& node = module.source.nodes[i];
+        auto& typed = module.nodes[i];
+        if (node.kind != hir::NodeKind::Unary || node.value != "-" ||
+            typed.hasSymbol || !typed.hasType ||
+            typed.type.category != TypeCategory::Integer) continue;
+        const hir::NodeId operandId = node.left != hir::InvalidNode ? node.left : node.right;
+        if (operandId == hir::InvalidNode ||
+            static_cast<std::size_t>(operandId) > module.nodes.size()) continue;
+        const auto& operand = module.nodes[static_cast<std::size_t>(operandId) - 1];
+        if (!operand.hasConstantValue || !operand.hasType ||
+            operand.type.category != TypeCategory::Integer) continue;
+        std::int64_t value = 0;
+        if (!parseInteger(operand.constantValue, value) || value == INT64_MIN) continue;
+        typed.constantValue = std::to_string(-value);
+        typed.hasConstantValue = true;
+        ++result.statistics.unaryExpressionsFolded;
+    }
+
+    // Pass 3: checked integer arithmetic and comparisons. Resolved overloads
+    // are represented by symbols and are never folded as built-in operators.
+    ++result.statistics.passesExecuted;
+    for (std::size_t i = module.nodes.size(); i-- > 0;) {
+        const auto& node = module.source.nodes[i];
+        auto& typed = module.nodes[i];
+        if (node.kind != hir::NodeKind::Binary || typed.hasSymbol ||
+            node.left == hir::InvalidNode || node.right == hir::InvalidNode ||
+            static_cast<std::size_t>(node.left) > module.nodes.size() ||
+            static_cast<std::size_t>(node.right) > module.nodes.size()) continue;
+        const auto& lhs = module.nodes[static_cast<std::size_t>(node.left) - 1];
+        const auto& rhs = module.nodes[static_cast<std::size_t>(node.right) - 1];
+        if (!lhs.hasConstantValue || !rhs.hasConstantValue ||
+            !lhs.hasType || !rhs.hasType) continue;
+
+        if (lhs.type.category == TypeCategory::Integer &&
+            rhs.type.category == TypeCategory::Integer) {
+            std::int64_t left = 0, right = 0, value = 0;
+            if (!parseInteger(lhs.constantValue, left) ||
+                !parseInteger(rhs.constantValue, right)) continue;
+            if (typed.hasType && typed.type.category == TypeCategory::Boolean) {
+                bool folded = false;
+                if (!compareInteger(node.value, left, right, folded)) continue;
+                typed.constantValue = folded ? "true" : "false";
+            } else if (typed.hasType && typed.type.category == TypeCategory::Integer) {
+                if (!foldInteger(node.value, left, right, value)) continue;
+                typed.constantValue = std::to_string(value);
+            } else continue;
+            typed.hasConstantValue = true;
+            ++result.statistics.binaryExpressionsFolded;
+        } else if (lhs.type.category == TypeCategory::Boolean &&
+                   rhs.type.category == TypeCategory::Boolean &&
+                   typed.hasType && typed.type.category == TypeCategory::Boolean) {
+            bool folded = false;
+            if (!foldBoolean(node.value, lhs.constantValue == "true",
+                             rhs.constantValue == "true", folded)) continue;
+            typed.constantValue = folded ? "true" : "false";
+            typed.hasConstantValue = true;
+            ++result.statistics.binaryExpressionsFolded;
+        }
+    }
+
+    // Pass 4: expose constant branch decisions without mutating source CFG.
+    ++result.statistics.passesExecuted;
+    for (std::size_t i = 0; i < module.nodes.size(); ++i) {
+        const auto& node = module.source.nodes[i];
+        auto& typed = module.nodes[i];
+        if (node.kind != hir::NodeKind::If || node.condition == hir::InvalidNode ||
+            static_cast<std::size_t>(node.condition) > module.nodes.size()) continue;
+        const auto& condition = module.nodes[static_cast<std::size_t>(node.condition) - 1];
+        if (!condition.hasConstantValue || !condition.hasType ||
+            condition.type.category != TypeCategory::Boolean) continue;
+        typed.hasConstantBranch = true;
+        typed.constantBranchTaken = condition.constantValue == "true";
+        ++result.statistics.constantBranchesIdentified;
+    }
+
+    // Pass 5: validate typed facts and all preserved HIR ownership edges.
+    ++result.statistics.passesExecuted;
+    result.diagnostics = verifyStructure(module);
+    return result;
+}
+} // namespace basicc::thir
