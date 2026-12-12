@@ -191,6 +191,15 @@ int main() {
     assert(bracedAsyncLifetime.lifetimes.front().storageClass ==
            cmm::source::StorageClass::AsyncFrame);
 
+
+    const auto attributedBinding = cmm::source::Pipeline::run(
+        "#state var counter = 0\n"
+        "use(counter)\n");
+    assert(attributedBinding.ok());
+    assert(attributedBinding.lifetimes.size() == 1);
+    assert(attributedBinding.lifetimes.front().name == "counter");
+    assert(attributedBinding.lifetimes.front().useCount == 1);
+
     const auto nestedComments = cmm::source::Pipeline::run(
         R"(let value = (1 /* outer
  /* nested */ comment */ + 2) // tail
