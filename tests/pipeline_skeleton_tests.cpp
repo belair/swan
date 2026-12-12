@@ -121,9 +121,9 @@ int main() {
         "async func main():\n"
         "    let value = 1\n"
         "    await task\n"
-        "    println(value)\n");
+        "    let result = value + 1\n");
     assert(asyncLifetime.ok());
-    assert(asyncLifetime.lifetimes.size() == 1);
+    assert(asyncLifetime.lifetimes.size() == 2);
     assert(asyncLifetime.lifetimes.front().storageClass ==
            cmm::source::StorageClass::AsyncFrame);
 
