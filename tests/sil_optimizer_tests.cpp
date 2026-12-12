@@ -508,6 +508,45 @@ static void booleanIdentitySimplification() {
     for (const auto& instruction : overloaded.functions[0].blocks[0].instructions)
         binaryRemains = binaryRemains || instruction.opcode == Opcode::Binary;
     assert(binaryRemains);
+
+    Module effects;
+    Function effectFunction;
+    effectFunction.name = "boolean_identity_preserves_effects";
+    effectFunction.returnType = {TypeKind::Bool, "Bool"};
+    BasicBlock effectBlock;
+    effectBlock.id = 1;
+    Instruction falseValue;
+    falseValue.opcode = Opcode::Constant;
+    falseValue.result = 1;
+    falseValue.type = {TypeKind::Bool, "Bool"};
+    falseValue.literal = "false";
+    Instruction call;
+    call.opcode = Opcode::Call;
+    call.result = 2;
+    call.type = {TypeKind::Bool, "Bool"};
+    call.sideEffect = true;
+    Instruction andFalse;
+    andFalse.opcode = Opcode::Binary;
+    andFalse.result = 3;
+    andFalse.type = {TypeKind::Bool, "Bool"};
+    andFalse.operation = "&&";
+    andFalse.operands = {1, 2};
+    effectBlock.instructions = {falseValue, call, andFalse};
+    effectBlock.terminator.kind = Terminator::Kind::Return;
+    effectBlock.terminator.value = 3;
+    effectFunction.blocks = {effectBlock};
+    effects.functions = {effectFunction};
+    const auto effectResult = Optimizer::run(effects);
+    assert(effectResult.ok());
+    assert(effectResult.statistics.booleanIdentitiesSimplified == 1);
+    bool callPreserved = false;
+    bool falseResultPreserved = false;
+    for (const auto& instruction : effects.functions[0].blocks[0].instructions) {
+        callPreserved = callPreserved || instruction.opcode == Opcode::Call;
+        falseResultPreserved = falseResultPreserved ||
+            (instruction.opcode == Opcode::Constant && instruction.literal == "false");
+    }
+    assert(callPreserved && falseResultPreserved);
 }
 
 static void typedThirSignatureValidation() {
