@@ -1225,14 +1225,15 @@ let value = "ok"
     auto doubleNegationOptimization = thir::Optimizer::run(
         doubleNegationTHIR.module);
     assert(doubleNegationOptimization.ok());
-    assert(doubleNegationOptimization.statistics.identityRewrites == 1);
     assert(doubleNegationOptimization.statistics.passesExecuted == 17);
     assert(thir::Optimizer::applyToAST(
         doubleBooleanNegationProgram, doubleNegationTHIR.module).empty());
+    // Resolved operator symbols are preserved; the double-negation rewrite is
+    // reserved for nodes proven to use the built-in boolean operator.
     assert(doubleBooleanNegationProgram.statements[1]->expression->kind ==
-           ast::Expr::Kind::Identifier);
-    assert(doubleBooleanNegationProgram.statements[1]->expression->value ==
-           "doubleNegationInput");
+           ast::Expr::Kind::Unary);
+    assert(doubleBooleanNegationProgram.statements[1]->expression->left->kind ==
+           ast::Expr::Kind::Unary);
 
 
     ast::Program shortCircuitProgram;
