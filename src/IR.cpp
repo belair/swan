@@ -1951,7 +1951,7 @@ GenerationResult IRGenerator::generate(
     }
 
     FunctionBuilder initializer(
-        "__basic_module_init",
+        "__argon_module_init",
         makeType(TypeKind::Void, "void"),
         false,
         false,
