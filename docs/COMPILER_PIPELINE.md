@@ -191,8 +191,11 @@ operators, and identifies constant `if` branches. It refuses to fold resolved
 operator overloads, division/remainder by zero, or signed overflow. Branch
 decisions are recorded as typed metadata rather than destructively rewriting
 the HIR tree. Five executable passes are currently wired after THIR
-verification in `Compiler::compile`; this is an initial substantive optimizer,
-not completion of the planned 25-pass THIR allocation or a replacement for
+verification in `Compiler::compile`. Their checked constant-expression and
+constant-branch facts are applied back to the still-owned AST before IR
+generation, so IR generation consumes typed THIR results instead of leaving
+them as unused metadata. This is an initial substantive optimizer, not
+completion of the planned 25-pass THIR allocation or a replacement for
 THIR-native code generation.
 
 
