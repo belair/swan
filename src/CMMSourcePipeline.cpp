@@ -446,6 +446,12 @@ Result Pipeline::run(const std::string& source) {
                         break;
                     }
                 }
+                std::size_t lambdaLineStart = lambdaIndex;
+                while (lambdaLineStart > 0 &&
+                       result.tokens[lambdaLineStart - 1].line == lambdaToken.line)
+                    --lambdaLineStart;
+                const std::size_t lambdaIndent =
+                    result.tokens[lambdaLineStart].column;
                 bool insideBody = expressionBody && token.line == lambdaToken.line &&
                     index >= bodyStart;
                 if (!expressionBody) {
@@ -459,12 +465,12 @@ Result Pipeline::run(const std::string& source) {
                         if (result.tokens[cursor].line > token.line) break;
                     }
                     if (firstBody < result.tokens.size() &&
-                        result.tokens[firstBody].column > lambdaToken.column &&
+                        result.tokens[firstBody].column > lambdaIndent &&
                         index >= firstBody) {
                         insideBody = true;
                         for (std::size_t cursor = firstBody; cursor < index; ++cursor) {
                             if (result.tokens[cursor].line > result.tokens[firstBody].line &&
-                                result.tokens[cursor].column <= lambdaToken.column) {
+                                result.tokens[cursor].column <= lambdaIndent) {
                                 insideBody = false;
                                 break;
                             }
@@ -530,11 +536,19 @@ Result Pipeline::run(const std::string& source) {
                         candidate.kind != TokenKind::Identifier ||
                         source.compare(candidate.begin, candidate.end - candidate.begin, "func") != 0)
                         continue;
+                    const std::size_t functionIndent =
+                        tokenIndex > 0 &&
+                        result.tokens[tokenIndex - 1].line == candidate.line &&
+                        result.tokens[tokenIndex - 1].kind == TokenKind::Identifier &&
+                        source.compare(result.tokens[tokenIndex - 1].begin,
+                            result.tokens[tokenIndex - 1].end -
+                            result.tokens[tokenIndex - 1].begin, "async") == 0
+                            ? result.tokens[tokenIndex - 1].column : candidate.column;
                     std::size_t scopeEnd = source.size();
                     for (std::size_t next = tokenIndex + 1; next < result.tokens.size(); ++next) {
                         const Token& following = result.tokens[next];
                         if (following.line > candidate.line &&
-                            following.column <= candidate.column) {
+                            following.column <= functionIndent) {
                             scopeEnd = following.begin;
                             break;
                         }
