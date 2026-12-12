@@ -523,7 +523,7 @@ CompilationResult Compiler::compile(
     if (!thirErrors.empty()) {
         for (const thir::Diagnostic& diagnostic : thirErrors) {
             result.diagnostics.push_back({
-                CompilationStage::THIRVerification,
+                CompilationStage::THIROptimization,
                 filename,
                 diagnostic.message,
                 diagnostic.location
@@ -727,6 +727,7 @@ const char* compilationStageName(CompilationStage stage) noexcept {
     case CompilationStage::SemanticAnalysis: return "semantic analysis";
     case CompilationStage::THIRLowering: return "THIR lowering";
     case CompilationStage::THIRVerification: return "THIR verification";
+    case CompilationStage::THIROptimization: return "THIR optimization";
     case CompilationStage::TraitResolution: return "trait resolution";
     case CompilationStage::IRGeneration: return "IR generation";
     case CompilationStage::SILGeneration: return "SIL generation";
