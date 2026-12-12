@@ -381,6 +381,71 @@ int main() {
                    operation.local == 2 && operation.sourceInstructionIndex == 1;
         }));
 
+    // Repeated writes to the same aggregate member or provably identical
+    // indexed place release the previous owned element after retaining the new one.
+    mir::Module projectedReplacementModule;
+    mir::Function projectedReplacementFunction;
+    projectedReplacementFunction.name = "replace_owned_projections";
+    projectedReplacementFunction.returnType = {ir::TypeKind::Void, "void"};
+    projectedReplacementFunction.locals = {
+        {1, "record", {ir::TypeKind::Aggregate, "Record"}, false, true, ir::InvalidSymbol},
+        {2, "index", {ir::TypeKind::Int, "Int"}, false, false, ir::InvalidSymbol},
+        {3, "old_member", {ir::TypeKind::String, "String"}, false, false, ir::InvalidSymbol},
+        {4, "new_member", {ir::TypeKind::String, "String"}, false, false, ir::InvalidSymbol},
+        {5, "old_element", {ir::TypeKind::String, "String"}, false, false, ir::InvalidSymbol},
+        {6, "new_element", {ir::TypeKind::String, "String"}, false, false, ir::InvalidSymbol}
+    };
+    projectedReplacementFunction.nextLocal = 7;
+    mir::BasicBlock projectedReplacementBlock;
+    projectedReplacementBlock.id = 1;
+    projectedReplacementBlock.name = "entry";
+    mir::Statement memberWrite;
+    memberWrite.kind = mir::StatementKind::Evaluate;
+    memberWrite.sourceOpcode = ir::Opcode::SetMember;
+    memberWrite.operands = {1, 3};
+    memberWrite.operation = "name";
+    memberWrite.sourceIndex = 0;
+    memberWrite.sideEffect = true;
+    projectedReplacementBlock.statements.push_back(memberWrite);
+    memberWrite.operands = {1, 4};
+    memberWrite.sourceIndex = 1;
+    projectedReplacementBlock.statements.push_back(memberWrite);
+    mir::Statement indexWrite;
+    indexWrite.kind = mir::StatementKind::Evaluate;
+    indexWrite.sourceOpcode = ir::Opcode::SetIndex;
+    indexWrite.operands = {1, 2, 5};
+    indexWrite.sourceIndex = 2;
+    indexWrite.sideEffect = true;
+    projectedReplacementBlock.statements.push_back(indexWrite);
+    indexWrite.operands = {1, 2, 6};
+    indexWrite.sourceIndex = 3;
+    projectedReplacementBlock.statements.push_back(indexWrite);
+    projectedReplacementBlock.terminator.kind = mir::TerminatorKind::Return;
+    projectedReplacementFunction.blocks.push_back(projectedReplacementBlock);
+    projectedReplacementModule.functions.push_back(projectedReplacementFunction);
+    cmm::Plan projectedReplacementPlan;
+    cmm::FunctionFacts projectedReplacementFacts;
+    projectedReplacementFacts.name = projectedReplacementFunction.name;
+    for (mir::LocalId local = 1; local <= 6; ++local) {
+        cmm::LocalFacts facts;
+        facts.local = local;
+        facts.ownership = local == 2 ? cmm::OwnershipKind::Trivial
+                                     : cmm::OwnershipKind::Owned;
+        projectedReplacementFacts.locals.push_back(facts);
+    }
+    projectedReplacementPlan.analysis.functions.push_back(projectedReplacementFacts);
+    cmm::InitializationPlanner::run(projectedReplacementModule, projectedReplacementPlan);
+    assert(std::any_of(projectedReplacementPlan.operations.begin(),
+        projectedReplacementPlan.operations.end(), [](const cmm::InternalOperation& operation) {
+            return operation.kind == cmm::InternalOperationKind::ReleaseReplacedValue &&
+                   operation.local == 3 && operation.sourceInstructionIndex == 1;
+        }));
+    assert(std::any_of(projectedReplacementPlan.operations.begin(),
+        projectedReplacementPlan.operations.end(), [](const cmm::InternalOperation& operation) {
+            return operation.kind == cmm::InternalOperationKind::ReleaseReplacedValue &&
+                   operation.local == 5 && operation.sourceInstructionIndex == 3;
+        }));
+
     // Returning a borrowed array parameter is rejected rather than silently
     // transferring a caller-owned reference.
     mir::Module escapingArrayModule;
