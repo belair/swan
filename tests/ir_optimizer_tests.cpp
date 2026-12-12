@@ -122,6 +122,7 @@ int main() {
     const OptimizationResult arithmeticResult =
         optimizer.optimize(arithmeticModule, OptimizationLevel::Basic);
     assert(arithmeticResult.ok());
+    assert(arithmeticResult.statistics.passesExecuted == 5);
     assert(arithmeticResult.statistics.constantExpressionsFolded == 2);
     const auto& arithmeticInstructions =
         arithmeticModule.functions.front().blocks.front().instructions;
