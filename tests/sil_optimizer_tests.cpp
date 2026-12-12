@@ -255,6 +255,104 @@ static void irToSilGeneration() {
 }
 
 
+
+static void integerIdentitySimplification() {
+    Module module;
+    Function function;
+    function.name = "integer_identities";
+    function.returnType = {TypeKind::Int, "i64"};
+    BasicBlock block;
+    block.id = 1;
+    Instruction parameter;
+    parameter.opcode = Opcode::Parameter;
+    parameter.result = 1;
+    parameter.type = {TypeKind::Int, "i64"};
+    Instruction zero;
+    zero.opcode = Opcode::Constant;
+    zero.result = 2;
+    zero.type = {TypeKind::Int, "i64"};
+    zero.literal = "0";
+    Instruction add;
+    add.opcode = Opcode::Binary;
+    add.result = 3;
+    add.type = {TypeKind::Int, "i64"};
+    add.operation = "+";
+    add.operands = {1, 2};
+    Instruction multiply;
+    multiply.opcode = Opcode::Binary;
+    multiply.result = 4;
+    multiply.type = {TypeKind::Int, "i64"};
+    multiply.operation = "*";
+    multiply.operands = {3, 2};
+    block.instructions = {parameter, zero, add, multiply};
+    block.terminator.kind = Terminator::Kind::Return;
+    block.terminator.value = 4;
+    function.blocks = {block};
+    module.functions = {function};
+
+    const auto result = Optimizer::run(module);
+    assert(result.ok());
+    assert(result.statistics.integerIdentitiesSimplified == 2);
+    const auto& instructions = module.functions[0].blocks[0].instructions;
+    assert(instructions.size() == 1);
+    assert(instructions[0].opcode == Opcode::Constant);
+    assert(instructions[0].result == 4 && instructions[0].literal == "0");
+
+    Module comparisonModule;
+    Function comparisonFunction;
+    comparisonFunction.name = "integer_self_comparison";
+    comparisonFunction.returnType = {TypeKind::Bool, "Bool"};
+    BasicBlock comparisonBlock;
+    comparisonBlock.id = 1;
+    Instruction integerParameter;
+    integerParameter.opcode = Opcode::Parameter;
+    integerParameter.result = 1;
+    integerParameter.type = {TypeKind::Int, "i64"};
+    Instruction equality;
+    equality.opcode = Opcode::Binary;
+    equality.result = 2;
+    equality.type = {TypeKind::Bool, "Bool"};
+    equality.operation = "==";
+    equality.operands = {1, 1};
+    comparisonBlock.instructions = {integerParameter, equality};
+    comparisonBlock.terminator.kind = Terminator::Kind::Return;
+    comparisonBlock.terminator.value = 2;
+    comparisonFunction.blocks = {comparisonBlock};
+    comparisonModule.functions = {comparisonFunction};
+    const auto comparisonResult = Optimizer::run(comparisonModule);
+    assert(comparisonResult.ok());
+    assert(comparisonResult.statistics.integerIdentitiesSimplified == 1);
+    const auto& comparisonInstructions =
+        comparisonModule.functions[0].blocks[0].instructions;
+    assert(comparisonInstructions.size() == 1);
+    assert(comparisonInstructions[0].opcode == Opcode::Constant);
+    assert(comparisonInstructions[0].literal == "true");
+
+    Module floatingModule;
+    Function floatingFunction;
+    floatingFunction.name = "float_self_comparison";
+    floatingFunction.returnType = {TypeKind::Bool, "Bool"};
+    BasicBlock floatingBlock;
+    floatingBlock.id = 1;
+    Instruction floatingParameter;
+    floatingParameter.opcode = Opcode::Parameter;
+    floatingParameter.result = 1;
+    floatingParameter.type = {TypeKind::Float, "f64"};
+    Instruction floatingEquality = equality;
+    floatingEquality.result = 2;
+    floatingEquality.operands = {1, 1};
+    floatingBlock.instructions = {floatingParameter, floatingEquality};
+    floatingBlock.terminator.kind = Terminator::Kind::Return;
+    floatingBlock.terminator.value = 2;
+    floatingFunction.blocks = {floatingBlock};
+    floatingModule.functions = {floatingFunction};
+    const auto floatingResult = Optimizer::run(floatingModule);
+    assert(floatingResult.ok());
+    assert(floatingResult.statistics.integerIdentitiesSimplified == 0);
+    assert(floatingModule.functions[0].blocks[0].instructions.back().opcode ==
+           Opcode::Binary);
+}
+
 static void typedThirSignatureValidation() {
     argonc::thir::Module typed;
     typed.root = 1;
@@ -320,4 +418,5 @@ int main() {
     unaryConstantFolding();
     irToSilGeneration();
     typedThirSignatureValidation();
+    integerIdentitySimplification();
 }
