@@ -1,4 +1,5 @@
 #include "basicc/thir/THIR.hpp"
+#include "basicc/driver/PassManager.hpp"
 
 #include <charconv>
 #include <cstdint>
@@ -57,6 +58,13 @@ bool foldBoolean(const std::string& op, bool lhs, bool rhs, bool& out) {
     return true;
 }
 
+pipeline::StageResult completedPass(const char* name) {
+    pipeline::StageResult result;
+    result.state = pipeline::StageState::Implemented;
+    result.stage = name;
+    return result;
+}
+
 std::vector<Diagnostic> verifyStructure(const Module& module) {
     std::vector<Diagnostic> errors;
     if (module.root == hir::InvalidNode || module.root != module.source.root)
@@ -94,6 +102,7 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
         return result;
     }
 
+    auto pass1 = [&]() -> pipeline::StageResult {
     // Pass 1: seed typed integer and boolean literal facts.
     ++result.statistics.passesExecuted;
     for (std::size_t i = 0; i < module.nodes.size(); ++i) {
@@ -118,6 +127,10 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
         }
     }
 
+    return completedPass("THIR literal constant discovery");
+    };
+
+    auto pass2 = [&]() -> pipeline::StageResult {
     // Pass 2: checked typed unary negation.
     ++result.statistics.passesExecuted;
     for (std::size_t i = module.nodes.size(); i-- > 0;) {
@@ -139,6 +152,10 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
         ++result.statistics.unaryExpressionsFolded;
     }
 
+    return completedPass("THIR checked unary folding");
+    };
+
+    auto pass3 = [&]() -> pipeline::StageResult {
     // Pass 3: checked integer arithmetic and comparisons. Resolved overloads
     // are represented by symbols and are never folded as built-in operators.
     ++result.statistics.passesExecuted;
@@ -181,6 +198,10 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
         }
     }
 
+    return completedPass("THIR checked binary folding");
+    };
+
+    auto pass4 = [&]() -> pipeline::StageResult {
     // Pass 4: propagate constants from immutable scalar bindings to reads.
     // Symbol IDs distinguish shadowed names; mutable variables and write
     // targets are never replaced.
@@ -260,6 +281,10 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
         if (!changed) break;
     }
 
+    return completedPass("THIR immutable binding propagation");
+    };
+
+    auto pass5 = [&]() -> pipeline::StageResult {
     // Pass 5: fold expressions that became constant through immutable reads.
     ++result.statistics.passesExecuted;
     for (std::size_t i = module.nodes.size(); i-- > 0;) {
@@ -320,6 +345,10 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
         }
     }
 
+    return completedPass("THIR post-propagation folding");
+    };
+
+    auto pass6 = [&]() -> pipeline::StageResult {
     // Pass 6: expose constant branch decisions without mutating source CFG.
     ++result.statistics.passesExecuted;
     for (std::size_t i = 0; i < module.nodes.size(); ++i) {
@@ -333,6 +362,43 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
         typed.hasConstantBranch = true;
         typed.constantBranchTaken = condition.constantValue == "true";
         ++result.statistics.constantBranchesIdentified;
+    }
+
+    return completedPass("THIR constant branch analysis");
+    };
+
+    std::vector<driver::OptimizationPass> registeredPasses;
+    const auto thirStageBit = driver::optimizationStageBit(
+        driver::OptimizationStage::THIR);
+    registeredPasses.push_back({"thir-literal-constant-discovery",
+        driver::OptimizationStage::THIR, thirStageBit, pass1});
+    registeredPasses.push_back({"thir-checked-unary-folding",
+        driver::OptimizationStage::THIR, thirStageBit, pass2});
+    registeredPasses.push_back({"thir-checked-binary-folding",
+        driver::OptimizationStage::THIR, thirStageBit, pass3});
+    registeredPasses.push_back({"thir-immutable-binding-propagation",
+        driver::OptimizationStage::THIR, thirStageBit, pass4});
+    registeredPasses.push_back({"thir-post-propagation-folding",
+        driver::OptimizationStage::THIR, thirStageBit, pass5});
+    registeredPasses.push_back({"thir-constant-branch-analysis",
+        driver::OptimizationStage::THIR, thirStageBit, pass6});
+
+    const driver::OptimizationBudgets budgets{{10, 20, 25, 30, 55, 40, 70}};
+    const driver::OptimizationSchedule schedule =
+        driver::OptimizationPassManager::plan(registeredPasses, budgets);
+    if (!schedule.ok()) {
+        for (const std::string& diagnostic : schedule.diagnostics)
+            result.diagnostics.push_back({diagnostic, {}});
+        return result;
+    }
+    const pipeline::StageResult execution =
+        driver::OptimizationPassManager::run(schedule);
+    if (execution.state != pipeline::StageState::Implemented) {
+        for (const std::string& diagnostic : execution.diagnostics)
+            result.diagnostics.push_back({diagnostic, {}});
+        if (result.diagnostics.empty())
+            result.diagnostics.push_back({"THIR optimization schedule did not complete", {}});
+        return result;
     }
 
     // Pass 7: validate typed facts and all preserved HIR ownership edges.
