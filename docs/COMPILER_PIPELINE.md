@@ -84,8 +84,10 @@ source/typed representations. SIL generation currently consumes the legacy IR
 (as well as accepting THIR as validation input), so it is not yet independent
 of IR generation and therefore does not yet satisfy the final target ordering.
 SIL verification/optimization and MIR construction/verification/optimization
-are called by the compiler. CMM is invoked before lexing, but its new source
-pipeline currently preserves source unchanged; operation planning, lifetime
+are called by the compiler. CMM is invoked before lexing. Its new source
+pipeline now performs a structural scan with source spans, nested block-comment
+handling, string-literal handling, delimiter validation, and newline
+preservation. It still preserves source unchanged: operation planning, lifetime
 analysis, internal-keyword insertion, lowering, and its 15 optimization passes
 are not implemented in that path. The LLVM backend, linker, and emitter APIs
 exist, but are not yet connected to the production `swanc` compile path. The
@@ -113,7 +115,7 @@ production-complete.
 | `src/SIL.cpp` | Finished (S) | Substantial SIL generation, verification, and optimization; generation still depends on legacy IR input. |
 | `src/MIR.cpp` | Finished (S) | MIR construction, verification, dataflow, and optimization are implemented. |
 | `src/CMMAnalysis.cpp`, `src/CMMStoragePlanner.cpp`, `src/CMMOperations.cpp`, `src/CMMVerifier.cpp` | Legacy implementation | Substantial MIR-based CMM work exists, but it is not the required pre-lexer CMM implementation and is disconnected from the current compile path. |
-| `src/CMMSourcePipeline.cpp` | Unfinished | Pre-lexer boundary only; currently preserves source unchanged. |
+| `src/CMMSourcePipeline.cpp` | In progress | Structural pre-lexer scanner and diagnostics are implemented; no ownership planning or source rewriting yet. |
 | `include/basicc/pipeline/PipelinePlan.hpp` | Unfinished | Canonical target order and compile-time 370-pass budget contract; no stage execution. |
 | `src/LLVMIR.cpp`, `src/LLVMBackend.cpp` | Unfinished integration | Backend components exist, but the production compiler does not yet lower the current compile result through LLVM. |
 | `src/Linker.cpp`, `src/Emitter.cpp` | Unfinished integration | Components exist, but are not connected to the production compile path. |
