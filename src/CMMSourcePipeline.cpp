@@ -33,8 +33,9 @@ bool isSwanAttribute(const std::string& source, std::size_t offset) {
         "state", "binding", "observedobject", "environment",
         "query", "bindable", "event"
     };
-    return std::find(std::begin(attributes), std::end(attributes), name) !=
-           std::end(attributes);
+    for (const std::string_view attribute : attributes)
+        if (name == attribute) return true;
+    return false;
 }
 
 char matchingClose(char open) noexcept {
