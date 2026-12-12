@@ -31,6 +31,15 @@ jobs:
 
       - name: Install build dependencies
         run: |
+          # Hosted images may include a Microsoft package feed that can
+          # intermittently return 403 and abort apt-get update. SIL's build
+          # dependencies come from Ubuntu repositories, so disable only that
+          # unrelated feed before refreshing package metadata.
+          for source in /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
+            if [ -f "$source" ] && sudo grep -q "packages.microsoft.com" "$source"; then
+              sudo rm -f "$source"
+            fi
+          done
           sudo apt-get update
           sudo apt-get install --yes clang cmake ninja-build llvm-dev
 
