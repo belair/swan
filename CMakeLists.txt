@@ -322,6 +322,7 @@ add_library(swan_compiler_pipeline
     src/HIR.cpp
     src/THIR.cpp
     src/MIR.cpp
+    src/CMMSourcePipeline.cpp
     src/CMMAnalysis.cpp
     src/CMMStoragePlanner.cpp
     src/CMMOperations.cpp
