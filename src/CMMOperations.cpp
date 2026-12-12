@@ -205,6 +205,8 @@ void DestructionPlanner::run(const mir::Module& module, Plan& plan) {
         // on one branch but dead on another must be released on the dead
         // successor, not retained until the value's final use on the other
         // branch. Insert only where successor liveIn proves it is dead.
+        std::unordered_map<mir::BlockId, std::unordered_set<mir::LocalId>>
+            scheduledBranchReleases;
         for (const auto& predecessor : function.blocks) {
             if (!reachableBlocks.count(predecessor.id)) continue;
             std::vector<mir::BlockId> successors;
@@ -238,7 +240,8 @@ void DestructionPlanner::run(const mir::Module& module, Plan& plan) {
                         std::find(function.arguments.begin(), function.arguments.end(), local) !=
                             function.arguments.end() ||
                         !item || item->ownership != OwnershipKind::Owned ||
-                        liveIn[successor].count(local))
+                        liveIn[successor].count(local) ||
+                        !scheduledBranchReleases[successor].insert(local).second)
                         continue;
                     addOperation(plan, function, successor, 0, local,
                                  InternalOperationKind::Release, 0);
