@@ -767,6 +767,32 @@ VerificationResult Verifier::verify(const Module&m){
          err("instruction operand count does not match opcode arity",f,b.id,instruction.result);
      if (instruction.opcode == Opcode::IndirectCall && instruction.operands.empty())
          err("indirect call requires a callee operand",f,b.id,instruction.result);
+     if (instruction.symbol == ir::InvalidSymbol &&
+         instruction.opcode == Opcode::Unary && instruction.operands.size() == 1 &&
+         (instruction.operation == "!" || instruction.operation == "not")) {
+         const auto operand = defs.find(instruction.operands.front());
+         if (instruction.type.kind != TypeKind::Bool ||
+             (operand != defs.end() && operand->second.instruction->type.kind != TypeKind::Bool))
+             err("logical negation requires boolean operand and result types",f,b.id,instruction.result);
+     }
+     if (instruction.symbol == ir::InvalidSymbol &&
+         instruction.opcode == Opcode::Binary && instruction.operands.size() == 2) {
+         const auto& operation = instruction.operation;
+         const bool logical = operation == "&&" || operation == "and" ||
+             operation == "||" || operation == "or" || operation == "^^";
+         const bool comparison = operation == "==" || operation == "!=" ||
+             operation == "<" || operation == "<=" || operation == ">" || operation == ">=";
+         if (logical) {
+             const auto left = defs.find(instruction.operands[0]);
+             const auto right = defs.find(instruction.operands[1]);
+             if (instruction.type.kind != TypeKind::Bool ||
+                 (left != defs.end() && left->second.instruction->type.kind != TypeKind::Bool) ||
+                 (right != defs.end() && right->second.instruction->type.kind != TypeKind::Bool))
+                 err("logical binary operation requires boolean operand and result types",f,b.id,instruction.result);
+         } else if (comparison && instruction.type.kind != TypeKind::Bool) {
+             err("comparison result type must be boolean",f,b.id,instruction.result);
+         }
+     }
      for(auto value:instruction.operands)checkUse(value,b.id,n);
     }
    }
