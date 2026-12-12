@@ -881,11 +881,11 @@ let value = "ok"
     const auto overloadedBooleanOptimization = hir::Optimizer::run(overloadedBooleanHIR.module);
     assert(overloadedBooleanOptimization.ok());
     assert(overloadedBooleanOptimization.statistics.booleanExpressionsFolded == 0);
-    bool overloadedExpressionPreserved = false;
+    bool overloadedBooleanExpressionPreserved = false;
     for (const auto& node : overloadedBooleanHIR.module.nodes)
         if (node.kind == hir::NodeKind::Binary && node.value == "&&")
-            overloadedExpressionPreserved = true;
-    assert(overloadedExpressionPreserved);
+            overloadedBooleanExpressionPreserved = true;
+    assert(overloadedBooleanExpressionPreserved);
 
     // Boolean folding precedes branch pruning so a constant expression can
     // select the reachable branch in the same optimizer invocation.
