@@ -355,23 +355,93 @@ void BorrowAnalysis::run(const mir::Module& module, AnalysisResult& result) {
                 local.ownership = OwnershipKind::Borrowed;
             }
             if (declaration && declaration->argument &&
-                resolvedType(module, *declaration).kind == ir::TypeKind::Pointer &&
-                local.escape != EscapeKind::None) {
-                // A borrowed pointer is invalid to return, store into an
-                // escaping object, or pass to an unknown callee. Checking only
-                // Return missed the latter two and could silently allow a
-                // caller-owned pointer to outlive its owner.
-                local.borrowedEscape = true;
-                std::string reason;
-                switch (local.escape) {
-                case EscapeKind::Return: reason = "returned"; break;
-                case EscapeKind::HeapStore: reason = "stored into escaping storage"; break;
-                case EscapeKind::UnknownCall: reason = "passed to an unknown callee"; break;
-                case EscapeKind::None: break;
+                resolvedType(module, *declaration).kind == ir::TypeKind::Pointer) {
+                // Independently classify pointer-parameter escape sites here.
+                // This keeps borrow safety fail-closed even when an upstream
+                // MIR producer omits a dataflow fact for a newly introduced
+                // memory opcode.
+                EscapeKind pointerEscape = local.escape;
+                auto promotePointerEscape = [&](EscapeKind candidate) {
+                    if (pointerEscape == EscapeKind::None ||
+                        (pointerEscape == EscapeKind::UnknownCall &&
+                         candidate != EscapeKind::UnknownCall))
+                        pointerEscape = candidate;
+                };
+                for (const auto& block : sourceFunction.blocks) {
+                    if (block.terminator.kind == mir::TerminatorKind::Return &&
+                        block.terminator.returnValue == local.local)
+                        promotePointerEscape(EscapeKind::Return);
+                    for (const auto& statement : block.statements) {
+                        const auto containsArgument = [&](std::size_t operand) {
+                            return operand < statement.operands.size() &&
+                                   statement.operands[operand] == local.local;
+                        };
+                        switch (statement.sourceOpcode) {
+                        case ir::Opcode::Store:
+                            if (statement.operands.size() >= 2 &&
+                                containsArgument(1)) {
+                                const auto* destination =
+                                    sourceFunction.local(statement.operands[0]);
+                                if (!destination || !destination->storageAddress)
+                                    promotePointerEscape(EscapeKind::HeapStore);
+                            }
+                            break;
+                        case ir::Opcode::SetMember:
+                        case ir::Opcode::SetIndex:
+                        case ir::Opcode::ArrayConstruct:
+                        case ir::Opcode::EnumConstruct:
+                        case ir::Opcode::TaskConstruct:
+                            if (!statement.operands.empty() &&
+                                containsArgument(statement.operands.size() - 1))
+                                promotePointerEscape(EscapeKind::HeapStore);
+                            break;
+                        case ir::Opcode::Call:
+                        case ir::Opcode::IndirectCall: {
+                            const std::size_t first =
+                                statement.sourceOpcode == ir::Opcode::IndirectCall ? 1 : 0;
+                            for (std::size_t operand = first;
+                                 operand < statement.operands.size(); ++operand) {
+                                if (!containsArgument(operand)) continue;
+                                bool knownNonEscaping = false;
+                                if (statement.sourceOpcode == ir::Opcode::Call) {
+                                    knownNonEscaping = std::any_of(
+                                        module.functions.begin(), module.functions.end(),
+                                        [&](const mir::Function& callee) {
+                                            return !callee.external && !callee.isAsync &&
+                                                (callee.name == statement.operation ||
+                                                 (statement.symbol != ir::InvalidSymbol &&
+                                                  callee.symbol == statement.symbol));
+                                        });
+                                }
+                                if (!knownNonEscaping)
+                                    promotePointerEscape(EscapeKind::UnknownCall);
+                            }
+                            break;
+                        }
+                        default:
+                            break;
+                        }
+                    }
+                    if (block.terminator.kind == mir::TerminatorKind::Call &&
+                        std::find(block.terminator.callArguments.begin(),
+                                  block.terminator.callArguments.end(), local.local) !=
+                            block.terminator.callArguments.end())
+                        promotePointerEscape(EscapeKind::UnknownCall);
                 }
-                addDiagnostic(result,
-                    "borrowed value escapes its proven lifetime (" + reason + ")",
-                    sourceFunction, mir::InvalidBlock, local.local);
+                if (pointerEscape != EscapeKind::None) {
+                    local.escape = pointerEscape;
+                    local.borrowedEscape = true;
+                    std::string reason;
+                    switch (pointerEscape) {
+                    case EscapeKind::Return: reason = "returned"; break;
+                    case EscapeKind::HeapStore: reason = "stored into escaping storage"; break;
+                    case EscapeKind::UnknownCall: reason = "passed to an unknown callee"; break;
+                    case EscapeKind::None: break;
+                    }
+                    addDiagnostic(result,
+                        "borrowed value escapes its proven lifetime (" + reason + ")",
+                        sourceFunction, mir::InvalidBlock, local.local);
+                }
             }
         }
     }
