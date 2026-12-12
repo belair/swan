@@ -30,10 +30,15 @@ std::vector<Diagnostic> Verifier::verify(const mir::Module& module, const Plan& 
         }
 
         // Raw pointer parameters have borrowed semantics in the current MIR
-        // ABI. Reject direct returns independently of dataflow annotations.
+        // ABI. Reject direct returns independently of dataflow annotations,
+        // but only on reachable paths: dead blocks cannot create an escape.
+        const auto controlFlow = mir::DataflowAnalysis::run(function);
+        const std::unordered_set<mir::BlockId> reachable(
+            controlFlow.reachableBlocks.begin(), controlFlow.reachableBlocks.end());
         for (const auto& local : function.locals) {
             if (!local.argument || local.type.kind != ir::TypeKind::Pointer) continue;
             for (const auto& block : function.blocks) {
+                if (!reachable.count(block.id)) continue;
                 if (block.terminator.kind == mir::TerminatorKind::Return &&
                     block.terminator.returnValue == local.id) {
                     report("borrowed value escapes its proven lifetime",
