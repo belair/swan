@@ -1,12 +1,230 @@
 #include "basicc/cmm/SourcePipeline.hpp"
 
+#include <cctype>
+#include <utility>
+#include <vector>
+
 namespace basicc::cmm::source {
+namespace {
+
+struct Delimiter {
+    char value;
+    std::size_t offset;
+};
+
+bool identifierStart(unsigned char c) noexcept {
+    return c == '_' || std::isalpha(c) || c >= 0x80;
+}
+
+bool identifierContinue(unsigned char c) noexcept {
+    return c == '_' || std::isalnum(c) || c >= 0x80;
+}
+
+char matchingClose(char open) noexcept {
+    switch (open) {
+    case '(': return ')';
+    case '[': return ']';
+    case '{': return '}';
+    default: return '\0';
+    }
+}
+
+} // namespace
 
 Result Pipeline::run(const std::string& source) {
     Result result;
-    // Establish the pre-lexer boundary now. Do not guess lifetimes using
-    // textual heuristics: incorrect early destruction is a memory-safety bug.
     result.source = source;
+    result.tokens.reserve(source.size() / 3);
+
+    std::vector<Delimiter> delimiters;
+    delimiters.reserve(16);
+    std::size_t offset = 0;
+    std::size_t line = 1;
+    std::size_t column = 1;
+
+    const auto advance = [&](std::size_t& at, std::size_t& currentLine,
+                             std::size_t& currentColumn) {
+        if (source[at] == '\r') {
+            ++at;
+            if (at < source.size() && source[at] == '\n') ++at;
+            ++currentLine;
+            currentColumn = 1;
+        } else if (source[at] == '\n') {
+            ++at;
+            ++currentLine;
+            currentColumn = 1;
+        } else {
+            ++at;
+            ++currentColumn;
+        }
+    };
+
+    const auto emit = [&](TokenKind kind, std::size_t begin,
+                          std::size_t end, std::size_t tokenLine,
+                          std::size_t tokenColumn) {
+        result.tokens.push_back({kind, begin, end, tokenLine, tokenColumn});
+    };
+
+    while (offset < source.size()) {
+        const unsigned char c = static_cast<unsigned char>(source[offset]);
+        if (c == ' ' || c == '\t' || c == '\f' || c == '\v') {
+            ++offset;
+            ++column;
+            continue;
+        }
+
+        if (c == '\r' || c == '\n') {
+            const std::size_t begin = offset;
+            const std::size_t tokenLine = line;
+            const std::size_t tokenColumn = column;
+            advance(offset, line, column);
+            emit(TokenKind::Newline, begin, offset, tokenLine, tokenColumn);
+            continue;
+        }
+
+        // Line comments are ignored without interpreting delimiters inside.
+        if (c == '/' && offset + 1 < source.size() && source[offset + 1] == '/') {
+            while (offset < source.size() && source[offset] != '\r' &&
+                   source[offset] != '\n') {
+                ++offset;
+                ++column;
+            }
+            continue;
+        }
+
+        // Block comments nest, matching the Swan lexer.
+        if (c == '/' && offset + 1 < source.size() && source[offset + 1] == '*') {
+            const std::size_t commentStart = offset;
+            const std::size_t commentLine = line;
+            const std::size_t commentColumn = column;
+            offset += 2;
+            column += 2;
+            std::size_t depth = 1;
+            while (offset < source.size() && depth != 0) {
+                if (source[offset] == '/' && offset + 1 < source.size() &&
+                    source[offset + 1] == '*') {
+                    offset += 2;
+                    column += 2;
+                    ++depth;
+                } else if (source[offset] == '*' && offset + 1 < source.size() &&
+                           source[offset + 1] == '/') {
+                    offset += 2;
+                    column += 2;
+                    --depth;
+                } else {
+                    advance(offset, line, column);
+                }
+            }
+            if (depth != 0) {
+                result.diagnostics.push_back({
+                    "unterminated block comment", commentStart
+                });
+                (void)commentLine;
+                (void)commentColumn;
+                break;
+            }
+            continue;
+        }
+
+        const std::size_t begin = offset;
+        const std::size_t tokenLine = line;
+        const std::size_t tokenColumn = column;
+
+        if (c == '"' || c == '\'') {
+            const char quote = static_cast<char>(c);
+            const bool triple = quote == '"' && offset + 2 < source.size() &&
+                source[offset + 1] == quote && source[offset + 2] == quote;
+            const std::size_t quoteWidth = triple ? 3 : 1;
+            offset += quoteWidth;
+            column += quoteWidth;
+            bool closed = false;
+            while (offset < source.size()) {
+                if (source[offset] == '\\') {
+                    ++offset;
+                    ++column;
+                    if (offset < source.size())
+                        advance(offset, line, column);
+                    continue;
+                }
+                if (triple) {
+                    if (source[offset] == quote && offset + 2 < source.size() &&
+                        source[offset + 1] == quote && source[offset + 2] == quote) {
+                        offset += 3;
+                        column += 3;
+                        closed = true;
+                        break;
+                    }
+                    advance(offset, line, column);
+                    continue;
+                }
+                if (source[offset] == quote) {
+                    ++offset;
+                    ++column;
+                    closed = true;
+                    break;
+                }
+                if (source[offset] == '\r' || source[offset] == '\n') break;
+                advance(offset, line, column);
+            }
+            if (!closed) {
+                result.diagnostics.push_back({
+                    "unterminated string literal", begin
+                });
+                break;
+            }
+            emit(TokenKind::String, begin, offset, tokenLine, tokenColumn);
+            continue;
+        }
+
+        if (identifierStart(c)) {
+            ++offset;
+            ++column;
+            while (offset < source.size() &&
+                   identifierContinue(static_cast<unsigned char>(source[offset]))) {
+                ++offset;
+                ++column;
+            }
+            emit(TokenKind::Identifier, begin, offset, tokenLine, tokenColumn);
+            continue;
+        }
+
+        if (std::isdigit(c)) {
+            ++offset;
+            ++column;
+            while (offset < source.size()) {
+                const unsigned char next = static_cast<unsigned char>(source[offset]);
+                if (!std::isalnum(next) && next != '_' && next != '.') break;
+                ++offset;
+                ++column;
+            }
+            emit(TokenKind::Number, begin, offset, tokenLine, tokenColumn);
+            continue;
+        }
+
+        const char punctuation = static_cast<char>(c);
+        if (matchingClose(punctuation) != '\0') {
+            delimiters.push_back({punctuation, begin});
+        } else if (punctuation == ')' || punctuation == ']' || punctuation == '}') {
+            if (delimiters.empty() ||
+                matchingClose(delimiters.back().value) != punctuation) {
+                result.diagnostics.push_back({
+                    "unmatched closing delimiter", begin
+                });
+                break;
+            }
+            delimiters.pop_back();
+        }
+
+        ++offset;
+        ++column;
+        emit(TokenKind::Punctuation, begin, offset, tokenLine, tokenColumn);
+    }
+
+    if (result.diagnostics.empty() && !delimiters.empty()) {
+        result.diagnostics.push_back({
+            "unclosed delimiter", delimiters.back().offset
+        });
+    }
     return result;
 }
 
