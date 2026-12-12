@@ -108,6 +108,26 @@ int main() {
     assert(aggregateEscape.lifetimes[0].storageClass == cmm::source::StorageClass::Heap);
     assert(aggregateEscape.lifetimes[1].storageClass == cmm::source::StorageClass::Heap);
 
+    // Aggregate dependencies must bind to the nearest lexical declaration
+    // when an inner scope shadows an outer local with the same spelling.
+    const auto shadowedAggregateEscape = cmm::source::Pipeline::run(
+        "fn build() {\\n"
+        "    let payload = 1\\n"
+        "    {\\n"
+        "        let payload = 2\\n"
+        "        let items = [payload]\\n"
+        "        return items\\n"
+        "    }\\n"
+        "}\\n");
+    assert(shadowedAggregateEscape.ok());
+    assert(shadowedAggregateEscape.lifetimes.size() == 3);
+    assert(shadowedAggregateEscape.lifetimes[0].name == "payload");
+    assert(shadowedAggregateEscape.lifetimes[1].name == "payload");
+    assert(shadowedAggregateEscape.lifetimes[2].name == "items");
+    assert(!shadowedAggregateEscape.lifetimes[0].escapes);
+    assert(shadowedAggregateEscape.lifetimes[1].escapes);
+    assert(shadowedAggregateEscape.lifetimes[2].escapes);
+
     const auto multilineAggregateEscape = cmm::source::Pipeline::run(
         "fn build():\n"
         "    let payload = 11\n"
