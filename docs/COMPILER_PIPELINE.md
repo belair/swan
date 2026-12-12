@@ -80,9 +80,11 @@ THIR as validation input but currently derives its instructions from legacy IR,
 so it is not independent of IR generation and does not yet satisfy the target
 ordering. CMM runs before lexing and performs structural scanning with source
 spans, nested comments, string-literal handling, delimiter validation, and
-newline preservation. It still preserves source unchanged: operation planning,
-lifetime analysis, internal-keyword insertion, lowering, and its 15 optimization
-passes are not implemented in that path. LLVM, linker, and emitter are wired
+newline preservation. It also records conservative indentation-scoped local
+binding declarations, uses, last-use offsets, scope ends, and escape candidates
+for grouped returns and unknown call arguments. Source rewriting, storage
+selection, internal-keyword insertion, cleanup lowering, and the 15 CMM
+optimization passes are not implemented. LLVM, linker, and emitter are wired
 through the CLI, but their target 100-pass LLVM optimization budget is not
 implemented as a 100-pass compiler pass manager. The legacy C code-generation
 library remains transitional.
