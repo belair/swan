@@ -228,8 +228,10 @@ int main() {
 
     assert(!invalidLexical.ok());
     assert(!invalidLexical.diagnostics.empty());
+    // CMM runs before the regular lexer and owns malformed quoted spans
+    // encountered while scanning raw source.
     assert(invalidLexical.diagnostics.front().stage ==
-           basicc::CompilationStage::Lexing);
+           basicc::CompilationStage::CMMPreprocessing);
 
     const std::string semanticError =
         "let value MissingType = 1\n";
