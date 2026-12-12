@@ -39,6 +39,7 @@ enum class OperationKind {
     DeclareBinding,
     UseBinding,
     EscapeBinding,
+    CaptureBinding,
     EndLifetime
 };
 
