@@ -116,8 +116,10 @@ production-complete.
 No unfinished stage is marked `Finished (S)`. The current compiler path is
 not yet the target pipeline: notably, CMM is a no-op before lexing, SIL
 generation still consumes legacy IR, the 25/35/40/90/65/100 optimizer budgets
-are not implemented as the specified stage pass managers, and LLVM/linker/
-emitter are not wired into `swanc`.
+are not implemented as the specified stage pass managers. LLVM lowering,
+verification/optimization, machine-code generation, linking, and emission are
+wired into the CLI native-output path, but the LLVM 100-pass budget is not
+implemented.
 
 ## Target stage contracts
 
