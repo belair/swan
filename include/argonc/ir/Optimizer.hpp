@@ -22,6 +22,7 @@ struct OptimizationStatistics {
     std::size_t constantBranchesFolded{0};
     std::size_t constantExpressionsFolded{0};
     std::size_t integerIdentitiesSimplified{0};
+    std::size_t booleanIdentitiesSimplified{0};
 };
 
 struct OptimizationResult {
@@ -43,6 +44,10 @@ public:
 
 private:
     static bool simplifyIntegerIdentities(
+        Function& function,
+        OptimizationStatistics& statistics
+    );
+    static bool simplifyBooleanIdentities(
         Function& function,
         OptimizationStatistics& statistics
     );
