@@ -1,4 +1,4 @@
-#include "basicc/ir/IR.hpp"
+#include "argonc/ir/IR.hpp"
 
 #include <algorithm>
 #include <functional>
@@ -7,7 +7,7 @@
 #include <unordered_set>
 #include <utility>
 
-namespace basicc::ir {
+namespace argonc::ir {
 namespace {
 
 Type makeType(TypeKind kind, const std::string& name) {
@@ -2595,4 +2595,4 @@ const char* typeKindName(TypeKind kind) noexcept {
     return "unknown";
 }
 
-} // namespace basicc::ir
+} // namespace argonc::ir

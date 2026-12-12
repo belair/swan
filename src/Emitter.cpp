@@ -1,5 +1,5 @@
-#include "basicc/pipeline/Stages.hpp"
-#include "basicc/llvm/LLVMIR.hpp"
+#include "argonc/pipeline/Stages.hpp"
+#include "argonc/llvm/LLVMIR.hpp"
 
 #include <atomic>
 #include <chrono>
@@ -11,7 +11,7 @@
 
 #include <llvm/Support/raw_ostream.h>
 
-namespace basicc::emitter {
+namespace argonc::emitter {
 namespace {
 
 pipeline::StageResult failure(const std::string& message) {
@@ -121,4 +121,4 @@ pipeline::StageResult Emitter::run(const llvm_backend::LLVMModuleResult& module,
     return writeArtifact(outputPath, text.data(), text.size());
 }
 
-} // namespace basicc::emitter
+} // namespace argonc::emitter

@@ -1,5 +1,5 @@
-#include "basicc/pipeline/Stages.hpp"
-#include "basicc/llvm/LLVMIR.hpp"
+#include "argonc/pipeline/Stages.hpp"
+#include "argonc/llvm/LLVMIR.hpp"
 
 #include <llvm/IR/Verifier.h>
 #include <llvm/IR/LegacyPassManager.h>
@@ -25,7 +25,7 @@
 #include <llvm/Passes/PassBuilder.h>
 #include <llvm/Support/raw_ostream.h>
 
-namespace basicc::llvm_backend {
+namespace argonc::llvm_backend {
 
 namespace {
 std::pair<std::string, std::string> detectedHostTarget() {
@@ -335,4 +335,4 @@ pipeline::StageResult TargetCodeGenerator::run(
     return stage;
 }
 
-} // namespace basicc::llvm_backend
+} // namespace argonc::llvm_backend
