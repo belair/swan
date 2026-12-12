@@ -254,6 +254,47 @@ static void irToSilGeneration() {
     assert(optimized.ok() && optimized.statistics.constantsFolded == 1);
 }
 
+
+static void typedThirSignatureValidation() {
+    argonc::thir::Module typed;
+    typed.root = 1;
+    typed.source.root = 1;
+    argonc::hir::Node root;
+    root.id = 1;
+    root.kind = argonc::hir::NodeKind::Program;
+    argonc::hir::Node declaration;
+    declaration.id = 2;
+    declaration.kind = argonc::hir::NodeKind::Function;
+    declaration.name = "typed_entry";
+    typed.source.nodes = {root, declaration};
+    typed.nodes = {argonc::thir::TypedNode{1}, argonc::thir::TypedNode{2}};
+    typed.nodes[1].hasSymbol = true;
+    typed.nodes[1].symbol = 77;
+    typed.nodes[1].hasType = true;
+    typed.nodes[1].type = {"Void", argonc::thir::TypeCategory::Void};
+
+    argonc::ir::Module source;
+    argonc::ir::Function function;
+    function.symbol = 77;
+    function.name = "typed_entry";
+    function.returnType = {argonc::ir::TypeKind::Void, "Void"};
+    argonc::ir::BasicBlock entry;
+    entry.id = 1;
+    entry.name = "entry";
+    entry.terminator.kind = argonc::ir::Terminator::Kind::Return;
+    function.blocks.push_back(entry);
+    source.functions.push_back(function);
+
+    Module generated;
+    assert(Generator::run(typed, source, generated).ready());
+    assert(generated.functions.size() == 1);
+
+    typed.nodes[1].type = {"Bool", argonc::thir::TypeCategory::Boolean};
+    const auto mismatch = Generator::run(typed, source, generated);
+    assert(!mismatch.ready());
+    assert(!mismatch.diagnostics.empty());
+}
+
 int main() {
     arithmeticAndAdapters();
     sideEffectsAndTraps();
@@ -265,4 +306,5 @@ int main() {
     deadCodeChains();
     unaryConstantFolding();
     irToSilGeneration();
+    typedThirSignatureValidation();
 }
