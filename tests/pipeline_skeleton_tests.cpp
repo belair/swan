@@ -253,29 +253,29 @@ let value = "ok"
     assert(foundProduct);
 
     ast::Program multiplyOverflowProgram;
-    auto overflowVariable = std::make_unique<ast::Stmt>();
-    overflowVariable->kind = ast::Stmt::Kind::Variable;
-    overflowVariable->name = "overflow";
-    overflowVariable->expression = std::make_unique<ast::Expr>();
-    overflowVariable->expression->kind = ast::Expr::Kind::Binary;
-    overflowVariable->expression->value = "*";
-    overflowVariable->expression->left = std::make_unique<ast::Expr>();
-    overflowVariable->expression->left->kind = ast::Expr::Kind::Integer;
-    overflowVariable->expression->left->value = "9223372036854775807";
-    overflowVariable->expression->right = std::make_unique<ast::Expr>();
-    overflowVariable->expression->right->kind = ast::Expr::Kind::Integer;
-    overflowVariable->expression->right->value = "2";
-    multiplyOverflowProgram.statements.push_back(std::move(overflowVariable));
+    auto multiplyOverflowVariable = std::make_unique<ast::Stmt>();
+    multiplyOverflowVariable->kind = ast::Stmt::Kind::Variable;
+    multiplyOverflowVariable->name = "overflow";
+    multiplyOverflowVariable->expression = std::make_unique<ast::Expr>();
+    multiplyOverflowVariable->expression->kind = ast::Expr::Kind::Binary;
+    multiplyOverflowVariable->expression->value = "*";
+    multiplyOverflowVariable->expression->left = std::make_unique<ast::Expr>();
+    multiplyOverflowVariable->expression->left->kind = ast::Expr::Kind::Integer;
+    multiplyOverflowVariable->expression->left->value = "9223372036854775807";
+    multiplyOverflowVariable->expression->right = std::make_unique<ast::Expr>();
+    multiplyOverflowVariable->expression->right->kind = ast::Expr::Kind::Integer;
+    multiplyOverflowVariable->expression->right->value = "2";
+    multiplyOverflowProgram.statements.push_back(std::move(multiplyOverflowVariable));
     auto multiplyOverflowHIR = hir::Lowering::run(multiplyOverflowProgram);
     assert(multiplyOverflowHIR.ok());
     const auto multiplyOverflowOptimization =
         hir::Optimizer::run(multiplyOverflowHIR.module);
     assert(multiplyOverflowOptimization.ok());
-    bool overflowExpressionPreserved = false;
+    bool multiplyOverflowExpressionPreserved = false;
     for (const auto& node : multiplyOverflowHIR.module.nodes)
         if (node.kind == hir::NodeKind::Binary && node.value == "*")
-            overflowExpressionPreserved = true;
-    assert(overflowExpressionPreserved);
+            multiplyOverflowExpressionPreserved = true;
+    assert(multiplyOverflowExpressionPreserved);
 
     ast::Program divisionProgram;
     auto divisionVariable = std::make_unique<ast::Stmt>();
