@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Measure whole-process Swan compilation latency for Goose-shaped workloads."""
+"""Measure whole-process Argon compilation latency for Goose-shaped workloads."""
 
 from __future__ import annotations
 
@@ -97,8 +97,8 @@ def main() -> None:
         raise RuntimeError(f"No workload fixtures found under {workloads_root}")
 
     report = {
-        "benchmark": "Swan frontend compilation",
-        "method": "whole-process swanc wall-clock; includes process startup and file I/O",
+        "benchmark": "Argon frontend compilation",
+        "method": "whole-process argonc wall-clock; includes process startup and file I/O",
         "compiler": compiler,
         "platform": platform.platform(),
         "python": sys.version,
@@ -107,11 +107,11 @@ def main() -> None:
         "repetitions": args.repetitions,
         "runtime": {
             "status": "not_measurable",
-            "reason": "Swan currently emits optimized IR and has no executable backend/runtime",
+            "reason": "Argon currently emits optimized IR and has no executable backend/runtime",
         },
         "workload_origin": (
             "Workload categories are inspired by Goose's calc, respond, sum, "
-            "push, strlist, and graph benchmarks. Swan fixtures are independently "
+            "push, strlist, and graph benchmarks. Argon fixtures are independently "
             "written and limited to constructs supported by the current frontend."
         ),
         "results": rows,
@@ -142,7 +142,7 @@ def main() -> None:
 
     print(f"JSON report: {json_path}")
     print(f"CSV report:  {csv_path}")
-    print("Runtime benchmark: skipped (no Swan executable backend/runtime)")
+    print("Runtime benchmark: skipped (no Argon executable backend/runtime)")
 
 
 if __name__ == "__main__":
