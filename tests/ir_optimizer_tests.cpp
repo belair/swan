@@ -1,9 +1,9 @@
-#include "basicc/ir/Optimizer.hpp"
+#include "argonc/ir/Optimizer.hpp"
 
 #include <cassert>
 #include <string>
 
-using namespace basicc::ir;
+using namespace argonc::ir;
 
 static Instruction makeConstant(ValueId result, const std::string& value) {
     Instruction instruction;

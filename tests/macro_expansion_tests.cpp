@@ -1,12 +1,12 @@
-#include "basicc/semantic/MacroExpansion.hpp"
-#include "basicc/Lexer.hpp"
-#include "basicc/parser/Parser.hpp"
+#include "argonc/semantic/MacroExpansion.hpp"
+#include "argonc/Lexer.hpp"
+#include "argonc/parser/Parser.hpp"
 
 #include <cassert>
 #include <string>
 
 int main() {
-    using namespace basicc;
+    using namespace argonc;
     const auto lex = [](const std::string& source) {
         Lexer lexer(source);
         auto result = lexer.tokenize();

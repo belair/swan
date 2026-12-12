@@ -1,4 +1,4 @@
-#include "basicc/Lexer.hpp"
+#include "argonc/Lexer.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -7,8 +7,8 @@
 extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size) {
     std::string source;
     if (size != 0) source.assign(reinterpret_cast<const char*>(data), size);
-    basicc::Lexer lexer(source, "<fuzz>");
-    const basicc::LexResult result = lexer.tokenize();
+    argonc::Lexer lexer(source, "<fuzz>");
+    const argonc::LexResult result = lexer.tokenize();
 
     std::size_t eofCount = 0;
     std::size_t previousOffset = 0;
@@ -20,10 +20,10 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
             __builtin_trap();
         }
         previousOffset = token.location.offset;
-        eofCount += token.kind == basicc::TokenKind::EndOfFile;
+        eofCount += token.kind == argonc::TokenKind::EndOfFile;
     }
     if (result.tokens.empty() ||
-        result.tokens.back().kind != basicc::TokenKind::EndOfFile ||
+        result.tokens.back().kind != argonc::TokenKind::EndOfFile ||
         eofCount != 1) {
         __builtin_trap();
     }
