@@ -319,8 +319,15 @@ bool simplifyBooleanIdentities(Function& function,
    const ValueId lhs = instruction.operands[0];
    const ValueId rhs = instruction.operands[1];
    const auto left = definitions.find(lhs);
-   if (lhs == rhs && left != definitions.end() &&
-       left->second->type.kind == TypeKind::Bool) {
+   const auto right = definitions.find(rhs);
+   const bool leftCompatible = left != definitions.end() &&
+       left->second->type.kind == TypeKind::Bool &&
+       sameType(left->second->type, instruction.type);
+   const bool rightCompatible = right != definitions.end() &&
+       right->second->type.kind == TypeKind::Bool &&
+       sameType(right->second->type, instruction.type);
+   if (!leftCompatible || !rightCompatible) continue;
+   if (lhs == rhs && leftCompatible) {
     if (instruction.operation == "==" || instruction.operation == "!=" ||
         instruction.operation == "^^") {
      instruction.opcode = Opcode::Constant;
@@ -340,15 +347,8 @@ bool simplifyBooleanIdentities(Function& function,
      continue;
     }
    }
-   const auto right = definitions.find(rhs);
-   const bool hasLeft = left != definitions.end() &&
-       left->second->opcode == Opcode::Constant &&
-       left->second->type.kind == TypeKind::Bool &&
-       sameType(left->second->type, instruction.type);
-   const bool hasRight = right != definitions.end() &&
-       right->second->opcode == Opcode::Constant &&
-       right->second->type.kind == TypeKind::Bool &&
-       sameType(right->second->type, instruction.type);
+   const bool hasLeft = left->second->opcode == Opcode::Constant;
+   const bool hasRight = right->second->opcode == Opcode::Constant;
    const auto truth = [](const Instruction* constant, bool& value) {
     if (constant->literal == "true" || constant->literal == "1") {
      value = true; return true;
@@ -442,6 +442,9 @@ bool simplifyUnaryBooleanIdentities(Function& function,
        nested.symbol != ir::InvalidSymbol ||
        (nested.operation != "!" && nested.operation != "not") ||
        !sameType(nested.type, instruction.type))
+    continue;
+   const auto base = definitions.find(nested.operands.front());
+   if (base == definitions.end() || base->second->type.kind != TypeKind::Bool)
     continue;
    replacements.emplace(instruction.result, nested.operands.front());
   }
