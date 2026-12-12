@@ -342,11 +342,17 @@ Result Pipeline::run(const std::string& source) {
             // same line. Use the line's first token for indentation scope,
             // not the shifted column of "var"/"let" after the attribute.
             std::size_t bindingIndent = keyword.column;
-            if (index > 0 &&
-                result.tokens[index - 1].line == keyword.line &&
-                result.tokens[index - 1].kind == TokenKind::Punctuation &&
-                source[result.tokens[index - 1].begin] == '#')
-                bindingIndent = result.tokens[index - 1].column;
+            std::size_t lineStart = index;
+            while (lineStart > 0 &&
+                   result.tokens[lineStart - 1].line == keyword.line)
+                --lineStart;
+            for (std::size_t prefix = lineStart; prefix < index; ++prefix) {
+                if (result.tokens[prefix].kind == TokenKind::Punctuation &&
+                    source[result.tokens[prefix].begin] == '#') {
+                    bindingIndent = result.tokens[prefix].column;
+                    break;
+                }
+            }
             for (std::size_t next = index + 2; next < result.tokens.size(); ++next) {
                 const Token& candidate = result.tokens[next];
                 if (candidate.line > name.line && candidate.column < bindingIndent) {
