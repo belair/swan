@@ -1171,7 +1171,7 @@ let value = "ok"
     auto constantDoubleNegationOptimization = thir::Optimizer::run(
         constantDoubleNegationTHIR.module);
     assert(constantDoubleNegationOptimization.ok());
-    assert(constantDoubleNegationOptimization.statistics.passesExecuted == 14);
+    assert(constantDoubleNegationOptimization.statistics.passesExecuted == 16);
     assert(thir::Optimizer::applyToAST(
         constantDoubleNegationProgram, constantDoubleNegationTHIR.module).empty());
     assert(constantDoubleNegationProgram.statements.front()->expression->kind ==
