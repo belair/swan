@@ -368,6 +368,86 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
     return completedPass("THIR constant branch analysis");
     };
 
+    auto pass7 = [&]() -> pipeline::StageResult {
+        // Pass 7: eliminate typed integer identities without dropping or
+        // duplicating evaluation of the non-constant operand.
+        ++result.statistics.passesExecuted;
+        for (std::size_t i = 0; i < module.source.nodes.size(); ++i) {
+            const hir::Node& node = module.source.nodes[i];
+            TypedNode& typed = module.nodes[i];
+            if (node.kind != hir::NodeKind::Binary || typed.hasSymbol ||
+                !typed.hasType || typed.type.category != TypeCategory::Integer ||
+                node.left == hir::InvalidNode || node.right == hir::InvalidNode ||
+                static_cast<std::size_t>(node.left) > module.nodes.size() ||
+                static_cast<std::size_t>(node.right) > module.nodes.size()) continue;
+            const TypedNode& lhs = module.nodes[static_cast<std::size_t>(node.left) - 1];
+            const TypedNode& rhs = module.nodes[static_cast<std::size_t>(node.right) - 1];
+            if (!lhs.hasType || !rhs.hasType ||
+                lhs.type.category != TypeCategory::Integer ||
+                rhs.type.category != TypeCategory::Integer) continue;
+            std::int64_t left = 0, right = 0;
+            const bool leftConstant = lhs.hasConstantValue &&
+                parseInteger(lhs.constantValue, left);
+            const bool rightConstant = rhs.hasConstantValue &&
+                parseInteger(rhs.constantValue, right);
+            hir::NodeId replacement = hir::InvalidNode;
+            if (node.value == "+" && rightConstant && right == 0)
+                replacement = node.left;
+            else if (node.value == "+" && leftConstant && left == 0)
+                replacement = node.right;
+            else if (node.value == "-" && rightConstant && right == 0)
+                replacement = node.left;
+            else if (node.value == "*" && rightConstant && right == 1)
+                replacement = node.left;
+            else if (node.value == "*" && leftConstant && left == 1)
+                replacement = node.right;
+            else if (node.value == "/" && rightConstant && right == 1)
+                replacement = node.left;
+            if (replacement == hir::InvalidNode) continue;
+            typed.hasIdentityReplacement = true;
+            typed.identityReplacement = replacement;
+            ++result.statistics.identityRewrites;
+        }
+        return completedPass("THIR typed integer identity elimination");
+    };
+
+    auto pass8 = [&]() -> pipeline::StageResult {
+        // Pass 8: simplify boolean identities. Only identities that preserve
+        // evaluation of the non-constant operand are selected.
+        ++result.statistics.passesExecuted;
+        for (std::size_t i = 0; i < module.source.nodes.size(); ++i) {
+            const hir::Node& node = module.source.nodes[i];
+            TypedNode& typed = module.nodes[i];
+            if (node.kind != hir::NodeKind::Binary || typed.hasSymbol ||
+                !typed.hasType || typed.type.category != TypeCategory::Boolean ||
+                node.left == hir::InvalidNode || node.right == hir::InvalidNode ||
+                static_cast<std::size_t>(node.left) > module.nodes.size() ||
+                static_cast<std::size_t>(node.right) > module.nodes.size()) continue;
+            const TypedNode& lhs = module.nodes[static_cast<std::size_t>(node.left) - 1];
+            const TypedNode& rhs = module.nodes[static_cast<std::size_t>(node.right) - 1];
+            if (!lhs.hasType || !rhs.hasType ||
+                lhs.type.category != TypeCategory::Boolean ||
+                rhs.type.category != TypeCategory::Boolean) continue;
+            hir::NodeId replacement = hir::InvalidNode;
+            if (node.value == "&&") {
+                if (lhs.hasConstantValue && lhs.constantValue == "true")
+                    replacement = node.right;
+                else if (rhs.hasConstantValue && rhs.constantValue == "true")
+                    replacement = node.left;
+            } else if (node.value == "||") {
+                if (lhs.hasConstantValue && lhs.constantValue == "false")
+                    replacement = node.right;
+                else if (rhs.hasConstantValue && rhs.constantValue == "false")
+                    replacement = node.left;
+            }
+            if (replacement == hir::InvalidNode) continue;
+            typed.hasIdentityReplacement = true;
+            typed.identityReplacement = replacement;
+            ++result.statistics.identityRewrites;
+        }
+        return completedPass("THIR typed boolean identity elimination");
+    };
+
     std::vector<driver::OptimizationPass> registeredPasses;
     const auto thirStageBit = driver::optimizationStageBit(
         driver::OptimizationStage::THIR);
@@ -383,6 +463,10 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
         driver::OptimizationStage::THIR, thirStageBit, pass5});
     registeredPasses.push_back({"thir-constant-branch-analysis",
         driver::OptimizationStage::THIR, thirStageBit, pass6});
+    registeredPasses.push_back({"thir-integer-identity-elimination",
+        driver::OptimizationStage::THIR, thirStageBit, pass7});
+    registeredPasses.push_back({"thir-boolean-identity-elimination",
+        driver::OptimizationStage::THIR, thirStageBit, pass8});
 
     constexpr driver::OptimizationBudgets budgets{{10, 20, 25, 30, 55, 40, 70}};
     static_assert(budgets[0] + budgets[1] + budgets[2] + budgets[3] +
@@ -474,6 +558,35 @@ std::vector<Diagnostic> Optimizer::applyToAST(ast::Program& program,
             statement.alternative.clear();
             statement.condition.reset();
             statement.kind = ast::Stmt::Kind::Block;
+        }
+
+        if (typed.hasIdentityReplacement) {
+            if (typed.identityReplacement == hir::InvalidNode ||
+                static_cast<std::size_t>(typed.identityReplacement) > nodes.size() ||
+                !target.expression) {
+                errors.push_back({"THIR identity replacement references an invalid AST node",
+                                  source.location});
+                return errors;
+            }
+            const AstNodeRef replacement = nodes[
+                static_cast<std::size_t>(typed.identityReplacement) - 1];
+            if (!replacement.expression) {
+                errors.push_back({"THIR identity replacement is not an AST expression",
+                                  source.location});
+                return errors;
+            }
+            ast::Expr& expression = *target.expression;
+            std::unique_ptr<ast::Expr> selected;
+            if (expression.left.get() == replacement.expression)
+                selected = std::move(expression.left);
+            else if (expression.right.get() == replacement.expression)
+                selected = std::move(expression.right);
+            else {
+                errors.push_back({"THIR identity replacement is not a direct operand",
+                                  source.location});
+                return errors;
+            }
+            expression = std::move(*selected);
         }
 
         const bool immutableRead = source.kind == hir::NodeKind::Identifier &&
