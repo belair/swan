@@ -5,6 +5,22 @@
 #include <unordered_set>
 
 namespace basicc::driver {
+void PassManager::add(Pass pass) {
+    if (pass) passes_.push_back(pass);
+}
+
+pipeline::StageResult PassManager::run() const {
+    for (Pass pass : passes_) {
+        if (!pass) continue;
+        pipeline::StageResult result = pass();
+        if (result.state != pipeline::StageState::Implemented) return result;
+    }
+    pipeline::StageResult result;
+    result.state = pipeline::StageState::Implemented;
+    result.stage = "PassManager";
+    return result;
+}
+
 namespace {
 pipeline::StageResult failed(const std::string& message) {
     pipeline::StageResult result;
