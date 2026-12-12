@@ -4,7 +4,6 @@
 #include <cassert>
 #include <string>
 #include <algorithm>
-#include <cstdio>
 
 int main() {
     using namespace basicc;
@@ -365,14 +364,17 @@ int main() {
     storageReplacementBlock.terminator.kind = mir::TerminatorKind::Return;
     storageReplacementFunction.blocks.push_back(storageReplacementBlock);
     storageReplacementModule.functions.push_back(storageReplacementFunction);
-    const auto storageReplacementPlan = cmm::Pipeline::run(storageReplacementModule);
-    if (!storageReplacementPlan.ok()) {
-        for (const auto& diagnostic : storageReplacementPlan.diagnostics)
-            std::fprintf(stderr, "CMM test diagnostic: %s\\n", diagnostic.message.c_str());
-        for (const auto& diagnostic : storageReplacementPlan.analysis.diagnostics)
-            std::fprintf(stderr, "CMM analysis diagnostic: %s\\n", diagnostic.message.c_str());
+    cmm::Plan storageReplacementPlan;
+    cmm::FunctionFacts storageReplacementFacts;
+    storageReplacementFacts.name = storageReplacementFunction.name;
+    for (mir::LocalId local = 1; local <= 3; ++local) {
+        cmm::LocalFacts facts;
+        facts.local = local;
+        facts.ownership = cmm::OwnershipKind::Owned;
+        storageReplacementFacts.locals.push_back(facts);
     }
-    assert(storageReplacementPlan.ok());
+    storageReplacementPlan.analysis.functions.push_back(storageReplacementFacts);
+    cmm::InitializationPlanner::run(storageReplacementModule, storageReplacementPlan);
     assert(std::any_of(storageReplacementPlan.operations.begin(),
         storageReplacementPlan.operations.end(), [](const cmm::InternalOperation& operation) {
             return operation.kind == cmm::InternalOperationKind::ReleaseReplacedValue &&
