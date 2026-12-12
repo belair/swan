@@ -183,8 +183,14 @@ let value = "ok"
     assert(groupsBefore == 1);
     const auto hirOptimization = hir::Optimizer::run(groupedHIR.module);
     assert(hirOptimization.ok());
-    assert(hirOptimization.statistics.passesExecuted == 1);
+    assert(hirOptimization.statistics.passesExecuted == 2);
     assert(hirOptimization.statistics.groupExpressionsEliminated == 1);
+    assert(hirOptimization.statistics.integerExpressionsFolded == 1);
+    bool foundFoldedAnswer = false;
+    for (const auto& node : groupedHIR.module.nodes)
+        if (node.kind == hir::NodeKind::Integer && node.value == "42")
+            foundFoldedAnswer = true;
+    assert(foundFoldedAnswer);
     for (const auto& node : groupedHIR.module.nodes)
         assert(node.kind != hir::NodeKind::Group);
     assert(hir::Verifier::verify(groupedHIR.module).empty());
