@@ -92,6 +92,38 @@ exist, but are not yet connected to the production `swanc` compile path. The
 legacy C backend is transitional and will be removed after the LLVM backend
 reaches feature parity.
 
+## Implementation status
+
+`Finished (S)` means the file contains a substantial implementation used by
+the current compiler path. It does not mean that the file already implements
+the target optimizer pass budget or that the entire target pipeline is
+production-complete.
+
+| File/component | Status | Notes |
+|---|---|---|
+| `src/Lexer.cpp` | Finished (S) | Production lexer used by `swanc`. |
+| `src/MacroExpansion.cpp` | Finished (S) | Token-tree macro expansion with diagnostics and limits; hygiene is not implemented. |
+| `src/Parser.cpp` | Finished (S) | Production parser used by `swanc`. |
+| `src/SourceManagerAndModuleResolver.cpp` | Finished (S) | Source identity and dependency resolution are implemented and tested. |
+| `src/HIR.cpp` | Finished (S) | AST-to-HIR lowering and structural verification. |
+| `src/SemanticAnalyzer.cpp` | Finished (S) | Production semantic analysis; see the limitations below. |
+| `src/THIR.cpp` | Finished (S) | Typed HIR representation and verification. |
+| `src/Monomorphization.cpp` | Finished (S) | Generic specialization currently consumes the legacy IR representation. |
+| `src/IR.cpp`, `src/Optimizer.cpp` | Finished (S) | Current production IR generation and optimization path. |
+| `src/SIL.cpp` | Finished (S) | Substantial SIL generation, verification, and optimization; generation still depends on legacy IR input. |
+| `src/MIR.cpp` | Finished (S) | MIR construction, verification, dataflow, and optimization are implemented. |
+| `src/CMMAnalysis.cpp`, `src/CMMStoragePlanner.cpp`, `src/CMMOperations.cpp`, `src/CMMVerifier.cpp` | Legacy implementation | Substantial MIR-based CMM work exists, but it is not the required pre-lexer CMM implementation and is disconnected from the current compile path. |
+| `src/CMMSourcePipeline.cpp` | Unfinished | Pre-lexer boundary only; currently preserves source unchanged. |
+| `include/basicc/pipeline/PipelinePlan.hpp` | Unfinished | Canonical target order and compile-time 370-pass budget contract; no stage execution. |
+| `src/LLVMIR.cpp`, `src/LLVMBackend.cpp` | Unfinished integration | Backend components exist, but the production compiler does not yet lower the current compile result through LLVM. |
+| `src/Linker.cpp`, `src/Emitter.cpp` | Unfinished integration | Components exist, but are not connected to the production compile path. |
+
+No unfinished stage is marked `Finished (S)`. The current compiler path is
+not yet the target pipeline: notably, CMM is a no-op before lexing, SIL
+generation still consumes legacy IR, the 25/35/40/90/65/100 optimizer budgets
+are not implemented as the specified stage pass managers, and LLVM/linker/
+emitter are not wired into `swanc`.
+
 ## Target stage contracts
 
 - **Lexer.cpp:** source text to located tokens.
