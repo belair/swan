@@ -118,5 +118,4 @@ public:
     // executable function bodies and symbol-table mutation.
     static MonomorphizationPlan collect(const Module& module);
 };
-
- // namespace basicc::thir
+} // namespace basicc::thir
