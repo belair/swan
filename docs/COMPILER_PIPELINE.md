@@ -51,6 +51,15 @@ claim that 250 optimizer passes currently exist or execute. A pass is counted
 only when it has a concrete implementation, is registered in its stage's pass
 manager, and is exercised by tests.
 
+Stage allocations are flexible, not hard ceilings. No existing optimization may
+be deleted or disabled merely to fit its stage's allocation. When a stage exceeds
+its allocation, compatible passes are carried into the next suitable IR stage,
+and later allocations are adjusted to keep the 250-pass aggregate budget. A pass
+may move only when its input representation and semantic preconditions remain
+valid there. If no later stage can host it without changing semantics, it stays
+in its original stage and the aggregate budget is revised; correctness takes
+priority over an arbitrary count.
+
 CMM is a compile-time source transformation and analysis phase. It must finish
 before the normal Swan lexer runs. Its scanner/parser must understand source
 structure; it must not infer lifetimes with regular expressions or unsafe text
