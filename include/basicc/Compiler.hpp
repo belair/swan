@@ -25,6 +25,7 @@ enum class CompilationStage {
     SemanticAnalysis,
     THIRLowering,
     THIRVerification,
+    THIROptimization,
     TraitResolution,
     IRGeneration,
     SILGeneration,
