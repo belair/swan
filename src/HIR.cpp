@@ -541,20 +541,20 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
     // when no declaration overloads the operator. The arena is compacted so
     // the removed operand nodes do not become unreachable HIR.
     const std::size_t comparisonCount = module.nodes.size();
-    bool hasIntegerHasEqualOverload = false;
-    bool hasIntegerHasNotEqualOverload = false;
-    bool hasIntegerHasLessOverload = false;
-    bool hasIntegerHasLessEqualOverload = false;
-    bool hasIntegerHasGreaterOverload = false;
-    bool hasIntegerHasGreaterEqualOverload = false;
+    bool hasIntegerEqualOverload = false;
+    bool hasIntegerNotEqualOverload = false;
+    bool hasIntegerLessOverload = false;
+    bool hasIntegerLessEqualOverload = false;
+    bool hasIntegerGreaterOverload = false;
+    bool hasIntegerGreaterEqualOverload = false;
     for (const Node& node : module.nodes) {
         if (!node.isOperator) continue;
-        hasIntegerHasEqualOverload = hasIntegerHasEqualOverload || node.operatorSymbol == "==";
-        hasIntegerHasNotEqualOverload = hasIntegerHasNotEqualOverload || node.operatorSymbol == "!=";
-        hasIntegerHasLessOverload = hasIntegerHasLessOverload || node.operatorSymbol == "<";
-        hasIntegerHasLessEqualOverload = hasIntegerHasLessEqualOverload || node.operatorSymbol == "<=";
-        hasIntegerHasGreaterOverload = hasIntegerHasGreaterOverload || node.operatorSymbol == ">";
-        hasIntegerHasGreaterEqualOverload = hasIntegerHasGreaterEqualOverload || node.operatorSymbol == ">=";
+        hasIntegerEqualOverload = hasIntegerEqualOverload || node.operatorSymbol == "==";
+        hasIntegerNotEqualOverload = hasIntegerNotEqualOverload || node.operatorSymbol == "!=";
+        hasIntegerLessOverload = hasIntegerLessOverload || node.operatorSymbol == "<";
+        hasIntegerLessEqualOverload = hasIntegerLessEqualOverload || node.operatorSymbol == "<=";
+        hasIntegerGreaterOverload = hasIntegerGreaterOverload || node.operatorSymbol == ">";
+        hasIntegerGreaterEqualOverload = hasIntegerGreaterEqualOverload || node.operatorSymbol == ">=";
     }
 
     std::vector<bool> foldedComparisons(comparisonCount + 1, false);
@@ -569,12 +569,12 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
             node.pattern != InvalidNode)
             continue;
         const bool overloaded =
-            (node.value == "==" && hasIntegerHasEqualOverload) ||
-            (node.value == "!=" && hasIntegerHasNotEqualOverload) ||
-            (node.value == "<" && hasIntegerHasLessOverload) ||
-            (node.value == "<=" && hasIntegerHasLessEqualOverload) ||
-            (node.value == ">" && hasIntegerHasGreaterOverload) ||
-            (node.value == ">=" && hasIntegerHasGreaterEqualOverload);
+            (node.value == "==" && hasIntegerEqualOverload) ||
+            (node.value == "!=" && hasIntegerNotEqualOverload) ||
+            (node.value == "<" && hasIntegerLessOverload) ||
+            (node.value == "<=" && hasIntegerLessEqualOverload) ||
+            (node.value == ">" && hasIntegerGreaterOverload) ||
+            (node.value == ">=" && hasIntegerGreaterEqualOverload);
         if (overloaded || (node.value != "==" && node.value != "!=" &&
                            node.value != "<" && node.value != "<=" &&
                            node.value != ">" && node.value != ">="))
