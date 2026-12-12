@@ -313,6 +313,62 @@ bool simplifyBooleanIdentities(Function& function,
  return changed;
 }
 
+
+bool eliminateRedundantCasts(Function& function,
+                             OptimizationStatistics& statistics) {
+ Defs definitions;
+ for (const auto& block : function.blocks)
+  for (const auto& instruction : block.instructions)
+   if (instruction.result) definitions[instruction.result] = &instruction;
+
+ std::unordered_map<ValueId, ValueId> replacements;
+ for (const auto& block : function.blocks) {
+  for (const auto& instruction : block.instructions) {
+   if (instruction.opcode != Opcode::Cast || !instruction.result ||
+       instruction.operands.size() != 1 || instruction.sideEffect ||
+       instruction.mayTrap || instruction.symbol != ir::InvalidSymbol)
+    continue;
+   const auto source = definitions.find(instruction.operands.front());
+   if (source == definitions.end()) continue;
+   const Type& from = source->second->type;
+   const Type& to = instruction.type;
+   if (from.kind == TypeKind::Unknown || to.kind == TypeKind::Unknown ||
+       from.kind != to.kind || from.name != to.name)
+    continue;
+   replacements.emplace(instruction.result, instruction.operands.front());
+  }
+ }
+ if (replacements.empty()) return false;
+
+ const auto resolve = [&](ValueId initial) {
+  ValueId value = initial;
+  auto found = replacements.find(value);
+  std::size_t remaining = replacements.size() + 1;
+  while (found != replacements.end() && remaining-- != 0) {
+   value = found->second;
+   found = replacements.find(value);
+  }
+  return value;
+ };
+ for (auto& block : function.blocks) {
+  for (auto& instruction : block.instructions)
+   for (auto& operand : instruction.operands) operand = resolve(operand);
+  block.terminator.condition = resolve(block.terminator.condition);
+  block.terminator.value = resolve(block.terminator.value);
+ }
+ for (auto& block : function.blocks) {
+  const auto oldSize = block.instructions.size();
+  block.instructions.erase(
+   std::remove_if(block.instructions.begin(), block.instructions.end(),
+    [&](const Instruction& instruction) {
+     return instruction.result && replacements.count(instruction.result);
+    }),
+   block.instructions.end());
+  statistics.redundantCastsRemoved += oldSize - block.instructions.size();
+ }
+ return true;
+}
+
 bool repairPhiNodes(Function& function, OptimizationStatistics& statistics) {
  std::unordered_map<BlockId,std::unordered_set<BlockId>> predecessors;
  std::unordered_set<BlockId> blockIds;
@@ -587,6 +643,7 @@ OptimizationResult Optimizer::run(Module&m,bool verifyInput){
  for(auto&b:f.blocks)for(auto&i:b.instructions){std::string lit;if(fold(i,defs,lit)){i.opcode=Opcode::Constant;i.literal=std::move(lit);i.operation.clear();i.operands.clear();++r.statistics.constantsFolded;changed=true;}}
  if(simplifyIntegerIdentities(f,r.statistics))changed=true;
  if(simplifyBooleanIdentities(f,r.statistics))changed=true;
+ if(eliminateRedundantCasts(f,r.statistics))changed=true;
  if(eliminateCommonExpressions(f,r.statistics))changed=true;
  defs.clear();for(const auto&b:f.blocks)for(const auto&i:b.instructions)if(i.result)defs[i.result]=&i;
  for(auto&b:f.blocks)if(b.terminator.kind==Terminator::Kind::Conditional){auto it=defs.find(b.terminator.condition);if(it!=defs.end()&&it->second->opcode==Opcode::Constant){auto&s=it->second->literal;if(s=="true"||s=="false"||s=="1"||s=="0"){bool yes=s=="true"||s=="1";b.terminator.first=yes?b.terminator.first:b.terminator.second;b.terminator.second=0;b.terminator.condition=0;b.terminator.kind=Terminator::Kind::Branch;++r.statistics.branchesFolded;changed=true;}}}
