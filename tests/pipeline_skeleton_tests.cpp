@@ -251,6 +251,45 @@ let value = "ok"
             overloadedExpressionPreserved = true;
     assert(overloadedExpressionPreserved);
 
+    ast::Program branchProgram;
+    auto conditionalStatement = std::make_unique<ast::Stmt>();
+    conditionalStatement->kind = ast::Stmt::Kind::If;
+    conditionalStatement->condition = std::make_unique<ast::Expr>();
+    conditionalStatement->condition->kind = ast::Expr::Kind::Boolean;
+    conditionalStatement->condition->value = "true";
+    auto selectedReturn = std::make_unique<ast::Stmt>();
+    selectedReturn->kind = ast::Stmt::Kind::Return;
+    selectedReturn->expression = std::make_unique<ast::Expr>();
+    selectedReturn->expression->kind = ast::Expr::Kind::Integer;
+    selectedReturn->expression->value = "7";
+    conditionalStatement->body.push_back(std::move(selectedReturn));
+    auto discardedReturn = std::make_unique<ast::Stmt>();
+    discardedReturn->kind = ast::Stmt::Kind::Return;
+    discardedReturn->expression = std::make_unique<ast::Expr>();
+    discardedReturn->expression->kind = ast::Expr::Kind::Integer;
+    discardedReturn->expression->value = "9";
+    conditionalStatement->alternative.push_back(std::move(discardedReturn));
+    branchProgram.statements.push_back(std::move(conditionalStatement));
+    auto branchHIR = hir::Lowering::run(branchProgram);
+    assert(branchHIR.ok());
+    const auto branchOptimization = hir::Optimizer::run(branchHIR.module);
+    assert(branchOptimization.ok());
+    assert(branchOptimization.statistics.constantBranchesFolded == 1);
+    std::size_t survivingReturns = 0;
+    bool selectedValueSurvived = false;
+    bool discardedValueSurvived = false;
+    for (const auto& node : branchHIR.module.nodes) {
+        assert(node.kind != hir::NodeKind::If);
+        if (node.kind == hir::NodeKind::Return) ++survivingReturns;
+        if (node.kind == hir::NodeKind::Integer && node.value == "7")
+            selectedValueSurvived = true;
+        if (node.kind == hir::NodeKind::Integer && node.value == "9")
+            discardedValueSurvived = true;
+    }
+    assert(survivingReturns == 1 && selectedValueSurvived);
+    assert(!discardedValueSurvived);
+    assert(hir::Verifier::verify(branchHIR.module).empty());
+
     for (const auto& node : groupedHIR.module.nodes)
         assert(node.kind != hir::NodeKind::Group);
     assert(hir::Verifier::verify(groupedHIR.module).empty());
