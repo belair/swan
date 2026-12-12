@@ -1,14 +1,14 @@
 #pragma once
 
-#include "basicc/Token.hpp"
-#include "basicc/parser/AST.hpp"
+#include "argonc/Token.hpp"
+#include "argonc/parser/AST.hpp"
 
 #include <cstddef>
 #include <memory>
 #include <string>
 #include <vector>
 
-namespace basicc::parser {
+namespace argonc::parser {
 
 struct Diagnostic {
     std::string message;
@@ -102,4 +102,4 @@ private:
     );
 };
 
-} // namespace basicc::parser
+} // namespace argonc::parser

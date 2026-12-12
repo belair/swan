@@ -1,20 +1,20 @@
 #pragma once
-#include "basicc/pipeline/Stage.hpp"
-#include "basicc/frontend/SourceManager.hpp"
-#include "basicc/frontend/ModuleResolver.hpp"
-#include "basicc/ir/IR.hpp"
-#include "basicc/hir/HIR.hpp"
-#include "basicc/thir/THIR.hpp"
-#include "basicc/sil/SIL.hpp"
-#include "basicc/mir/MIR.hpp"
-#include "basicc/cmm/CMM.hpp"
-#include "basicc/linker/Linker.hpp"
+#include "argonc/pipeline/Stage.hpp"
+#include "argonc/frontend/SourceManager.hpp"
+#include "argonc/frontend/ModuleResolver.hpp"
+#include "argonc/ir/IR.hpp"
+#include "argonc/hir/HIR.hpp"
+#include "argonc/thir/THIR.hpp"
+#include "argonc/sil/SIL.hpp"
+#include "argonc/mir/MIR.hpp"
+#include "argonc/cmm/CMM.hpp"
+#include "argonc/linker/Linker.hpp"
 
-namespace basicc::monomorphization {
+namespace argonc::monomorphization {
 class Collector { public: static pipeline::StageResult run(const ir::Module& module); };
 class Specializer { public: static pipeline::StageResult run(ir::Module& module); };
 }
-namespace basicc::llvm_backend {
+namespace argonc::llvm_backend {
 struct LLVMModuleResult;
 struct LLVMObjectResult;
 class Generator {
@@ -43,7 +43,7 @@ public:
     );
 };
 }
-namespace basicc::emitter {
+namespace argonc::emitter {
 class Emitter {
 public:
     static pipeline::StageResult run();

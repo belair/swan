@@ -1,13 +1,13 @@
 #pragma once
 
-#include "basicc/Token.hpp"
+#include "argonc/Token.hpp"
 
 #include <cstddef>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
-namespace basicc::macro {
+namespace argonc::macro {
 
 struct Diagnostic {
     std::string message;
@@ -36,4 +36,4 @@ private:
     ExpansionLimits limits_;
 };
 
-} // namespace basicc::macro
+} // namespace argonc::macro

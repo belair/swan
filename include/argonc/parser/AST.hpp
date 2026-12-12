@@ -1,6 +1,6 @@
 #pragma once
 
-#include "basicc/Token.hpp"
+#include "argonc/Token.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-namespace basicc::ast {
+namespace argonc::ast {
 
 class Arena {
 public:
@@ -239,4 +239,4 @@ struct Program {
     std::vector<std::unique_ptr<Stmt>> statements;
 };
 
-} // namespace basicc::ast
+} // namespace argonc::ast

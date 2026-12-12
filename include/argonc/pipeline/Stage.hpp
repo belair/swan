@@ -1,7 +1,7 @@
 #pragma once
 #include <string>
 #include <vector>
-namespace basicc::pipeline {
+namespace argonc::pipeline {
 enum class StageState { Scaffolded, Implemented, Failed };
 struct StageResult {
     StageState state{StageState::Scaffolded};
