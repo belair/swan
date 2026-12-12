@@ -800,6 +800,37 @@ let value = "ok"
             overloadedExpressionPreserved = true;
     assert(overloadedExpressionPreserved);
 
+    ast::Program falseLoopProgram;
+    auto falseLoop = std::make_unique<ast::Stmt>();
+    falseLoop->kind = ast::Stmt::Kind::While;
+    falseLoop->condition = std::make_unique<ast::Expr>();
+    falseLoop->condition->kind = ast::Expr::Kind::Boolean;
+    falseLoop->condition->value = "false";
+    auto unreachableLoopReturn = std::make_unique<ast::Stmt>();
+    unreachableLoopReturn->kind = ast::Stmt::Kind::Return;
+    unreachableLoopReturn->expression = std::make_unique<ast::Expr>();
+    unreachableLoopReturn->expression->kind = ast::Expr::Kind::Integer;
+    unreachableLoopReturn->expression->value = "99";
+    falseLoop->body.push_back(std::move(unreachableLoopReturn));
+    falseLoopProgram.statements.push_back(std::move(falseLoop));
+    auto falseLoopHIR = hir::Lowering::run(falseLoopProgram);
+    assert(falseLoopHIR.ok());
+    const auto falseLoopOptimization = hir::Optimizer::run(falseLoopHIR.module);
+    assert(falseLoopOptimization.ok());
+    assert(falseLoopOptimization.statistics.constantLoopsEliminated == 1);
+    bool retainedWhile = false;
+    bool retainedUnreachableReturn = false;
+    bool retainedEmptyBlock = false;
+    for (const auto& node : falseLoopHIR.module.nodes) {
+        retainedWhile = retainedWhile || node.kind == hir::NodeKind::While;
+        retainedUnreachableReturn = retainedUnreachableReturn ||
+                                    (node.kind == hir::NodeKind::Return);
+        retainedEmptyBlock = retainedEmptyBlock ||
+                             (node.kind == hir::NodeKind::Block && node.body.empty());
+    }
+    assert(!retainedWhile && !retainedUnreachableReturn && retainedEmptyBlock);
+    assert(hir::Verifier::verify(falseLoopHIR.module).empty());
+
     ast::Program branchProgram;
     auto conditionalStatement = std::make_unique<ast::Stmt>();
     conditionalStatement->kind = ast::Stmt::Kind::If;
