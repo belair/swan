@@ -197,7 +197,6 @@ int main() {
     Instruction observeOverloadedResults;
     observeOverloadedResults.opcode = Opcode::Call;
     observeOverloadedResults.operands = {5, 6, 7, 8, 11};
-    observeOverloadedResults.sideEffect = true;
     overloadedOperatorEntry.instructions.push_back(observeOverloadedResults);
     overloadedOperatorEntry.terminator.kind = Terminator::Kind::Return;
     overloadedOperatorFunction.blocks.push_back(overloadedOperatorEntry);
@@ -317,7 +316,6 @@ int main() {
     Instruction observeComparison;
     observeComparison.opcode = Opcode::Call;
     observeComparison.operands = {4, 5, 6, 7, 8, 9};
-    observeComparison.sideEffect = true;
     identityEntry.instructions.push_back(observeComparison);
     identityEntry.terminator.kind = Terminator::Kind::Return;
     identityEntry.terminator.value = 3;
