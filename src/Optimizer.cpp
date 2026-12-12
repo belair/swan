@@ -63,8 +63,19 @@ bool Optimizer::simplifyIntegerIdentities(
     for (const BasicBlock& block : function.blocks)
         instructionCount += block.instructions.size();
     constants.reserve(instructionCount);
+    std::unordered_map<ValueId, TypeKind> valueKinds;
+    valueKinds.reserve(instructionCount + function.parameters.size() +
+                       function.captures.size());
+    for (const Parameter& parameter : function.parameters)
+        if (parameter.value != InvalidValue)
+            valueKinds.emplace(parameter.value, parameter.type.kind);
+    for (const Parameter& capture : function.captures)
+        if (capture.value != InvalidValue)
+            valueKinds.emplace(capture.value, capture.type.kind);
     for (const BasicBlock& block : function.blocks) {
         for (const Instruction& instruction : block.instructions) {
+            if (instruction.result != InvalidValue)
+                valueKinds[instruction.result] = instruction.type.kind;
             if (instruction.opcode != Opcode::Constant ||
                 instruction.result == InvalidValue ||
                 instruction.type.kind != TypeKind::Int) continue;
@@ -87,13 +98,35 @@ bool Optimizer::simplifyIntegerIdentities(
     for (BasicBlock& block : function.blocks) {
         for (Instruction& instruction : block.instructions) {
             if (instruction.opcode != Opcode::Binary ||
-                instruction.type.kind != TypeKind::Int ||
                 instruction.result == InvalidValue ||
                 instruction.symbol != InvalidSymbol ||
                 instruction.operands.size() != 2) continue;
 
             const ValueId lhs = instruction.operands[0];
             const ValueId rhs = instruction.operands[1];
+            if (instruction.type.kind == TypeKind::Bool && lhs == rhs) {
+                const auto operandType = valueKinds.find(lhs);
+                if (operandType == valueKinds.end() ||
+                    operandType->second != TypeKind::Int)
+                    continue;
+                bool value = false;
+                if (instruction.text == "==") value = true;
+                else if (instruction.text == "!=") value = false;
+                else if (instruction.text == "<") value = false;
+                else if (instruction.text == "<=") value = true;
+                else if (instruction.text == ">") value = false;
+                else if (instruction.text == ">=") value = true;
+                else continue;
+                instruction.opcode = Opcode::Constant;
+                instruction.text = value ? "true" : "false";
+                instruction.operands.clear();
+                instruction.sideEffect = false;
+                instruction.mayTrap = false;
+                ++statistics.integerIdentitiesSimplified;
+                changed = true;
+                continue;
+            }
+            if (instruction.type.kind != TypeKind::Int) continue;
             const auto left = constants.find(lhs);
             const auto right = constants.find(rhs);
             const bool leftZero = left != constants.end() && left->second == 0;
