@@ -316,6 +316,58 @@ Result Pipeline::run(const std::string& source) {
             result.lifetimes.push_back(std::move(lifetime));
         }
 
+        // Mark complete return-expression spans, including expressions
+        // continued across newlines inside delimiters or after an operator.
+        std::vector<bool> returnExpressionToken(result.tokens.size(), false);
+        std::vector<char> returnDelimiters;
+        bool inReturnExpression = false;
+        std::size_t returnBaseDepth = 0;
+        for (std::size_t tokenIndex = 0; tokenIndex < result.tokens.size(); ++tokenIndex) {
+            const Token& current = result.tokens[tokenIndex];
+            if (current.kind == TokenKind::Newline) {
+                if (inReturnExpression && returnDelimiters.size() == returnBaseDepth) {
+                    std::size_t previous = tokenIndex;
+                    while (previous > 0 &&
+                           result.tokens[previous - 1].kind == TokenKind::Newline) --previous;
+                    bool operatorContinuation = false;
+                    if (previous > 0 &&
+                        result.tokens[previous - 1].kind == TokenKind::Punctuation) {
+                        const char operation = source[result.tokens[previous - 1].begin];
+                        operatorContinuation = operation == '+' || operation == '-' ||
+                            operation == '*' || operation == '/' || operation == '%' ||
+                            operation == '=' || operation == '.' || operation == ',' ||
+                            operation == '&' || operation == '|' || operation == '^' ||
+                            operation == '<' || operation == '>' || operation == '?';
+                    }
+                    if (!operatorContinuation) inReturnExpression = false;
+                }
+                continue;
+            }
+            if (current.kind == TokenKind::Identifier) {
+                const std::string_view word(
+                    source.data() + current.begin, current.end - current.begin);
+                if (word == "return") {
+                    inReturnExpression = true;
+                    returnBaseDepth = returnDelimiters.size();
+                    continue;
+                }
+                if (inReturnExpression) returnExpressionToken[tokenIndex] = true;
+            }
+            if (current.kind == TokenKind::Punctuation) {
+                const char punctuation = source[current.begin];
+                if (punctuation == ';' && inReturnExpression &&
+                    returnDelimiters.size() == returnBaseDepth) {
+                    inReturnExpression = false;
+                    continue;
+                }
+                if (punctuation == '(' || punctuation == '[' || punctuation == '{')
+                    returnDelimiters.push_back(punctuation);
+                else if (punctuation == ')' || punctuation == ']' || punctuation == '}') {
+                    if (!returnDelimiters.empty()) returnDelimiters.pop_back();
+                }
+            }
+        }
+
         for (std::size_t index = 0; index < result.tokens.size(); ++index) {
             const Token& token = result.tokens[index];
             if (token.kind != TokenKind::Identifier || declarationName[index]) continue;
@@ -375,21 +427,8 @@ Result Pipeline::run(const std::string& source) {
             result.operations.push_back({
                 OperationKind::UseBinding, binding, token.begin
             });
-            // A returned value escapes even when wrapped in grouping or
-            // a compound expression (for example, return (value + 1)).
-            bool returnedFromScope = false;
-            for (std::size_t previousIndex = index; previousIndex > 0;) {
-                --previousIndex;
-                const Token& previous = result.tokens[previousIndex];
-                if (previous.line != token.line) break;
-                if (previous.kind != TokenKind::Identifier) continue;
-                const std::string_view previousWord(
-                    source.data() + previous.begin, previous.end - previous.begin);
-                if (previousWord == "return") {
-                    returnedFromScope = true;
-                    break;
-                }
-            }
+            // A returned value escapes even when the expression spans lines.
+            const bool returnedFromScope = returnExpressionToken[index];
 
             // Passing a local to an unknown call is conservatively treated as
             // an escape until typed noescape contracts are available.
