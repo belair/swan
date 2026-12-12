@@ -261,6 +261,35 @@ int main() {
     assert(booleanIdentityOptimized.instructions.empty());
     assert(booleanIdentityOptimized.terminator.value == 2);
 
+    // Floating-point self-equality is not a Boolean identity because
+    // NaN compares unequal to itself; the optimizer must preserve it.
+    Module floatingSelfComparisonModule;
+    Function floatingSelfComparisonFunction;
+    floatingSelfComparisonFunction.name = "floating_self_comparison";
+    floatingSelfComparisonFunction.parameters.push_back(
+        Parameter{1, InvalidSymbol, "value", {TypeKind::Float, "f64"}}
+    );
+    BasicBlock floatingSelfComparisonEntry;
+    floatingSelfComparisonEntry.id = 1;
+    floatingSelfComparisonEntry.name = "entry";
+    Instruction floatingSelfComparison;
+    floatingSelfComparison.opcode = Opcode::Binary;
+    floatingSelfComparison.result = 2;
+    floatingSelfComparison.type = {TypeKind::Bool, "bool"};
+    floatingSelfComparison.operands = {1, 1};
+    floatingSelfComparison.text = "==";
+    floatingSelfComparisonEntry.instructions.push_back(floatingSelfComparison);
+    floatingSelfComparisonEntry.terminator.kind = Terminator::Kind::Return;
+    floatingSelfComparisonEntry.terminator.value = 2;
+    floatingSelfComparisonFunction.blocks.push_back(floatingSelfComparisonEntry);
+    floatingSelfComparisonModule.functions.push_back(floatingSelfComparisonFunction);
+    const OptimizationResult floatingSelfComparisonResult =
+        optimizer.optimize(floatingSelfComparisonModule, OptimizationLevel::Basic);
+    assert(floatingSelfComparisonResult.ok());
+    assert(floatingSelfComparisonResult.statistics.booleanIdentitiesSimplified == 0);
+    assert(floatingSelfComparisonModule.functions.front().blocks.front()
+               .instructions.front().opcode == Opcode::Binary);
+
     Module overflowModule;
     Function overflowFunction;
     overflowFunction.name = "constant_overflow_fixture";
