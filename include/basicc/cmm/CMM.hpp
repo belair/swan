@@ -59,6 +59,8 @@ struct InternalOperation {
     mir::LocalId local{mir::InvalidLocal};
     InternalOperationKind kind{InternalOperationKind::Initialize};
     std::size_t sourceInstructionIndex{static_cast<std::size_t>(-1)};
+    // Non-zero only for cleanup that must execute on one specific CFG edge.
+    mir::BlockId edgeTarget{mir::InvalidBlock};
 };
 
 struct Plan {
