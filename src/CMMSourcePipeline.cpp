@@ -648,15 +648,21 @@ Result Pipeline::run(const std::string& source) {
             }
 
             if (shadowsWithLambdaParameter) {
-                if (lifetime.useCount != 0) --lifetime.useCount;
+                if (writeTarget) {
+                    if (lifetime.writeCount != 0) --lifetime.writeCount;
+                } else if (lifetime.useCount != 0) {
+                    --lifetime.useCount;
+                }
                 if (!result.operations.empty() &&
-                    result.operations.back().kind == OperationKind::UseBinding &&
                     result.operations.back().bindingIndex == binding &&
-                    result.operations.back().offset == token.begin)
+                    result.operations.back().offset == token.begin &&
+                    (result.operations.back().kind == OperationKind::UseBinding ||
+                     result.operations.back().kind == OperationKind::WriteBinding))
                     result.operations.pop_back();
                 lifetime.lastUseOffset = lifetime.declarationOffset;
                 for (const PlannedOperation& operation : result.operations) {
-                    if (operation.kind == OperationKind::UseBinding &&
+                    if ((operation.kind == OperationKind::UseBinding ||
+                         operation.kind == OperationKind::WriteBinding) &&
                         operation.bindingIndex == binding)
                         lifetime.lastUseOffset = std::max(
                             lifetime.lastUseOffset, operation.offset);
