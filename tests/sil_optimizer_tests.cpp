@@ -281,6 +281,37 @@ static void effectfulIdentityOperationsArePreserved() {
     assert(module.functions[0].blocks[0].instructions.size() == 3);
     assert(module.functions[0].blocks[0].instructions.back().opcode == Opcode::Binary);
     assert(module.functions[0].blocks[0].instructions.back().sideEffect);
+
+    Module constantModule;
+    Function constantFunction;
+    constantFunction.name = "effectful_constant_fold";
+    constantFunction.returnType = i64();
+    BasicBlock constantBlock;
+    constantBlock.id = 1;
+    Instruction left;
+    left.opcode = Opcode::Constant;
+    left.result = 1;
+    left.type = i64();
+    left.literal = "2";
+    Instruction right = left;
+    right.result = 2;
+    right.literal = "3";
+    Instruction effectfulAdd;
+    effectfulAdd.opcode = Opcode::Binary;
+    effectfulAdd.result = 3;
+    effectfulAdd.type = i64();
+    effectfulAdd.operation = "+";
+    effectfulAdd.operands = {1, 2};
+    effectfulAdd.sideEffect = true;
+    constantBlock.instructions = {left, right, effectfulAdd};
+    constantBlock.terminator.kind = Terminator::Kind::Return;
+    constantBlock.terminator.value = 3;
+    constantFunction.blocks = {constantBlock};
+    constantModule.functions = {constantFunction};
+    const auto constantResult = Optimizer::run(constantModule);
+    assert(constantResult.ok());
+    assert(constantResult.statistics.constantsFolded == 0);
+    assert(constantModule.functions[0].blocks[0].instructions.back().opcode == Opcode::Binary);
 }
 
 static void sideEffectsAndTraps() {
