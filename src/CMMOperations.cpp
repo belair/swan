@@ -207,6 +207,12 @@ void InitializationPlanner::run(const mir::Module& module, Plan& plan) {
                     storagePlace = "index:" + std::to_string(statement.operands[0]) +
                                    ":" + std::to_string(statement.operands[1]);
                 }
+                const bool writesStorage =
+                    (statement.sourceOpcode == ir::Opcode::Store &&
+                     statement.operands.size() >= 2) ||
+                    ((statement.sourceOpcode == ir::Opcode::SetMember ||
+                      statement.sourceOpcode == ir::Opcode::SetIndex) &&
+                     !statement.operands.empty());
                 if (!storagePlace.empty()) {
                     const auto previous = previousStoredPlaces.find(storagePlace);
                     if (previous != previousStoredPlaces.end()) {
