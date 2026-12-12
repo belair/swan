@@ -1,6 +1,7 @@
 #include "argonc/sil/SIL.hpp"
 #include "argonc/ir/IR.hpp"
 #include <cassert>
+#include <algorithm>
 #include <utility>
 #include <vector>
 
@@ -1204,7 +1205,43 @@ static void typedThirSignatureValidation() {
     assert(unresolvedGenericParameter.ready());
 }
 
+static void malformedInstructionAritiesAreRejected() {
+    const auto rejects = [](Opcode opcode, std::vector<ValueId> operands,
+                            const char* name) {
+        Module module;
+        Function function;
+        function.name = name;
+        function.returnType = {TypeKind::Void, "void"};
+        BasicBlock block;
+        block.id = 1;
+        Instruction value;
+        value.opcode = opcode;
+        value.result = 1;
+        value.type = i64();
+        value.operands = std::move(operands);
+        block.instructions.push_back(value);
+        block.terminator.kind = Terminator::Kind::Return;
+        function.blocks.push_back(block);
+        module.functions.push_back(function);
+        const auto verification = Verifier::verify(module);
+        assert(!verification.ok());
+        bool foundArityDiagnostic = false;
+        for (const auto& diagnostic : verification.diagnostics)
+            if (diagnostic.message.find("operand count") != std::string::npos)
+                foundArityDiagnostic = true;
+        assert(foundArityDiagnostic);
+    };
+
+    rejects(Opcode::Unary, {}, "unary_without_operand");
+    rejects(Opcode::Unary, {1, 1}, "unary_with_extra_operand");
+    rejects(Opcode::Binary, {1}, "binary_without_rhs");
+    rejects(Opcode::Binary, {1, 1, 1}, "binary_with_extra_operand");
+    rejects(Opcode::Cast, {}, "cast_without_operand");
+    rejects(Opcode::Cast, {1, 1}, "cast_with_extra_operand");
+}
+
 int main() {
+    malformedInstructionAritiesAreRejected();
     arithmeticAndAdapters();
     overloadedConstantOperatorsArePreserved();
     overloadedOperatorsRemainEffectful();
