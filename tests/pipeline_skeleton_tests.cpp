@@ -1007,6 +1007,54 @@ let value = "ok"
     assert(booleanBranchSelected && !booleanBranchDiscarded);
     assert(hir::Verifier::verify(booleanBranchHIR.module).empty());
 
+    // Literal integer comparison folding feeds constant-if pruning in
+    // the same HIR optimizer run.
+    ast::Program integerComparisonBranchProgram;
+    auto integerComparisonConditional = std::make_unique<ast::Stmt>();
+    integerComparisonConditional->kind = ast::Stmt::Kind::If;
+    integerComparisonConditional->condition = std::make_unique<ast::Expr>();
+    integerComparisonConditional->condition->kind = ast::Expr::Kind::Binary;
+    integerComparisonConditional->condition->value = "<";
+    integerComparisonConditional->condition->left = std::make_unique<ast::Expr>();
+    integerComparisonConditional->condition->left->kind = ast::Expr::Kind::Integer;
+    integerComparisonConditional->condition->left->value = "2";
+    integerComparisonConditional->condition->right = std::make_unique<ast::Expr>();
+    integerComparisonConditional->condition->right->kind = ast::Expr::Kind::Integer;
+    integerComparisonConditional->condition->right->value = "3";
+    auto integerSelectedReturn = std::make_unique<ast::Stmt>();
+    integerSelectedReturn->kind = ast::Stmt::Kind::Return;
+    integerSelectedReturn->expression = std::make_unique<ast::Expr>();
+    integerSelectedReturn->expression->kind = ast::Expr::Kind::Integer;
+    integerSelectedReturn->expression->value = "7";
+    integerComparisonConditional->body.push_back(std::move(integerSelectedReturn));
+    auto integerDiscardedReturn = std::make_unique<ast::Stmt>();
+    integerDiscardedReturn->kind = ast::Stmt::Kind::Return;
+    integerDiscardedReturn->expression = std::make_unique<ast::Expr>();
+    integerDiscardedReturn->expression->kind = ast::Expr::Kind::Integer;
+    integerDiscardedReturn->expression->value = "9";
+    integerComparisonConditional->alternative.push_back(std::move(integerDiscardedReturn));
+    integerComparisonBranchProgram.statements.push_back(
+        std::move(integerComparisonConditional));
+    auto integerComparisonBranchHIR =
+        hir::Lowering::run(integerComparisonBranchProgram);
+    assert(integerComparisonBranchHIR.ok());
+    const auto integerComparisonBranchOptimization =
+        hir::Optimizer::run(integerComparisonBranchHIR.module);
+    assert(integerComparisonBranchOptimization.ok());
+    assert(integerComparisonBranchOptimization.statistics.integerComparisonsFolded == 1);
+    assert(integerComparisonBranchOptimization.statistics.constantBranchesFolded == 1);
+    bool integerSelectedBranchSurvived = false;
+    bool integerDiscardedBranchSurvived = false;
+    for (const auto& node : integerComparisonBranchHIR.module.nodes) {
+        assert(node.kind != hir::NodeKind::If);
+        if (node.kind == hir::NodeKind::Integer && node.value == "7")
+            integerSelectedBranchSurvived = true;
+        if (node.kind == hir::NodeKind::Integer && node.value == "9")
+            integerDiscardedBranchSurvived = true;
+    }
+    assert(integerSelectedBranchSurvived && !integerDiscardedBranchSurvived);
+    assert(hir::Verifier::verify(integerComparisonBranchHIR.module).empty());
+
     ast::Program branchProgram;
     auto conditionalStatement = std::make_unique<ast::Stmt>();
     conditionalStatement->kind = ast::Stmt::Kind::If;
