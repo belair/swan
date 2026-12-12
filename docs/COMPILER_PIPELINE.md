@@ -93,7 +93,7 @@ newline preservation. It also records conservative indentation- and brace-scoped
 last-use offsets, scope ends, and escape candidates for grouped returns,
 unknown call arguments, and closure captures. It recognizes expression-,
 indentation-block-, and brace-block-bodied closures, excludes shadowing lambda
-parameters, and selects async-frame storage for locals live across `await`. Source rewriting, storage
+parameters, and selects async-frame storage for locals live across `await`. A source-plan verifier checks every binding index, operation count, source range, lifetime boundary, and escape/storage decision before lexing proceeds. Source rewriting, storage
 selection, internal-keyword insertion, cleanup lowering, and the 10 CMM
 optimization passes are not implemented. LLVM, linker, and emitter are wired
 through the CLI, but their target 70-pass LLVM optimization budget is not
