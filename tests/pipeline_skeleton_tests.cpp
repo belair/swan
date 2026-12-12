@@ -647,7 +647,7 @@ let value = "ok"
     manager.add(&hir::Lowering::run);
     assert(manager.run().state == pipeline::StageState::Scaffolded);
 
-    const driver::OptimizationBudgets optimizerBudgets{{1, 1, 0, 0, 0, 0, 0}};
+    const driver::OptimizationBudgets optimizerBudgets{{0, 1, 1, 0, 0, 0, 0}};
     const auto hirOnly = driver::optimizationStageBit(driver::OptimizationStage::HIR);
     const auto hirOrThir = hirOnly |
         driver::optimizationStageBit(driver::OptimizationStage::THIR);
