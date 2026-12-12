@@ -3,6 +3,7 @@
 #include "basicc/pipeline/PipelinePlan.hpp"
 
 #include <charconv>
+#include <cmath>
 #include <cstdint>
 #include <limits>
 #include <sstream>
@@ -16,6 +17,27 @@ bool parseInteger(const std::string& text, std::int64_t& value) {
     const char* begin = text.data();
     const auto parsed = std::from_chars(begin, begin + text.size(), value);
     return parsed.ec == std::errc{} && parsed.ptr == begin + text.size();
+}
+
+bool parseFloating(const std::string& text, double& value) {
+    if (text.empty()) return false;
+    const auto parsed = std::from_chars(
+        text.data(), text.data() + text.size(), value,
+        std::chars_format::general);
+    return parsed.ec == std::errc{} &&
+           parsed.ptr == text.data() + text.size() &&
+           std::isfinite(value);
+}
+
+bool formatFloating(double value, std::string& text) {
+    if (!std::isfinite(value)) return false;
+    char buffer[64];
+    const auto formatted = std::to_chars(
+        buffer, buffer + sizeof(buffer), value, std::chars_format::general,
+        std::numeric_limits<double>::max_digits10);
+    if (formatted.ec != std::errc{}) return false;
+    text.assign(buffer, formatted.ptr);
+    return true;
 }
 
 bool foldInteger(const std::string& op, std::int64_t lhs,
@@ -137,12 +159,16 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
                 typed.hasConstantValue = true;
                 ++result.statistics.integerConstantsDiscovered;
             }
-        } else if (node.kind == hir::NodeKind::Boolean &&
-                   typed.type.category == TypeCategory::Boolean &&
-                   (node.value == "true" || node.value == "false")) {
-            typed.constantValue = node.value;
-            typed.hasConstantValue = true;
-            ++result.statistics.booleanConstantsDiscovered;
+        } else if (node.kind == hir::NodeKind::Float &&
+                   typed.type.category == TypeCategory::Floating) {
+            double value = 0.0;
+            std::string normalized;
+            if (parseFloating(node.value, value) &&
+                formatFloating(value, normalized)) {
+                typed.constantValue = std::move(normalized);
+                typed.hasConstantValue = true;
+                ++result.statistics.floatingConstantsDiscovered;
+            }
         }
     }
 
@@ -493,6 +519,85 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
         return completedPass("THIR typed boolean negation");
     };
 
+    auto pass10 = [&]() -> pipeline::StageResult {
+        // Pass 10: checked floating-point folding. Non-finite literals/results
+        // and division by either signed zero are preserved for runtime.
+        ++result.statistics.passesExecuted;
+        for (std::size_t i = module.nodes.size(); i-- > 0;) {
+            const hir::Node& node = module.source.nodes[i];
+            TypedNode& typed = module.nodes[i];
+            if (typed.hasSymbol || !typed.hasType) continue;
+            if (node.kind == hir::NodeKind::Unary && node.value == "-" &&
+                typed.type.category == TypeCategory::Floating) {
+                const hir::NodeId operandId = node.left != hir::InvalidNode
+                    ? node.left : node.right;
+                if (operandId == hir::InvalidNode ||
+                    static_cast<std::size_t>(operandId) > module.nodes.size()) continue;
+                const TypedNode& operand =
+                    module.nodes[static_cast<std::size_t>(operandId) - 1];
+                double value = 0.0;
+                std::string normalized;
+                if (operand.hasConstantValue && operand.hasType &&
+                    operand.type.category == TypeCategory::Floating &&
+                    operand.type.spelling == typed.type.spelling &&
+                    parseFloating(operand.constantValue, value) &&
+                    formatFloating(-value, normalized)) {
+                    typed.constantValue = std::move(normalized);
+                    typed.hasConstantValue = true;
+                    ++result.statistics.floatingExpressionsFolded;
+                }
+                continue;
+            }
+            if (node.kind != hir::NodeKind::Binary ||
+                node.left == hir::InvalidNode || node.right == hir::InvalidNode ||
+                static_cast<std::size_t>(node.left) > module.nodes.size() ||
+                static_cast<std::size_t>(node.right) > module.nodes.size()) continue;
+            const TypedNode& lhs =
+                module.nodes[static_cast<std::size_t>(node.left) - 1];
+            const TypedNode& rhs =
+                module.nodes[static_cast<std::size_t>(node.right) - 1];
+            if (!lhs.hasConstantValue || !rhs.hasConstantValue ||
+                !lhs.hasType || !rhs.hasType ||
+                lhs.type.category != TypeCategory::Floating ||
+                rhs.type.category != TypeCategory::Floating ||
+                lhs.type.spelling != rhs.type.spelling) continue;
+            double left = 0.0, right = 0.0;
+            if (!parseFloating(lhs.constantValue, left) ||
+                !parseFloating(rhs.constantValue, right)) continue;
+            const bool comparison = node.value == "==" || node.value == "!=" ||
+                node.value == "<" || node.value == "<=" ||
+                node.value == ">" || node.value == ">=";
+            if (comparison && typed.type.category == TypeCategory::Boolean) {
+                bool folded = false;
+                if (node.value == "==") folded = left == right;
+                else if (node.value == "!=") folded = left != right;
+                else if (node.value == "<") folded = left < right;
+                else if (node.value == "<=") folded = left <= right;
+                else if (node.value == ">") folded = left > right;
+                else folded = left >= right;
+                typed.constantValue = folded ? "true" : "false";
+                typed.hasConstantValue = true;
+                ++result.statistics.floatingExpressionsFolded;
+                continue;
+            }
+            if (typed.type.category != TypeCategory::Floating) continue;
+            double value = 0.0;
+            if (node.value == "+") value = left + right;
+            else if (node.value == "-") value = left - right;
+            else if (node.value == "*") value = left * right;
+            else if (node.value == "/") {
+                if (right == 0.0) continue;
+                value = left / right;
+            } else continue;
+            std::string normalized;
+            if (!formatFloating(value, normalized)) continue;
+            typed.constantValue = std::move(normalized);
+            typed.hasConstantValue = true;
+            ++result.statistics.floatingExpressionsFolded;
+        }
+        return completedPass("THIR checked floating-point folding");
+    };
+
     std::vector<driver::OptimizationPass> registeredPasses;
     const auto thirStageBit = driver::optimizationStageBit(
         driver::OptimizationStage::THIR);
@@ -514,6 +619,8 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
         driver::OptimizationStage::THIR, thirStageBit, pass8});
     registeredPasses.push_back({"thir-boolean-negation",
         driver::OptimizationStage::THIR, thirStageBit, pass9});
+    registeredPasses.push_back({"thir-floating-point-folding",
+        driver::OptimizationStage::THIR, thirStageBit, pass10});
 
     constexpr driver::OptimizationBudgets budgets{{10, 20, 25, 30, 55, 40, 70}};
     static_assert(budgets[0] + budgets[1] + budgets[2] + budgets[3] +
