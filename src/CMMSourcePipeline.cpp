@@ -82,6 +82,52 @@ Result Pipeline::run(const std::string& source) {
             continue;
         }
 
+        // Match the lexer's Swift-style raw string delimiters before
+        // interpreting '#' as a line comment or 'r' as an identifier.
+        if (c == '#' || c == 'r') {
+            std::size_t cursor = offset;
+            if (source[cursor] == 'r') ++cursor;
+            std::size_t hashCount = 0;
+            while (cursor < source.size() && source[cursor] == '#') {
+                ++cursor;
+                ++hashCount;
+            }
+            if (cursor < source.size() && source[cursor] == '"') {
+                const std::size_t begin = offset;
+                const std::size_t tokenLine = line;
+                const std::size_t tokenColumn = column;
+                const std::size_t prefixWidth = cursor - offset;
+                for (std::size_t index = 0; index < prefixWidth; ++index)
+                    advance(offset, line, column);
+                const bool triple = offset + 2 < source.size() &&
+                    source[offset + 1] == '"' && source[offset + 2] == '"';
+                const std::size_t quoteWidth = triple ? 3 : 1;
+                for (std::size_t index = 0; index < quoteWidth; ++index)
+                    advance(offset, line, column);
+                const std::string terminator =
+                    std::string(triple ? "\\\"\\\"\\\"" : "\\\"") +
+                    std::string(hashCount, '#');
+                bool closed = false;
+                while (offset < source.size()) {
+                    if (source.compare(offset, terminator.size(), terminator) == 0) {
+                        for (std::size_t index = 0; index < terminator.size(); ++index)
+                            advance(offset, line, column);
+                        closed = true;
+                        break;
+                    }
+                    advance(offset, line, column);
+                }
+                if (!closed) {
+                    result.diagnostics.push_back({
+                        "unterminated raw string literal", begin
+                    });
+                    break;
+                }
+                emit(TokenKind::String, begin, offset, tokenLine, tokenColumn);
+                continue;
+            }
+        }
+
         // Swan supports both # and // line comments. Ignore delimiters and
         // quote characters inside comments; preserve the terminating newline.
         if (c == '#' || (c == '/' && offset + 1 < source.size() &&
