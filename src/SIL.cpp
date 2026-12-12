@@ -289,7 +289,9 @@ bool simplifyBooleanIdentities(Function& function,
    if (instruction.opcode != Opcode::Binary || instruction.type.kind != TypeKind::Bool ||
        instruction.operands.size() != 2 || instruction.symbol != ir::InvalidSymbol ||
        instruction.mayTrap ||
-       (instruction.operation != "&&" && instruction.operation != "||"))
+       (instruction.operation != "&&" && instruction.operation != "||" &&
+        instruction.operation != "==" && instruction.operation != "!=" &&
+        instruction.operation != "^^"))
     continue;
 
    const ValueId lhs = instruction.operands[0];
