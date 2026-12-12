@@ -629,6 +629,67 @@ int main() {
             }));
     }
 
+    // An unknown call may mutate escaped storage. A prior stored owner
+    // cannot be released as the current slot value after that call.
+    mir::Module callInvalidationModule;
+    mir::Function callInvalidationFunction;
+    callInvalidationFunction.name = "storage_call_invalidation";
+    callInvalidationFunction.returnType = {ir::TypeKind::Void, "void"};
+    mir::LocalDecl callStorageSlot;
+    callStorageSlot.id = 1;
+    callStorageSlot.name = "slot";
+    callStorageSlot.type = {ir::TypeKind::String, "String"};
+    callStorageSlot.storageAddress = true;
+    callInvalidationFunction.locals.push_back(callStorageSlot);
+    for (mir::LocalId id = 2; id <= 3; ++id) {
+        mir::LocalDecl value;
+        value.id = id;
+        value.name = "value" + std::to_string(id);
+        value.type = {ir::TypeKind::String, "String"};
+        value.originOpcode = ir::Opcode::GetMember;
+        callInvalidationFunction.locals.push_back(value);
+    }
+    callInvalidationFunction.nextLocal = 4;
+    mir::BasicBlock callInvalidationBlock;
+    callInvalidationBlock.id = 1;
+    mir::Statement beforeCallStore;
+    beforeCallStore.kind = mir::StatementKind::Evaluate;
+    beforeCallStore.sourceOpcode = ir::Opcode::Store;
+    beforeCallStore.operands = {1, 2};
+    beforeCallStore.sourceIndex = 0;
+    beforeCallStore.sideEffect = true;
+    callInvalidationBlock.statements.push_back(beforeCallStore);
+    mir::Statement unknownCall;
+    unknownCall.kind = mir::StatementKind::Evaluate;
+    unknownCall.sourceOpcode = ir::Opcode::Call;
+    unknownCall.sourceIndex = 1;
+    unknownCall.sideEffect = true;
+    callInvalidationBlock.statements.push_back(unknownCall);
+    mir::Statement afterCallStore = beforeCallStore;
+    afterCallStore.operands = {1, 3};
+    afterCallStore.sourceIndex = 2;
+    callInvalidationBlock.statements.push_back(afterCallStore);
+    callInvalidationBlock.terminator.kind = mir::TerminatorKind::Return;
+    callInvalidationFunction.blocks.push_back(callInvalidationBlock);
+    callInvalidationModule.functions.push_back(callInvalidationFunction);
+    cmm::Plan callInvalidationPlan;
+    cmm::FunctionFacts callInvalidationFacts;
+    callInvalidationFacts.name = callInvalidationFunction.name;
+    for (mir::LocalId id = 1; id <= 3; ++id) {
+        cmm::LocalFacts local;
+        local.local = id;
+        local.ownership = cmm::OwnershipKind::Owned;
+        callInvalidationFacts.locals.push_back(local);
+    }
+    callInvalidationPlan.analysis.functions.push_back(callInvalidationFacts);
+    cmm::InitializationPlanner::run(callInvalidationModule, callInvalidationPlan);
+    assert(std::none_of(callInvalidationPlan.operations.begin(),
+        callInvalidationPlan.operations.end(),
+        [](const cmm::InternalOperation& operation) {
+            return operation.kind == cmm::InternalOperationKind::ReleaseReplacedValue &&
+                   operation.local == 2;
+        }));
+
     // Repeated writes to the same aggregate member or provably identical
     // indexed place release the previous owned element after retaining the new one.
     mir::Module projectedReplacementModule;
