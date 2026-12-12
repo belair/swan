@@ -1090,7 +1090,7 @@ int main() {
     mir::Module unreachableBorrowReturnModule;
     mir::Function unreachableBorrowReturnFunction;
     unreachableBorrowReturnFunction.name = "unreachable_borrow_return";
-    unreachableBorrowReturnFunction.returnType = {ir::TypeKind::Void, "void"};
+    unreachableBorrowReturnFunction.returnType = {ir::TypeKind::Pointer, "ptr"};
     mir::LocalDecl unreachablePointer;
     unreachablePointer.id = 1;
     unreachablePointer.name = "borrowed_pointer";
