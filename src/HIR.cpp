@@ -712,6 +712,146 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
         result.statistics.passesExecuted += 1;
     }
 
+    // Fold only fully literal built-in Boolean expressions. Operator
+    // overload declarations disable folding for that operator globally because
+    // HIR has not resolved the operand-specific overload yet.
+    const std::size_t booleanCount = module.nodes.size();
+    bool hasNotOverload = false;
+    bool hasAndOverload = false;
+    bool hasOrOverload = false;
+    bool hasEqualOverload = false;
+    bool hasNotEqualOverload = false;
+    for (const Node& node : module.nodes) {
+        if (!node.isOperator) continue;
+        hasNotOverload = hasNotOverload || node.operatorSymbol == "!";
+        hasAndOverload = hasAndOverload || node.operatorSymbol == "&&";
+        hasOrOverload = hasOrOverload || node.operatorSymbol == "||";
+        hasEqualOverload = hasEqualOverload || node.operatorSymbol == "==";
+        hasNotEqualOverload = hasNotEqualOverload || node.operatorSymbol == "!=";
+    }
+
+    std::vector<bool> foldedBoolean(booleanCount + 1, false);
+    std::vector<bool> booleanValues(booleanCount + 1, false);
+    auto evaluateBoolean = [&](auto&& self, NodeId id, std::size_t depth,
+                               bool& value) -> bool {
+        if (id == InvalidNode || static_cast<std::size_t>(id) > booleanCount ||
+            depth > booleanCount) return false;
+        const Node& node = module.nodes[static_cast<std::size_t>(id) - 1];
+        if (node.kind == NodeKind::Boolean) {
+            if (node.value == "true") { value = true; return true; }
+            if (node.value == "false") { value = false; return true; }
+            return false;
+        }
+        if (node.kind == NodeKind::Unary && node.value == "!" &&
+            !hasNotOverload && node.children.size() == 1 &&
+            node.arguments.empty() && node.body.empty() &&
+            node.alternative.empty() && node.parameterDefaults.empty()) {
+            const NodeId operand = node.left != InvalidNode ? node.left : node.right;
+            if (operand == InvalidNode ||
+                (node.left != InvalidNode && node.right != InvalidNode) ||
+                node.children.front() != operand) return false;
+            bool inner = false;
+            if (!self(self, operand, depth + 1, inner)) return false;
+            value = !inner;
+            return true;
+        }
+        if (node.kind != NodeKind::Binary ||
+            (node.value != "&&" && node.value != "||" &&
+             node.value != "==" && node.value != "!=") ||
+            (node.value == "&&" && hasAndOverload) ||
+            (node.value == "||" && hasOrOverload) ||
+            (node.value == "==" && hasEqualOverload) ||
+            (node.value == "!=" && hasNotEqualOverload) ||
+            node.left == InvalidNode || node.right == InvalidNode ||
+            node.children.size() != 2 ||
+            node.children[0] != node.left || node.children[1] != node.right ||
+            !node.arguments.empty() || !node.body.empty() ||
+            !node.alternative.empty() || !node.parameterDefaults.empty())
+            return false;
+        bool lhs = false, rhs = false;
+        if (!self(self, node.left, depth + 1, lhs) ||
+            !self(self, node.right, depth + 1, rhs)) return false;
+        if (node.value == "&&") value = lhs && rhs;
+        else if (node.value == "||") value = lhs || rhs;
+        else if (node.value == "==") value = lhs == rhs;
+        else value = lhs != rhs;
+        return true;
+    };
+
+    for (const Node& node : module.nodes) {
+        if (node.kind != NodeKind::Unary && node.kind != NodeKind::Binary) continue;
+        bool value = false;
+        if (evaluateBoolean(evaluateBoolean, node.id, 0, value)) {
+            foldedBoolean[node.id] = true;
+            booleanValues[node.id] = value;
+        }
+    }
+
+    if (std::any_of(foldedBoolean.begin(), foldedBoolean.end(),
+                    [](bool value) { return value; })) {
+        std::vector<bool> removedBoolean(booleanCount + 1, false);
+        auto markBooleanSubtree = [&](auto&& self, NodeId initial) -> void {
+            if (initial == InvalidNode ||
+                static_cast<std::size_t>(initial) > booleanCount ||
+                removedBoolean[initial]) return;
+            removedBoolean[initial] = true;
+            const Node& node = module.nodes[static_cast<std::size_t>(initial) - 1];
+            for (NodeId child : node.children) self(self, child);
+            for (NodeId child : node.alternative) self(self, child);
+        };
+        for (const Node& node : module.nodes) {
+            if (!foldedBoolean[node.id]) continue;
+            for (NodeId child : node.children) markBooleanSubtree(markBooleanSubtree, child);
+        }
+
+        std::vector<NodeId> booleanMap(booleanCount + 1, InvalidNode);
+        NodeId booleanNext = 1;
+        for (const Node& node : module.nodes)
+            if (!removedBoolean[node.id]) booleanMap[node.id] = booleanNext++;
+        auto remapBoolean = [&](NodeId& id) {
+            if (id != InvalidNode && static_cast<std::size_t>(id) <= booleanCount)
+                id = booleanMap[id];
+        };
+        auto remapBooleans = [&](std::vector<NodeId>& ids) {
+            for (NodeId& id : ids) remapBoolean(id);
+        };
+
+        std::vector<Node> compacted;
+        compacted.reserve(static_cast<std::size_t>(booleanNext - 1));
+        for (const Node& original : module.nodes) {
+            if (removedBoolean[original.id]) continue;
+            Node node = original;
+            node.id = booleanMap[original.id];
+            if (foldedBoolean[original.id]) {
+                node.kind = NodeKind::Boolean;
+                node.value = booleanValues[original.id] ? "true" : "false";
+                node.left = node.right = node.expression = InvalidNode;
+                node.condition = node.pattern = InvalidNode;
+                node.children.clear();
+                node.alternative.clear();
+                node.arguments.clear();
+                node.body.clear();
+                node.parameterDefaults.clear();
+                ++result.statistics.booleanExpressionsFolded;
+            } else {
+                remapBooleans(node.children);
+                remapBooleans(node.alternative);
+                remapBoolean(node.left);
+                remapBoolean(node.right);
+                remapBoolean(node.expression);
+                remapBoolean(node.condition);
+                remapBoolean(node.pattern);
+                remapBooleans(node.arguments);
+                remapBooleans(node.body);
+                remapBooleans(node.parameterDefaults);
+            }
+            compacted.push_back(std::move(node));
+        }
+        module.root = booleanMap[module.root];
+        module.nodes = std::move(compacted);
+        result.statistics.passesExecuted += 1;
+    }
+
     result.diagnostics = Verifier::verify(module);
     return result;
 }
