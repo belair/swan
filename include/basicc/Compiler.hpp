@@ -29,6 +29,7 @@ enum class CompilationStage {
     IRGeneration,
     SILGeneration,
     SILVerification,
+    SILDemandAnalysis,
     SILOptimization,
     Monomorphization,
     IRVerification,
@@ -66,6 +67,8 @@ struct CompilationStatistics {
     std::size_t functionCount{0};
     std::size_t silFunctionCount{0};
     std::size_t silBlockCount{0};
+    std::size_t silDemandedValueCount{0};
+    std::size_t silDemandReachableBlockCount{0};
     std::size_t mirBlockCount{0};
     std::size_t mirLocalCount{0};
     std::size_t cmmOperationCount{0};
