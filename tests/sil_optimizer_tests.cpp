@@ -1207,7 +1207,7 @@ static void typedThirSignatureValidation() {
 
 static void malformedInstructionAritiesAreRejected() {
     const auto rejects = [](Opcode opcode, std::vector<ValueId> operands,
-                            const char* name) {
+                            const char* name, bool producesValue = true) {
         Module module;
         Function function;
         function.name = name;
@@ -1216,8 +1216,8 @@ static void malformedInstructionAritiesAreRejected() {
         block.id = 1;
         Instruction value;
         value.opcode = opcode;
-        value.result = 1;
-        value.type = i64();
+        value.result = producesValue ? 1 : 0;
+        value.type = producesValue ? i64() : Type{TypeKind::Void, "void"};
         value.operands = std::move(operands);
         block.instructions.push_back(value);
         block.terminator.kind = Terminator::Kind::Return;
@@ -1238,6 +1238,8 @@ static void malformedInstructionAritiesAreRejected() {
     rejects(Opcode::Binary, {1, 1, 1}, "binary_with_extra_operand");
     rejects(Opcode::Cast, {}, "cast_without_operand");
     rejects(Opcode::Cast, {1, 1}, "cast_with_extra_operand");
+    rejects(Opcode::Store, {1}, "store_without_value", false);
+    rejects(Opcode::Allocate, {1}, "allocate_with_operand");
 }
 
 int main() {
