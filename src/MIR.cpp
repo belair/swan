@@ -817,6 +817,12 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
                             ++result.statistics.crossBlockConstantsFolded;
                         changed = true;
                     }
+                    if ((statement.kind == StatementKind::StorageLive ||
+                         statement.kind == StatementKind::StorageDead ||
+                         statement.kind == StatementKind::Deinit) && statement.destination) {
+                        constants.erase(statement.destination);
+                        continue;
+                    }
                     if (statement.kind != StatementKind::Assign || !statement.destination)
                         continue;
                     if (statement.sourceOpcode == ir::Opcode::Constant) {
@@ -825,6 +831,8 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
                         constants.erase(statement.destination);
                     }
                 }
+                if (block.terminator.callDestination)
+                    constants.erase(block.terminator.callDestination);
 
                 if (block.terminator.kind == TerminatorKind::Switch &&
                     block.terminator.condition) {
