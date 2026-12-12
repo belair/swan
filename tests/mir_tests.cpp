@@ -572,7 +572,7 @@ int main() {
         [](const cmm::InternalOperation& operation) {
             return operation.block == 2 && operation.local == 1 &&
                    operation.kind == cmm::InternalOperationKind::Release &&
-                   operation.instructionIndex == 0;
+                   operation.statementIndex == 0;
         }));
 
     // Returning a borrowed array parameter is rejected rather than silently
