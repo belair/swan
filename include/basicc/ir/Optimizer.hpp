@@ -20,6 +20,7 @@ struct OptimizationStatistics {
     std::size_t instructionsRemoved{0};
     std::size_t passesExecuted{0};
     std::size_t constantBranchesFolded{0};
+    std::size_t constantExpressionsFolded{0};
 };
 
 struct OptimizationResult {
@@ -40,6 +41,10 @@ public:
     ) const;
 
 private:
+    static bool foldConstantExpressions(
+        Function& function,
+        OptimizationStatistics& statistics
+    );
     static bool foldConstantBranches(
         Function& function,
         OptimizationStatistics& statistics
