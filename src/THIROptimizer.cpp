@@ -832,6 +832,46 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
         return completedPass("THIR unary plus elimination");
     };
 
+    auto pass16 = [&]() -> pipeline::StageResult {
+        // Pass 16: remove boolean equality comparisons against their identity
+        // constants while preserving evaluation of the non-constant operand.
+        ++result.statistics.passesExecuted;
+        for (std::size_t i = 0; i < module.source.nodes.size(); ++i) {
+            const hir::Node& node = module.source.nodes[i];
+            TypedNode& typed = module.nodes[i];
+            if (node.kind != hir::NodeKind::Binary || typed.hasSymbol ||
+                !typed.hasType || typed.type.category != TypeCategory::Boolean ||
+                (node.value != "==" && node.value != "!=") ||
+                node.left == hir::InvalidNode || node.right == hir::InvalidNode ||
+                static_cast<std::size_t>(node.left) > module.nodes.size() ||
+                static_cast<std::size_t>(node.right) > module.nodes.size()) continue;
+            const TypedNode& lhs = module.nodes[
+                static_cast<std::size_t>(node.left) - 1];
+            const TypedNode& rhs = module.nodes[
+                static_cast<std::size_t>(node.right) - 1];
+            if (!lhs.hasType || !rhs.hasType ||
+                lhs.type.category != TypeCategory::Boolean ||
+                rhs.type.category != TypeCategory::Boolean) continue;
+            const TypedNode* constant = nullptr;
+            hir::NodeId replacement = hir::InvalidNode;
+            if (rhs.hasConstantValue) {
+                constant = &rhs;
+                replacement = node.left;
+            } else if (lhs.hasConstantValue) {
+                constant = &lhs;
+                replacement = node.right;
+            }
+            if (!constant ||
+                ((node.value == "==" && constant->constantValue != "true") ||
+                 (node.value == "!=" && constant->constantValue != "false")))
+                continue;
+            typed.hasIdentityReplacement = true;
+            typed.identityReplacement = replacement;
+            ++result.statistics.identityRewrites;
+        }
+        return completedPass("THIR boolean comparison identity elimination");
+    };
+
     std::vector<driver::OptimizationPass> registeredPasses;
     const auto thirStageBit = driver::optimizationStageBit(
         driver::OptimizationStage::THIR);
@@ -865,6 +905,8 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
         driver::OptimizationStage::THIR, thirStageBit, pass14});
     registeredPasses.push_back({"thir-unary-plus-elimination",
         driver::OptimizationStage::THIR, thirStageBit, pass15});
+    registeredPasses.push_back({"thir-boolean-comparison-identities",
+        driver::OptimizationStage::THIR, thirStageBit, pass16});
 
     constexpr driver::OptimizationBudgets budgets{{10, 20, 25, 30, 55, 40, 70}};
     static_assert(budgets[0] + budgets[1] + budgets[2] + budgets[3] +
