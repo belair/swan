@@ -129,7 +129,9 @@ int main() {
     assert(arithmeticInstructions[2].text == "42");
     assert(arithmeticInstructions[3].opcode == Opcode::Constant);
     assert(arithmeticInstructions[3].text == "48");
-    assert(arithmeticInstructions[4].opcode == Opcode::Binary);
+    assert(arithmeticInstructions[4].opcode == Opcode::Constant);
+    assert(arithmeticInstructions[4].text == "0");
+    assert(arithmeticInstructions[5].opcode == Opcode::Binary);
 
     // A constant integer comparison becomes a Bool constant, then an
     // unconditional branch; reachability removes the unselected successor.
