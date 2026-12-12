@@ -192,10 +192,59 @@ void DestructionPlanner::run(const mir::Module& module, Plan& plan) {
         if (!flow.ok()) continue;
         const std::unordered_set<mir::BlockId> reachableBlocks(
             flow.reachableBlocks.begin(), flow.reachableBlocks.end());
+        std::unordered_map<mir::BlockId, std::unordered_set<mir::LocalId>> liveIn;
         std::unordered_map<mir::BlockId, std::unordered_set<mir::LocalId>> liveOut;
-        for (const auto& blockFacts : flow.blocks)
+        for (const auto& blockFacts : flow.blocks) {
+            liveIn[blockFacts.block] = std::unordered_set<mir::LocalId>(
+                blockFacts.liveIn.begin(), blockFacts.liveIn.end());
             liveOut[blockFacts.block] = std::unordered_set<mir::LocalId>(
                 blockFacts.liveOut.begin(), blockFacts.liveOut.end());
+        }
+
+        // Block-level liveOut is the union of all successors. A value needed
+        // on one branch but dead on another must be released on the dead
+        // successor, not retained until the value's final use on the other
+        // branch. Insert only where successor liveIn proves it is dead.
+        for (const auto& predecessor : function.blocks) {
+            if (!reachableBlocks.count(predecessor.id)) continue;
+            std::vector<mir::BlockId> successors;
+            auto appendSuccessor = [&](mir::BlockId target) {
+                if (target && std::find(successors.begin(), successors.end(), target) ==
+                                  successors.end())
+                    successors.push_back(target);
+            };
+            switch (predecessor.terminator.kind) {
+            case mir::TerminatorKind::Goto:
+            case mir::TerminatorKind::Call:
+                appendSuccessor(predecessor.terminator.target);
+                break;
+            case mir::TerminatorKind::Switch:
+                appendSuccessor(predecessor.terminator.target);
+                appendSuccessor(predecessor.terminator.otherwise);
+                for (const auto& target : predecessor.terminator.targets)
+                    appendSuccessor(target.target);
+                break;
+            default:
+                break;
+            }
+            for (const auto successor : successors) {
+                if (!reachableBlocks.count(successor)) continue;
+                const auto* successorBlock = function.block(successor);
+                if (!successorBlock) continue;
+                for (const auto local : liveOut[predecessor.id]) {
+                    const auto* declaration = function.local(local);
+                    auto* item = localFacts(facts, local);
+                    if (!declaration || declaration->storageAddress ||
+                        std::find(function.arguments.begin(), function.arguments.end(), local) !=
+                            function.arguments.end() ||
+                        !item || item->ownership != OwnershipKind::Owned ||
+                        liveIn[successor].count(local))
+                        continue;
+                    addOperation(plan, function, successor, 0, local,
+                                 InternalOperationKind::Release, 0);
+                }
+            }
+        }
 
         for (const auto& block : function.blocks) {
             if (!reachableBlocks.count(block.id)) continue;
