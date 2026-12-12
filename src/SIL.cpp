@@ -63,15 +63,48 @@ bool removable(const Instruction& i) {
  switch(i.opcode){case Opcode::Constant:case Opcode::Parameter:case Opcode::Undef:case Opcode::Unary:case Opcode::Binary:case Opcode::Cast:case Opcode::Phi:case Opcode::GetField:case Opcode::GetIndex:case Opcode::Array:case Opcode::Tuple:case Opcode::Enum:case Opcode::FunctionReference:case Opcode::IteratorHasNext:return i.result!=0;default:return false;}
 }
 bool integer(const std::string&s,long long&v){if(s.empty())return false;char*e=nullptr;errno=0;v=std::strtoll(s.c_str(),&e,10);return errno!=ERANGE&&e==s.c_str()+s.size();}
+bool signedIntegerBounds(const Type& type, long long& minimum, long long& maximum) {
+ if (type.kind != TypeKind::Int) return false;
+ unsigned bits = 64;
+ if (type.name == "Int" || type.name == "int" || type.name == "i64" ||
+     type.name.empty()) bits = 64;
+ else if (type.name.size() >= 2 && type.name[0] == 'i') {
+  try {
+   const auto parsed = std::stoul(type.name.substr(1));
+   if (parsed == 0 || parsed > 64) return false;
+   bits = static_cast<unsigned>(parsed);
+  } catch (...) { return false; }
+ } else return false; // Unsigned and target-specific integer formats need unsigned arithmetic.
+ if (bits == 64) {
+  minimum = LLONG_MIN;
+  maximum = LLONG_MAX;
+ } else {
+  const long long magnitude = 1LL << (bits - 1);
+  minimum = -magnitude;
+  maximum = magnitude - 1;
+ }
+ return true;
+}
+bool fitsIntegerType(const Type& type, long long value) {
+ long long minimum = 0, maximum = 0;
+ return signedIntegerBounds(type, minimum, maximum) &&
+        value >= minimum && value <= maximum;
+}
 bool fold(const Instruction&i,const Defs&d,std::string&out){
  if(i.mayTrap)return false;
  if(i.opcode==Opcode::Unary&&i.operands.size()==1){
   auto operand=d.find(i.operands[0]);
   if(operand==d.end()||operand->second->opcode!=Opcode::Constant||
      operand->second->type.kind!=i.type.kind||operand->second->type.name!=i.type.name)return false;
-  if(i.operation=="+"&&i.type.kind==TypeKind::Int){out=operand->second->literal;return true;}
+  if(i.operation=="+"&&i.type.kind==TypeKind::Int){
+   long long value;
+   if(!integer(operand->second->literal,value)||!fitsIntegerType(i.type,value))return false;
+   out=operand->second->literal;return true;
+  }
   if(i.operation=="-"&&i.type.kind==TypeKind::Int){
-   long long value;if(!integer(operand->second->literal,value)||value==LLONG_MIN)return false;
+   long long value;if(!integer(operand->second->literal,value)||
+      !fitsIntegerType(i.type,value)||value==LLONG_MIN||
+      !fitsIntegerType(i.type,-value))return false;
    out=std::to_string(-value);return true;
   }
   if((i.operation=="!"||i.operation=="not")&&i.type.kind==TypeKind::Bool){
@@ -90,14 +123,18 @@ bool fold(const Instruction&i,const Defs&d,std::string&out){
     a->second->type.kind!=TypeKind::Int||b->second->type.kind!=TypeKind::Int||
     a->second->type.name!=b->second->type.name||
     (!comparison&&a->second->type.name!=i.type.name))return false;
- long long x,y,z;if(!integer(a->second->literal,x)||!integer(b->second->literal,y))return false;
+ long long x,y,z;
+ if(!integer(a->second->literal,x)||!integer(b->second->literal,y)||
+    !fitsIntegerType(a->second->type,x)||!fitsIntegerType(b->second->type,y))return false;
  if(i.operation=="+"){if(__builtin_add_overflow(x,y,&z))return false;}
  else if(i.operation=="-"){if(__builtin_sub_overflow(x,y,&z))return false;}
  else if(i.operation=="*"){if(__builtin_mul_overflow(x,y,&z))return false;}
  else if(i.operation=="/"||i.operation=="%"){if(!y||(x==LLONG_MIN&&y==-1))return false;z=i.operation=="/"?x/y:x%y;}
  else if(i.operation=="=="||i.operation=="!="||i.operation=="<"||i.operation=="<="||i.operation==">"||i.operation==">="){
  bool q=i.operation=="=="?x==y:i.operation=="!="?x!=y:i.operation=="<"?x<y:i.operation=="<="?x<=y:i.operation==">"?x>y:x>=y;out=q?"true":"false";return true;
- }else return false;out=std::to_string(z);return true;
+ }else return false;
+ if(!fitsIntegerType(i.type,z))return false;
+ out=std::to_string(z);return true;
 }
 }
 bool simplifyIntegerIdentities(Function& function,
