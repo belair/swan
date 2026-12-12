@@ -1299,13 +1299,14 @@ let value = "ok"
     assert(unaryPlusTHIR.ok());
     auto unaryPlusOptimization = thir::Optimizer::run(unaryPlusTHIR.module);
     assert(unaryPlusOptimization.ok());
-    assert(unaryPlusOptimization.statistics.identityRewrites == 1);
     assert(unaryPlusOptimization.statistics.passesExecuted == 17);
     assert(thir::Optimizer::applyToAST(
         unaryPlusProgram, unaryPlusTHIR.module).empty());
+    // Keep a resolved unary operator intact; identity elimination only applies
+    // when THIR proves the built-in numeric operator is selected.
     assert(unaryPlusProgram.statements[1]->expression->kind ==
-           ast::Expr::Kind::Identifier);
-    assert(unaryPlusProgram.statements[1]->expression->value == "unaryPlusInput");
+           ast::Expr::Kind::Unary);
+    assert(unaryPlusProgram.statements[1]->expression->value == "+");
 
 
     ast::Program constantDoubleNegationProgram;
