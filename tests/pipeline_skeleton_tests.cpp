@@ -192,6 +192,29 @@ let value = "ok"
             foundFoldedAnswer = true;
     assert(foundFoldedAnswer);
 
+    ast::Program unaryProgram;
+    auto unaryVariable = std::make_unique<ast::Stmt>();
+    unaryVariable->kind = ast::Stmt::Kind::Variable;
+    unaryVariable->name = "negative";
+    unaryVariable->expression = std::make_unique<ast::Expr>();
+    unaryVariable->expression->kind = ast::Expr::Kind::Unary;
+    unaryVariable->expression->value = "-";
+    unaryVariable->expression->left = std::make_unique<ast::Expr>();
+    unaryVariable->expression->left->kind = ast::Expr::Kind::Integer;
+    unaryVariable->expression->left->value = "42";
+    unaryProgram.statements.push_back(std::move(unaryVariable));
+    auto unaryHIR = hir::Lowering::run(unaryProgram);
+    assert(unaryHIR.ok());
+    const auto unaryOptimization = hir::Optimizer::run(unaryHIR.module);
+    assert(unaryOptimization.ok());
+    assert(unaryOptimization.statistics.integerExpressionsFolded == 1);
+    bool foundNegativeLiteral = false;
+    for (const auto& node : unaryHIR.module.nodes)
+        if (node.kind == hir::NodeKind::Integer && node.value == "-42")
+            foundNegativeLiteral = true;
+    assert(foundNegativeLiteral);
+    assert(hir::Verifier::verify(unaryHIR.module).empty());
+
     ast::Program overflowProgram;
     auto overflowVariable = std::make_unique<ast::Stmt>();
     overflowVariable->kind = ast::Stmt::Kind::Variable;
