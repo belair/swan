@@ -340,11 +340,9 @@ int main() {
     mergeFunction.returnType = {TypeKind::Int, "i64"};
     BasicBlock mergeEntry;
     mergeEntry.id = 1;
-    Instruction mergeParameter;
-    mergeParameter.opcode = Opcode::Parameter;
-    mergeParameter.result = 1;
-    mergeParameter.type = {TypeKind::Int, "i64"};
-    mergeEntry.instructions.push_back(mergeParameter);
+    mergeFunction.parameters.push_back(
+        Parameter{1, InvalidSymbol, "value", {TypeKind::Int, "i64"}}
+    );
     mergeEntry.terminator.kind = Terminator::Kind::Branch;
     mergeEntry.terminator.first = 2;
     BasicBlock mergeMiddle;
@@ -370,7 +368,7 @@ int main() {
     assert(mergeResult.ok());
     assert(mergeResult.statistics.blocksMerged == 2);
     assert(mergeModule.functions.front().blocks.size() == 1);
-    assert(mergeModule.functions.front().blocks.front().instructions.size() == 2);
+    assert(mergeModule.functions.front().blocks.front().instructions.size() == 1);
     assert(mergeModule.functions.front().blocks.front().terminator.kind ==
            Terminator::Kind::Return);
     assert(mergeModule.functions.front().blocks.front().terminator.value == 2);
