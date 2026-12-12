@@ -77,12 +77,12 @@ SourceLocation sourceLocationAt(const std::string& source, std::size_t offset) {
     SourceLocation location;
     location.offset = std::min(offset, source.size());
     for (std::size_t index = 0; index < location.offset;) {
-        if (source[index] == '\\r') {
+        if (source[index] == '\r') {
             ++location.line;
             location.column = 1;
             ++index;
-            if (index < location.offset && source[index] == '\\n') ++index;
-        } else if (source[index] == '\\n') {
+            if (index < location.offset && source[index] == '\n') ++index;
+        } else if (source[index] == '\n') {
             ++location.line;
             location.column = 1;
             ++index;
