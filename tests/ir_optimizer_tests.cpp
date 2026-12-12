@@ -205,6 +205,7 @@ int main() {
         optimizer.optimize(overloadedOperatorModule, OptimizationLevel::Basic);
     assert(overloadedOperatorResult.ok());
     assert(overloadedOperatorResult.statistics.integerIdentitiesSimplified == 0);
+    assert(overloadedOperatorResult.statistics.booleanIdentitiesSimplified == 0);
     assert(overloadedOperatorResult.statistics.constantExpressionsFolded == 0);
     const auto& overloadedInstructions =
         overloadedOperatorModule.functions.front().blocks.front().instructions;
