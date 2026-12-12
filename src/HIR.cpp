@@ -424,7 +424,7 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
     std::vector<bool> folded(optimizedCount + 1, false);
     std::vector<std::int64_t> foldedValues(optimizedCount + 1, 0);
     for (const Node& node : module.nodes) {
-        if (node.kind != NodeKind::Binary) continue;
+        if (node.kind != NodeKind::Binary && node.kind != NodeKind::Unary) continue;
         std::int64_t value = 0;
         if (evaluateInteger(evaluateInteger, node.id, 0, value)) {
             folded[node.id] = true;
