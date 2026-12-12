@@ -1,4 +1,7 @@
 #include "basicc/hir/HIR.hpp"
+#include <charconv>
+#include <cstdint>
+#include <limits>
 #include "basicc/pipeline/Stages.hpp"
 
 #include <algorithm>
@@ -355,6 +358,123 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
     result.statistics.passesExecuted = 1;
     module.root = remap[module.root];
     module.nodes = std::move(optimized);
+
+    // Fold side-effect-free integer addition/subtraction trees only when
+    // every operation is representable in signed 64-bit arithmetic. Any
+    // overflow or unsupported operator leaves the original tree untouched.
+    const std::size_t optimizedCount = module.nodes.size();
+    auto evaluateInteger = [&](auto&& self, NodeId id, std::size_t depth,
+                               std::int64_t& value) -> bool {
+        if (id == InvalidNode || static_cast<std::size_t>(id) > optimizedCount ||
+            depth > optimizedCount) return false;
+        const Node& node = module.nodes[static_cast<std::size_t>(id) - 1];
+        if (node.kind == NodeKind::Integer) {
+            if (node.value.empty()) return false;
+            const char* begin = node.value.data();
+            const char* end = begin + node.value.size();
+            const auto parsed = std::from_chars(begin, end, value);
+            return parsed.ec == std::errc{} && parsed.ptr == end;
+        }
+        if (node.kind != NodeKind::Binary ||
+            (node.value != "+" && node.value != "-") ||
+            node.left == InvalidNode || node.right == InvalidNode ||
+            node.children.size() != 2 ||
+            node.children[0] != node.left || node.children[1] != node.right ||
+            !node.arguments.empty() || !node.body.empty() ||
+            !node.alternative.empty()) return false;
+        std::int64_t lhs = 0, rhs = 0;
+        if (!self(self, node.left, depth + 1, lhs) ||
+            !self(self, node.right, depth + 1, rhs)) return false;
+        if (node.value == "+") {
+            if ((rhs > 0 && lhs > std::numeric_limits<std::int64_t>::max() - rhs) ||
+                (rhs < 0 && lhs < std::numeric_limits<std::int64_t>::min() - rhs))
+                return false;
+            value = lhs + rhs;
+        } else {
+            if ((rhs < 0 && lhs > std::numeric_limits<std::int64_t>::max() + rhs) ||
+                (rhs > 0 && lhs < std::numeric_limits<std::int64_t>::min() + rhs))
+                return false;
+            value = lhs - rhs;
+        }
+        return true;
+    };
+
+    std::vector<bool> folded(optimizedCount + 1, false);
+    std::vector<std::int64_t> foldedValues(optimizedCount + 1, 0);
+    for (const Node& node : module.nodes) {
+        if (node.kind != NodeKind::Binary) continue;
+        std::int64_t value = 0;
+        if (evaluateInteger(evaluateInteger, node.id, 0, value)) {
+            folded[node.id] = true;
+            foldedValues[node.id] = value;
+        }
+    }
+
+    std::vector<bool> removed(optimizedCount + 1, false);
+    for (const Node& node : module.nodes) {
+        if (!folded[node.id]) continue;
+        std::vector<NodeId> work = node.children;
+        while (!work.empty()) {
+            const NodeId child = work.back();
+            work.pop_back();
+            if (child == InvalidNode ||
+                static_cast<std::size_t>(child) > optimizedCount ||
+                removed[child]) continue;
+            removed[child] = true;
+            const Node& descendant = module.nodes[static_cast<std::size_t>(child) - 1];
+            work.insert(work.end(), descendant.children.begin(), descendant.children.end());
+            work.insert(work.end(), descendant.alternative.begin(), descendant.alternative.end());
+        }
+    }
+
+    if (std::any_of(removed.begin(), removed.end(), [](bool value) { return value; })) {
+        std::vector<NodeId> compactMap(optimizedCount + 1, InvalidNode);
+        NodeId compactNext = 1;
+        for (const Node& node : module.nodes)
+            if (!removed[node.id]) compactMap[node.id] = compactNext++;
+
+        auto remapId = [&](NodeId& id) {
+            if (id != InvalidNode) id = compactMap[id];
+        };
+        auto remapIds = [&](std::vector<NodeId>& ids) {
+            for (NodeId& id : ids) remapId(id);
+        };
+        std::vector<Node> compacted;
+        compacted.reserve(static_cast<std::size_t>(compactNext - 1));
+        for (const Node& original : module.nodes) {
+            if (removed[original.id]) continue;
+            Node node = original;
+            node.id = compactMap[original.id];
+            if (folded[original.id]) {
+                node.kind = NodeKind::Integer;
+                node.value = std::to_string(foldedValues[original.id]);
+                node.left = node.right = node.expression = InvalidNode;
+                node.condition = node.pattern = InvalidNode;
+                node.children.clear();
+                node.alternative.clear();
+                node.arguments.clear();
+                node.body.clear();
+                node.parameterDefaults.clear();
+            } else {
+                remapIds(node.children);
+                remapIds(node.alternative);
+                remapId(node.left);
+                remapId(node.right);
+                remapId(node.expression);
+                remapId(node.condition);
+                remapId(node.pattern);
+                remapIds(node.arguments);
+                remapIds(node.body);
+                remapIds(node.parameterDefaults);
+            }
+            compacted.push_back(std::move(node));
+        }
+        module.root = compactMap[module.root];
+        module.nodes = std::move(compacted);
+        result.statistics.integerExpressionsFolded =
+            static_cast<std::size_t>(std::count(folded.begin(), folded.end(), true));
+        result.statistics.passesExecuted += 1;
+    }
 
     result.diagnostics = Verifier::verify(module);
     return result;
