@@ -856,6 +856,78 @@ let value = "ok"
             foundFalseLiteral = true;
     assert(foundFalseLiteral && hir::Verifier::verify(booleanHIR.module).empty());
 
+    // HIR folds all six literal integer comparisons, but never bypasses
+    // a declared overload before semantic resolution.
+    ast::Program integerComparisonProgram;
+    const std::vector<std::pair<std::string, std::pair<std::string, std::string>>>
+        integerComparisons = {
+            {"==", {"1", "1"}}, {"!=", {"1", "2"}},
+            {"<", {"1", "2"}}, {"<=", {"2", "2"}},
+            {">", {"3", "2"}}, {">=", {"3", "4"}}
+        };
+    for (std::size_t index = 0; index < integerComparisons.size(); ++index) {
+        auto variable = std::make_unique<ast::Stmt>();
+        variable->kind = ast::Stmt::Kind::Variable;
+        variable->name = "comparison" + std::to_string(index);
+        variable->expression = std::make_unique<ast::Expr>();
+        variable->expression->kind = ast::Expr::Kind::Binary;
+        variable->expression->value = integerComparisons[index].first;
+        variable->expression->left = std::make_unique<ast::Expr>();
+        variable->expression->left->kind = ast::Expr::Kind::Integer;
+        variable->expression->left->value = integerComparisons[index].second.first;
+        variable->expression->right = std::make_unique<ast::Expr>();
+        variable->expression->right->kind = ast::Expr::Kind::Integer;
+        variable->expression->right->value = integerComparisons[index].second.second;
+        integerComparisonProgram.statements.push_back(std::move(variable));
+    }
+    auto integerComparisonHIR = hir::Lowering::run(integerComparisonProgram);
+    assert(integerComparisonHIR.ok());
+    const auto integerComparisonOptimization =
+        hir::Optimizer::run(integerComparisonHIR.module);
+    assert(integerComparisonOptimization.ok());
+    assert(integerComparisonOptimization.statistics.integerComparisonsFolded == 6);
+    std::size_t foldedTrueComparisons = 0;
+    std::size_t foldedFalseComparisons = 0;
+    for (const auto& node : integerComparisonHIR.module.nodes) {
+        if (node.kind != hir::NodeKind::Boolean) continue;
+        if (node.value == "true") ++foldedTrueComparisons;
+        if (node.value == "false") ++foldedFalseComparisons;
+    }
+    assert(foldedTrueComparisons == 5 && foldedFalseComparisons == 1);
+    assert(hir::Verifier::verify(integerComparisonHIR.module).empty());
+
+    ast::Program overloadedComparisonProgram;
+    auto lessOperator = std::make_unique<ast::Stmt>();
+    lessOperator->kind = ast::Stmt::Kind::Function;
+    lessOperator->name = "custom_less";
+    lessOperator->isOperator = true;
+    lessOperator->operatorSymbol = "<";
+    overloadedComparisonProgram.statements.push_back(std::move(lessOperator));
+    auto overloadedComparisonVariable = std::make_unique<ast::Stmt>();
+    overloadedComparisonVariable->kind = ast::Stmt::Kind::Variable;
+    overloadedComparisonVariable->name = "custom_comparison";
+    overloadedComparisonVariable->expression = std::make_unique<ast::Expr>();
+    overloadedComparisonVariable->expression->kind = ast::Expr::Kind::Binary;
+    overloadedComparisonVariable->expression->value = "<";
+    overloadedComparisonVariable->expression->left = std::make_unique<ast::Expr>();
+    overloadedComparisonVariable->expression->left->kind = ast::Expr::Kind::Integer;
+    overloadedComparisonVariable->expression->left->value = "1";
+    overloadedComparisonVariable->expression->right = std::make_unique<ast::Expr>();
+    overloadedComparisonVariable->expression->right->kind = ast::Expr::Kind::Integer;
+    overloadedComparisonVariable->expression->right->value = "2";
+    overloadedComparisonProgram.statements.push_back(std::move(overloadedComparisonVariable));
+    auto overloadedComparisonHIR = hir::Lowering::run(overloadedComparisonProgram);
+    assert(overloadedComparisonHIR.ok());
+    const auto overloadedComparisonOptimization =
+        hir::Optimizer::run(overloadedComparisonHIR.module);
+    assert(overloadedComparisonOptimization.ok());
+    assert(overloadedComparisonOptimization.statistics.integerComparisonsFolded == 0);
+    assert(std::any_of(overloadedComparisonHIR.module.nodes.begin(),
+        overloadedComparisonHIR.module.nodes.end(), [](const hir::Node& node) {
+            return node.kind == hir::NodeKind::Binary && node.value == "<";
+        }));
+    assert(hir::Verifier::verify(overloadedComparisonHIR.module).empty());
+
     ast::Program overloadedBooleanProgram;
     auto logicalOperator = std::make_unique<ast::Stmt>();
     logicalOperator->kind = ast::Stmt::Kind::Function;
