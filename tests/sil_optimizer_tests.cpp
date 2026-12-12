@@ -448,6 +448,26 @@ static void typedThirSignatureValidation() {
     source.functions[0].parameters[0].type =
         {argonc::ir::TypeKind::Array, "Int"};
     assert(Generator::run(typed, source, generated).ready());
+
+    const std::vector<std::pair<argonc::thir::Type, argonc::ir::Type>> compoundTypes = {
+        {{"Task<Int>", argonc::thir::TypeCategory::Task},
+         {argonc::ir::TypeKind::Task, "Int"}},
+        {{"Iterator<Int>", argonc::thir::TypeCategory::Iterator},
+         {argonc::ir::TypeKind::Iterator, "Int"}},
+        {{"Int*", argonc::thir::TypeCategory::Pointer},
+         {argonc::ir::TypeKind::Pointer, "Int"}},
+        {{"Function<Int>", argonc::thir::TypeCategory::Function},
+         {argonc::ir::TypeKind::Pointer, "Function<Int>"}},
+        {{"Tuple<Int,Int>", argonc::thir::TypeCategory::Tuple},
+         {argonc::ir::TypeKind::Aggregate, "Tuple<Int,Int>"}},
+        {{"Color", argonc::thir::TypeCategory::Aggregate},
+         {argonc::ir::TypeKind::Enum, "Color"}}
+    };
+    for (const auto& typeCase : compoundTypes) {
+        typed.nodes[1].parameterTypes[0] = typeCase.first;
+        source.functions[0].parameters[0].type = typeCase.second;
+        assert(Generator::run(typed, source, generated).ready());
+    }
     typed.nodes[1].parameterTypes[0] =
         {"Int", argonc::thir::TypeCategory::Integer};
     source.functions[0].parameters[0].type =
