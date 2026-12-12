@@ -1,4 +1,5 @@
 #include "basicc/pipeline/Stages.hpp"
+#include "basicc/cmm/SourcePipeline.hpp"
 #include "basicc/hir/HIR.hpp"
 #include "basicc/semantic/SemanticAnalyzer.hpp"
 #include "basicc/thir/THIR.hpp"
@@ -9,6 +10,19 @@
 
 int main() {
     using namespace basicc;
+
+    // The CMM source phase is entered before lexing and must preserve source
+    // exactly until its structural analysis/lowering stages are implemented.
+    const std::string rawSource = "func main():\\n    println(\\\"hello\\\")\\n";
+    const auto cmmSource = cmm::source::Pipeline::run(rawSource);
+    assert(cmmSource.ok());
+    assert(cmmSource.source == rawSource);
+    assert(cmmSource.plannedOperations == 0);
+    assert(cmmSource.insertedKeywords == 0);
+    assert(std::string(cmm::source::stageName(cmm::source::Stage::OperationPlanning)) ==
+           "CMM operation planning");
+    assert(std::string(cmm::source::stageName(cmm::source::Stage::Optimization)) ==
+           "CMM optimization");
     assert(frontend::SourceManager::run().state == pipeline::StageState::Implemented);
     assert(frontend::ModuleResolver::run().state == pipeline::StageState::Implemented);
     assert(hir::Lowering::run().state == pipeline::StageState::Scaffolded);
