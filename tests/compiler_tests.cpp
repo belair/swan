@@ -45,6 +45,8 @@ int main() {
     assert(valid.cmmPlan.analysis.functions.empty());
     assert(valid.cmmPlan.operations.empty());
     assert(valid.statistics.cmmOperationCount == 0);
+    assert(valid.statistics.cmmBindingCount == 0);
+    assert(valid.statistics.cmmPlannedOperationCount == 0);
 
     const std::string genericSource =
         "fn identity<T>(value T) -> T\n"
@@ -60,6 +62,9 @@ int main() {
             std::cerr << diagnostic.message << "\n";
     }
     assert(genericResult.ok());
+    assert(genericResult.statistics.cmmBindingCount == 2);
+    assert(genericResult.statistics.cmmPlannedOperationCount >= 4);
+    assert(genericResult.statistics.cmmEscapeCount >= 1);
 
     const auto moduleRoot = std::filesystem::temp_directory_path() / "swan-module-resolution-test";
     std::filesystem::create_directories(moduleRoot);
