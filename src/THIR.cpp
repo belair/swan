@@ -107,6 +107,8 @@ private:
         }
         const auto generic = model_.genericInstantiations.find(expression);
         if (generic != model_.genericInstantiations.end()) {
+            typed.symbol = generic->second.genericFunction;
+            typed.hasSymbol = true;
             typed.genericTypeArguments.reserve(generic->second.typeArguments.size());
             for (const auto& argument : generic->second.typeArguments)
                 typed.genericTypeArguments.push_back(argument);
