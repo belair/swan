@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <unordered_set>
 
 namespace argonc::cmm {
 namespace {
@@ -74,33 +75,78 @@ void RegisterPlanner::run(const mir::Module& module, Plan& plan) {
 }
 
 void StackPlanner::run(const mir::Module& module, Plan& plan) {
+    struct Slot {
+        std::size_t offset{0};
+        std::size_t size{0};
+        std::size_t alignment{1};
+        std::unordered_set<mir::BlockId> liveBlocks;
+        bool reusable{false};
+    };
+
     for (std::size_t f = 0; f < module.functions.size() && f < plan.analysis.functions.size(); ++f) {
         const auto& function = module.functions[f];
         auto& facts = plan.analysis.functions[f];
+        std::vector<Slot> stackSlots;
+        std::vector<Slot> asyncSlots;
         std::size_t stackOffset = 0;
         std::size_t asyncOffset = 0;
-        for (const auto& local : function.locals) {
-            auto& item = facts.locals[static_cast<std::size_t>(local.id - 1)];
+
+        auto allocate = [&](LocalFacts& item, mir::LocalId local,
+                            std::vector<Slot>& slots, std::size_t& frameOffset) {
             item.offset = static_cast<std::size_t>(-1);
-            if (item.storage == StorageKind::Stack) {
-                stackOffset = alignOffset(stackOffset, item.alignment);
-                if (stackOffset == std::numeric_limits<std::size_t>::max() ||
-                    stackOffset > std::numeric_limits<std::size_t>::max() - item.size) {
-                    diagnostic(plan, "stack frame size overflow", function, local.id);
-                    continue;
+            // Reuse is deliberately block-conservative: two locals may share a
+            // slot only when their proven live-block sets are both known and
+            // disjoint. Empty facts are not evidence of non-overlap.
+            if (!item.liveBlocks.empty()) {
+                for (auto& slot : slots) {
+                    if (!slot.reusable || slot.size < item.size ||
+                        slot.offset % std::max<std::size_t>(1, item.alignment) != 0)
+                        continue;
+                    bool overlaps = false;
+                    for (const auto block : item.liveBlocks) {
+                        if (slot.liveBlocks.count(block)) {
+                            overlaps = true;
+                            break;
+                        }
+                    }
+                    if (overlaps) continue;
+                    slot.liveBlocks.insert(item.liveBlocks.begin(), item.liveBlocks.end());
+                    item.offset = slot.offset;
+                    return;
                 }
-                item.offset = stackOffset;
-                stackOffset += item.size;
-            } else if (item.storage == StorageKind::AsyncFrame) {
-                asyncOffset = alignOffset(asyncOffset, item.alignment);
-                if (asyncOffset == std::numeric_limits<std::size_t>::max() ||
-                    asyncOffset > std::numeric_limits<std::size_t>::max() - item.size) {
-                    diagnostic(plan, "async frame size overflow", function, local.id);
-                    continue;
-                }
-                item.offset = asyncOffset;
-                asyncOffset += item.size;
             }
+
+            const std::size_t alignment = std::max<std::size_t>(1, item.alignment);
+            const std::size_t offset = alignOffset(frameOffset, alignment);
+            if (offset == std::numeric_limits<std::size_t>::max() ||
+                offset > std::numeric_limits<std::size_t>::max() - item.size) {
+                diagnostic(plan, "stack frame size overflow", function, local);
+                return;
+            }
+            item.offset = offset;
+            frameOffset = offset + item.size;
+            Slot slot;
+            slot.offset = offset;
+            slot.size = item.size;
+            slot.alignment = alignment;
+            slot.liveBlocks.insert(item.liveBlocks.begin(), item.liveBlocks.end());
+            slot.reusable = !item.liveBlocks.empty();
+            slots.push_back(std::move(slot));
+        };
+
+        for (const auto& local : function.locals) {
+            if (!local.id || static_cast<std::size_t>(local.id) > facts.locals.size()) {
+                diagnostic(plan, "stack planner received an invalid local identity",
+                           function, local.id);
+                continue;
+            }
+            auto& item = facts.locals[static_cast<std::size_t>(local.id - 1)];
+            if (item.storage == StorageKind::Stack)
+                allocate(item, local.id, stackSlots, stackOffset);
+            else if (item.storage == StorageKind::AsyncFrame)
+                allocate(item, local.id, asyncSlots, asyncOffset);
+            else
+                item.offset = static_cast<std::size_t>(-1);
         }
         facts.stackSize = alignOffset(stackOffset, 8);
         facts.asyncFrameSize = alignOffset(asyncOffset, 8);
