@@ -35,17 +35,42 @@ struct Diagnostic {
     std::size_t offset{0};
 };
 
+enum class OperationKind {
+    DeclareBinding,
+    UseBinding,
+    EscapeBinding,
+    EndLifetime
+};
+
+struct PlannedOperation {
+    OperationKind kind{OperationKind::DeclareBinding};
+    std::size_t bindingIndex{0};
+    std::size_t offset{0};
+};
+
+struct BindingLifetime {
+    std::string name;
+    std::size_t declarationOffset{0};
+    std::size_t lastUseOffset{0};
+    std::size_t scopeEndOffset{0};
+    std::size_t useCount{0};
+    bool escapes{false};
+};
+
 struct Result {
     std::string source;
     std::vector<Token> tokens;
     std::vector<Diagnostic> diagnostics;
+    std::vector<PlannedOperation> operations;
+    std::vector<BindingLifetime> lifetimes;
     std::size_t plannedOperations{0};
     std::size_t insertedKeywords{0};
     bool ok() const noexcept { return diagnostics.empty(); }
 };
 
-// A structural scanner for the pre-lexer CMM boundary. It preserves all source
-// bytes and records spans; it deliberately does not make ownership decisions.
+// The pre-lexer CMM scanner preserves source bytes and records structural spans.
+// Its first operation/lifetime planner handles indentation-scoped local bindings;
+// storage selection and source lowering remain separate, conservative stages.
 class Pipeline {
 public:
     static Result run(const std::string& source);
