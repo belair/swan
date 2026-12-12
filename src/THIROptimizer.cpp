@@ -1,5 +1,6 @@
 #include "basicc/thir/THIR.hpp"
 #include "basicc/driver/PassManager.hpp"
+#include "basicc/pipeline/PipelinePlan.hpp"
 
 #include <charconv>
 #include <cstdint>
@@ -383,7 +384,11 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
     registeredPasses.push_back({"thir-constant-branch-analysis",
         driver::OptimizationStage::THIR, thirStageBit, pass6});
 
-    const driver::OptimizationBudgets budgets{{10, 20, 25, 30, 55, 40, 70}};
+    constexpr driver::OptimizationBudgets budgets{{10, 20, 25, 30, 55, 40, 70}};
+    static_assert(budgets[0] + budgets[1] + budgets[2] + budgets[3] +
+                  budgets[4] + budgets[5] + budgets[6] ==
+                  pipeline::targetOptimizationPassBudget(),
+                  "THIR scheduler budgets must match the 250-pass pipeline plan");
     const driver::OptimizationSchedule schedule =
         driver::OptimizationPassManager::plan(registeredPasses, budgets);
     if (!schedule.ok()) {
