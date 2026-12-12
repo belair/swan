@@ -80,7 +80,7 @@ int main() {
     assert(writesAndReads.lifetimes.front().name == "count");
     assert(writesAndReads.lifetimes.front().mutableBinding);
     assert(writesAndReads.lifetimes.front().writeCount == 2);
-    assert(writesAndReads.lifetimes.front().useCount == 1);
+    assert(writesAndReads.lifetimes.front().useCount == 2);
     assert(!writesAndReads.lifetimes.front().escapes);
     assert(writesAndReads.lifetimes.front().storageClass == cmm::source::StorageClass::Stack);
     std::size_t plannedWrites = 0;
@@ -156,7 +156,7 @@ int main() {
     assert(incrementWrites.ok());
     assert(incrementWrites.lifetimes.size() == 1);
     assert(incrementWrites.lifetimes.front().writeCount == 4);
-    assert(incrementWrites.lifetimes.front().useCount == 0);
+    assert(incrementWrites.lifetimes.front().useCount == 4);
 
     const std::string bracedScopeSource =
         "fn main() {\n"
