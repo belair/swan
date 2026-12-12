@@ -472,6 +472,7 @@ Result Pipeline::run(const std::string& source) {
             // '=' immediately after the identifier is assignment unless it
             // begins '==' or '=>'. Compound assignments are also writes.
             bool writeTarget = false;
+            bool readModifyWrite = false;
             if (index + 1 < result.tokens.size() &&
                 result.tokens[index + 1].kind == TokenKind::Punctuation) {
                 const char next = source[result.tokens[index + 1].begin];
@@ -500,19 +501,21 @@ Result Pipeline::run(const std::string& source) {
                      source[result.tokens[index - 1].begin] == '-') &&
                     result.tokens[index - 2].end == result.tokens[index - 1].begin &&
                     result.tokens[index - 1].end == token.begin;
+                readModifyWrite = compound || postfixIncrement || prefixIncrement;
                 writeTarget = (next == '=' && !equality && !arrow) || compound ||
                     postfixIncrement || prefixIncrement;
             }
             lifetime.lastUseOffset = token.begin;
+            if (!writeTarget || readModifyWrite) {
+                ++lifetime.useCount;
+                result.operations.push_back({
+                    OperationKind::UseBinding, binding, token.begin
+                });
+            }
             if (writeTarget) {
                 ++lifetime.writeCount;
                 result.operations.push_back({
                     OperationKind::WriteBinding, binding, token.begin
-                });
-            } else {
-                ++lifetime.useCount;
-                result.operations.push_back({
-                    OperationKind::UseBinding, binding, token.begin
                 });
             }
             // A returned value escapes even when the expression spans lines.
