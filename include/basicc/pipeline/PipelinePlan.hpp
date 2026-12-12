@@ -38,6 +38,17 @@ enum class PlannedStage {
     Emitter
 };
 
+enum class OptimizationOverflowPolicy {
+    PreserveAndCarryForward
+};
+
+// A stage allocation is not a hard ceiling. Existing passes are never removed
+// to meet a local allocation: excess work is reassigned to a later compatible
+// stage. If no later representation can host it safely, preserve the pass in
+// its original stage and revise the aggregate budget rather than dropping it.
+inline constexpr OptimizationOverflowPolicy TargetOptimizationOverflowPolicy =
+    OptimizationOverflowPolicy::PreserveAndCarryForward;
+
 struct PlannedStageInfo {
     PlannedStage stage;
     std::string_view name;
