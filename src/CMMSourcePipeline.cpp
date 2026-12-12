@@ -846,12 +846,53 @@ Result Pipeline::run(const std::string& source) {
                             return '\0';
                         return source[result.tokens[token].begin];
                     };
+                    const auto aggregateOpening = [&](std::size_t before) {
+                        std::size_t depth = 0;
+                        for (std::size_t position = before + 1;
+                             position > initializerStart;) {
+                            --position;
+                            const char punctuation = punctuationAt(position);
+                            if (punctuation == ')' || punctuation == ']' ||
+                                punctuation == '}') {
+                                ++depth;
+                            } else if (punctuation == '(' || punctuation == '[' ||
+                                       punctuation == '{') {
+                                if (depth == 0) return position;
+                                --depth;
+                            }
+                        }
+                        return result.tokens.size();
+                    };
+                    const char previousPunctuation = cursor > initializerStart
+                        ? punctuationAt(cursor - 1) : '\\0';
+                    const bool elementBoundary =
+                        previousPunctuation == '[' || previousPunctuation == '(' ||
+                        previousPunctuation == '{' || previousPunctuation == ',' ||
+                        previousPunctuation == ':';
+                    const std::size_t openingToken = elementBoundary
+                        ? (previousPunctuation == '[' || previousPunctuation == '(' ||
+                           previousPunctuation == '{'
+                            ? cursor - 1 : aggregateOpening(cursor - 1))
+                        : result.tokens.size();
+                    bool aggregateContext = openingToken < result.tokens.size();
+                    if (aggregateContext && openingToken != initializerStart) {
+                        if (openingToken == 0) {
+                            aggregateContext = true;
+                        } else {
+                            const Token& beforeOpening = result.tokens[openingToken - 1];
+                            const char beforePunctuation = punctuationAt(openingToken - 1);
+                            const bool keywordReturn =
+                                beforeOpening.kind == TokenKind::Identifier &&
+                                source.compare(beforeOpening.begin,
+                                    beforeOpening.end - beforeOpening.begin, "return") == 0;
+                            aggregateContext = keywordReturn ||
+                                beforePunctuation == '=' || beforePunctuation == ',' ||
+                                beforePunctuation == ':' || beforePunctuation == '(' ||
+                                beforePunctuation == '[' || beforePunctuation == '{';
+                        }
+                    }
                     const bool standaloneElement =
-                        cursor > initializerStart && cursor + 1 < expressionEnd &&
-                        (punctuationAt(cursor - 1) == '[' ||
-                         punctuationAt(cursor - 1) == '(' ||
-                         punctuationAt(cursor - 1) == ',' ||
-                         punctuationAt(cursor - 1) == ':') &&
+                        aggregateContext && cursor + 1 < expressionEnd &&
                         (punctuationAt(cursor + 1) == ']' ||
                          punctuationAt(cursor + 1) == ')' ||
                          punctuationAt(cursor + 1) == '}' ||
