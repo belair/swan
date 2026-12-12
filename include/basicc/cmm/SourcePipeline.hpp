@@ -44,6 +44,7 @@ enum class StorageClass {
 enum class OperationKind {
     DeclareBinding,
     UseBinding,
+    WriteBinding,
     EscapeBinding,
     CaptureBinding,
     SelectStorage,
@@ -62,6 +63,8 @@ struct BindingLifetime {
     std::size_t lastUseOffset{0};
     std::size_t scopeEndOffset{0};
     std::size_t useCount{0};
+    std::size_t writeCount{0};
+    bool mutableBinding{false};
     bool escapes{false};
     StorageClass storageClass{StorageClass::Stack};
 };
