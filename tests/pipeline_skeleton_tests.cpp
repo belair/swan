@@ -38,6 +38,29 @@ int main() {
     assert(!cmmSource.tokens.empty());
     assert(cmmSource.tokens.front().kind == cmm::source::TokenKind::Identifier);
 
+    const std::string lifetimeSource =
+        "func main():\n"
+        "    let answer: Int = 42\n"
+        "    println(answer)\n"
+        "    return answer\n"
+        "func next():\n"
+        "    let answer = 1\n";
+    const auto lifetimePlan = cmm::source::Pipeline::run(lifetimeSource);
+    assert(lifetimePlan.ok());
+    assert(lifetimePlan.lifetimes.size() == 2);
+    assert(lifetimePlan.lifetimes[0].name == "answer");
+    assert(lifetimePlan.lifetimes[0].useCount == 2);
+    assert(lifetimePlan.lifetimes[0].escapes);
+    assert(lifetimePlan.lifetimes[0].scopeEndOffset ==
+           lifetimeSource.find("func next"));
+    assert(lifetimePlan.lifetimes[1].useCount == 0);
+    assert(lifetimePlan.plannedOperations == lifetimePlan.operations.size());
+    bool plannedEscape = false;
+    for (const auto& operation : lifetimePlan.operations)
+        plannedEscape = plannedEscape ||
+            operation.kind == cmm::source::OperationKind::EscapeBinding;
+    assert(plannedEscape);
+
     const auto nestedComments = cmm::source::Pipeline::run(
         R"(let value = (1 /* outer
  /* nested */ comment */ + 2) // tail
