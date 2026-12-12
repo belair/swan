@@ -186,7 +186,7 @@ This scheduler is now implemented and regression-tested. Its executor runs sched
 
 The THIR optimizer preserves the one-to-one mapping between typed nodes and
 their source HIR nodes. It records typed literal constants, propagates immutable scalar bindings by resolved symbol ID, performs checked signed-64-bit unary/binary folding and integer comparisons, folds boolean operators, and identifies constant `if` branches. It refuses to fold resolved
-operator overloads, division/remainder by zero, or signed overflow. Branch
+operator overloads, division/remainder by zero, or signed overflow. Immutable scalar propagation iterates through declaration chains to a fixed point and excludes mutable bindings, assignment targets, and destructuring-pattern nodes. Branch
 decisions are recorded as typed metadata rather than destructively rewriting
 the HIR tree. Seven executable passes are currently wired after THIR
 verification in `Compiler::compile`. Their checked constant-expression and
