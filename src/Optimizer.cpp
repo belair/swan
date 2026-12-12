@@ -844,6 +844,98 @@ bool Optimizer::eliminateDeadPureInstructions(
     return changed;
 }
 
+bool Optimizer::eliminateCommonSubexpressions(
+    Function& function,
+    OptimizationStatistics& statistics
+) {
+    if (function.external || function.blocks.empty()) return false;
+
+    bool changed = false;
+    for (BasicBlock& block : function.blocks) {
+        std::unordered_map<ValueId, ValueId> replacements;
+        std::unordered_map<std::string, ValueId> expressions;
+        expressions.reserve(block.instructions.size());
+        replacements.reserve(block.instructions.size());
+
+        const auto resolve = [&](ValueId value) {
+            std::size_t remaining = replacements.size() + 1;
+            while (value != InvalidValue && remaining-- != 0) {
+                const auto found = replacements.find(value);
+                if (found == replacements.end() || found->second == value) break;
+                value = found->second;
+            }
+            return value;
+        };
+
+        std::vector<Instruction> retained;
+        retained.reserve(block.instructions.size());
+        for (Instruction instruction : block.instructions) {
+            for (ValueId& operand : instruction.operands)
+                operand = resolve(operand);
+
+            const bool eligible = instruction.result != InvalidValue &&
+                (instruction.opcode == Opcode::Constant ||
+                 instruction.opcode == Opcode::FunctionReference ||
+                 instruction.opcode == Opcode::Unary ||
+                 instruction.opcode == Opcode::Binary);
+            if (!eligible) {
+                retained.push_back(std::move(instruction));
+                continue;
+            }
+
+            // SSA operands are immutable. Exact expression identity within a
+            // block therefore proves equivalence without alias or memory facts.
+            std::string key;
+            key.reserve(instruction.text.size() + instruction.type.name.size() +
+                        instruction.operands.size() * 12 + 64);
+            key += std::to_string(static_cast<unsigned>(instruction.opcode));
+            key.push_back('|');
+            key += std::to_string(static_cast<unsigned>(instruction.type.kind));
+            key.push_back('|');
+            key += std::to_string(instruction.type.name.size());
+            key.push_back(':');
+            key += instruction.type.name;
+            key.push_back('|');
+            key += std::to_string(instruction.text.size());
+            key.push_back(':');
+            key += instruction.text;
+            key.push_back('|');
+            key += std::to_string(instruction.symbol);
+            key.push_back('|');
+            for (ValueId operand : instruction.operands) {
+                key += std::to_string(operand);
+                key.push_back(',');
+            }
+            key.push_back('|');
+            for (const auto& argument : instruction.genericTypeArguments) {
+                key += std::to_string(argument.first.size());
+                key.push_back(':');
+                key += argument.first;
+                key += std::to_string(argument.second.size());
+                key.push_back(':');
+                key += argument.second;
+                key.push_back(';');
+            }
+
+            const auto previous = expressions.find(key);
+            if (previous != expressions.end()) {
+                replacements.emplace(instruction.result, resolve(previous->second));
+                ++statistics.commonExpressionsEliminated;
+                changed = true;
+                continue;
+            }
+            expressions.emplace(std::move(key), instruction.result);
+            retained.push_back(std::move(instruction));
+        }
+
+        if (retained.size() != block.instructions.size())
+            block.instructions = std::move(retained);
+        block.terminator.condition = resolve(block.terminator.condition);
+        block.terminator.value = resolve(block.terminator.value);
+    }
+    return changed;
+}
+
 OptimizationResult Optimizer::optimize(
     Module& module,
     OptimizationLevel level,
@@ -886,6 +978,12 @@ OptimizationResult Optimizer::optimize(
 
         ++result.statistics.passesExecuted;
         eliminateUnreachableBlocks(function, result.statistics);
+
+        if (level == OptimizationLevel::Basic ||
+            level == OptimizationLevel::Aggressive) {
+            ++result.statistics.passesExecuted;
+            eliminateCommonSubexpressions(function, result.statistics);
+        }
 
         if (level == OptimizationLevel::Basic ||
             level == OptimizationLevel::Aggressive) {
