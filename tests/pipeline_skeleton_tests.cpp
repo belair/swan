@@ -55,6 +55,13 @@ int main() {
     );
     assert(quotedDelimiters.ok());
 
+    const auto hashComment = cmm::source::Pipeline::run(
+        R"(# comments may contain apostrophes like compiler's
+let value = "ok"
+)"
+    );
+    assert(hashComment.ok());
+
     const auto unclosedComment = cmm::source::Pipeline::run("let x = 1 /* never closed");
     assert(!unclosedComment.ok());
     assert(unclosedComment.diagnostics.front().message == "unterminated block comment");
