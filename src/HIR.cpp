@@ -434,7 +434,8 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
             if (!removed[node.id]) compactMap[node.id] = compactNext++;
 
         auto remapId = [&](NodeId& id) {
-            if (id != InvalidNode) id = compactMap[id];
+            if (id != InvalidNode && static_cast<std::size_t>(id) <= optimizedCount)
+                id = compactMap[id];
         };
         auto remapIds = [&](std::vector<NodeId>& ids) {
             for (NodeId& id : ids) remapId(id);
