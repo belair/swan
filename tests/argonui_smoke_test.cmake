@@ -8,7 +8,7 @@ execute_process(
     ERROR_VARIABLE compile_stderr
 )
 if(NOT compile_result EQUAL 0)
-    message(FATAL_ERROR "SwanUI application failed to compile/link:\n${compile_stdout}\n${compile_stderr}")
+    message(FATAL_ERROR "ArgonUI application failed to compile/link:\n${compile_stdout}\n${compile_stderr}")
 endif()
 execute_process(
     COMMAND "${OUTPUT}"
@@ -17,5 +17,5 @@ execute_process(
     ERROR_VARIABLE run_stderr
 )
 if(NOT run_result EQUAL 0)
-    message(FATAL_ERROR "SwanUI application failed at runtime (exit ${run_result}):\n${run_stdout}\n${run_stderr}")
+    message(FATAL_ERROR "ArgonUI application failed at runtime (exit ${run_result}):\n${run_stdout}\n${run_stderr}")
 endif()
