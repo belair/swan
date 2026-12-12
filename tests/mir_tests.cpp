@@ -1085,6 +1085,35 @@ int main() {
     assert(!unreachableEscapeFacts.functions.front().locals.front().borrowedEscape);
     assert(unreachableEscapeFacts.functions.front().locals.front().liveBlocks.empty());
 
+    // The verifier must agree with escape analysis: a borrowed pointer
+    // returned only from an unreachable block is not an escaping path.
+    mir::Module unreachableBorrowReturnModule;
+    mir::Function unreachableBorrowReturnFunction;
+    unreachableBorrowReturnFunction.name = "unreachable_borrow_return";
+    unreachableBorrowReturnFunction.returnType = {ir::TypeKind::Void, "void"};
+    mir::LocalDecl unreachablePointer;
+    unreachablePointer.id = 1;
+    unreachablePointer.name = "borrowed_pointer";
+    unreachablePointer.type = {ir::TypeKind::Pointer, "ptr"};
+    unreachablePointer.argument = true;
+    unreachableBorrowReturnFunction.locals.push_back(unreachablePointer);
+    unreachableBorrowReturnFunction.arguments.push_back(1);
+    unreachableBorrowReturnFunction.nextLocal = 2;
+    mir::BasicBlock pointerEntry;
+    pointerEntry.id = 1;
+    pointerEntry.name = "entry";
+    pointerEntry.terminator.kind = mir::TerminatorKind::Unreachable;
+    mir::BasicBlock deadPointerReturn;
+    deadPointerReturn.id = 2;
+    deadPointerReturn.name = "dead_pointer_return";
+    deadPointerReturn.terminator.kind = mir::TerminatorKind::Return;
+    deadPointerReturn.terminator.returnValue = 1;
+    unreachableBorrowReturnFunction.blocks = {pointerEntry, deadPointerReturn};
+    unreachableBorrowReturnModule.functions.push_back(unreachableBorrowReturnFunction);
+    const auto unreachableBorrowReturnPlan =
+        cmm::Pipeline::run(unreachableBorrowReturnModule);
+    assert(unreachableBorrowReturnPlan.ok());
+
     auto malformed = built.module;
     malformed.functions.front().blocks.front().terminator.target = 999;
     malformed.functions.front().blocks.front().terminator.kind = mir::TerminatorKind::Goto;
