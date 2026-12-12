@@ -332,6 +332,49 @@ int main() {
     assert(cseModule.functions.front().blocks[0].instructions.size() == 2);
     assert(cseModule.functions.front().blocks[1].terminator.value == 4);
 
+    // Aggressive optimization merges only linear blocks with one
+    // predecessor, preserving instruction order and the return value.
+    Module mergeModule;
+    Function mergeFunction;
+    mergeFunction.name = "linear_block_merge_fixture";
+    mergeFunction.returnType = {TypeKind::Int, "i64"};
+    BasicBlock mergeEntry;
+    mergeEntry.id = 1;
+    Instruction mergeParameter;
+    mergeParameter.opcode = Opcode::Parameter;
+    mergeParameter.result = 1;
+    mergeParameter.type = {TypeKind::Int, "i64"};
+    mergeEntry.instructions.push_back(mergeParameter);
+    mergeEntry.terminator.kind = Terminator::Kind::Branch;
+    mergeEntry.terminator.first = 2;
+    BasicBlock mergeMiddle;
+    mergeMiddle.id = 2;
+    Instruction unaryPlus;
+    unaryPlus.opcode = Opcode::Unary;
+    unaryPlus.result = 2;
+    unaryPlus.type = {TypeKind::Int, "i64"};
+    unaryPlus.operands = {1};
+    unaryPlus.text = "+";
+    mergeMiddle.instructions.push_back(unaryPlus);
+    mergeMiddle.terminator.kind = Terminator::Kind::Branch;
+    mergeMiddle.terminator.first = 3;
+    BasicBlock mergeExit;
+    mergeExit.id = 3;
+    mergeExit.terminator.kind = Terminator::Kind::Return;
+    mergeExit.terminator.value = 2;
+    mergeFunction.blocks = {mergeEntry, mergeMiddle, mergeExit};
+    mergeModule.functions.push_back(mergeFunction);
+
+    const OptimizationResult mergeResult =
+        optimizer.optimize(mergeModule, OptimizationLevel::Aggressive);
+    assert(mergeResult.ok());
+    assert(mergeResult.statistics.blocksMerged == 2);
+    assert(mergeModule.functions.front().blocks.size() == 1);
+    assert(mergeModule.functions.front().blocks.front().instructions.size() == 2);
+    assert(mergeModule.functions.front().blocks.front().terminator.kind ==
+           Terminator::Kind::Return);
+    assert(mergeModule.functions.front().blocks.front().terminator.value == 2);
+
     Module overflowModule;
     Function overflowFunction;
     overflowFunction.name = "constant_overflow_fixture";
