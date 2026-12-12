@@ -864,7 +864,7 @@ Result Pipeline::run(const std::string& source) {
                         return result.tokens.size();
                     };
                     const char previousPunctuation = cursor > initializerStart
-                        ? punctuationAt(cursor - 1) : '\\0';
+                        ? punctuationAt(cursor - 1) : '\0';
                     const bool elementBoundary =
                         previousPunctuation == '[' || previousPunctuation == '(' ||
                         previousPunctuation == '{' || previousPunctuation == ',' ||
