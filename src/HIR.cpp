@@ -570,7 +570,9 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
         if (node.kind == NodeKind::Unary && node.value == "!" &&
             !hasNotOverload && node.children.size() == 1 &&
             node.arguments.empty() && node.body.empty() &&
-            node.alternative.empty() && node.parameterDefaults.empty()) {
+            node.alternative.empty() && node.parameterDefaults.empty() &&
+            node.expression == InvalidNode && node.condition == InvalidNode &&
+            node.pattern == InvalidNode) {
             const NodeId operand = node.left != InvalidNode ? node.left : node.right;
             if (operand == InvalidNode ||
                 (node.left != InvalidNode && node.right != InvalidNode) ||
@@ -591,7 +593,9 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
             node.children.size() != 2 ||
             node.children[0] != node.left || node.children[1] != node.right ||
             !node.arguments.empty() || !node.body.empty() ||
-            !node.alternative.empty() || !node.parameterDefaults.empty())
+            !node.alternative.empty() || !node.parameterDefaults.empty() ||
+            node.expression != InvalidNode || node.condition != InvalidNode ||
+            node.pattern != InvalidNode)
             return false;
         bool lhs = false, rhs = false;
         if (!self(self, node.left, depth + 1, lhs) ||
