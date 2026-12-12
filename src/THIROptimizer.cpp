@@ -760,6 +760,8 @@ std::vector<Diagnostic> Optimizer::applyToAST(ast::Program& program,
             expression.kind = ast::Expr::Kind::Integer;
         else if (typed.type.category == TypeCategory::Boolean)
             expression.kind = ast::Expr::Kind::Boolean;
+        else if (typed.type.category == TypeCategory::Floating)
+            expression.kind = ast::Expr::Kind::Float;
         else
             continue;
         expression.value = typed.constantValue;
