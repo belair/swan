@@ -88,6 +88,26 @@ int main() {
         plannedWrites += operation.kind == cmm::source::OperationKind::WriteBinding;
     assert(plannedWrites == 2);
 
+    // Returning an aggregate promotes its contained local values as well;
+    // promotion also flows through chains of local aliases.
+    const auto aggregateEscape = cmm::source::Pipeline::run(
+        "fn build():\n"
+        "    let payload = 7\n"
+        "    let items = [payload]\n"
+        "    let result = items\n"
+        "    return result\n");
+    assert(aggregateEscape.ok());
+    assert(aggregateEscape.lifetimes.size() == 3);
+    assert(aggregateEscape.lifetimes[0].name == "payload");
+    assert(aggregateEscape.lifetimes[1].name == "items");
+    assert(aggregateEscape.lifetimes[2].name == "result");
+    assert(aggregateEscape.lifetimes[1].aggregateMember);
+    assert(aggregateEscape.lifetimes[0].escapes);
+    assert(aggregateEscape.lifetimes[1].escapes);
+    assert(aggregateEscape.lifetimes[2].escapes);
+    assert(aggregateEscape.lifetimes[0].storageClass == cmm::source::StorageClass::Heap);
+    assert(aggregateEscape.lifetimes[1].storageClass == cmm::source::StorageClass::Heap);
+
     const std::string bracedScopeSource =
         "fn main() {\n"
         "    let scoped = 1\n"
