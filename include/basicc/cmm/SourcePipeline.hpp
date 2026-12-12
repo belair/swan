@@ -72,12 +72,27 @@ struct BindingLifetime {
     StorageClass storageClass{StorageClass::Stack};
 };
 
+// CMM's keyword-insertion phase emits compiler-owned annotations rather
+// than injecting source tokens. The normal lexer/parser must never see these.
+enum class InternalKeywordKind {
+    StackStorage,
+    HeapStorage,
+    AsyncFrameStorage
+};
+
+struct InternalKeyword {
+    InternalKeywordKind kind{InternalKeywordKind::StackStorage};
+    std::size_t bindingIndex{0};
+    std::size_t offset{0};
+};
+
 struct Result {
     std::string source;
     std::vector<Token> tokens;
     std::vector<Diagnostic> diagnostics;
     std::vector<PlannedOperation> operations;
     std::vector<BindingLifetime> lifetimes;
+    std::vector<InternalKeyword> internalKeywords;
     std::size_t plannedOperations{0};
     std::size_t insertedKeywords{0};
     bool ok() const noexcept { return diagnostics.empty(); }
@@ -86,8 +101,9 @@ struct Result {
 // The pre-lexer CMM scanner preserves source bytes and records structural spans.
 // Its source planner records lexical bindings, reads/writes, closure captures,
 // aggregate/alias dependencies, conservative escape facts, and stack/heap/
-// async-frame storage decisions. It does not yet rewrite source or lower
-// executable storage operations.
+// async-frame storage decisions. Keyword insertion emits typed internal
+// storage annotations (never source tokens); executable storage lowering is
+// performed later from verified MIR ownership facts.
 class Pipeline {
 public:
     static Result run(const std::string& source);
