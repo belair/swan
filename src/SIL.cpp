@@ -91,7 +91,7 @@ bool fitsIntegerType(const Type& type, long long value) {
         value >= minimum && value <= maximum;
 }
 bool fold(const Instruction&i,const Defs&d,std::string&out){
- if(i.mayTrap)return false;
+ if(i.mayTrap || i.symbol != ir::InvalidSymbol)return false;
  if(i.opcode==Opcode::Unary&&i.operands.size()==1){
   auto operand=d.find(i.operands[0]);
   if(operand==d.end()||operand->second->opcode!=Opcode::Constant||
@@ -115,6 +115,29 @@ bool fold(const Instruction&i,const Defs&d,std::string&out){
   return false;
  }
  if(i.opcode!=Opcode::Binary||i.operands.size()!=2)return false;
+ if(i.type.kind==TypeKind::Bool) {
+  const auto left=d.find(i.operands[0]), right=d.find(i.operands[1]);
+  if(left==d.end()||right==d.end()||
+     left->second->opcode!=Opcode::Constant||right->second->opcode!=Opcode::Constant||
+     left->second->type.kind!=TypeKind::Bool||right->second->type.kind!=TypeKind::Bool)
+   return false;
+  const auto truth=[](const std::string& literal,bool& value) {
+   if(literal=="true"||literal=="1"){value=true;return true;}
+   if(literal=="false"||literal=="0"){value=false;return true;}
+   return false;
+  };
+  bool lhs=false,rhs=false;
+  if(!truth(left->second->literal,lhs)||!truth(right->second->literal,rhs))return false;
+  bool value=false;
+  if(i.operation=="&&"||i.operation=="and")value=lhs&&rhs;
+  else if(i.operation=="||"||i.operation=="or")value=lhs||rhs;
+  else if(i.operation=="^^")value=lhs!=rhs;
+  else if(i.operation=="==")value=lhs==rhs;
+  else if(i.operation=="!=")value=lhs!=rhs;
+  else return false;
+  out=value?"true":"false";
+  return true;
+ }
  const bool comparison=i.operation=="=="||i.operation=="!="||i.operation=="<"||
      i.operation=="<="||i.operation==">"||i.operation==">=";
  if((comparison&&i.type.kind!=TypeKind::Bool)||(!comparison&&i.type.kind!=TypeKind::Int))return false;
