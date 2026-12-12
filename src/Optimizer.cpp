@@ -851,22 +851,22 @@ bool Optimizer::eliminateCommonSubexpressions(
     if (function.external || function.blocks.empty()) return false;
 
     bool changed = false;
+    std::unordered_map<ValueId, ValueId> replacements;
+    replacements.reserve(function.blocks.size() * 4);
+    const auto resolve = [&](ValueId value) {
+        std::size_t remaining = replacements.size() + 1;
+        while (value != InvalidValue && remaining-- != 0) {
+            const auto found = replacements.find(value);
+            if (found == replacements.end() || found->second == value) break;
+            value = found->second;
+        }
+        return value;
+    };
+
     for (BasicBlock& block : function.blocks) {
-        std::unordered_map<ValueId, ValueId> replacements;
+        // CSE remains block-local: no dominance or loop analysis is assumed.
         std::unordered_map<std::string, ValueId> expressions;
         expressions.reserve(block.instructions.size());
-        replacements.reserve(block.instructions.size());
-
-        const auto resolve = [&](ValueId value) {
-            std::size_t remaining = replacements.size() + 1;
-            while (value != InvalidValue && remaining-- != 0) {
-                const auto found = replacements.find(value);
-                if (found == replacements.end() || found->second == value) break;
-                value = found->second;
-            }
-            return value;
-        };
-
         std::vector<Instruction> retained;
         retained.reserve(block.instructions.size());
         for (Instruction instruction : block.instructions) {
@@ -927,11 +927,20 @@ bool Optimizer::eliminateCommonSubexpressions(
             expressions.emplace(std::move(key), instruction.result);
             retained.push_back(std::move(instruction));
         }
-
         if (retained.size() != block.instructions.size())
             block.instructions = std::move(retained);
-        block.terminator.condition = resolve(block.terminator.condition);
-        block.terminator.value = resolve(block.terminator.value);
+    }
+
+    // A redundant value can be used in a successor block. Rewrite every use
+    // after discovering all block-local equivalences, not just local uses.
+    if (changed) {
+        for (BasicBlock& block : function.blocks) {
+            for (Instruction& instruction : block.instructions)
+                for (ValueId& operand : instruction.operands)
+                    operand = resolve(operand);
+            block.terminator.condition = resolve(block.terminator.condition);
+            block.terminator.value = resolve(block.terminator.value);
+        }
     }
     return changed;
 }
