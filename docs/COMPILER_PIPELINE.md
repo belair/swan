@@ -100,7 +100,7 @@ production-complete.
 | `src/MacroExpansion.cpp` | Finished (S) | Token-tree macro expansion with diagnostics and limits; hygiene is not implemented. |
 | `src/Parser.cpp` | Finished (S) | Production parser used by `swanc`. |
 | `src/SourceManagerAndModuleResolver.cpp` | Finished (S) | Source identity and dependency resolution are implemented and tested. |
-| `src/HIR.cpp` | In progress | AST-to-HIR lowering, structural verification, and three tested passes (group-expression elimination, checked signed-64-bit integer folding including unary negation, and constant-boolean branch elimination) execute in the compiler; the 25-pass target manager is not complete. |
+| `src/HIR.cpp` | In progress | AST-to-HIR lowering, structural verification, and three tested passes (group-expression elimination, checked signed-64-bit integer folding for unary negation and +, -, *, /, and % (with overload, overflow, and divide-by-zero guards), and constant-boolean branch elimination) execute in the compiler; the 25-pass target manager is not complete. |
 | `src/SemanticAnalyzer.cpp` | Finished (S) | Production semantic analysis; see the limitations below. |
 | `src/THIR.cpp` | Finished (S) | Typed HIR representation and verification. |
 | `src/Monomorphization.cpp` | Finished (S) | Generic specialization currently consumes the legacy IR representation. |
