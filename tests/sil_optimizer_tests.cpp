@@ -582,6 +582,7 @@ static void redundantCastElimination() {
     Module conversion;
     Function conversionFunction = function;
     conversionFunction.name = "real_cast";
+    conversionFunction.returnType = {TypeKind::Float, "f64"};
     Instruction realCast = cast;
     realCast.type = {TypeKind::Float, "f64"};
     conversionFunction.blocks[0].instructions = {parameter, realCast};
