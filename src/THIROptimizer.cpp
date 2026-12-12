@@ -189,70 +189,44 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
         TypeCategory category{TypeCategory::Unknown};
         std::string value;
     };
-    std::unordered_map<semantic::SymbolId, ImmutableConstant> immutableConstants;
-    std::vector<hir::NodeId> parents(module.source.nodes.size() + 1, hir::InvalidNode);
-    std::vector<bool> patternNodes(module.source.nodes.size() + 1, false);
-    for (const hir::Node& node : module.source.nodes) {
-        for (hir::NodeId child : node.children)
-            if (child != hir::InvalidNode &&
-                static_cast<std::size_t>(child) < parents.size())
-                parents[child] = node.id;
-        for (hir::NodeId child : node.alternative)
-            if (child != hir::InvalidNode &&
-                static_cast<std::size_t>(child) < parents.size())
-                parents[child] = node.id;
-        if (node.pattern != hir::InvalidNode &&
-            static_cast<std::size_t>(node.pattern) < patternNodes.size()) {
-            std::vector<hir::NodeId> pending{node.pattern};
-            while (!pending.empty()) {
-                const hir::NodeId pattern = pending.back();
-                pending.pop_back();
-                if (pattern == hir::InvalidNode ||
-                    static_cast<std::size_t>(pattern) >= patternNodes.size() ||
-                    patternNodes[pattern]) continue;
-                patternNodes[pattern] = true;
-                const hir::Node* patternNode = module.source.get(pattern);
-                if (!patternNode) continue;
-                pending.insert(pending.end(), patternNode->children.begin(),
-                               patternNode->children.end());
-                pending.insert(pending.end(), patternNode->alternative.begin(),
-                               patternNode->alternative.end());
+    for (std::size_t iteration = 0; iteration < module.nodes.size(); ++iteration) {
+        std::unordered_map<semantic::SymbolId, ImmutableConstant> immutableConstants;
+        for (std::size_t i = 0; i < module.source.nodes.size(); ++i) {
+            const hir::Node& declaration = module.source.nodes[i];
+            const TypedNode& typedDeclaration = module.nodes[i];
+            if (declaration.kind != hir::NodeKind::Variable ||
+                !typedDeclaration.hasSymbol || typedDeclaration.isMutable ||
+                declaration.expression == hir::InvalidNode ||
+                static_cast<std::size_t>(declaration.expression) > module.nodes.size())
+                continue;
+            const TypedNode& initializer =
+                module.nodes[static_cast<std::size_t>(declaration.expression) - 1];
+            if (!initializer.hasConstantValue || !initializer.hasType) continue;
+            immutableConstants[typedDeclaration.symbol] = {
+                initializer.type.category, initializer.constantValue
+            };
+        }
+
+        bool changed = false;
+        for (std::size_t i = 0; i < module.source.nodes.size(); ++i) {
+            const hir::Node& node = module.source.nodes[i];
+            TypedNode& typed = module.nodes[i];
+            if (node.kind != hir::NodeKind::Identifier || !typed.hasSymbol ||
+                typed.hasConstantValue || patternNodes[node.id]) continue;
+            if (parents[node.id] != hir::InvalidNode) {
+                const hir::Node* parent = module.source.get(parents[node.id]);
+                if (parent && parent->kind == hir::NodeKind::Assignment &&
+                    parent->left == node.id) continue;
             }
+            const auto constant = immutableConstants.find(typed.symbol);
+            if (constant == immutableConstants.end() || !typed.hasType ||
+                typed.type.category != constant->second.category) continue;
+            typed.constantValue = constant->second.value;
+            typed.hasConstantValue = true;
+            ++result.statistics.immutableBindingsPropagated;
+            changed = true;
         }
-    }
-
-    for (std::size_t i = 0; i < module.source.nodes.size(); ++i) {
-        const hir::Node& declaration = module.source.nodes[i];
-        const TypedNode& typedDeclaration = module.nodes[i];
-        if (declaration.kind != hir::NodeKind::Variable ||
-            !typedDeclaration.hasSymbol || typedDeclaration.isMutable ||
-            declaration.expression == hir::InvalidNode ||
-            static_cast<std::size_t>(declaration.expression) > module.nodes.size())
-            continue;
-        const TypedNode& initializer =
-            module.nodes[static_cast<std::size_t>(declaration.expression) - 1];
-        if (!initializer.hasConstantValue || !initializer.hasType) continue;
-        immutableConstants[typedDeclaration.symbol] = {
-            initializer.type.category, initializer.constantValue
-        };
-    }
-
-    for (std::size_t i = 0; i < module.source.nodes.size(); ++i) {
-        const hir::Node& node = module.source.nodes[i];
-        TypedNode& typed = module.nodes[i];
-        if (node.kind != hir::NodeKind::Identifier || !typed.hasSymbol ||
-            patternNodes[node.id]) continue;
-        if (parents[node.id] != hir::InvalidNode) {
-            const hir::Node* parent = module.source.get(parents[node.id]);
-            if (parent && parent->kind == hir::NodeKind::Assignment &&
-                parent->left == node.id) continue;
-        }
-        const auto constant = immutableConstants.find(typed.symbol);
-        if (constant == immutableConstants.end() || !typed.hasType ||
-            typed.type.category != constant->second.category) continue;
-        typed.constantValue = constant->second.value;
-        typed.hasConstantValue = true;
-        ++result.statistics.immutableBindingsPropagated;
+        if (!changed) break;
     }
 
     // Pass 5: fold expressions that became constant through immutable reads.
