@@ -255,9 +255,13 @@ int main() {
         "    let after = across + 1\n"
         "}\n");
     assert(bracedAsyncLifetime.ok());
-    assert(bracedAsyncLifetime.lifetimes.size() == 1);
+    assert(bracedAsyncLifetime.lifetimes.size() == 2);
+    assert(bracedAsyncLifetime.lifetimes.front().name == "across");
     assert(bracedAsyncLifetime.lifetimes.front().storageClass ==
            cmm::source::StorageClass::AsyncFrame);
+    assert(bracedAsyncLifetime.lifetimes.back().name == "after");
+    assert(bracedAsyncLifetime.lifetimes.back().storageClass ==
+           cmm::source::StorageClass::Stack);
 
 
     const auto attributedBinding = cmm::source::Pipeline::run(
