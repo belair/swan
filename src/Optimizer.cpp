@@ -1,6 +1,9 @@
 #include "basicc/ir/Optimizer.hpp"
 
 #include <algorithm>
+#include <charconv>
+#include <cstdint>
+#include <limits>
 #include <deque>
 #include <unordered_map>
 #include <unordered_set>
@@ -48,6 +51,89 @@ void addUse(std::unordered_map<ValueId, std::size_t>& uses, ValueId value) {
 }
 
 } // namespace
+
+bool Optimizer::foldConstantExpressions(
+    Function& function,
+    OptimizationStatistics& statistics
+) {
+    if (function.external || function.blocks.empty()) return false;
+
+    std::unordered_map<ValueId, std::int64_t> integerConstants;
+    std::size_t instructionCount = 0;
+    for (const BasicBlock& block : function.blocks)
+        instructionCount += block.instructions.size();
+    integerConstants.reserve(instructionCount);
+
+    for (const BasicBlock& block : function.blocks) {
+        for (const Instruction& instruction : block.instructions) {
+            if (instruction.opcode != Opcode::Constant ||
+                instruction.result == InvalidValue ||
+                instruction.type.kind != TypeKind::Int) continue;
+            std::int64_t value = 0;
+            const char* begin = instruction.text.data();
+            const char* end = begin + instruction.text.size();
+            const auto parsed = std::from_chars(begin, end, value);
+            if (parsed.ec == std::errc{} && parsed.ptr == end)
+                integerConstants.emplace(instruction.result, value);
+        }
+    }
+
+    bool changed = false;
+    for (BasicBlock& block : function.blocks) {
+        for (Instruction& instruction : block.instructions) {
+            if (instruction.result == InvalidValue ||
+                instruction.type.kind != TypeKind::Int) continue;
+
+            std::int64_t folded = 0;
+            bool canFold = false;
+
+            if (instruction.opcode == Opcode::Unary &&
+                instruction.text == "-" && instruction.operands.size() == 1) {
+                const auto operand = integerConstants.find(instruction.operands[0]);
+                if (operand != integerConstants.end() &&
+                    operand->second != std::numeric_limits<std::int64_t>::min()) {
+                    folded = -operand->second;
+                    canFold = true;
+                }
+            } else if (instruction.opcode == Opcode::Binary &&
+                       instruction.operands.size() == 2) {
+                const auto left = integerConstants.find(instruction.operands[0]);
+                const auto right = integerConstants.find(instruction.operands[1]);
+                if (left == integerConstants.end() ||
+                    right == integerConstants.end()) continue;
+
+                const std::int64_t a = left->second;
+                const std::int64_t b = right->second;
+                if (instruction.text == "+") {
+                    canFold = !__builtin_add_overflow(a, b, &folded);
+                } else if (instruction.text == "-") {
+                    canFold = !__builtin_sub_overflow(a, b, &folded);
+                } else if (instruction.text == "*") {
+                    canFold = !__builtin_mul_overflow(a, b, &folded);
+                } else if (instruction.text == "/" &&
+                           b != 0 &&
+                           !(a == std::numeric_limits<std::int64_t>::min() && b == -1)) {
+                    folded = a / b;
+                    canFold = true;
+                } else if (instruction.text == "%" &&
+                           b != 0 &&
+                           !(a == std::numeric_limits<std::int64_t>::min() && b == -1)) {
+                    folded = a % b;
+                    canFold = true;
+                }
+            }
+
+            if (!canFold) continue;
+            instruction.opcode = Opcode::Constant;
+            instruction.operands.clear();
+            instruction.text = std::to_string(folded);
+            integerConstants[instruction.result] = folded;
+            ++statistics.constantExpressionsFolded;
+            changed = true;
+        }
+    }
+    return changed;
+}
 
 bool Optimizer::foldConstantBranches(
     Function& function,
@@ -491,6 +577,9 @@ OptimizationResult Optimizer::optimize(
         }
 
         ++result.statistics.functionsVisited;
+
+        ++result.statistics.passesExecuted;
+        foldConstantExpressions(function, result.statistics);
 
         ++result.statistics.passesExecuted;
         foldConstantBranches(function, result.statistics);
