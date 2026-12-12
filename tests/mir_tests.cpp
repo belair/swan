@@ -16,7 +16,7 @@ int main() {
         function.name = "stack_slot_coloring";
         cmm::FunctionFacts facts;
         facts.name = function.name;
-        for (mir::LocalId id = 1; id <= 6; ++id) {
+        for (mir::LocalId id = 1; id <= 7; ++id) {
             mir::LocalDecl local;
             local.id = id;
             local.name = "local" + std::to_string(id);
@@ -25,11 +25,11 @@ int main() {
             cmm::LocalFacts localFacts;
             localFacts.local = id;
             localFacts.size = 8;
-            localFacts.alignment = 8;
-            localFacts.storage = id <= 4 ? cmm::StorageKind::Stack
-                                         : cmm::StorageKind::AsyncFrame;
+            localFacts.alignment = id == 7 ? 16 : 8;
+            localFacts.storage = (id <= 4 || id == 7)
+                ? cmm::StorageKind::Stack : cmm::StorageKind::AsyncFrame;
             if (id == 1 || id == 3 || id == 5) localFacts.liveBlocks = {1};
-            if (id == 2 || id == 6) localFacts.liveBlocks = {2};
+            if (id == 2 || id == 6 || id == 7) localFacts.liveBlocks = {2};
             // local4 deliberately has unknown/empty liveness and cannot share.
             facts.locals.push_back(localFacts);
         }
@@ -44,7 +44,8 @@ int main() {
         assert(allocated.locals[3].offset == 16);
         assert(allocated.locals[4].offset == 0);
         assert(allocated.locals[5].offset == 0);
-        assert(allocated.stackSize == 24);
+        assert(allocated.locals[6].offset == 32);
+        assert(allocated.stackSize == 40);
         assert(allocated.asyncFrameSize == 8);
         assert(plan.diagnostics.empty());
     }
