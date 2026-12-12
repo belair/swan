@@ -687,7 +687,8 @@ pipeline::StageResult Generator::run(const thir::Module& typed,
         }
         const auto* typedFunction = declaration->second;
         if (typedFunction->hasType &&
-            function.genericSpecializationOf == ir::InvalidSymbol) {
+            function.genericSpecializationOf == ir::InvalidSymbol &&
+            !function.isGenericTemplate) {
             const Type typedReturn = lowerTypedType(typedFunction->type);
             if (!sameType(typedReturn, lowerType(function.returnType))) {
                 failed.state = pipeline::StageState::Failed;
