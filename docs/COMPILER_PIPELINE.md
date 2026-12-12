@@ -108,13 +108,17 @@ proceeds. Its keyword-insertion substage emits typed stack/heap/async-frame
 annotations for every binding without modifying source text. The later MIR
 analysis uses CFG liveness and propagates array and pointer parameter escapes
 through synchronous direct/function-reference calls to a fixed point; pointer
-borrows are rejected on return, escaping stores, and unknown calls. This is
-still conservative rather than a complete language-wide borrow checker:
-ownership transfer/move semantics, all aggregate/heap alias forms, precise
-branch-sensitive escape proofs, executable cleanup edge cases, and the 10 CMM
-optimization passes remain incomplete. LLVM, linker, and emitter are wired
-through the CLI, but their target 70-pass LLVM optimization budget is not
-implemented as a 70-pass compiler pass manager. The legacy C code-generation
+borrows are rejected on return, escaping stores, and unknown calls. Destruction
+planning places cleanup on single-predecessor successor blocks when a value is
+live out of a predecessor but dead on that successor, and ignores unreachable
+blocks. Join-block cleanup is deferred until lowering can split edges or prove
+value availability on every incoming path. This remains conservative rather
+than a complete language-wide borrow checker: ownership transfer/move semantics,
+all aggregate/heap alias forms, precise branch-sensitive escape proofs,
+executable cleanup edge cases, and the 10 CMM optimization passes remain
+incomplete. LLVM, linker, and emitter are wired through the CLI, but their
+target 70-pass LLVM optimization budget is not implemented as a 70-pass
+compiler pass manager. The legacy C code-generation
 library remains transitional.
 
 ## Implementation status
