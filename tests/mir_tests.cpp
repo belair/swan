@@ -691,6 +691,36 @@ int main() {
                    operation.local == 2;
         }));
 
+    // Call terminators also invalidate storage facts before entering
+    // their continuation block.
+    mir::Module callTerminatorInvalidationModule = callInvalidationModule;
+    auto& callTerminatorFunction =
+        callTerminatorInvalidationModule.functions.front();
+    callTerminatorFunction.name = "storage_call_terminator_invalidation";
+    mir::BasicBlock callContinuation;
+    callContinuation.id = 2;
+    mir::Statement continuationStore = afterCallStore;
+    continuationStore.sourceIndex = 0;
+    callContinuation.statements.push_back(continuationStore);
+    callContinuation.terminator.kind = mir::TerminatorKind::Return;
+    callTerminatorFunction.blocks.front().statements = {beforeCallStore};
+    callTerminatorFunction.blocks.front().terminator.kind = mir::TerminatorKind::Call;
+    callTerminatorFunction.blocks.front().terminator.target = 2;
+    callTerminatorFunction.blocks.push_back(callContinuation);
+    cmm::Plan callTerminatorInvalidationPlan;
+    cmm::FunctionFacts callTerminatorInvalidationFacts = callInvalidationFacts;
+    callTerminatorInvalidationFacts.name = callTerminatorFunction.name;
+    callTerminatorInvalidationPlan.analysis.functions.push_back(
+        callTerminatorInvalidationFacts);
+    cmm::InitializationPlanner::run(callTerminatorInvalidationModule,
+                                     callTerminatorInvalidationPlan);
+    assert(std::none_of(callTerminatorInvalidationPlan.operations.begin(),
+        callTerminatorInvalidationPlan.operations.end(),
+        [](const cmm::InternalOperation& operation) {
+            return operation.kind == cmm::InternalOperationKind::ReleaseReplacedValue &&
+                   operation.local == 2;
+        }));
+
     // A Store through a pointer whose provenance is not a known
     // allocation slot invalidates every prior storage-place fact.
     mir::Module unknownPointerStoreModule = callInvalidationModule;
@@ -718,8 +748,9 @@ int main() {
         }));
 
     for (const ir::Opcode invalidatingOpcode : {
-             ir::Opcode::TaskGet, ir::Opcode::IteratorBegin,
-             ir::Opcode::IteratorHasNext, ir::Opcode::IteratorNext}) {
+             ir::Opcode::IndirectCall, ir::Opcode::TaskGet,
+             ir::Opcode::IteratorBegin, ir::Opcode::IteratorHasNext,
+             ir::Opcode::IteratorNext}) {
         mir::Module invalidatingModule = callInvalidationModule;
         auto& invalidatingFunction = invalidatingModule.functions.front();
         invalidatingFunction.name = "storage_protocol_invalidation_" +
