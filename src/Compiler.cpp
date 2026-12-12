@@ -676,6 +676,7 @@ CompilationResult Compiler::compile(
 
 const char* compilationStageName(CompilationStage stage) noexcept {
     switch (stage) {
+    case CompilationStage::CMMPreprocessing: return "CMM pre-lexer preprocessing";
     case CompilationStage::Lexing: return "lexing";
     case CompilationStage::MacroExpansion: return "macro expansion";
     case CompilationStage::Parsing: return "parsing";
