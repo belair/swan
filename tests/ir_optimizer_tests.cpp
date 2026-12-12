@@ -328,6 +328,7 @@ int main() {
         optimizer.optimize(cseModule, OptimizationLevel::Basic);
     assert(cseResult.ok());
     assert(cseResult.statistics.commonExpressionsEliminated == 2);
+    assert(cseResult.statistics.instructionsRemoved == 2);
     assert(cseModule.functions.front().blocks[0].instructions.size() == 2);
     assert(cseModule.functions.front().blocks[1].terminator.value == 4);
 
