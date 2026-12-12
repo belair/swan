@@ -181,12 +181,9 @@ int main() {
     BasicBlock identityEntry;
     identityEntry.id = 1;
     identityEntry.name = "entry";
-    Instruction runtimeValue;
-    runtimeValue.opcode = Opcode::Load;
-    runtimeValue.result = 1;
-    runtimeValue.type = {TypeKind::Int, "i64"};
-    runtimeValue.text = "runtime_value";
-    identityEntry.instructions.push_back(runtimeValue);
+    identityFunction.parameters.push_back(
+        Parameter{1, InvalidSymbol, "runtime_value", {TypeKind::Int, "i64"}}
+    );
     identityEntry.instructions.push_back(makeConstant(2, "0"));
     Instruction addZero;
     addZero.opcode = Opcode::Binary;
@@ -206,8 +203,7 @@ int main() {
     assert(identityResult.statistics.integerIdentitiesSimplified == 1);
     const auto& identityInstructions =
         identityModule.functions.front().blocks.front().instructions;
-    assert(identityInstructions.size() == 1);
-    assert(identityInstructions.front().result == 1);
+    assert(identityInstructions.empty());
     assert(identityModule.functions.front().blocks.front().terminator.value == 1);
 
     Module overflowModule;
