@@ -843,7 +843,7 @@ Result Pipeline::run(const std::string& source) {
                     const auto punctuationAt = [&](std::size_t token) {
                         if (token >= result.tokens.size() ||
                             result.tokens[token].kind != TokenKind::Punctuation)
-                            return '\\0';
+                            return '\0';
                         return source[result.tokens[token].begin];
                     };
                     const bool standaloneElement =
