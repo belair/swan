@@ -644,4 +644,31 @@ let value = "ok"
     duplicatePasses.back().name = duplicatePasses.front().name;
     assert(!driver::OptimizationPassManager::plan(
         duplicatePasses, optimizerBudgets).ok());
+
+    std::vector<int> optimizationExecutionOrder;
+    const std::vector<driver::OptimizationPass> executablePasses{
+        {"captured-hir-a", driver::OptimizationStage::HIR, hirOrThir, [&]() {
+            optimizationExecutionOrder.push_back(1);
+            pipeline::StageResult result;
+            result.state = pipeline::StageState::Implemented;
+            return result;
+        }},
+        {"captured-hir-b", driver::OptimizationStage::HIR, hirOnly, [&]() {
+            optimizationExecutionOrder.push_back(2);
+            pipeline::StageResult result;
+            result.state = pipeline::StageState::Implemented;
+            return result;
+        }},
+        {"captured-thir-carry", driver::OptimizationStage::HIR, hirOrThir, [&]() {
+            optimizationExecutionOrder.push_back(3);
+            pipeline::StageResult result;
+            result.state = pipeline::StageState::Implemented;
+            return result;
+        }}
+    };
+    const auto executableSchedule = driver::OptimizationPassManager::plan(
+        executablePasses, optimizerBudgets);
+    assert(executableSchedule.ok());
+    assert(driver::OptimizationPassManager::run(executableSchedule).ready());
+    assert((optimizationExecutionOrder == std::vector<int>{1, 2, 3}));
 }
