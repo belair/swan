@@ -795,6 +795,9 @@ static void iteratorProtocolEffectsArePreserved() {
     hasNext.type = {argonc::ir::TypeKind::Bool, "bool"};
     hasNext.operands = {1};
     block.instructions.push_back(hasNext);
+    auto repeatedHasNext = hasNext;
+    repeatedHasNext.result = 3;
+    block.instructions.push_back(repeatedHasNext);
     block.terminator.kind = argonc::ir::Terminator::Kind::Return;
     function.blocks.push_back(block);
     source.functions.push_back(function);
@@ -804,16 +807,18 @@ static void iteratorProtocolEffectsArePreserved() {
     assert(generation.ready());
     assert(generated.functions.size() == 1);
     auto& instructions = generated.functions[0].blocks[0].instructions;
-    assert(instructions.size() == 2);
-    assert(instructions.back().opcode == Opcode::IteratorHasNext);
-    assert(instructions.back().sideEffect);
+    assert(instructions.size() == 3);
+    assert(instructions[1].opcode == Opcode::IteratorHasNext);
+    assert(instructions[1].sideEffect);
+    assert(instructions[2].opcode == Opcode::IteratorHasNext);
+    assert(instructions[2].sideEffect);
 
     const auto optimized = Optimizer::run(generated);
     assert(optimized.ok());
     std::size_t protocolCalls = 0;
     for (const auto& instruction : generated.functions[0].blocks[0].instructions)
         if (instruction.opcode == Opcode::IteratorHasNext) ++protocolCalls;
-    assert(protocolCalls == 1);
+    assert(protocolCalls == 2);
     assert(optimized.statistics.instructionsRemoved == 0);
     assert(optimized.statistics.commonExpressionsEliminated == 0);
 }
