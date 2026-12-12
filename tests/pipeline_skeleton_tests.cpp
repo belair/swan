@@ -108,6 +108,20 @@ int main() {
     assert(aggregateEscape.lifetimes[0].storageClass == cmm::source::StorageClass::Heap);
     assert(aggregateEscape.lifetimes[1].storageClass == cmm::source::StorageClass::Heap);
 
+    const auto multilineAggregateEscape = cmm::source::Pipeline::run(
+        "fn build():\n"
+        "    let payload = 11\n"
+        "    let items = [\n"
+        "        payload\n"
+        "    ]\n"
+        "    return items\n");
+    assert(multilineAggregateEscape.ok());
+    assert(multilineAggregateEscape.lifetimes.size() == 2);
+    assert(multilineAggregateEscape.lifetimes.front().escapes);
+    assert(multilineAggregateEscape.lifetimes.back().aggregateMember);
+    assert(multilineAggregateEscape.lifetimes.front().storageClass ==
+           cmm::source::StorageClass::Heap);
+
     const auto heapFieldStore = cmm::source::Pipeline::run(
         "fn save(self):\n"
         "    let payload = 9\n"
