@@ -575,6 +575,113 @@ int main() {
                    operation.statementIndex == 0;
         }));
 
+    // When a dead successor is a multi-predecessor join, cleanup must be
+    // split onto the exact incoming edge rather than inserted in the join.
+    ir::Module joinCleanupIR;
+    ir::Function joinCleanupFunction;
+    joinCleanupFunction.name = "join_edge_cleanup";
+    joinCleanupFunction.returnType = {ir::TypeKind::Void, "void"};
+    ir::BasicBlock joinEntry;
+    joinEntry.id = 1;
+    joinEntry.name = "entry";
+    ir::Instruction ownedString;
+    ownedString.opcode = ir::Opcode::Constant;
+    ownedString.result = 1;
+    ownedString.type = {ir::TypeKind::String, "String"};
+    ownedString.text = "owned";
+    joinEntry.instructions.push_back(ownedString);
+    ir::Instruction branchCondition;
+    branchCondition.opcode = ir::Opcode::Constant;
+    branchCondition.result = 2;
+    branchCondition.type = {ir::TypeKind::Bool, "Bool"};
+    branchCondition.text = "true";
+    joinEntry.instructions.push_back(branchCondition);
+    ir::Instruction nestedCondition;
+    nestedCondition.opcode = ir::Opcode::Constant;
+    nestedCondition.result = 3;
+    nestedCondition.type = {ir::TypeKind::Bool, "Bool"};
+    nestedCondition.text = "false";
+    joinEntry.instructions.push_back(nestedCondition);
+    joinEntry.terminator.kind = ir::Terminator::Kind::ConditionalBranch;
+    joinEntry.terminator.condition = 2;
+    joinEntry.terminator.first = 2;
+    joinEntry.terminator.second = 3;
+
+    ir::BasicBlock joinPredecessor;
+    joinPredecessor.id = 2;
+    joinPredecessor.name = "conditional_predecessor";
+    joinPredecessor.terminator.kind = ir::Terminator::Kind::ConditionalBranch;
+    joinPredecessor.terminator.condition = 3;
+    joinPredecessor.terminator.first = 4;
+    joinPredecessor.terminator.second = 5;
+
+    ir::BasicBlock otherJoinPredecessor;
+    otherJoinPredecessor.id = 3;
+    otherJoinPredecessor.name = "other_predecessor";
+    otherJoinPredecessor.terminator.kind = ir::Terminator::Kind::Branch;
+    otherJoinPredecessor.terminator.first = 4;
+
+    ir::BasicBlock joinBlock;
+    joinBlock.id = 4;
+    joinBlock.name = "join";
+    joinBlock.terminator.kind = ir::Terminator::Kind::Return;
+
+    ir::BasicBlock valueUse;
+    valueUse.id = 5;
+    valueUse.name = "value_use";
+    ir::Instruction consumeOwnedString;
+    consumeOwnedString.opcode = ir::Opcode::Unary;
+    consumeOwnedString.type = {ir::TypeKind::Void, "void"};
+    consumeOwnedString.operands = {1};
+    consumeOwnedString.text = "consume";
+    valueUse.instructions.push_back(consumeOwnedString);
+    valueUse.terminator.kind = ir::Terminator::Kind::Return;
+    joinCleanupFunction.blocks = {
+        joinEntry, joinPredecessor, otherJoinPredecessor, joinBlock, valueUse
+    };
+    joinCleanupIR.functions.push_back(joinCleanupFunction);
+    assert(ir::Verifier{}.verify(joinCleanupIR).empty());
+    const auto joinCleanupMIR = mir::Construction::run(joinCleanupIR);
+    assert(joinCleanupMIR.ok());
+    const auto joinCleanupPlan = cmm::Pipeline::run(joinCleanupMIR.module);
+    assert(joinCleanupPlan.ok());
+    const auto edgeCleanup = std::find_if(joinCleanupPlan.operations.begin(),
+        joinCleanupPlan.operations.end(), [](const cmm::InternalOperation& operation) {
+            return operation.function == "join_edge_cleanup" &&
+                   operation.block == 2 && operation.local == 1 &&
+                   operation.kind == cmm::InternalOperationKind::Release &&
+                   operation.edgeTarget == 4;
+        });
+    assert(edgeCleanup != joinCleanupPlan.operations.end());
+    ir::Module loweredJoinCleanupIR = joinCleanupIR;
+    const auto joinCleanupLowering =
+        cmm::Lowering::apply(joinCleanupMIR.module, joinCleanupPlan, loweredJoinCleanupIR);
+    assert(joinCleanupLowering.ok());
+    const auto loweredJoinFunction = std::find_if(loweredJoinCleanupIR.functions.begin(),
+        loweredJoinCleanupIR.functions.end(), [](const ir::Function& function) {
+            return function.name == "join_edge_cleanup";
+        });
+    assert(loweredJoinFunction != loweredJoinCleanupIR.functions.end());
+    const auto cleanupEdgeBlock = std::find_if(loweredJoinFunction->blocks.begin(),
+        loweredJoinFunction->blocks.end(), [](const ir::BasicBlock& block) {
+            return block.name == "cmm_cleanup_2_4";
+        });
+    assert(cleanupEdgeBlock != loweredJoinFunction->blocks.end());
+    assert(cleanupEdgeBlock->instructions.size() == 1);
+    assert(cleanupEdgeBlock->instructions.front().opcode == ir::Opcode::Call);
+    assert(cleanupEdgeBlock->instructions.front().text == "__swan_release");
+    assert(cleanupEdgeBlock->instructions.front().operands == std::vector<ir::ValueId>{1});
+    assert(cleanupEdgeBlock->terminator.kind == ir::Terminator::Kind::Branch);
+    assert(cleanupEdgeBlock->terminator.first == 4);
+    const auto loweredPredecessor = std::find_if(loweredJoinFunction->blocks.begin(),
+        loweredJoinFunction->blocks.end(), [](const ir::BasicBlock& block) {
+            return block.id == 2;
+        });
+    assert(loweredPredecessor != loweredJoinFunction->blocks.end());
+    assert(loweredPredecessor->terminator.first == cleanupEdgeBlock->id);
+    assert(loweredPredecessor->terminator.second == 5);
+    assert(ir::Verifier{}.verify(loweredJoinCleanupIR).empty());
+
     // Returning a borrowed array parameter is rejected rather than silently
     // transferring a caller-owned reference.
     mir::Module escapingArrayModule;
