@@ -662,10 +662,9 @@ void EscapeAnalysis::run(const mir::Module& module, AnalysisResult& result) {
         }
     }
 
-    // Propagate array-parameter escapes across known direct and function-reference calls.
-    // A synchronous callee with a proven nonescaping Array parameter borrows the
-    // argument. If that parameter is later found to escape, promote the caller
-    // argument and iterate until the call graph reaches a fixed point.
+    // Propagate array and pointer parameter escapes across known direct and
+    // function-reference calls. If a callee lets a borrowed parameter escape,
+    // promote the caller argument and iterate to a call-graph fixed point.
     bool callEscapeChanged = true;
     while (callEscapeChanged) {
         callEscapeChanged = false;
@@ -689,12 +688,15 @@ void EscapeAnalysis::run(const mir::Module& module, AnalysisResult& result) {
                 const std::size_t count = std::min(arguments.size(), callee->arguments.size());
                 for (std::size_t i = 0; i < count; ++i) {
                     const auto* parameter = callee->local(callee->arguments[i]);
-                    if (!parameter ||
-                        resolvedType(module, *parameter).kind != ir::TypeKind::Array) continue;
+                    if (!parameter) continue;
+                    const ir::TypeKind parameterKind =
+                        resolvedType(module, *parameter).kind;
+                    if (parameterKind != ir::TypeKind::Array &&
+                        parameterKind != ir::TypeKind::Pointer) continue;
                     const auto* parameterFacts =
                         findFacts(result.functions[calleeIndex], callee->arguments[i]);
-                    if (!parameterFacts || parameterFacts->escape == EscapeKind::None ||
-                        parameterFacts->escape == EscapeKind::Return) continue;
+                    if (!parameterFacts ||
+                        parameterFacts->escape == EscapeKind::None) continue;
                     const auto argument = arguments[i];
                     auto promoteCaller = [&](mir::LocalId local) {
                         auto* item = findFacts(callerFacts, local);
