@@ -374,8 +374,10 @@ static void integerSignednessIsVerified() {
 static void sideEffectsAndTraps() {
     Module dead; Function df; df.name = "dead"; BasicBlock db; db.id = 1;
     Instruction value; value.opcode = Opcode::Constant; value.result = 1; value.type = i64(); value.literal = "9";
-    Instruction store; store.opcode = Opcode::Store; store.operands = {1}; store.sideEffect = true;
-    db.instructions = {value, store}; db.terminator.kind = Terminator::Kind::Return;
+    Instruction slot; slot.opcode = Opcode::Parameter; slot.result = 2;
+    slot.type = {TypeKind::Pointer, "i64"};
+    Instruction store; store.opcode = Opcode::Store; store.operands = {2, 1}; store.sideEffect = true;
+    db.instructions = {value, slot, store}; db.terminator.kind = Terminator::Kind::Return;
     df.blocks = {db}; dead.functions = {df};
     assert(Optimizer::run(dead).ok());
     assert(dead.functions[0].blocks[0].instructions.size() == 2);
