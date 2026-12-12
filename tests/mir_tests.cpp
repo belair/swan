@@ -463,6 +463,51 @@ int main() {
                    operation.local == 5 && operation.sourceInstructionIndex == 3;
         }));
 
+    // CMM planners must ignore unreachable MIR blocks. Emitting ownership
+    // operations there can create cleanup calls for values that never exist.
+    mir::Module unreachableOwnershipModule;
+    mir::Function unreachableOwnershipFunction;
+    unreachableOwnershipFunction.name = "unreachable_ownership";
+    unreachableOwnershipFunction.returnType = {ir::TypeKind::Void, "void"};
+    unreachableOwnershipFunction.locals = {
+        {1, "reachable_value", {ir::TypeKind::String, "String"}, false, false, ir::InvalidSymbol},
+        {2, "dead_value", {ir::TypeKind::String, "String"}, false, false, ir::InvalidSymbol}
+    };
+    unreachableOwnershipFunction.nextLocal = 3;
+    mir::BasicBlock reachableOwnershipBlock;
+    reachableOwnershipBlock.id = 1;
+    reachableOwnershipBlock.name = "entry";
+    reachableOwnershipBlock.terminator.kind = mir::TerminatorKind::Return;
+    mir::BasicBlock unreachableOwnershipBlock;
+    unreachableOwnershipBlock.id = 2;
+    unreachableOwnershipBlock.name = "dead";
+    mir::Statement deadAssignment;
+    deadAssignment.kind = mir::StatementKind::Assign;
+    deadAssignment.destination = 2;
+    deadAssignment.sourceOpcode = ir::Opcode::Constant;
+    deadAssignment.type = {ir::TypeKind::String, "String"};
+    deadAssignment.sourceIndex = 4;
+    unreachableOwnershipBlock.statements.push_back(deadAssignment);
+    unreachableOwnershipBlock.terminator.kind = mir::TerminatorKind::Unreachable;
+    unreachableOwnershipFunction.blocks = {reachableOwnershipBlock, unreachableOwnershipBlock};
+    unreachableOwnershipModule.functions.push_back(unreachableOwnershipFunction);
+    cmm::Plan unreachableOwnershipPlan;
+    cmm::FunctionFacts unreachableOwnershipFacts;
+    unreachableOwnershipFacts.name = unreachableOwnershipFunction.name;
+    for (mir::LocalId local = 1; local <= 2; ++local) {
+        cmm::LocalFacts facts;
+        facts.local = local;
+        facts.ownership = cmm::OwnershipKind::Owned;
+        unreachableOwnershipFacts.locals.push_back(facts);
+    }
+    unreachableOwnershipPlan.analysis.functions.push_back(unreachableOwnershipFacts);
+    cmm::InitializationPlanner::run(unreachableOwnershipModule, unreachableOwnershipPlan);
+    cmm::DestructionPlanner::run(unreachableOwnershipModule, unreachableOwnershipPlan);
+    assert(std::none_of(unreachableOwnershipPlan.operations.begin(),
+        unreachableOwnershipPlan.operations.end(), [](const cmm::InternalOperation& operation) {
+            return operation.block == 2;
+        }));
+
     // Returning a borrowed array parameter is rejected rather than silently
     // transferring a caller-owned reference.
     mir::Module escapingArrayModule;
