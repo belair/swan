@@ -34,7 +34,7 @@ struct OptimizationPass {
     std::string name;
     OptimizationStage preferredStage{OptimizationStage::HIR};
     std::uint32_t compatibleStages{0};
-    Pass run{nullptr};
+    PassManager::Pass run{nullptr};
 };
 
 struct ScheduledOptimizationPass {
