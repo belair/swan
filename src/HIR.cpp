@@ -382,6 +382,19 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
             const auto parsed = std::from_chars(begin, end, value);
             return parsed.ec == std::errc{} && parsed.ptr == end;
         }
+        // Unary negation is folded only for a literal operand. In particular,
+        // negating INT64_MIN is rejected rather than invoking signed overflow.
+        if (node.kind == NodeKind::Unary && node.value == "-" &&
+            !hasMinusOverload && node.left != InvalidNode &&
+            node.children.size() == 1 && node.children.front() == node.left &&
+            node.right == InvalidNode && node.arguments.empty() &&
+            node.body.empty() && node.alternative.empty()) {
+            std::int64_t operand = 0;
+            if (!self(self, node.left, depth + 1, operand) ||
+                operand == std::numeric_limits<std::int64_t>::min()) return false;
+            value = -operand;
+            return true;
+        }
         if (node.kind != NodeKind::Binary ||
             (node.value != "+" && node.value != "-") ||
             (node.value == "+" && hasPlusOverload) ||
