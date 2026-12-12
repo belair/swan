@@ -125,6 +125,8 @@ private:
         if (const semantic::SymbolInfo* symbol = model_.declaredBy(*statement)) {
             typed.symbol = symbol->id;
             typed.hasSymbol = true;
+            typed.isMutable = symbol->isMutable;
+            typed.isConstant = symbol->isConstant;
             if (!symbol->declaredType.empty()) {
                 typed.type = makeType(symbol->declaredType);
                 typed.hasType = true;
