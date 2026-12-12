@@ -172,7 +172,8 @@ bool simplifyIntegerIdentities(Function& function,
  for (auto& block : function.blocks) {
   for (auto& instruction : block.instructions) {
    if (instruction.opcode != Opcode::Binary || instruction.operands.size() != 2 ||
-       instruction.symbol != ir::InvalidSymbol)
+       instruction.symbol != ir::InvalidSymbol || instruction.sideEffect ||
+       instruction.mayTrap)
     continue;
    const ValueId lhs = instruction.operands[0];
    const ValueId rhs = instruction.operands[1];
@@ -288,7 +289,7 @@ bool simplifyBooleanIdentities(Function& function,
   for (auto& instruction : block.instructions) {
    if (instruction.opcode != Opcode::Binary || instruction.type.kind != TypeKind::Bool ||
        instruction.operands.size() != 2 || instruction.symbol != ir::InvalidSymbol ||
-       instruction.mayTrap ||
+       instruction.sideEffect || instruction.mayTrap ||
        (instruction.operation != "&&" && instruction.operation != "||" &&
         instruction.operation != "==" && instruction.operation != "!=" &&
         instruction.operation != "^^"))
