@@ -269,7 +269,8 @@ void InitializationPlanner::run(const mir::Module& module, Plan& plan) {
                         nextOut.clear();
                     else if (projectedWrite) {
                         for (auto stored = nextOut.begin(); stored != nextOut.end();) {
-                            if (stored->first.compare(0, 8, "storage:") != 0)
+                            if (stored->first.compare(0, 8, "storage:") != 0 &&
+                                stored->first != key)
                                 stored = nextOut.erase(stored);
                             else
                                 ++stored;
@@ -318,7 +319,8 @@ void InitializationPlanner::run(const mir::Module& module, Plan& plan) {
                 } else if (projectedWrite) {
                     for (auto stored = previousStoredPlaces.begin();
                          stored != previousStoredPlaces.end();) {
-                        if (stored->first.compare(0, 8, "storage:") != 0)
+                        if (stored->first.compare(0, 8, "storage:") != 0 &&
+                            stored->first != storagePlace)
                             stored = previousStoredPlaces.erase(stored);
                         else
                             ++stored;
