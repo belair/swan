@@ -320,6 +320,58 @@ int main() {
                    operation.local == 3;
         }));
 
+    // Replacing an initialized owned storage slot retains the incoming value
+    // and releases the previous slot ownership. The first release at the
+    // replacement boundary is distinct from ending the source local's lifetime.
+    mir::Module storageReplacementModule;
+    mir::Function storageReplacementFunction;
+    storageReplacementFunction.name = "replace_owned_storage";
+    storageReplacementFunction.returnType = {ir::TypeKind::Void, "void"};
+    mir::LocalDecl storageSlot;
+    storageSlot.id = 1;
+    storageSlot.name = "slot";
+    storageSlot.type = {ir::TypeKind::String, "String"};
+    storageSlot.symbol = 781;
+    storageSlot.storageAddress = true;
+    storageReplacementFunction.locals.push_back(storageSlot);
+    mir::LocalDecl firstOwnedString;
+    firstOwnedString.id = 2;
+    firstOwnedString.name = "first";
+    firstOwnedString.type = {ir::TypeKind::String, "String"};
+    firstOwnedString.originOpcode = ir::Opcode::GetMember;
+    storageReplacementFunction.locals.push_back(firstOwnedString);
+    mir::LocalDecl secondOwnedString;
+    secondOwnedString.id = 3;
+    secondOwnedString.name = "second";
+    secondOwnedString.type = {ir::TypeKind::String, "String"};
+    secondOwnedString.originOpcode = ir::Opcode::GetMember;
+    storageReplacementFunction.locals.push_back(secondOwnedString);
+    storageReplacementFunction.nextLocal = 4;
+    mir::BasicBlock storageReplacementBlock;
+    storageReplacementBlock.id = 1;
+    storageReplacementBlock.name = "entry";
+    mir::Statement firstStorageWrite;
+    firstStorageWrite.kind = mir::StatementKind::Evaluate;
+    firstStorageWrite.sourceOpcode = ir::Opcode::Store;
+    firstStorageWrite.operands = {1, 2};
+    firstStorageWrite.sourceIndex = 0;
+    firstStorageWrite.sideEffect = true;
+    storageReplacementBlock.statements.push_back(firstStorageWrite);
+    mir::Statement secondStorageWrite = firstStorageWrite;
+    secondStorageWrite.operands = {1, 3};
+    secondStorageWrite.sourceIndex = 1;
+    storageReplacementBlock.statements.push_back(secondStorageWrite);
+    storageReplacementBlock.terminator.kind = mir::TerminatorKind::Return;
+    storageReplacementFunction.blocks.push_back(storageReplacementBlock);
+    storageReplacementModule.functions.push_back(storageReplacementFunction);
+    const auto storageReplacementPlan = cmm::Pipeline::run(storageReplacementModule);
+    assert(storageReplacementPlan.ok());
+    assert(std::any_of(storageReplacementPlan.operations.begin(),
+        storageReplacementPlan.operations.end(), [](const cmm::InternalOperation& operation) {
+            return operation.kind == cmm::InternalOperationKind::Release &&
+                   operation.local == 2 && operation.sourceInstructionIndex == 1;
+        }));
+
     // Returning a borrowed array parameter is rejected rather than silently
     // transferring a caller-owned reference.
     mir::Module escapingArrayModule;
