@@ -706,6 +706,79 @@ CompilationResult Compiler::compile(
     }
     result.mirModule = std::move(mirBuilt.module);
 
+    // CMM's typed ownership/storage analysis runs once the verified MIR exposes
+    // control-flow, local types, address-taking, and suspension points. The
+    // source-oriented CMM planner still runs before lexing; this materialization
+    // boundary turns those semantic facts into executable runtime operations.
+    result.cmmPlan = cmm::Pipeline::run(result.mirModule);
+    if (!result.cmmPlan.ok()) {
+        for (const cmm::Diagnostic& diagnostic : result.cmmPlan.diagnostics) {
+            result.diagnostics.push_back({
+                CompilationStage::CMMAnalysis, filename,
+                diagnostic.message + (diagnostic.function.empty()
+                    ? std::string{} : " in " + diagnostic.function), {}
+            });
+        }
+        result.mirModule = mir::Module{};
+        return result;
+    }
+    result.statistics.cmmOperationCount = result.cmmPlan.operations.size();
+    for (const auto& function : result.cmmPlan.analysis.functions) {
+        result.statistics.stackFrameBytes += function.stackSize;
+        result.statistics.asyncFrameBytes += function.asyncFrameSize;
+    }
+    const auto cmmErrors = cmm::Verifier::verify(result.mirModule, result.cmmPlan);
+    if (!cmmErrors.empty()) {
+        for (const cmm::Diagnostic& diagnostic : cmmErrors) {
+            result.diagnostics.push_back({
+                CompilationStage::CMMVerification, filename,
+                diagnostic.message + (diagnostic.function.empty()
+                    ? std::string{} : " in " + diagnostic.function), {}
+            });
+        }
+        result.mirModule = mir::Module{};
+        return result;
+    }
+
+    const cmm::LoweringResult cmmLowered =
+        cmm::Lowering::apply(result.mirModule, result.cmmPlan, result.module);
+    if (!cmmLowered.ok()) {
+        for (const cmm::Diagnostic& diagnostic : cmmLowered.diagnostics) {
+            result.diagnostics.push_back({
+                CompilationStage::CMMLowering, filename,
+                diagnostic.message + (diagnostic.function.empty()
+                    ? std::string{} : " in " + diagnostic.function), {}
+            });
+        }
+        result.mirModule = mir::Module{};
+        return result;
+    }
+    if (options_.verifyIR) {
+        const auto errors = ir::Verifier{}.verify(result.module);
+        for (const auto& error : errors)
+            result.diagnostics.push_back({
+                CompilationStage::IRVerification, filename, error.message, error.location
+            });
+        if (!result.diagnostics.empty()) {
+            result.mirModule = mir::Module{};
+            return result;
+        }
+    }
+
+    // Runtime calls and ownership operations change the executable IR. Rebuild
+    // MIR from the lowered module so downstream consumers never observe stale
+    // pre-lowering control-flow or local metadata.
+    mirBuilt = mir::Construction::run(result.module);
+    if (!mirBuilt.ok()) {
+        for (const mir::Diagnostic& diagnostic : mirBuilt.diagnostics)
+            result.diagnostics.push_back({
+                CompilationStage::MIRConstruction, filename, diagnostic.message, {}
+            });
+        result.mirModule = mir::Module{};
+        return result;
+    }
+    result.mirModule = std::move(mirBuilt.module);
+
     if (options_.verifyIR) {
         const std::vector<mir::Diagnostic> mirErrors = mir::Verifier::verify(result.mirModule);
         if (!mirErrors.empty()) {
@@ -741,9 +814,6 @@ CompilationResult Compiler::compile(
         result.statistics.mirBlockCount += function.blocks.size();
     }
 
-    // The pre-lexer CMM source pipeline owns CMM work. The previous
-    // MIR-dependent planner is intentionally disconnected until its analysis
-    // and lowering are migrated to source-level representations.
     return result;
 }
 
