@@ -1336,9 +1336,11 @@ let value = "ok"
     assert(constantDoubleNegationOptimization.statistics.passesExecuted == 17);
     assert(thir::Optimizer::applyToAST(
         constantDoubleNegationProgram, constantDoubleNegationTHIR.module).empty());
+    // The resolved operator overload is not rewritten even though its
+    // operand is constant; overload dispatch remains semantically observable.
     assert(constantDoubleNegationProgram.statements.front()->expression->kind ==
-           ast::Expr::Kind::Boolean);
-    assert(constantDoubleNegationProgram.statements.front()->expression->value == "true");
+           ast::Expr::Kind::Unary);
+    assert(constantDoubleNegationProgram.statements.front()->expression->value == "!");
 
 
     ast::Program booleanComparisonProgram;
