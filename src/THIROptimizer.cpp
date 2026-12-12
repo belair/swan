@@ -882,8 +882,8 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
         return result;
     }
 
-    // Pass 7: validate typed facts and all preserved HIR ownership edges.
-    ++result.statistics.passesExecuted;
+    // Final invariant verification is deliberately not counted as an
+    // optimization pass in the public statistics.
     result.diagnostics = verifyStructure(module);
     return result;
 }
