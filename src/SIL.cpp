@@ -295,6 +295,27 @@ bool simplifyBooleanIdentities(Function& function,
    const ValueId lhs = instruction.operands[0];
    const ValueId rhs = instruction.operands[1];
    const auto left = definitions.find(lhs);
+   if (lhs == rhs && left != definitions.end() &&
+       left->second->type.kind == TypeKind::Bool) {
+    if (instruction.operation == "==" || instruction.operation == "!=" ||
+        instruction.operation == "^^") {
+     instruction.opcode = Opcode::Constant;
+     instruction.literal = instruction.operation == "==" ? "true" : "false";
+     instruction.operation.clear();
+     instruction.operands.clear();
+     instruction.sideEffect = false;
+     instruction.mayTrap = false;
+     ++statistics.booleanIdentitiesSimplified;
+     changed = true;
+     continue;
+    }
+    if (instruction.operation == "&&" || instruction.operation == "||") {
+     replacements[instruction.result] = lhs;
+     ++statistics.booleanIdentitiesSimplified;
+     changed = true;
+     continue;
+    }
+   }
    const auto right = definitions.find(rhs);
    const bool hasLeft = left != definitions.end() &&
        left->second->opcode == Opcode::Constant &&
