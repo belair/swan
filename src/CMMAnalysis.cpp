@@ -656,6 +656,7 @@ void EscapeAnalysis::run(const mir::Module& module, AnalysisResult& result) {
         while (propagated) {
             propagated = false;
             for (const auto& block : function.blocks) {
+                if (!reachable.count(block.id)) continue;
                 for (const auto& statement : block.statements) {
                     if (statement.sourceOpcode == ir::Opcode::Store &&
                         statement.operands.size() >= 2) {
