@@ -788,7 +788,7 @@ let value = "ok"
     assert(typedConstants.ok());
     const auto typedOptimization = thir::Optimizer::run(typedConstants.module);
     assert(typedOptimization.ok());
-    assert(typedOptimization.statistics.passesExecuted == 16);
+    assert(typedOptimization.statistics.passesExecuted == 15);
     assert(typedOptimization.statistics.integerConstantsDiscovered == 2);
     assert(typedOptimization.statistics.binaryExpressionsFolded == 1);
     bool typedAnswerFolded = false;
@@ -980,7 +980,7 @@ let value = "ok"
     auto integerIdentityOptimization = thir::Optimizer::run(integerIdentityTHIR.module);
     assert(integerIdentityOptimization.ok());
     assert(integerIdentityOptimization.statistics.identityRewrites == 1);
-    assert(integerIdentityOptimization.statistics.passesExecuted == 16);
+    assert(integerIdentityOptimization.statistics.passesExecuted == 15);
     assert(thir::Optimizer::applyToAST(
         integerIdentityProgram, integerIdentityTHIR.module).empty());
     assert(integerIdentityProgram.statements[1]->expression->kind ==
@@ -1043,7 +1043,7 @@ let value = "ok"
     auto booleanNegationOptimization = thir::Optimizer::run(booleanNegationTHIR.module);
     assert(booleanNegationOptimization.ok());
     assert(booleanNegationOptimization.statistics.unaryExpressionsFolded == 1);
-    assert(booleanNegationOptimization.statistics.passesExecuted == 16);
+    assert(booleanNegationOptimization.statistics.passesExecuted == 15);
     assert(thir::Optimizer::applyToAST(
         booleanNegationProgram, booleanNegationTHIR.module).empty());
     assert(booleanNegationProgram.statements.front()->expression->kind ==
@@ -1084,7 +1084,7 @@ let value = "ok"
         doubleNegationTHIR.module);
     assert(doubleNegationOptimization.ok());
     assert(doubleNegationOptimization.statistics.identityRewrites == 1);
-    assert(doubleNegationOptimization.statistics.passesExecuted == 16);
+    assert(doubleNegationOptimization.statistics.passesExecuted == 15);
     assert(thir::Optimizer::applyToAST(
         doubleBooleanNegationProgram, doubleNegationTHIR.module).empty());
     assert(doubleBooleanNegationProgram.statements[1]->expression->kind ==
@@ -1123,7 +1123,7 @@ let value = "ok"
     auto shortCircuitOptimization = thir::Optimizer::run(shortCircuitTHIR.module);
     assert(shortCircuitOptimization.ok());
     assert(shortCircuitOptimization.statistics.binaryExpressionsFolded == 1);
-    assert(shortCircuitOptimization.statistics.passesExecuted == 16);
+    assert(shortCircuitOptimization.statistics.passesExecuted == 15);
     assert(thir::Optimizer::applyToAST(
         shortCircuitProgram, shortCircuitTHIR.module).empty());
     assert(shortCircuitProgram.statements[1]->expression->kind ==
@@ -1157,7 +1157,7 @@ let value = "ok"
     auto unaryPlusOptimization = thir::Optimizer::run(unaryPlusTHIR.module);
     assert(unaryPlusOptimization.ok());
     assert(unaryPlusOptimization.statistics.identityRewrites == 1);
-    assert(unaryPlusOptimization.statistics.passesExecuted == 16);
+    assert(unaryPlusOptimization.statistics.passesExecuted == 15);
     assert(thir::Optimizer::applyToAST(
         unaryPlusProgram, unaryPlusTHIR.module).empty());
     assert(unaryPlusProgram.statements[1]->expression->kind ==
@@ -1189,7 +1189,7 @@ let value = "ok"
     auto constantDoubleNegationOptimization = thir::Optimizer::run(
         constantDoubleNegationTHIR.module);
     assert(constantDoubleNegationOptimization.ok());
-    assert(constantDoubleNegationOptimization.statistics.passesExecuted == 16);
+    assert(constantDoubleNegationOptimization.statistics.passesExecuted == 15);
     assert(thir::Optimizer::applyToAST(
         constantDoubleNegationProgram, constantDoubleNegationTHIR.module).empty());
     assert(constantDoubleNegationProgram.statements.front()->expression->kind ==
@@ -1219,7 +1219,7 @@ let value = "ok"
     assert(floatingFoldOptimization.ok());
     assert(floatingFoldOptimization.statistics.floatingConstantsDiscovered == 2);
     assert(floatingFoldOptimization.statistics.floatingExpressionsFolded == 1);
-    assert(floatingFoldOptimization.statistics.passesExecuted == 16);
+    assert(floatingFoldOptimization.statistics.passesExecuted == 15);
     assert(thir::Optimizer::applyToAST(
         floatingFoldProgram, floatingFoldTHIR.module).empty());
     assert(floatingFoldProgram.statements.front()->expression->kind ==
@@ -1287,7 +1287,7 @@ let value = "ok"
         floatingIdentityTHIR.module);
     assert(floatingIdentityOptimization.ok());
     assert(floatingIdentityOptimization.statistics.identityRewrites == 1);
-    assert(floatingIdentityOptimization.statistics.passesExecuted == 16);
+    assert(floatingIdentityOptimization.statistics.passesExecuted == 15);
     assert(thir::Optimizer::applyToAST(
         floatingIdentityProgram, floatingIdentityTHIR.module).empty());
     assert(floatingIdentityProgram.statements[1]->expression->kind ==
@@ -1318,7 +1318,7 @@ let value = "ok"
     auto constantLoopOptimization = thir::Optimizer::run(constantLoopTHIR.module);
     assert(constantLoopOptimization.ok());
     assert(constantLoopOptimization.statistics.constantLoopsEliminated == 1);
-    assert(constantLoopOptimization.statistics.passesExecuted == 16);
+    assert(constantLoopOptimization.statistics.passesExecuted == 15);
     assert(thir::Optimizer::applyToAST(
         constantLoopProgram, constantLoopTHIR.module).empty());
     assert(constantLoopProgram.statements.front()->kind == ast::Stmt::Kind::Block);
