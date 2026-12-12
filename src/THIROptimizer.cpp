@@ -87,6 +87,24 @@ std::vector<Diagnostic> verifyStructure(const Module& module) {
             errors.push_back({"THIR constant fact has no resolved type", source.location});
         if (typed.hasConstantBranch && source.kind != hir::NodeKind::If)
             errors.push_back({"THIR branch fact is attached to a non-branch node", source.location});
+        if (typed.hasIdentityReplacement) {
+            if (source.kind != hir::NodeKind::Binary ||
+                (typed.identityReplacement != source.left &&
+                 typed.identityReplacement != source.right) ||
+                typed.identityReplacement == hir::InvalidNode ||
+                static_cast<std::size_t>(typed.identityReplacement) > module.nodes.size()) {
+                errors.push_back({"THIR identity rewrite does not reference a direct binary operand",
+                                  source.location});
+            } else {
+                const TypedNode& replacement = module.nodes[
+                    static_cast<std::size_t>(typed.identityReplacement) - 1];
+                if (!typed.hasType || !replacement.hasType ||
+                    typed.type.category != replacement.type.category) {
+                    errors.push_back({"THIR identity rewrite changes the expression type",
+                                      source.location});
+                }
+            }
+        }
     }
     return errors;
 }
