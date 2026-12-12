@@ -494,12 +494,104 @@ pipeline::StageResult Generator::run(const ir::Module& source, Module& output) {
 
 pipeline::StageResult Generator::run(const thir::Module& typed,
                                      const ir::Module& source, Module& output) {
-    if (typed.nodes.empty() && !source.functions.empty()) {
-        pipeline::StageResult failed;
+    pipeline::StageResult failed;
+    failed.stage = "SIL generation";
+
+    if (typed.root == hir::InvalidNode ||
+        typed.root != typed.source.root ||
+        typed.nodes.size() != typed.source.nodes.size()) {
         failed.state = pipeline::StageState::Failed;
-        failed.stage = "SIL generation";
-        failed.diagnostics.push_back("typed THIR is empty while the IR contains functions");
+        failed.diagnostics.push_back(
+            "typed THIR does not preserve the complete source HIR node sequence");
         return failed;
+    }
+
+    // SIL generation still lowers executable CFG and instructions from IR,
+    // because THIR currently carries typed node facts rather than executable
+    // basic blocks. However, the typed overload must validate that IR function
+    // signatures agree with the semantic function declarations in THIR; it
+    // must not silently ignore the typed input.
+    std::unordered_map<semantic::SymbolId, const thir::TypedNode*> typedFunctions;
+    for (std::size_t index = 0; index < typed.nodes.size(); ++index) {
+        const auto& sourceNode = typed.source.nodes[index];
+        const auto& typedNode = typed.nodes[index];
+        if (sourceNode.id != typedNode.id ||
+            sourceNode.id != static_cast<hir::NodeId>(index + 1)) {
+            failed.state = pipeline::StageState::Failed;
+            failed.diagnostics.push_back("THIR node identity does not match its HIR source");
+            return failed;
+        }
+        if (sourceNode.kind != hir::NodeKind::Function || !typedNode.hasSymbol)
+            continue;
+        if (!typedFunctions.emplace(typedNode.symbol, &typedNode).second) {
+            failed.state = pipeline::StageState::Failed;
+            failed.diagnostics.push_back(
+                "THIR contains duplicate typed declarations for one function symbol");
+            return failed;
+        }
+    }
+
+    for (const auto& function : source.functions) {
+        if (function.external) continue;
+        const semantic::SymbolId declarationSymbol =
+            function.genericSpecializationOf != ir::InvalidSymbol
+                ? function.genericSpecializationOf : function.symbol;
+        const auto declaration = typedFunctions.find(declarationSymbol);
+        if (declaration == typedFunctions.end()) {
+            failed.state = pipeline::StageState::Failed;
+            failed.diagnostics.push_back(
+                "IR function has no matching typed THIR declaration: " + function.name);
+            return failed;
+        }
+        const auto* typedFunction = declaration->second;
+        if (typedFunction->hasType) {
+            Type typedReturn;
+            switch (typedFunction->type.category) {
+            case thir::TypeCategory::Void: typedReturn.kind = TypeKind::Void; break;
+            case thir::TypeCategory::Boolean: typedReturn.kind = TypeKind::Bool; break;
+            case thir::TypeCategory::Integer: typedReturn.kind = TypeKind::Int; break;
+            case thir::TypeCategory::Floating: typedReturn.kind = TypeKind::Float; break;
+            case thir::TypeCategory::String: typedReturn.kind = TypeKind::String; break;
+            case thir::TypeCategory::Array: typedReturn.kind = TypeKind::Array; break;
+            case thir::TypeCategory::Tuple: typedReturn.kind = TypeKind::Aggregate; break;
+            case thir::TypeCategory::Function: typedReturn.kind = TypeKind::Function; break;
+            case thir::TypeCategory::Aggregate: typedReturn.kind = TypeKind::Aggregate; break;
+            case thir::TypeCategory::Enum: typedReturn.kind = TypeKind::Enum; break;
+            case thir::TypeCategory::Pointer: typedReturn.kind = TypeKind::Pointer; break;
+            case thir::TypeCategory::Task: typedReturn.kind = TypeKind::Task; break;
+            case thir::TypeCategory::Iterator: typedReturn.kind = TypeKind::Iterator; break;
+            case thir::TypeCategory::Null: typedReturn.kind = TypeKind::Null; break;
+            case thir::TypeCategory::Never: typedReturn.kind = TypeKind::Void; break;
+            case thir::TypeCategory::Unknown: typedReturn.kind = TypeKind::Unknown; break;
+            }
+            typedReturn.name = typedFunction->type.spelling;
+            if (!sameType(typedReturn, lowerType(function.returnType))) {
+                failed.state = pipeline::StageState::Failed;
+                failed.diagnostics.push_back(
+                    "typed THIR return type disagrees with IR function signature: " +
+                    function.name);
+                return failed;
+            }
+        }
+        if (function.genericSpecializationOf == ir::InvalidSymbol &&
+            !typedFunction->parameters.empty()) {
+            if (typedFunction->parameters.size() != function.parameters.size()) {
+                failed.state = pipeline::StageState::Failed;
+                failed.diagnostics.push_back(
+                    "typed THIR parameter count disagrees with IR function signature: " +
+                    function.name);
+                return failed;
+            }
+            for (std::size_t index = 0; index < function.parameters.size(); ++index) {
+                if (typedFunction->parameters[index] != function.parameters[index].symbol) {
+                    failed.state = pipeline::StageState::Failed;
+                    failed.diagnostics.push_back(
+                        "typed THIR parameter order disagrees with IR function signature: " +
+                        function.name);
+                    return failed;
+                }
+            }
+        }
     }
     return run(source, output);
 }
