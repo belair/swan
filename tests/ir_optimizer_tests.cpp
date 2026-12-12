@@ -1,5 +1,6 @@
 #include "argonc/ir/Optimizer.hpp"
 
+#include <algorithm>
 #include <cassert>
 #include <string>
 
@@ -140,6 +141,85 @@ int main() {
     assert(arithmeticInstructions[2].opcode == Opcode::Constant);
     assert(arithmeticInstructions[2].text == "0");
     assert(arithmeticInstructions[3].opcode == Opcode::Binary);
+
+    // Resolved operator calls carry a symbol. Neither identity
+    // simplification nor literal folding may replace their user-defined
+    // semantics with built-in arithmetic/comparison semantics.
+    Module overloadedOperatorModule;
+    Function overloadedOperatorFunction;
+    overloadedOperatorFunction.name = "overloaded_operator_fixture";
+    overloadedOperatorFunction.parameters.push_back(
+        Parameter{1, InvalidSymbol, "value", {TypeKind::Int, "i64"}}
+    );
+    BasicBlock overloadedOperatorEntry;
+    overloadedOperatorEntry.id = 1;
+    overloadedOperatorEntry.name = "entry";
+    overloadedOperatorEntry.instructions.push_back(makeConstant(2, "0"));
+    overloadedOperatorEntry.instructions.push_back(makeConstant(3, "6"));
+    overloadedOperatorEntry.instructions.push_back(makeConstant(4, "7"));
+    Instruction overloadedIdentity;
+    overloadedIdentity.opcode = Opcode::Binary;
+    overloadedIdentity.result = 5;
+    overloadedIdentity.type = {TypeKind::Int, "i64"};
+    overloadedIdentity.operands = {1, 2};
+    overloadedIdentity.text = "+";
+    overloadedIdentity.symbol = 77;
+    overloadedOperatorEntry.instructions.push_back(overloadedIdentity);
+    Instruction overloadedMultiply = overloadedIdentity;
+    overloadedMultiply.result = 6;
+    overloadedMultiply.operands = {3, 4};
+    overloadedMultiply.text = "*";
+    overloadedOperatorEntry.instructions.push_back(overloadedMultiply);
+    Instruction overloadedComparison = overloadedIdentity;
+    overloadedComparison.result = 7;
+    overloadedComparison.type = {TypeKind::Bool, "bool"};
+    overloadedComparison.operands = {3, 4};
+    overloadedComparison.text = "<";
+    overloadedOperatorEntry.instructions.push_back(overloadedComparison);
+    Instruction overloadedUnary;
+    overloadedUnary.opcode = Opcode::Unary;
+    overloadedUnary.result = 8;
+    overloadedUnary.type = {TypeKind::Int, "i64"};
+    overloadedUnary.operands = {3};
+    overloadedUnary.text = "-";
+    overloadedUnary.symbol = 77;
+    overloadedOperatorEntry.instructions.push_back(overloadedUnary);
+    Instruction observeOverloadedResults;
+    observeOverloadedResults.opcode = Opcode::Call;
+    observeOverloadedResults.operands = {5, 6, 7, 8};
+    observeOverloadedResults.sideEffect = true;
+    overloadedOperatorEntry.instructions.push_back(observeOverloadedResults);
+    overloadedOperatorEntry.terminator.kind = Terminator::Kind::Return;
+    overloadedOperatorFunction.blocks.push_back(overloadedOperatorEntry);
+    overloadedOperatorModule.functions.push_back(overloadedOperatorFunction);
+
+    const OptimizationResult overloadedOperatorResult =
+        optimizer.optimize(overloadedOperatorModule, OptimizationLevel::Basic);
+    assert(overloadedOperatorResult.ok());
+    assert(overloadedOperatorResult.statistics.integerIdentitiesSimplified == 0);
+    assert(overloadedOperatorResult.statistics.constantExpressionsFolded == 0);
+    const auto& overloadedInstructions =
+        overloadedOperatorModule.functions.front().blocks.front().instructions;
+    assert(std::any_of(overloadedInstructions.begin(), overloadedInstructions.end(),
+        [](const Instruction& instruction) {
+            return instruction.result == 5 && instruction.opcode == Opcode::Binary &&
+                   instruction.symbol == 77;
+        }));
+    assert(std::any_of(overloadedInstructions.begin(), overloadedInstructions.end(),
+        [](const Instruction& instruction) {
+            return instruction.result == 6 && instruction.opcode == Opcode::Binary &&
+                   instruction.symbol == 77;
+        }));
+    assert(std::any_of(overloadedInstructions.begin(), overloadedInstructions.end(),
+        [](const Instruction& instruction) {
+            return instruction.result == 7 && instruction.opcode == Opcode::Binary &&
+                   instruction.symbol == 77;
+        }));
+    assert(std::any_of(overloadedInstructions.begin(), overloadedInstructions.end(),
+        [](const Instruction& instruction) {
+            return instruction.result == 8 && instruction.opcode == Opcode::Unary &&
+                   instruction.symbol == 77;
+        }));
 
     // A constant integer comparison becomes a Bool constant, then an
     // unconditional branch; reachability removes the unselected successor.
