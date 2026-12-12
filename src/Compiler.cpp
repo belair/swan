@@ -424,6 +424,23 @@ CompilationResult Compiler::compile(
         return result;
     }
 
+    const hir::OptimizationResult hirOptimized =
+        hir::Optimizer::run(result.hirModule, options_.verifyIR);
+    result.statistics.hirOptimization = hirOptimized.statistics;
+    if (!hirOptimized.ok()) {
+        for (const hir::Diagnostic& diagnostic : hirOptimized.diagnostics) {
+            result.diagnostics.push_back({
+                CompilationStage::HIROptimization,
+                filename,
+                diagnostic.message,
+                diagnostic.location
+            });
+        }
+        result.hirModule = hir::Module{};
+        return result;
+    }
+    result.statistics.hirNodeCount = result.hirModule.nodes.size();
+
     semantic::SemanticAnalyzer analyzer;
     semantic::AnalysisResult analyzed = analyzer.analyze(combinedProgram);
     if (!analyzed.ok()) {
@@ -646,6 +663,7 @@ const char* compilationStageName(CompilationStage stage) noexcept {
     case CompilationStage::Parsing: return "parsing";
     case CompilationStage::HIRLowering: return "HIR lowering";
     case CompilationStage::HIRVerification: return "HIR verification";
+    case CompilationStage::HIROptimization: return "HIR optimization";
     case CompilationStage::SemanticAnalysis: return "semantic analysis";
     case CompilationStage::THIRLowering: return "THIR lowering";
     case CompilationStage::THIRVerification: return "THIR verification";
