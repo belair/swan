@@ -4,7 +4,6 @@
 #include <cassert>
 #include <string>
 #include <algorithm>
-#include <cstdio>
 
 int main() {
     using namespace basicc;
@@ -314,8 +313,6 @@ int main() {
     indexedStoreFunction.blocks.push_back(indexedStoreBlock);
     indexedStoreModule.functions.push_back(indexedStoreFunction);
     const auto indexedStorePlan = cmm::Pipeline::run(indexedStoreModule);
-    for (const auto& diagnostic : indexedStorePlan.diagnostics)
-        std::fprintf(stderr, "indexed-store CMM: %s\\n", diagnostic.message.c_str());
     assert(indexedStorePlan.ok());
     assert(std::any_of(indexedStorePlan.operations.begin(),
         indexedStorePlan.operations.end(), [](const cmm::InternalOperation& operation) {
