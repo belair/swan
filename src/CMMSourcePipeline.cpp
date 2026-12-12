@@ -398,6 +398,7 @@ Result Pipeline::run(const std::string& source) {
             // escape. This intentionally prefers a longer-lived storage
             // class until the language has typed closure-escape contracts.
             bool capturedByLambda = false;
+            bool shadowsWithLambdaParameter = false;
             for (std::size_t lambdaIndex = index; lambdaIndex > 0;) {
                 --lambdaIndex;
                 const Token& lambdaToken = result.tokens[lambdaIndex];
@@ -474,10 +475,29 @@ Result Pipeline::run(const std::string& source) {
                 const bool isParameter = std::find(
                     lambdaParameters.begin(), lambdaParameters.end(), spelling
                 ) != lambdaParameters.end();
-                if (!isParameter) {
-                    capturedByLambda = true;
+                if (isParameter) {
+                    shadowsWithLambdaParameter = true;
                     break;
                 }
+                capturedByLambda = true;
+                break;
+            }
+
+            if (shadowsWithLambdaParameter) {
+                if (lifetime.useCount != 0) --lifetime.useCount;
+                if (!result.operations.empty() &&
+                    result.operations.back().kind == OperationKind::UseBinding &&
+                    result.operations.back().bindingIndex == binding &&
+                    result.operations.back().offset == token.begin)
+                    result.operations.pop_back();
+                lifetime.lastUseOffset = lifetime.declarationOffset;
+                for (const PlannedOperation& operation : result.operations) {
+                    if (operation.kind == OperationKind::UseBinding &&
+                        operation.bindingIndex == binding)
+                        lifetime.lastUseOffset = std::max(
+                            lifetime.lastUseOffset, operation.offset);
+                }
+                continue;
             }
 
             if (capturedByLambda) {
