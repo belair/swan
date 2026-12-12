@@ -746,7 +746,8 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
             if (inner.kind != hir::NodeKind::Unary ||
                 (inner.value != "!" && inner.value != "not") ||
                 typedInner.hasSymbol || !typedInner.hasType ||
-                typedInner.type.category != TypeCategory::Boolean) continue;
+                typedInner.type.category != TypeCategory::Boolean ||
+                typedInner.hasConstantValue || typedOuter.hasConstantValue) continue;
             const hir::NodeId operand = inner.left != hir::InvalidNode
                 ? inner.left : inner.right;
             if (operand == hir::InvalidNode ||
