@@ -854,6 +854,44 @@ static void doubleBooleanNegationIsRemoved() {
     assert(module.functions[0].blocks[0].terminator.value == 1);
 }
 
+
+static void reflexiveBooleanIdentitiesAreSimplified() {
+    Module module;
+    Function function;
+    function.name = "reflexive_boolean_identities";
+    function.returnType = boolean();
+    BasicBlock block;
+    block.id = 1;
+    Instruction parameter;
+    parameter.opcode = Opcode::Parameter;
+    parameter.result = 1;
+    parameter.type = boolean();
+    Instruction equality;
+    equality.opcode = Opcode::Binary;
+    equality.result = 2;
+    equality.type = boolean();
+    equality.operation = "==";
+    equality.operands = {1, 1};
+    Instruction disjunction = equality;
+    disjunction.result = 3;
+    disjunction.operation = "||";
+    block.instructions = {parameter, equality, disjunction};
+    block.terminator.kind = Terminator::Kind::Return;
+    block.terminator.value = 2;
+    function.blocks = {block};
+    module.functions = {function};
+
+    const auto result = Optimizer::run(module);
+    assert(result.ok());
+    assert(result.statistics.booleanIdentitiesSimplified == 2);
+    const auto& instructions = module.functions[0].blocks[0].instructions;
+    assert(instructions.size() == 2);
+    assert(instructions[0].opcode == Opcode::Parameter);
+    assert(instructions[1].opcode == Opcode::Constant);
+    assert(instructions[1].literal == "true");
+    assert(module.functions[0].blocks[0].terminator.value == 2);
+}
+
 static void typedThirSignatureValidation() {
     argonc::thir::Module typed;
     typed.root = 1;
@@ -960,6 +998,7 @@ int main() {
     integerIdentitySimplification();
     booleanIdentitySimplification();
     doubleBooleanNegationIsRemoved();
+    reflexiveBooleanIdentitiesAreSimplified();
     redundantCastElimination();
     iteratorProtocolEffectsArePreserved();
     commonSubexpressionElimination();
