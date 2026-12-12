@@ -111,6 +111,22 @@ std::vector<Diagnostic> Verifier::verify(const mir::Module& module, const Plan& 
                    operation.block, operation.local);
             continue;
         }
+        if (operation.edgeTarget != mir::InvalidBlock) {
+            const bool validEdgeTarget =
+                (block->terminator.kind == mir::TerminatorKind::Goto ||
+                 block->terminator.kind == mir::TerminatorKind::Call)
+                    ? block->terminator.target == operation.edgeTarget
+                    : block->terminator.kind == mir::TerminatorKind::Switch &&
+                      (block->terminator.target == operation.edgeTarget ||
+                       block->terminator.otherwise == operation.edgeTarget ||
+                       std::any_of(block->terminator.targets.begin(),
+                           block->terminator.targets.end(), [&](const mir::SwitchTarget& target) {
+                               return target.target == operation.edgeTarget;
+                           }));
+            if (operation.kind != InternalOperationKind::Release || !validEdgeTarget)
+                report("internal operation references an invalid cleanup edge",
+                       operation.function, operation.block, operation.local);
+        }
         if (!function->local(operation.local)) {
             report("internal operation references an unknown local", operation.function,
                    operation.block, operation.local);
@@ -140,7 +156,8 @@ std::vector<Diagnostic> Verifier::verify(const mir::Module& module, const Plan& 
         }
         const std::string key = operation.function + ":" + std::to_string(operation.block) + ":" +
             std::to_string(operation.statementIndex) + ":" + std::to_string(operation.local) + ":" +
-            std::to_string(static_cast<int>(operation.kind));
+            std::to_string(static_cast<int>(operation.kind)) + ":" +
+            std::to_string(operation.edgeTarget);
         if (!operationKeys.insert(key).second)
             report("duplicate compiler-managed internal operation", operation.function,
                    operation.block, operation.local);
