@@ -454,6 +454,10 @@ static void typedThirSignatureValidation() {
     const auto parameterMismatch = Generator::run(typed, source, generated);
     assert(!parameterMismatch.ready());
     assert(!parameterMismatch.diagnostics.empty());
+
+    source.functions[0].isGenericTemplate = true;
+    const auto unresolvedGenericParameter = Generator::run(typed, source, generated);
+    assert(unresolvedGenericParameter.ready());
 }
 
 int main() {
