@@ -549,6 +549,20 @@ CompilationResult Compiler::compile(
         return result;
     }
 
+    const auto appliedTHIRFacts =
+        thir::Optimizer::applyToAST(combinedProgram, result.thirModule);
+    if (!appliedTHIRFacts.empty()) {
+        for (const thir::Diagnostic& diagnostic : appliedTHIRFacts) {
+            result.diagnostics.push_back({
+                CompilationStage::THIROptimization,
+                filename,
+                diagnostic.message,
+                diagnostic.location
+            });
+        }
+        return result;
+    }
+
     ir::IRGenerator generator;
     ir::GenerationResult generated = generator.generate(combinedProgram, analyzed);
     if (!generated.ok()) {
