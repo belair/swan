@@ -298,6 +298,29 @@ static void integerIdentitySimplification() {
     assert(instructions[0].opcode == Opcode::Constant);
     assert(instructions[0].result == 4 && instructions[0].literal == "0");
 
+    Module overloadedModule;
+    Function overloadedFunction;
+    overloadedFunction.name = "overloaded_integer_add";
+    overloadedFunction.returnType = {TypeKind::Int, "i64"};
+    BasicBlock overloadedBlock;
+    overloadedBlock.id = 1;
+    Instruction overloadedParameter = parameter;
+    Instruction overloadedZero = zero;
+    Instruction overloadedAdd = add;
+    overloadedAdd.symbol = 88;
+    overloadedBlock.instructions = {
+        overloadedParameter, overloadedZero, overloadedAdd
+    };
+    overloadedBlock.terminator.kind = Terminator::Kind::Return;
+    overloadedBlock.terminator.value = 3;
+    overloadedFunction.blocks = {overloadedBlock};
+    overloadedModule.functions = {overloadedFunction};
+    const auto overloadedResult = Optimizer::run(overloadedModule);
+    assert(overloadedResult.ok());
+    assert(overloadedResult.statistics.integerIdentitiesSimplified == 0);
+    assert(overloadedModule.functions[0].blocks[0].instructions.back().opcode ==
+           Opcode::Binary);
+
     Module comparisonModule;
     Function comparisonFunction;
     comparisonFunction.name = "integer_self_comparison";
