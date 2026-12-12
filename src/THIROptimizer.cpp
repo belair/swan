@@ -763,6 +763,62 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
         return completedPass("THIR double boolean negation elimination");
     };
 
+    auto pass14 = [&]() -> pipeline::StageResult {
+        // Pass 14: fold only short-circuit expressions whose left operand
+        // determines the result. The right operand is not evaluated by the
+        // source language, so removing it preserves side effects and traps.
+        ++result.statistics.passesExecuted;
+        for (std::size_t i = 0; i < module.source.nodes.size(); ++i) {
+            const hir::Node& node = module.source.nodes[i];
+            TypedNode& typed = module.nodes[i];
+            if (node.kind != hir::NodeKind::Binary || typed.hasSymbol ||
+                typed.hasConstantValue || !typed.hasType ||
+                typed.type.category != TypeCategory::Boolean ||
+                (node.value != "&&" && node.value != "||") ||
+                node.left == hir::InvalidNode ||
+                static_cast<std::size_t>(node.left) > module.nodes.size()) continue;
+            const TypedNode& lhs = module.nodes[
+                static_cast<std::size_t>(node.left) - 1];
+            if (!lhs.hasConstantValue || !lhs.hasType ||
+                lhs.type.category != TypeCategory::Boolean) continue;
+            const bool leftValue = lhs.constantValue == "true";
+            if ((node.value == "&&" && !leftValue) ||
+                (node.value == "||" && leftValue)) {
+                typed.constantValue = leftValue ? "true" : "false";
+                typed.hasConstantValue = true;
+                ++result.statistics.binaryExpressionsFolded;
+            }
+        }
+        return completedPass("THIR short-circuit constant folding");
+    };
+
+    auto pass15 = [&]() -> pipeline::StageResult {
+        // Pass 15: remove built-in unary plus for numeric values. Unary plus
+        // preserves integer values and every floating-point bit pattern.
+        ++result.statistics.passesExecuted;
+        for (std::size_t i = 0; i < module.source.nodes.size(); ++i) {
+            const hir::Node& node = module.source.nodes[i];
+            TypedNode& typed = module.nodes[i];
+            if (node.kind != hir::NodeKind::Unary || node.value != "+" ||
+                typed.hasSymbol || !typed.hasType ||
+                (typed.type.category != TypeCategory::Integer &&
+                 typed.type.category != TypeCategory::Floating)) continue;
+            const hir::NodeId operandId = node.left != hir::InvalidNode
+                ? node.left : node.right;
+            if (operandId == hir::InvalidNode ||
+                static_cast<std::size_t>(operandId) > module.nodes.size()) continue;
+            const TypedNode& operand = module.nodes[
+                static_cast<std::size_t>(operandId) - 1];
+            if (!operand.hasType ||
+                operand.type.category != typed.type.category ||
+                operand.type.spelling != typed.type.spelling) continue;
+            typed.hasIdentityReplacement = true;
+            typed.identityReplacement = operandId;
+            ++result.statistics.identityRewrites;
+        }
+        return completedPass("THIR unary plus elimination");
+    };
+
     std::vector<driver::OptimizationPass> registeredPasses;
     const auto thirStageBit = driver::optimizationStageBit(
         driver::OptimizationStage::THIR);
@@ -792,6 +848,10 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
         driver::OptimizationStage::THIR, thirStageBit, pass12});
     registeredPasses.push_back({"thir-double-boolean-negation",
         driver::OptimizationStage::THIR, thirStageBit, pass13});
+    registeredPasses.push_back({"thir-short-circuit-constant-folding",
+        driver::OptimizationStage::THIR, thirStageBit, pass14});
+    registeredPasses.push_back({"thir-unary-plus-elimination",
+        driver::OptimizationStage::THIR, thirStageBit, pass15});
 
     constexpr driver::OptimizationBudgets budgets{{10, 20, 25, 30, 55, 40, 70}};
     static_assert(budgets[0] + budgets[1] + budgets[2] + budgets[3] +
