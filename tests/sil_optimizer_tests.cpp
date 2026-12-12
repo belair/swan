@@ -447,6 +447,69 @@ static void integerIdentitySimplification() {
            Opcode::Binary);
 }
 
+
+static void booleanIdentitySimplification() {
+    Module module;
+    Function function;
+    function.name = "boolean_identities";
+    function.returnType = {TypeKind::Bool, "Bool"};
+    BasicBlock block;
+    block.id = 1;
+    Instruction parameter;
+    parameter.opcode = Opcode::Parameter;
+    parameter.result = 1;
+    parameter.type = {TypeKind::Bool, "Bool"};
+    Instruction truth;
+    truth.opcode = Opcode::Constant;
+    truth.result = 2;
+    truth.type = {TypeKind::Bool, "Bool"};
+    truth.literal = "true";
+    Instruction conjunction;
+    conjunction.opcode = Opcode::Binary;
+    conjunction.result = 3;
+    conjunction.type = {TypeKind::Bool, "Bool"};
+    conjunction.operation = "&&";
+    conjunction.operands = {1, 2};
+    Instruction falsity = truth;
+    falsity.result = 4;
+    falsity.literal = "false";
+    Instruction disjunction = conjunction;
+    disjunction.result = 5;
+    disjunction.operation = "||";
+    disjunction.operands = {1, 4};
+    block.instructions = {parameter, truth, conjunction, falsity, disjunction};
+    block.terminator.kind = Terminator::Kind::Return;
+    block.terminator.value = 5;
+    function.blocks = {block};
+    module.functions = {function};
+
+    const auto result = Optimizer::run(module);
+    assert(result.ok());
+    assert(result.statistics.booleanIdentitiesSimplified == 2);
+    const auto& instructions = module.functions[0].blocks[0].instructions;
+    assert(instructions.size() == 1);
+    assert(instructions[0].opcode == Opcode::Parameter);
+    assert(module.functions[0].blocks[0].terminator.value == 1);
+
+    Module overloaded;
+    Function overloadedFunction = function;
+    overloadedFunction.name = "overloaded_boolean";
+    BasicBlock overloadedBlock = block;
+    conjunction.symbol = 91;
+    overloadedBlock.instructions = {parameter, truth, conjunction};
+    overloadedBlock.terminator.kind = Terminator::Kind::Return;
+    overloadedBlock.terminator.value = 3;
+    overloadedFunction.blocks = {overloadedBlock};
+    overloaded.functions = {overloadedFunction};
+    const auto preserved = Optimizer::run(overloaded);
+    assert(preserved.ok());
+    assert(preserved.statistics.booleanIdentitiesSimplified == 0);
+    bool binaryRemains = false;
+    for (const auto& instruction : overloaded.functions[0].blocks[0].instructions)
+        binaryRemains = binaryRemains || instruction.opcode == Opcode::Binary;
+    assert(binaryRemains);
+}
+
 static void typedThirSignatureValidation() {
     argonc::thir::Module typed;
     typed.root = 1;
@@ -547,5 +610,6 @@ int main() {
     irToSilGeneration();
     typedThirSignatureValidation();
     integerIdentitySimplification();
+    booleanIdentitySimplification();
     commonSubexpressionElimination();
 }
