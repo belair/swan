@@ -74,6 +74,17 @@ int main() {
     assert(groupedReturn.lifetimes.size() == 1);
     assert(groupedReturn.lifetimes.front().escapes);
 
+
+    const auto multilineReturn = cmm::source::Pipeline::run(
+        "fn main():\n"
+        "    let item = 1\n"
+        "    return (\n"
+        "        item + 1\n"
+        "    )\n");
+    assert(multilineReturn.ok());
+    assert(multilineReturn.lifetimes.size() == 1);
+    assert(multilineReturn.lifetimes.front().escapes);
+
     const auto passedToCall = cmm::source::Pipeline::run(
         "func main():\n"
         "    let item = 1\n"
