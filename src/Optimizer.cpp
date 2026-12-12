@@ -52,6 +52,127 @@ void addUse(std::unordered_map<ValueId, std::size_t>& uses, ValueId value) {
 
 } // namespace
 
+bool Optimizer::simplifyIntegerIdentities(
+    Function& function,
+    OptimizationStatistics& statistics
+) {
+    if (function.external || function.blocks.empty()) return false;
+
+    std::unordered_map<ValueId, std::int64_t> constants;
+    std::size_t instructionCount = 0;
+    for (const BasicBlock& block : function.blocks)
+        instructionCount += block.instructions.size();
+    constants.reserve(instructionCount);
+    for (const BasicBlock& block : function.blocks) {
+        for (const Instruction& instruction : block.instructions) {
+            if (instruction.opcode != Opcode::Constant ||
+                instruction.result == InvalidValue ||
+                instruction.type.kind != TypeKind::Int) continue;
+            std::int64_t value = 0;
+            const auto parsed = std::from_chars(
+                instruction.text.data(),
+                instruction.text.data() + instruction.text.size(),
+                value
+            );
+            if (parsed.ec == std::errc{} &&
+                parsed.ptr == instruction.text.data() + instruction.text.size())
+                constants.emplace(instruction.result, value);
+        }
+    }
+
+    std::unordered_map<ValueId, ValueId> replacements;
+    replacements.reserve(instructionCount / 4 + 1);
+    bool changed = false;
+
+    for (BasicBlock& block : function.blocks) {
+        for (Instruction& instruction : block.instructions) {
+            if (instruction.opcode != Opcode::Binary ||
+                instruction.type.kind != TypeKind::Int ||
+                instruction.result == InvalidValue ||
+                instruction.operands.size() != 2) continue;
+
+            const ValueId lhs = instruction.operands[0];
+            const ValueId rhs = instruction.operands[1];
+            const auto left = constants.find(lhs);
+            const auto right = constants.find(rhs);
+            const bool leftZero = left != constants.end() && left->second == 0;
+            const bool rightZero = right != constants.end() && right->second == 0;
+            const bool leftOne = left != constants.end() && left->second == 1;
+            const bool rightOne = right != constants.end() && right->second == 1;
+
+            ValueId replacement = InvalidValue;
+            bool replaceWithZero = false;
+            if (instruction.text == "+") {
+                if (leftZero) replacement = rhs;
+                else if (rightZero) replacement = lhs;
+            } else if (instruction.text == "-") {
+                if (rightZero) replacement = lhs;
+                else if (lhs == rhs) replaceWithZero = true;
+            } else if (instruction.text == "*") {
+                if (leftZero || rightZero) replaceWithZero = true;
+                else if (leftOne) replacement = rhs;
+                else if (rightOne) replacement = lhs;
+            } else if (instruction.text == "/" && rightOne) {
+                replacement = lhs;
+            } else if (instruction.text == "%" && rightOne) {
+                replaceWithZero = true;
+            } else if ((instruction.text == "/" || instruction.text == "%") &&
+                       leftZero && right != constants.end() && right->second != 0) {
+                replaceWithZero = true;
+            }
+
+            if (replacement != InvalidValue) {
+                replacements.emplace(instruction.result, replacement);
+                ++statistics.integerIdentitiesSimplified;
+                changed = true;
+            } else if (replaceWithZero) {
+                instruction.opcode = Opcode::Constant;
+                instruction.operands.clear();
+                instruction.text = "0";
+                constants[instruction.result] = 0;
+                ++statistics.integerIdentitiesSimplified;
+                changed = true;
+            }
+        }
+    }
+
+    if (!replacements.empty()) {
+        const auto resolve = [&replacements](ValueId value) {
+            auto found = replacements.find(value);
+            while (found != replacements.end()) {
+                value = found->second;
+                found = replacements.find(value);
+            }
+            return value;
+        };
+
+        for (BasicBlock& block : function.blocks) {
+            for (Instruction& instruction : block.instructions) {
+                for (ValueId& operand : instruction.operands)
+                    operand = resolve(operand);
+            }
+            block.terminator.condition = resolve(block.terminator.condition);
+            block.terminator.value = resolve(block.terminator.value);
+        }
+
+        for (BasicBlock& block : function.blocks) {
+            const std::size_t originalSize = block.instructions.size();
+            block.instructions.erase(
+                std::remove_if(
+                    block.instructions.begin(), block.instructions.end(),
+                    [&replacements](const Instruction& instruction) {
+                        return instruction.result != InvalidValue &&
+                               replacements.find(instruction.result) != replacements.end();
+                    }
+                ),
+                block.instructions.end()
+            );
+            statistics.instructionsRemoved += originalSize - block.instructions.size();
+        }
+    }
+    return changed;
+}
+
 bool Optimizer::foldConstantExpressions(
     Function& function,
     OptimizationStatistics& statistics
@@ -608,6 +729,9 @@ OptimizationResult Optimizer::optimize(
 
         ++result.statistics.passesExecuted;
         foldConstantExpressions(function, result.statistics);
+
+        ++result.statistics.passesExecuted;
+        simplifyIntegerIdentities(function, result.statistics);
 
         ++result.statistics.passesExecuted;
         foldConstantBranches(function, result.statistics);
