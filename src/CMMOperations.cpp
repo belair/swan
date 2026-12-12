@@ -312,8 +312,15 @@ void StorageReleasePlanner::run(const mir::Module& module, Plan& plan) {
     std::sort(plan.operations.begin(), plan.operations.end(),
         [&](const InternalOperation& left, const InternalOperation& right) {
             if (left.function != right.function) return left.function < right.function;
-            const auto leftBlock = order[left.function][left.block];
-            const auto rightBlock = order[right.function][right.block];
+            const auto blockOrder = [&](const InternalOperation& operation) {
+                const auto functionOrder = order.find(operation.function);
+                if (functionOrder == order.end()) return std::numeric_limits<std::size_t>::max();
+                const auto block = functionOrder->second.find(operation.block);
+                return block == functionOrder->second.end()
+                    ? std::numeric_limits<std::size_t>::max() : block->second;
+            };
+            const auto leftBlock = blockOrder(left);
+            const auto rightBlock = blockOrder(right);
             if (leftBlock != rightBlock) return leftBlock < rightBlock;
             if (left.statementIndex != right.statementIndex)
                 return left.statementIndex < right.statementIndex;
