@@ -238,6 +238,16 @@ int main() {
     assert(invalidLexical.diagnostics.front().location.line == 1);
     assert(invalidLexical.diagnostics.front().location.column == 13);
 
+    const std::string multilineLexicalError =
+        "let first = 1\r\nlet broken = \"unterminated\n";
+    const auto invalidMultiline =
+        compiler.compile(multilineLexicalError, "invalid-multiline.swan");
+    assert(!invalidMultiline.ok());
+    assert(invalidMultiline.diagnostics.front().stage ==
+           basicc::CompilationStage::CMMPreprocessing);
+    assert(invalidMultiline.diagnostics.front().location.line == 2);
+    assert(invalidMultiline.diagnostics.front().location.column == 14);
+
     const std::string semanticError =
         "let value MissingType = 1\n";
 
