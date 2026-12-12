@@ -1,4 +1,4 @@
-#include "swan/runtime.h"
+#include "argon/runtime.h"
 
 #include <array>
 #include <atomic>
@@ -19,7 +19,7 @@ struct alignas(std::max_align_t) ObjectHeader {
     void (*destroy)(void*){nullptr};
 };
 
-// A small C++-runtime-independent lock. The generated Swan executable links
+// A small C++-runtime-independent lock. The generated Argon executable links
 // this runtime as a static archive; using pthread-backed shared_mutex here
 // exposed an initialization-order failure in that link path. atomic_flag has
 // a valid constant initializer and remains safe for concurrent registry access.
@@ -53,7 +53,7 @@ constexpr std::size_t AllocationShardCount = 64;
 std::array<AllocationShard, AllocationShardCount>& allocationShards() {
     // Initialize synchronization primitives on first runtime use. This avoids
     // depending on cross-translation-unit/global constructor ordering in
-    // executables emitted and linked by the Swan compiler.
+    // executables emitted and linked by the Argon compiler.
     static std::array<AllocationShard, AllocationShardCount> shards{};
     return shards;
 }
@@ -80,7 +80,7 @@ void updatePeak(std::atomic<std::uint64_t>& peak, std::uint64_t value) {
 
 } // namespace
 
-extern "C" void* __swan_allocate(std::uint64_t requestedSize, void (*destroy)(void*)) {
+extern "C" void* __argon_allocate(std::uint64_t requestedSize, void (*destroy)(void*)) {
     if (requestedSize > std::numeric_limits<std::size_t>::max() ||
         requestedSize > std::numeric_limits<std::size_t>::max() - sizeof(ObjectHeader)) {
         allocationFailures.fetch_add(1, std::memory_order_relaxed);
@@ -123,7 +123,7 @@ extern "C" void* __swan_allocate(std::uint64_t requestedSize, void (*destroy)(vo
     return payload;
 }
 
-extern "C" void __swan_retain(void* object) {
+extern "C" void __argon_retain(void* object) {
     if (!object) return;
     auto& shard = allocationShard(object);
     std::lock_guard<RegistryMutex> lock(shard.mutex);
@@ -153,7 +153,7 @@ extern "C" void __swan_retain(void* object) {
     }
 }
 
-extern "C" void __swan_release(void* object) {
+extern "C" void __argon_release(void* object) {
     if (!object) return;
     ObjectHeader* header = nullptr;
     bool finalRelease = false;
@@ -204,7 +204,7 @@ extern "C" void __swan_release(void* object) {
     std::free(header);
 }
 
-extern "C" void __swan_memory_stats(SwanMemoryStats* output) {
+extern "C" void __argon_memory_stats(ArgonMemoryStats* output) {
     if (!output) return;
     output->live_bytes = liveBytes.load(std::memory_order_relaxed);
     output->live_objects = liveObjects.load(std::memory_order_relaxed);
@@ -216,11 +216,11 @@ extern "C" void __swan_memory_stats(SwanMemoryStats* output) {
     output->reference_overflows = referenceOverflows.load(std::memory_order_relaxed);
 }
 
-extern "C" void __swan_memory_stats_reset_peak(void) {
+extern "C" void __argon_memory_stats_reset_peak(void) {
     peakBytes.store(liveBytes.load(std::memory_order_relaxed), std::memory_order_relaxed);
     peakObjects.store(liveObjects.load(std::memory_order_relaxed), std::memory_order_relaxed);
 }
 
-extern "C" void __swan_destroy(void* object) {
-    __swan_release(object);
+extern "C" void __argon_destroy(void* object) {
+    __argon_release(object);
 }

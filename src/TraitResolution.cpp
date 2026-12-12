@@ -1,11 +1,11 @@
-#include "basicc/semantic/TraitResolution.hpp"
-#include "basicc/parser/AST.hpp"
+#include "argonc/semantic/TraitResolution.hpp"
+#include "argonc/parser/AST.hpp"
 
 #include <algorithm>
 #include <unordered_map>
 #include <unordered_set>
 
-namespace basicc::semantic {
+namespace argonc::semantic {
 namespace {
 std::string trim(const std::string& value) {
     const auto first = value.find_first_not_of(" \t\n");
@@ -179,4 +179,4 @@ TraitResolutionResult TraitResolver::run(const SemanticModel& model) {
     return result;
 }
 
-} // namespace basicc::semantic
+} // namespace argonc::semantic
