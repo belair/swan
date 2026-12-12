@@ -120,8 +120,6 @@ bool Optimizer::simplifyIntegerIdentities(
                 instruction.opcode = Opcode::Constant;
                 instruction.text = value ? "true" : "false";
                 instruction.operands.clear();
-                instruction.sideEffect = false;
-                instruction.mayTrap = false;
                 ++statistics.integerIdentitiesSimplified;
                 changed = true;
                 continue;
