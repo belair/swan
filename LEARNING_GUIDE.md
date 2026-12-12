@@ -595,14 +595,16 @@ presence of a stage name or allocation means the stage is production-complete.
 
 ### Current HIR optimization passes
 
-The HIR optimizer currently performs five structural/source-level transformations:
+The HIR optimizer currently performs six structural/source-level transformations:
 1. Remove redundant grouping nodes and compact/remap the HIR arena.
 2. Fold representable signed 64-bit integer unary and binary constant expressions,
    preserving expressions that overflow, divide by zero, or use overloaded operators.
-3. Fold fully literal built-in Boolean unary/binary expressions; an operator
+3. Fold literal signed-64-bit integer comparisons (`==`, `!=`, `<`, `<=`, `>`, `>=`)
+   when the corresponding operator is not overloaded.
+4. Fold fully literal built-in Boolean unary/binary expressions; an operator
    overload declaration disables folding for that operator at this pre-semantic stage.
-4. Select the reachable arm of structurally ordinary literal-Boolean `if` statements.
-5. Eliminate structurally ordinary `while false` loops, including their unreachable
+5. Select the reachable arm of structurally ordinary literal-Boolean `if` statements.
+6. Eliminate structurally ordinary `while false` loops, including their unreachable
    bodies. Loops with additional expression/pattern edges are left unchanged.
 
 Boolean folding runs before constant control-flow pruning, so a constant Boolean
