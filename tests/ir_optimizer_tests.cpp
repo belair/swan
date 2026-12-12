@@ -82,6 +82,54 @@ int main() {
     assert(optimizedEntry.instructions[2].opcode == Opcode::Binary);
     assert(optimizedEntry.instructions[2].text == "/");
 
+    // Checked arithmetic folds constants but preserves division by zero
+    // and signed overflow for the language's normal runtime semantics.
+    Module arithmeticModule;
+    Function arithmeticFunction;
+    arithmeticFunction.name = "constant_arithmetic_fixture";
+    BasicBlock arithmeticEntry;
+    arithmeticEntry.id = 1;
+    arithmeticEntry.name = "entry";
+    arithmeticEntry.instructions.push_back(makeConstant(1, "6"));
+    arithmeticEntry.instructions.push_back(makeConstant(2, "7"));
+    Instruction multiply;
+    multiply.opcode = Opcode::Binary;
+    multiply.result = 3;
+    multiply.type = {TypeKind::Int, "i64"};
+    multiply.operands = {1, 2};
+    multiply.text = "*";
+    arithmeticEntry.instructions.push_back(multiply);
+    Instruction add;
+    add.opcode = Opcode::Binary;
+    add.result = 4;
+    add.type = {TypeKind::Int, "i64"};
+    add.operands = {3, 1};
+    add.text = "+";
+    arithmeticEntry.instructions.push_back(add);
+    Instruction unsafeDivision;
+    unsafeDivision.opcode = Opcode::Binary;
+    unsafeDivision.result = 5;
+    unsafeDivision.type = {TypeKind::Int, "i64"};
+    unsafeDivision.operands = {1, 2};
+    unsafeDivision.text = "/";
+    arithmeticEntry.instructions.push_back(unsafeDivision);
+    arithmeticEntry.terminator.kind = Terminator::Kind::Return;
+    arithmeticEntry.terminator.value = 4;
+    arithmeticFunction.blocks.push_back(arithmeticEntry);
+    arithmeticModule.functions.push_back(arithmeticFunction);
+
+    const OptimizationResult arithmeticResult =
+        optimizer.optimize(arithmeticModule, OptimizationLevel::Basic);
+    assert(arithmeticResult.ok());
+    assert(arithmeticResult.statistics.constantExpressionsFolded == 2);
+    const auto& arithmeticInstructions =
+        arithmeticModule.functions.front().blocks.front().instructions;
+    assert(arithmeticInstructions[2].opcode == Opcode::Constant);
+    assert(arithmeticInstructions[2].text == "42");
+    assert(arithmeticInstructions[3].opcode == Opcode::Constant);
+    assert(arithmeticInstructions[3].text == "48");
+    assert(arithmeticInstructions[4].opcode == Opcode::Binary);
+
     // A constant Bool condition becomes an unconditional branch; the
     // subsequent reachability pass removes the unselected successor.
     Module branchModule;
