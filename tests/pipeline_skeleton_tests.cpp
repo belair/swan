@@ -73,13 +73,16 @@ int main() {
         "    var count = 0\n"
         "    count = 1\n"
         "    count += 2\n"
-        "    use(count)\n");
+        "    let total = count + 1\n"
+        "    return total\n");
     assert(writesAndReads.ok());
-    assert(writesAndReads.lifetimes.size() == 1);
+    assert(writesAndReads.lifetimes.size() == 2);
     assert(writesAndReads.lifetimes.front().name == "count");
     assert(writesAndReads.lifetimes.front().mutableBinding);
     assert(writesAndReads.lifetimes.front().writeCount == 2);
     assert(writesAndReads.lifetimes.front().useCount == 1);
+    assert(!writesAndReads.lifetimes.front().escapes);
+    assert(writesAndReads.lifetimes.front().storageClass == cmm::source::StorageClass::Stack);
     std::size_t plannedWrites = 0;
     for (const auto& operation : writesAndReads.operations)
         plannedWrites += operation.kind == cmm::source::OperationKind::WriteBinding;
