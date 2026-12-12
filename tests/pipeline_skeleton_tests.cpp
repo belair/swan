@@ -14,6 +14,9 @@ int main() {
 
     assert(pipeline::TargetPipeline.size() == 27);
     assert(pipeline::targetOptimizationPassBudget() == 250);
+    static_assert(pipeline::TargetOptimizationOverflowPolicy ==
+                  pipeline::OptimizationOverflowPolicy::PreserveAndCarryForward,
+                  "optimizer overflow must preserve passes and carry forward");
     assert(pipeline::TargetPipeline.front().stage ==
            pipeline::PlannedStage::CMMOperationPlanning);
     assert(pipeline::TargetPipeline[4].optimizationPassBudget == 10);
