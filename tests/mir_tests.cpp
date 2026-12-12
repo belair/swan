@@ -8,6 +8,47 @@
 int main() {
     using namespace argonc;
 
+    // CMM stack coloring: disjoint proven live-block sets may share a frame
+    // slot; intersecting or unknown lifetimes must remain in distinct slots.
+    {
+        mir::Module module;
+        mir::Function function;
+        function.name = "stack_slot_coloring";
+        cmm::FunctionFacts facts;
+        facts.name = function.name;
+        for (mir::LocalId id = 1; id <= 6; ++id) {
+            mir::LocalDecl local;
+            local.id = id;
+            local.name = "local" + std::to_string(id);
+            local.type = {ir::TypeKind::Int, "Int"};
+            function.locals.push_back(local);
+            cmm::LocalFacts localFacts;
+            localFacts.local = id;
+            localFacts.size = 8;
+            localFacts.alignment = 8;
+            localFacts.storage = id <= 4 ? cmm::StorageKind::Stack
+                                         : cmm::StorageKind::AsyncFrame;
+            if (id == 1 || id == 3 || id == 5) localFacts.liveBlocks = {1};
+            if (id == 2 || id == 6) localFacts.liveBlocks = {2};
+            // local4 deliberately has unknown/empty liveness and cannot share.
+            facts.locals.push_back(localFacts);
+        }
+        module.functions.push_back(function);
+        cmm::Plan plan;
+        plan.analysis.functions.push_back(facts);
+        cmm::StackPlanner::run(module, plan);
+        const auto& allocated = plan.analysis.functions.front();
+        assert(allocated.locals[0].offset == 0);
+        assert(allocated.locals[1].offset == 0);
+        assert(allocated.locals[2].offset == 8);
+        assert(allocated.locals[3].offset == 16);
+        assert(allocated.locals[4].offset == 0);
+        assert(allocated.locals[5].offset == 0);
+        assert(allocated.stackSize == 24);
+        assert(allocated.asyncFrameSize == 8);
+        assert(plan.diagnostics.empty());
+    }
+
     ir::Module source;
     source.name = "mir.test";
 
