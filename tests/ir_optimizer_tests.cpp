@@ -196,6 +196,7 @@ int main() {
     overloadedOperatorEntry.instructions.push_back(overloadedBoolean);
     Instruction observeOverloadedResults;
     observeOverloadedResults.opcode = Opcode::Call;
+    observeOverloadedResults.type = {TypeKind::Void, "void"};
     observeOverloadedResults.operands = {5, 6, 7, 8, 11};
     overloadedOperatorEntry.instructions.push_back(observeOverloadedResults);
     overloadedOperatorEntry.terminator.kind = Terminator::Kind::Return;
@@ -315,6 +316,7 @@ int main() {
     }
     Instruction observeComparison;
     observeComparison.opcode = Opcode::Call;
+    observeComparison.type = {TypeKind::Void, "void"};
     observeComparison.operands = {4, 5, 6, 7, 8, 9};
     identityEntry.instructions.push_back(observeComparison);
     identityEntry.terminator.kind = Terminator::Kind::Return;
