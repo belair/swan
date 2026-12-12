@@ -758,10 +758,20 @@ Result Pipeline::run(const std::string& source) {
             }
             if (declarationToken == result.tokens.size()) continue;
             std::size_t expressionEnd = declarationToken + 1;
-            while (expressionEnd < result.tokens.size() &&
-                   result.tokens[expressionEnd].kind != TokenKind::Newline) {
-                if (result.tokens[expressionEnd].kind == TokenKind::Punctuation &&
-                    source[result.tokens[expressionEnd].begin] == ';') break;
+            std::size_t initializerDepth = 0;
+            while (expressionEnd < result.tokens.size()) {
+                const Token& candidate = result.tokens[expressionEnd];
+                if (candidate.kind == TokenKind::Newline &&
+                    initializerDepth == 0) break;
+                if (candidate.kind == TokenKind::Punctuation) {
+                    const char punctuation = source[candidate.begin];
+                    if (punctuation == ';' && initializerDepth == 0) break;
+                    if (punctuation == '(' || punctuation == '[' ||
+                        punctuation == '{') ++initializerDepth;
+                    else if ((punctuation == ')' || punctuation == ']' ||
+                              punctuation == '}') && initializerDepth != 0)
+                        --initializerDepth;
+                }
                 ++expressionEnd;
             }
             bool aggregateInitializer = false;
