@@ -604,6 +604,16 @@ Boolean folding runs before constant control-flow pruning, so a constant Boolean
 expression can make an `if` or `while` eligible in the same optimizer invocation.
 These are implemented passes, not the 20-pass HIR target allocation.
 
+### Current SIL optimization behavior
+
+SIL optimization currently removes unreachable blocks, folds supported constant
+integer/Boolean expressions, folds constant branches, repairs and simplifies
+PHI inputs after CFG changes, and removes dead pure instructions. Its integer
+identity pass handles additive zero, multiplicative zero/one, subtractive zero,
+division by one, modulo one, and integer self-comparisons. It preserves
+floating-point self-comparisons to retain IEEE NaN behavior and skips binary
+operations carrying a resolved operator symbol.
+
 ### Current MIR optimization behavior
 
 The MIR optimizer performs iterative constant propagation and folding, including
