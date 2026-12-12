@@ -117,6 +117,31 @@ int main() {
     assert(shadowedClosureParameter.lifetimes.front().useCount == 0);
 
 
+
+    const auto blockCapturedClosure = cmm::source::Pipeline::run(
+        "fn main():\n"
+        "    let item = 1\n"
+        "    let callback = fn() -> Int\n"
+        "        return item\n");
+    assert(blockCapturedClosure.ok());
+    assert(blockCapturedClosure.lifetimes.size() == 2);
+    assert(blockCapturedClosure.lifetimes.front().escapes);
+    bool blockCaptureFound = false;
+    for (const auto& operation : blockCapturedClosure.operations)
+        blockCaptureFound = blockCaptureFound ||
+            operation.kind == cmm::source::OperationKind::CaptureBinding;
+    assert(blockCaptureFound);
+
+    const auto blockShadowedClosure = cmm::source::Pipeline::run(
+        "fn main():\n"
+        "    let item = 1\n"
+        "    let callback = fn(item: Int) -> Int\n"
+        "        return item\n");
+    assert(blockShadowedClosure.ok());
+    assert(blockShadowedClosure.lifetimes.size() == 2);
+    assert(!blockShadowedClosure.lifetimes.front().escapes);
+    assert(blockShadowedClosure.lifetimes.front().useCount == 0);
+
     const auto asyncLifetime = cmm::source::Pipeline::run(
         "async fn main():\n"
         "    let value = 1\n"
