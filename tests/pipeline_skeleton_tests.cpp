@@ -630,4 +630,18 @@ let value = "ok"
     const auto invalidSchedule = driver::OptimizationPassManager::plan(
         incompatiblePasses, optimizerBudgets);
     assert(!invalidSchedule.ok());
+
+    const auto execution = driver::OptimizationPassManager::run(scheduled);
+    assert(execution.state == pipeline::StageState::Scaffolded);
+    auto corruptedSchedule = scheduled;
+    corruptedSchedule.stages[static_cast<std::size_t>(
+        driver::OptimizationStage::THIR)].front().assignedStage =
+            driver::OptimizationStage::HIR;
+    assert(driver::OptimizationPassManager::run(corruptedSchedule).state ==
+           pipeline::StageState::Failed);
+
+    auto duplicatePasses = registeredPasses;
+    duplicatePasses.back().name = duplicatePasses.front().name;
+    assert(!driver::OptimizationPassManager::plan(
+        duplicatePasses, optimizerBudgets).ok());
 }
