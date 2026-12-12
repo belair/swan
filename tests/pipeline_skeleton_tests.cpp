@@ -191,6 +191,33 @@ let value = "ok"
         if (node.kind == hir::NodeKind::Integer && node.value == "42")
             foundFoldedAnswer = true;
     assert(foundFoldedAnswer);
+
+    ast::Program overflowProgram;
+    auto overflowVariable = std::make_unique<ast::Stmt>();
+    overflowVariable->kind = ast::Stmt::Kind::Variable;
+    overflowVariable->name = "overflow";
+    overflowVariable->expression = std::make_unique<ast::Expr>();
+    overflowVariable->expression->kind = ast::Expr::Kind::Binary;
+    overflowVariable->expression->value = "+";
+    overflowVariable->expression->left = std::make_unique<ast::Expr>();
+    overflowVariable->expression->left->kind = ast::Expr::Kind::Integer;
+    overflowVariable->expression->left->value = "9223372036854775807";
+    overflowVariable->expression->right = std::make_unique<ast::Expr>();
+    overflowVariable->expression->right->kind = ast::Expr::Kind::Integer;
+    overflowVariable->expression->right->value = "1";
+    overflowProgram.statements.push_back(std::move(overflowVariable));
+    auto overflowHIR = hir::Lowering::run(overflowProgram);
+    assert(overflowHIR.ok());
+    const auto overflowOptimization = hir::Optimizer::run(overflowHIR.module);
+    assert(overflowOptimization.ok());
+    assert(overflowOptimization.statistics.integerExpressionsFolded == 0);
+    bool overflowExpressionPreserved = false;
+    for (const auto& node : overflowHIR.module.nodes)
+        if (node.kind == hir::NodeKind::Binary && node.value == "+")
+            overflowExpressionPreserved = true;
+    assert(overflowExpressionPreserved);
+    assert(hir::Verifier::verify(overflowHIR.module).empty());
+
     for (const auto& node : groupedHIR.module.nodes)
         assert(node.kind != hir::NodeKind::Group);
     assert(hir::Verifier::verify(groupedHIR.module).empty());
