@@ -106,11 +106,12 @@ int main() {
     add.operands = {3, 1};
     add.text = "+";
     arithmeticEntry.instructions.push_back(add);
+    arithmeticEntry.instructions.push_back(makeConstant(6, "0"));
     Instruction unsafeDivision;
     unsafeDivision.opcode = Opcode::Binary;
     unsafeDivision.result = 5;
     unsafeDivision.type = {TypeKind::Int, "i64"};
-    unsafeDivision.operands = {1, 2};
+    unsafeDivision.operands = {1, 6};
     unsafeDivision.text = "/";
     arithmeticEntry.instructions.push_back(unsafeDivision);
     arithmeticEntry.terminator.kind = Terminator::Kind::Return;
