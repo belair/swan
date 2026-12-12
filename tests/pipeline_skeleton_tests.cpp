@@ -13,16 +13,16 @@ int main() {
     using namespace basicc;
 
     assert(pipeline::TargetPipeline.size() == 27);
-    assert(pipeline::targetOptimizationPassBudget() == 370);
+    assert(pipeline::targetOptimizationPassBudget() == 250);
     assert(pipeline::TargetPipeline.front().stage ==
            pipeline::PlannedStage::CMMOperationPlanning);
-    assert(pipeline::TargetPipeline[4].optimizationPassBudget == 15);
-    assert(pipeline::TargetPipeline[10].optimizationPassBudget == 25);
-    assert(pipeline::TargetPipeline[13].optimizationPassBudget == 35);
-    assert(pipeline::TargetPipeline[18].optimizationPassBudget == 40);
-    assert(pipeline::TargetPipeline[20].optimizationPassBudget == 90);
-    assert(pipeline::TargetPipeline[22].optimizationPassBudget == 65);
-    assert(pipeline::TargetPipeline[24].optimizationPassBudget == 100);
+    assert(pipeline::TargetPipeline[4].optimizationPassBudget == 10);
+    assert(pipeline::TargetPipeline[10].optimizationPassBudget == 20);
+    assert(pipeline::TargetPipeline[13].optimizationPassBudget == 25);
+    assert(pipeline::TargetPipeline[18].optimizationPassBudget == 30);
+    assert(pipeline::TargetPipeline[20].optimizationPassBudget == 55);
+    assert(pipeline::TargetPipeline[22].optimizationPassBudget == 40);
+    assert(pipeline::TargetPipeline[24].optimizationPassBudget == 70);
     assert(pipeline::TargetPipeline.back().stage == pipeline::PlannedStage::Emitter);
 
     // The CMM source phase is entered before lexing and must preserve source
