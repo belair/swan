@@ -271,13 +271,13 @@ void InitializationPlanner::run(const mir::Module& module, Plan& plan) {
 
                 StorageState nextOut = nextIn;
                 for (const auto& statement : block.statements) {
-                    const bool unknownCall =
+                    const bool mayMutateStorage =
                         mayInvalidateStorageFacts(statement.sourceOpcode);
                     const bool projectedWrite =
                         statement.sourceOpcode == ir::Opcode::SetMember ||
                         statement.sourceOpcode == ir::Opcode::SetIndex;
                     const auto key = storagePlaceForStatement(function, statement);
-                    if (unknownCall || (statement.sourceOpcode == ir::Opcode::Store &&
+                    if (mayMutateStorage || (statement.sourceOpcode == ir::Opcode::Store &&
                                         key.empty()))
                         nextOut.clear();
                     else if (projectedWrite) {
@@ -318,14 +318,14 @@ void InitializationPlanner::run(const mir::Module& module, Plan& plan) {
             StorageState previousStoredPlaces = incomingStorage[block.id];
             for (std::size_t i = 0; i < block.statements.size(); ++i) {
                 const auto& statement = block.statements[i];
-                const bool unknownCall =
+                const bool mayMutateStorage =
                     mayInvalidateStorageFacts(statement.sourceOpcode);
                 const bool projectedWrite =
                     statement.sourceOpcode == ir::Opcode::SetMember ||
                     statement.sourceOpcode == ir::Opcode::SetIndex;
                 const std::string storagePlace =
                     storagePlaceForStatement(function, statement);
-                if (unknownCall || (statement.sourceOpcode == ir::Opcode::Store &&
+                if (mayMutateStorage || (statement.sourceOpcode == ir::Opcode::Store &&
                                     storagePlace.empty())) {
                     previousStoredPlaces.clear();
                 } else if (projectedWrite) {
