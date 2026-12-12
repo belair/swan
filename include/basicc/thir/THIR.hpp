@@ -89,6 +89,10 @@ struct OptimizationResult {
 class Optimizer {
 public:
     static OptimizationResult run(Module& module, bool verifyInput = true);
+    // Apply typed constant/branch facts to the still-owned AST before IR
+    // generation. The one-to-one HIR/THIR traversal order is validated first.
+    static std::vector<Diagnostic> applyToAST(ast::Program& program,
+                                              const Module& module);
 };
 
 } // namespace basicc::thir
