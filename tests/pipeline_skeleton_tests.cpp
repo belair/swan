@@ -66,6 +66,24 @@ int main() {
             operation.kind == cmm::source::OperationKind::EscapeBinding;
     assert(plannedEscape);
 
+    // CMM distinguishes assignment targets from reads so writes do not
+    // inflate value-use counts or get mistaken for escaping arguments.
+    const auto writesAndReads = cmm::source::Pipeline::run(
+        "fn main():\n"
+        "    var count = 0\n"
+        "    count = 1\n"
+        "    count += 2\n"
+        "    use(count)\n");
+    assert(writesAndReads.ok());
+    assert(writesAndReads.lifetimes.size() == 1);
+    assert(writesAndReads.lifetimes.front().name == "count");
+    assert(writesAndReads.lifetimes.front().mutableBinding);
+    assert(writesAndReads.lifetimes.front().writeCount == 2);
+    assert(writesAndReads.lifetimes.front().useCount == 1);
+    std::size_t plannedWrites = 0;
+    for (const auto& operation : writesAndReads.operations)
+        plannedWrites += operation.kind == cmm::source::OperationKind::WriteBinding;
+    assert(plannedWrites == 2);
 
     const std::string bracedScopeSource =
         "fn main() {\n"
