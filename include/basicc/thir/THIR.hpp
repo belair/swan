@@ -6,6 +6,7 @@
 
 #include <cstddef>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace basicc::thir {
@@ -27,6 +28,7 @@ struct TypedNode {
     bool hasType{false};
     bool hasSymbol{false};
     std::vector<semantic::SymbolId> parameters;
+    std::vector<std::pair<std::string, std::string>> genericTypeArguments;
     std::string constantValue;
     bool hasConstantValue{false};
     bool hasConstantBranch{false};
@@ -95,4 +97,26 @@ public:
                                               const Module& module);
 };
 
-} // namespace basicc::thir
+
+struct GenericSpecialization {
+    hir::NodeId callSite{hir::InvalidNode};
+    semantic::SymbolId genericFunction{0};
+    std::vector<std::pair<std::string, std::string>> typeArguments;
+};
+
+struct MonomorphizationPlan {
+    std::vector<GenericSpecialization> callSites;
+    std::size_t uniqueSpecializations{0};
+    std::vector<Diagnostic> diagnostics;
+    bool ok() const noexcept { return diagnostics.empty(); }
+};
+
+class Monomorphizer {
+public:
+    // Collect and validate generic instantiations from typed call-site facts.
+    // Body cloning remains in the legacy IR specializer until THIR owns
+    // executable function bodies and symbol-table mutation.
+    static MonomorphizationPlan collect(const Module& module);
+};
+
+ // namespace basicc::thir
