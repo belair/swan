@@ -169,7 +169,7 @@ namespace sort
             left += 1
             right -= 1
 
-    # Correct in-place fallback for the counting-sort API. Swan arrays do not
+    # Correct in-place fallback for the counting-sort API. Argon arrays do not
     # currently expose a scratch-buffer constructor, so small nonnegative ranges
     # use insertion sort; wide or signed ranges use heapsort.
     fn counting(values Array<Int>) -> Void
@@ -194,7 +194,7 @@ namespace sort
         insertion(values)
 
     # Safe fallback entrypoint. A signed-safe radix implementation is
-    # deferred until Swan exposes a tested unsigned-key transform.
+    # deferred until Argon exposes a tested unsigned-key transform.
     fn radix(values Array<Int>) -> Void
         insertion(values)
 
