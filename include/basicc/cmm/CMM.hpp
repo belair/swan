@@ -13,7 +13,7 @@ enum class OwnershipKind { Trivial, Owned, Borrowed, Unknown };
 enum class EscapeKind { None, Return, HeapStore, UnknownCall };
 enum class StorageKind { Register, Stack, Heap, Static, AsyncFrame };
 enum class InternalOperationKind {
-    Initialize, Destroy, Retain, Release, StorageLive, StorageDead
+    Initialize, Destroy, Retain, Release, ReleaseReplacedValue, StorageLive, StorageDead
 };
 
 struct Diagnostic {
