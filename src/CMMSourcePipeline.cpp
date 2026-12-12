@@ -336,6 +336,7 @@ Result Pipeline::run(const std::string& source) {
             lifetime.name.assign(source.data() + name.begin, name.end - name.begin);
             lifetime.declarationOffset = name.begin;
             lifetime.lastUseOffset = name.begin;
+            lifetime.mutableBinding = word == "var";
             lifetime.scopeEndOffset = source.size();
             for (std::size_t next = index + 2; next < result.tokens.size(); ++next) {
                 const Token& candidate = result.tokens[next];
@@ -466,19 +467,48 @@ Result Pipeline::run(const std::string& source) {
             if (binding == result.lifetimes.size()) continue;
 
             BindingLifetime& lifetime = result.lifetimes[binding];
-            ++lifetime.useCount;
+            // Distinguish a direct assignment target from a value read. The
+            // scanner emits one-character punctuation tokens, so a single
+            // '=' immediately after the identifier is assignment unless it
+            // begins '==' or '=>'. Compound assignments are also writes.
+            bool writeTarget = false;
+            if (index + 1 < result.tokens.size() &&
+                result.tokens[index + 1].kind == TokenKind::Punctuation) {
+                const char next = source[result.tokens[index + 1].begin];
+                const bool equality = next == '=' && index + 2 < result.tokens.size() &&
+                    result.tokens[index + 2].kind == TokenKind::Punctuation &&
+                    source[result.tokens[index + 2].begin] == '=';
+                const bool arrow = next == '=' && index + 2 < result.tokens.size() &&
+                    result.tokens[index + 2].kind == TokenKind::Punctuation &&
+                    source[result.tokens[index + 2].begin] == '>';
+                const bool compound = (next == '+' || next == '-' || next == '*' ||
+                    next == '/' || next == '%' || next == '&' || next == '|' ||
+                    next == '^') && index + 2 < result.tokens.size() &&
+                    result.tokens[index + 2].kind == TokenKind::Punctuation &&
+                    source[result.tokens[index + 2].begin] == '=';
+                writeTarget = (next == '=' && !equality && !arrow) || compound;
+            }
             lifetime.lastUseOffset = token.begin;
-            result.operations.push_back({
-                OperationKind::UseBinding, binding, token.begin
-            });
+            if (writeTarget) {
+                ++lifetime.writeCount;
+                result.operations.push_back({
+                    OperationKind::WriteBinding, binding, token.begin
+                });
+            } else {
+                ++lifetime.useCount;
+                result.operations.push_back({
+                    OperationKind::UseBinding, binding, token.begin
+                });
+            }
             // A returned value escapes even when the expression spans lines.
-            const bool returnedFromScope = returnExpressionToken[index];
+            const bool returnedFromScope =
+                !writeTarget && returnExpressionToken[index];
 
             // Passing a local to an unknown call is conservatively treated as
             // an escape until typed noescape contracts are available.
             bool passedToCall = false;
             std::size_t nestedClosers = 0;
-            for (std::size_t previousIndex = index; previousIndex > 0;) {
+            for (std::size_t previousIndex = index; !writeTarget && previousIndex > 0;) {
                 --previousIndex;
                 const Token& previous = result.tokens[previousIndex];
                 if (previous.kind != TokenKind::Punctuation) continue;
@@ -747,6 +777,7 @@ Result Pipeline::run(const std::string& source) {
         // lexer. This catches stale binding indices and inconsistent lifetime
         // facts at the phase boundary instead of propagating them downstream.
         std::vector<std::size_t> uses(result.lifetimes.size(), 0);
+        std::vector<std::size_t> writes(result.lifetimes.size(), 0);
         std::vector<std::size_t> declarations(result.lifetimes.size(), 0);
         std::vector<std::size_t> storageSelections(result.lifetimes.size(), 0);
         std::vector<std::size_t> lifetimeEnds(result.lifetimes.size(), 0);
@@ -767,6 +798,9 @@ Result Pipeline::run(const std::string& source) {
             switch (operation.kind) {
             case OperationKind::UseBinding:
                 ++uses[operation.bindingIndex];
+                break;
+            case OperationKind::WriteBinding:
+                ++writes[operation.bindingIndex];
                 break;
             case OperationKind::DeclareBinding:
                 ++declarations[operation.bindingIndex];
@@ -797,7 +831,8 @@ Result Pipeline::run(const std::string& source) {
                     lifetime.declarationOffset
                 });
             }
-            if (uses[index] != lifetime.useCount || declarations[index] != 1 ||
+            if (uses[index] != lifetime.useCount ||
+                writes[index] != lifetime.writeCount || declarations[index] != 1 ||
                 storageSelections[index] != 1 || lifetimeEnds[index] != 1 ||
                 escapes[index] != (lifetime.escapes ? 1u : 0u)) {
                 result.diagnostics.push_back({
