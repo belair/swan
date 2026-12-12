@@ -158,7 +158,8 @@ std::vector<Diagnostic> verifyStructure(const Module& module) {
             }
         }
         if (typed.hasIdentityReplacement) {
-            if (source.kind != hir::NodeKind::Binary ||
+            if ((source.kind != hir::NodeKind::Binary &&
+                 source.kind != hir::NodeKind::Unary) ||
                 (typed.identityReplacement != source.left &&
                  typed.identityReplacement != source.right) ||
                 typed.identityReplacement == hir::InvalidNode ||
@@ -707,6 +708,46 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
         return completedPass("THIR constant-false loop elimination");
     };
 
+    auto pass13 = [&]() -> pipeline::StageResult {
+        // Pass 13: remove double boolean negation. The inner and outer
+        // operators must both be built-in boolean negations; the operand is
+        // evaluated exactly once, as it is in the original expression.
+        ++result.statistics.passesExecuted;
+        for (std::size_t i = 0; i < module.source.nodes.size(); ++i) {
+            const hir::Node& outer = module.source.nodes[i];
+            TypedNode& typedOuter = module.nodes[i];
+            if (outer.kind != hir::NodeKind::Unary ||
+                (outer.value != "!" && outer.value != "not") ||
+                typedOuter.hasSymbol || !typedOuter.hasType ||
+                typedOuter.type.category != TypeCategory::Boolean) continue;
+            const hir::NodeId innerId = outer.left != hir::InvalidNode
+                ? outer.left : outer.right;
+            if (innerId == hir::InvalidNode ||
+                static_cast<std::size_t>(innerId) > module.source.nodes.size()) continue;
+            const hir::Node& inner = module.source.nodes[
+                static_cast<std::size_t>(innerId) - 1];
+            const TypedNode& typedInner = module.nodes[
+                static_cast<std::size_t>(innerId) - 1];
+            if (inner.kind != hir::NodeKind::Unary ||
+                (inner.value != "!" && inner.value != "not") ||
+                typedInner.hasSymbol || !typedInner.hasType ||
+                typedInner.type.category != TypeCategory::Boolean) continue;
+            const hir::NodeId operand = inner.left != hir::InvalidNode
+                ? inner.left : inner.right;
+            if (operand == hir::InvalidNode ||
+                static_cast<std::size_t>(operand) > module.nodes.size()) continue;
+            const TypedNode& typedOperand = module.nodes[
+                static_cast<std::size_t>(operand) - 1];
+            if (!typedOperand.hasType ||
+                typedOperand.type.category != TypeCategory::Boolean ||
+                typedOperand.type.spelling != typedOuter.type.spelling) continue;
+            typedOuter.hasIdentityReplacement = true;
+            typedOuter.identityReplacement = operand;
+            ++result.statistics.identityRewrites;
+        }
+        return completedPass("THIR double boolean negation elimination");
+    };
+
     std::vector<driver::OptimizationPass> registeredPasses;
     const auto thirStageBit = driver::optimizationStageBit(
         driver::OptimizationStage::THIR);
@@ -734,6 +775,8 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
         driver::OptimizationStage::THIR, thirStageBit, pass11});
     registeredPasses.push_back({"thir-constant-false-loop-elimination",
         driver::OptimizationStage::THIR, thirStageBit, pass12});
+    registeredPasses.push_back({"thir-double-boolean-negation",
+        driver::OptimizationStage::THIR, thirStageBit, pass13});
 
     constexpr driver::OptimizationBudgets budgets{{10, 20, 25, 30, 55, 40, 70}};
     static_assert(budgets[0] + budgets[1] + budgets[2] + budgets[3] +
