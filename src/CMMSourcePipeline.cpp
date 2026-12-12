@@ -515,7 +515,59 @@ Result Pipeline::run(const std::string& source) {
         }
 
         for (std::size_t index = 0; index < result.lifetimes.size(); ++index) {
-            const BindingLifetime& lifetime = result.lifetimes[index];
+            BindingLifetime& lifetime = result.lifetimes[index];
+            if (lifetime.escapes) {
+                lifetime.storageClass = StorageClass::Heap;
+            } else {
+                // A local used on both sides of an await in an async function
+                // must survive suspension and belongs in the coroutine frame.
+                std::size_t enclosingFunction = result.tokens.size();
+                std::size_t functionScopeEnd = 0;
+                bool asyncFunction = false;
+                for (std::size_t tokenIndex = 0; tokenIndex < result.tokens.size(); ++tokenIndex) {
+                    const Token& candidate = result.tokens[tokenIndex];
+                    if (candidate.begin >= lifetime.declarationOffset ||
+                        candidate.kind != TokenKind::Identifier ||
+                        source.compare(candidate.begin, candidate.end - candidate.begin, "func") != 0)
+                        continue;
+                    std::size_t scopeEnd = source.size();
+                    for (std::size_t next = tokenIndex + 1; next < result.tokens.size(); ++next) {
+                        const Token& following = result.tokens[next];
+                        if (following.line > candidate.line &&
+                            following.column <= candidate.column) {
+                            scopeEnd = following.begin;
+                            break;
+                        }
+                    }
+                    if (lifetime.declarationOffset >= scopeEnd) continue;
+                    if (enclosingFunction == result.tokens.size() ||
+                        candidate.begin > result.tokens[enclosingFunction].begin) {
+                        enclosingFunction = tokenIndex;
+                        functionScopeEnd = scopeEnd;
+                        asyncFunction = tokenIndex > 0 &&
+                            result.tokens[tokenIndex - 1].kind == TokenKind::Identifier &&
+                            source.compare(result.tokens[tokenIndex - 1].begin,
+                                result.tokens[tokenIndex - 1].end -
+                                result.tokens[tokenIndex - 1].begin, "async") == 0;
+                    }
+                }
+                if (asyncFunction && enclosingFunction < result.tokens.size()) {
+                    for (const Token& candidate : result.tokens) {
+                        if (candidate.begin <= lifetime.declarationOffset ||
+                            candidate.begin >= lifetime.lastUseOffset ||
+                            candidate.begin >= functionScopeEnd ||
+                            candidate.kind != TokenKind::Identifier) continue;
+                        if (source.compare(candidate.begin,
+                            candidate.end - candidate.begin, "await") == 0) {
+                            lifetime.storageClass = StorageClass::AsyncFrame;
+                            break;
+                        }
+                    }
+                }
+            }
+            result.operations.push_back({
+                OperationKind::SelectStorage, index, lifetime.declarationOffset
+            });
             result.operations.push_back({
                 OperationKind::DeclareBinding, index, lifetime.declarationOffset
             });
