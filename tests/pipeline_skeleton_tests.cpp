@@ -55,6 +55,18 @@ int main() {
     );
     assert(quotedDelimiters.ok());
 
+    const auto rawString = cmm::source::Pipeline::run(
+        R"(let raw = #"not a ) or } delimiter"#)"
+    );
+    assert(rawString.ok());
+    bool foundRawString = false;
+    for (const auto& token : rawString.tokens) {
+        if (token.kind != cmm::source::TokenKind::String) continue;
+        foundRawString = rawString.source.substr(token.begin, token.end - token.begin) ==
+            R"(#"not a ) or } delimiter"#)";
+    }
+    assert(foundRawString);
+
     const auto hashComment = cmm::source::Pipeline::run(
         R"(# comments may contain apostrophes like compiler's
 let value = "ok"
