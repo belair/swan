@@ -220,6 +220,7 @@ void InitializationPlanner::run(const mir::Module& module, Plan& plan) {
                     if (predIt != predecessors.end() && !predIt->second.empty()) {
                         for (const auto& key : storageKeys) {
                             bool missingOnPath = false;
+                            bool hasUnknownValue = false;
                             bool hasKnownValue = false;
                             mir::LocalId knownValue = mir::InvalidLocal;
                             for (mir::BlockId predecessor : predIt->second) {
@@ -233,7 +234,10 @@ void InitializationPlanner::run(const mir::Module& module, Plan& plan) {
                                     missingOnPath = true;
                                     break;
                                 }
-                                if (value->second == mir::InvalidLocal) continue;
+                                if (value->second == mir::InvalidLocal) {
+                                    hasUnknownValue = true;
+                                    continue;
+                                }
                                 if (!hasKnownValue) {
                                     knownValue = value->second;
                                     hasKnownValue = true;
@@ -243,8 +247,9 @@ void InitializationPlanner::run(const mir::Module& module, Plan& plan) {
                                 }
                             }
                             if (!missingOnPath) {
-                                nextIn.emplace(key, hasKnownValue
-                                    ? knownValue : mir::InvalidLocal);
+                                nextIn.emplace(key,
+                                    hasKnownValue && !hasUnknownValue
+                                        ? knownValue : mir::InvalidLocal);
                             }
                         }
                     }
