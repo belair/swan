@@ -280,6 +280,89 @@ Result Pipeline::run(const std::string& source) {
             "unclosed delimiter", delimiters.back().offset
         });
     }
+
+    // Plan lexical lifetimes for local let/var/const bindings. This is an
+    // intentionally conservative first CMM analysis: top-level declarations
+    // are excluded, scopes follow Swan indentation, and only an explicit
+    // return of a binding is classified as an escape. No source rewriting or
+    // storage choice is made from this partial escape model.
+    if (result.diagnostics.empty()) {
+        std::vector<bool> declarationName(result.tokens.size(), false);
+        for (std::size_t index = 0; index + 1 < result.tokens.size(); ++index) {
+            const Token& keyword = result.tokens[index];
+            const Token& name = result.tokens[index + 1];
+            if (keyword.kind != TokenKind::Identifier ||
+                name.kind != TokenKind::Identifier ||
+                keyword.line != name.line || name.column <= 1) continue;
+            const std::string_view word(source.data() + keyword.begin,
+                                        keyword.end - keyword.begin);
+            if (word != "let" && word != "var" && word != "const") continue;
+
+            BindingLifetime lifetime;
+            lifetime.name.assign(source.data() + name.begin, name.end - name.begin);
+            lifetime.declarationOffset = name.begin;
+            lifetime.lastUseOffset = name.begin;
+            lifetime.scopeEndOffset = source.size();
+            for (std::size_t next = index + 2; next < result.tokens.size(); ++next) {
+                const Token& candidate = result.tokens[next];
+                if (candidate.line > name.line && candidate.column < keyword.column) {
+                    lifetime.scopeEndOffset = candidate.begin;
+                    break;
+                }
+            }
+            declarationName[index + 1] = true;
+            result.lifetimes.push_back(std::move(lifetime));
+        }
+
+        for (std::size_t index = 0; index < result.tokens.size(); ++index) {
+            const Token& token = result.tokens[index];
+            if (token.kind != TokenKind::Identifier || declarationName[index]) continue;
+            const std::string_view spelling(source.data() + token.begin,
+                                            token.end - token.begin);
+            std::size_t binding = result.lifetimes.size();
+            std::size_t latestDeclaration = 0;
+            for (std::size_t candidate = 0; candidate < result.lifetimes.size(); ++candidate) {
+                const BindingLifetime& lifetime = result.lifetimes[candidate];
+                if (lifetime.name == spelling &&
+                    lifetime.declarationOffset < token.begin &&
+                    token.begin < lifetime.scopeEndOffset &&
+                    lifetime.declarationOffset >= latestDeclaration) {
+                    binding = candidate;
+                    latestDeclaration = lifetime.declarationOffset;
+                }
+            }
+            if (binding == result.lifetimes.size()) continue;
+
+            BindingLifetime& lifetime = result.lifetimes[binding];
+            ++lifetime.useCount;
+            lifetime.lastUseOffset = token.begin;
+            result.operations.push_back({
+                OperationKind::UseBinding, binding, token.begin
+            });
+            if (index > 0 && result.tokens[index - 1].line == token.line) {
+                const Token& previous = result.tokens[index - 1];
+                const std::string_view previousWord(
+                    source.data() + previous.begin, previous.end - previous.begin);
+                if (previousWord == "return" && !lifetime.escapes) {
+                    lifetime.escapes = true;
+                    result.operations.push_back({
+                        OperationKind::EscapeBinding, binding, token.begin
+                    });
+                }
+            }
+        }
+
+        for (std::size_t index = 0; index < result.lifetimes.size(); ++index) {
+            const BindingLifetime& lifetime = result.lifetimes[index];
+            result.operations.push_back({
+                OperationKind::DeclareBinding, index, lifetime.declarationOffset
+            });
+            result.operations.push_back({
+                OperationKind::EndLifetime, index, lifetime.scopeEndOffset
+            });
+        }
+        result.plannedOperations = result.operations.size();
+    }
     return result;
 }
 
