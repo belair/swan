@@ -168,6 +168,7 @@ int main() {
     const OptimizationResult branchResult =
         optimizer.optimize(branchModule, OptimizationLevel::Basic);
     assert(branchResult.ok());
+    assert(branchResult.statistics.constantExpressionsFolded == 1);
     assert(branchResult.statistics.constantBranchesFolded == 1);
     assert(branchResult.statistics.blocksRemoved == 1);
     assert(branchModule.functions.front().blocks.size() == 2);
