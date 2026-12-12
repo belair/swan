@@ -89,9 +89,11 @@ THIR as validation input but currently derives its instructions from legacy IR,
 so it is not independent of IR generation and does not yet satisfy the target
 ordering. CMM runs before lexing and performs structural scanning with source
 spans, nested comments, string-literal handling, delimiter validation, and
-newline preservation. It also records conservative indentation-scoped local
-binding declarations, uses, last-use offsets, scope ends, and escape candidates
-for grouped returns and unknown call arguments. Source rewriting, storage
+newline preservation. It also records conservative indentation- and brace-scoped local binding declarations, uses,
+last-use offsets, scope ends, and escape candidates for grouped returns,
+unknown call arguments, and closure captures. It recognizes expression-,
+indentation-block-, and brace-block-bodied closures, excludes shadowing lambda
+parameters, and selects async-frame storage for locals live across `await`. Source rewriting, storage
 selection, internal-keyword insertion, cleanup lowering, and the 10 CMM
 optimization passes are not implemented. LLVM, linker, and emitter are wired
 through the CLI, but their target 70-pass LLVM optimization budget is not
