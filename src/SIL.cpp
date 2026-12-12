@@ -97,6 +97,119 @@ bool fold(const Instruction&i,const Defs&d,std::string&out){
  }else return false;out=std::to_string(z);return true;
 }
 }
+bool simplifyIntegerIdentities(Function& function,
+                               OptimizationStatistics& statistics) {
+ Defs definitions;
+ for (const auto& block : function.blocks)
+  for (const auto& instruction : block.instructions)
+   if (instruction.result) definitions[instruction.result] = &instruction;
+
+ std::unordered_map<ValueId, ValueId> replacements;
+ bool changed = false;
+ for (auto& block : function.blocks) {
+  for (auto& instruction : block.instructions) {
+   if (instruction.opcode != Opcode::Binary || instruction.operands.size() != 2)
+    continue;
+   const ValueId lhs = instruction.operands[0];
+   const ValueId rhs = instruction.operands[1];
+   if (instruction.type.kind == TypeKind::Int) {
+    auto constant = [&](ValueId value, long long& parsed) {
+     const auto found = definitions.find(value);
+     return found != definitions.end() &&
+            found->second->opcode == Opcode::Constant &&
+            found->second->type.kind == TypeKind::Int &&
+            sameType(found->second->type, instruction.type) &&
+            integer(found->second->literal, parsed);
+    };
+    long long left = 0, right = 0;
+    const bool hasLeft = constant(lhs, left);
+    const bool hasRight = constant(rhs, right);
+    ValueId replacement = InvalidValue;
+    bool zeroResult = false;
+    if (instruction.operation == "+") {
+     if (hasLeft && left == 0) replacement = rhs;
+     else if (hasRight && right == 0) replacement = lhs;
+    } else if (instruction.operation == "-") {
+     if (hasRight && right == 0) replacement = lhs;
+     else if (lhs == rhs) zeroResult = true;
+    } else if (instruction.operation == "*") {
+     if ((hasLeft && left == 0) || (hasRight && right == 0))
+      zeroResult = true;
+     else if (hasLeft && left == 1) replacement = rhs;
+     else if (hasRight && right == 1) replacement = lhs;
+    } else if (instruction.operation == "/" && hasRight && right == 1) {
+     replacement = lhs;
+    } else if (instruction.operation == "%" && hasRight && right == 1) {
+     zeroResult = true;
+    }
+
+    if (replacement != InvalidValue && replacement != instruction.result) {
+     replacements[instruction.result] = replacement;
+     ++statistics.integerIdentitiesSimplified;
+     changed = true;
+    } else if (zeroResult) {
+     instruction.opcode = Opcode::Constant;
+     instruction.literal = "0";
+     instruction.operation.clear();
+     instruction.operands.clear();
+     instruction.sideEffect = false;
+     instruction.mayTrap = false;
+     ++statistics.integerIdentitiesSimplified;
+     changed = true;
+    }
+   } else if (instruction.type.kind == TypeKind::Bool && lhs == rhs) {
+    const auto operand = definitions.find(lhs);
+    if (operand == definitions.end() || operand->second->type.kind != TypeKind::Int)
+     continue;
+    const auto& operation = instruction.operation;
+    if (operation == "==" || operation == "<=" || operation == ">=" ||
+        operation == "!=" || operation == "<" || operation == ">") {
+     const bool value = operation == "==" || operation == "<=" ||
+                        operation == ">=";
+     instruction.opcode = Opcode::Constant;
+     instruction.literal = value ? "true" : "false";
+     instruction.operation.clear();
+     instruction.operands.clear();
+     instruction.sideEffect = false;
+     instruction.mayTrap = false;
+     ++statistics.integerIdentitiesSimplified;
+     changed = true;
+    }
+   }
+  }
+ }
+
+ if (!replacements.empty()) {
+  const auto resolve = [&](ValueId initial) {
+   ValueId value = initial;
+   auto found = replacements.find(value);
+   std::size_t remaining = replacements.size() + 1;
+   while (found != replacements.end() && remaining-- != 0) {
+    value = found->second;
+    found = replacements.find(value);
+   }
+   return value;
+  };
+  for (auto& block : function.blocks) {
+   for (auto& instruction : block.instructions)
+    for (auto& operand : instruction.operands) operand = resolve(operand);
+   block.terminator.condition = resolve(block.terminator.condition);
+   block.terminator.value = resolve(block.terminator.value);
+  }
+  for (auto& block : function.blocks) {
+   const auto oldSize = block.instructions.size();
+   block.instructions.erase(
+    std::remove_if(block.instructions.begin(), block.instructions.end(),
+     [&](const Instruction& instruction) {
+      return instruction.result && replacements.count(instruction.result);
+     }),
+    block.instructions.end());
+   statistics.instructionsRemoved += oldSize - block.instructions.size();
+  }
+ }
+ return changed;
+}
+
 bool repairPhiNodes(Function& function, OptimizationStatistics& statistics) {
  std::unordered_map<BlockId,std::unordered_set<BlockId>> predecessors;
  std::unordered_set<BlockId> blockIds;
