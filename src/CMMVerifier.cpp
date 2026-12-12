@@ -120,7 +120,8 @@ std::vector<Diagnostic> Verifier::verify(const mir::Module& module, const Plan& 
                 operation.kind == InternalOperationKind::Initialize ||
                 operation.kind == InternalOperationKind::Destroy ||
                 operation.kind == InternalOperationKind::Retain ||
-                operation.kind == InternalOperationKind::Release;
+                operation.kind == InternalOperationKind::Release ||
+                operation.kind == InternalOperationKind::ReleaseReplacedValue;
             if (ownershipOperation && localFacts.ownership != OwnershipKind::Owned)
                 report("ownership operation targets a non-owned local", operation.function,
                        operation.block, operation.local);
