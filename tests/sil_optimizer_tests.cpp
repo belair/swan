@@ -549,6 +549,50 @@ static void booleanIdentitySimplification() {
     assert(callPreserved && falseResultPreserved);
 }
 
+
+static void redundantCastElimination() {
+    Module module;
+    Function function;
+    function.name = "redundant_cast";
+    function.returnType = {TypeKind::Int, "i64"};
+    BasicBlock block;
+    block.id = 1;
+    Instruction parameter;
+    parameter.opcode = Opcode::Parameter;
+    parameter.result = 1;
+    parameter.type = {TypeKind::Int, "i64"};
+    Instruction cast;
+    cast.opcode = Opcode::Cast;
+    cast.result = 2;
+    cast.type = {TypeKind::Int, "i64"};
+    cast.operands = {1};
+    block.instructions = {parameter, cast};
+    block.terminator.kind = Terminator::Kind::Return;
+    block.terminator.value = 2;
+    function.blocks = {block};
+    module.functions = {function};
+
+    const auto result = Optimizer::run(module);
+    assert(result.ok());
+    assert(result.statistics.redundantCastsRemoved == 1);
+    assert(module.functions[0].blocks[0].instructions.size() == 1);
+    assert(module.functions[0].blocks[0].instructions[0].opcode == Opcode::Parameter);
+    assert(module.functions[0].blocks[0].terminator.value == 1);
+
+    Module conversion;
+    Function conversionFunction = function;
+    conversionFunction.name = "real_cast";
+    Instruction realCast = cast;
+    realCast.type = {TypeKind::Float, "f64"};
+    conversionFunction.blocks[0].instructions = {parameter, realCast};
+    conversionFunction.blocks[0].terminator.value = 2;
+    conversion.functions = {conversionFunction};
+    const auto preserved = Optimizer::run(conversion);
+    assert(preserved.ok());
+    assert(preserved.statistics.redundantCastsRemoved == 0);
+    assert(conversion.functions[0].blocks[0].instructions.back().opcode == Opcode::Cast);
+}
+
 static void typedThirSignatureValidation() {
     argonc::thir::Module typed;
     typed.root = 1;
@@ -650,5 +694,6 @@ int main() {
     typedThirSignatureValidation();
     integerIdentitySimplification();
     booleanIdentitySimplification();
+    redundantCastElimination();
     commonSubexpressionElimination();
 }
