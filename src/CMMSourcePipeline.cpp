@@ -844,6 +844,7 @@ Result Pipeline::run(const std::string& source) {
                     std::size_t latestDeclaration = 0;
                     for (std::size_t candidateIndex = 0;
                          candidateIndex < result.lifetimes.size(); ++candidateIndex) {
+                        if (candidateIndex == bindingIndex) continue;
                         const BindingLifetime& possibleSource =
                             result.lifetimes[candidateIndex];
                         if (possibleSource.name == spelling &&
