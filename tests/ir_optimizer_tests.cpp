@@ -145,7 +145,7 @@ int main() {
     trueCondition.result = 3;
     trueCondition.type = {TypeKind::Bool, "bool"};
     trueCondition.operands = {1, 2};
-    trueCondition.text = "<";
+    trueCondition.text = ">";
     branchEntry.instructions.push_back(trueCondition);
     branchEntry.terminator.kind = Terminator::Kind::ConditionalBranch;
     branchEntry.terminator.condition = 3;
