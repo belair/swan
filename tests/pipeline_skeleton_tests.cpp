@@ -117,6 +117,21 @@ int main() {
     assert(heapFieldStore.lifetimes.front().escapes);
     assert(heapFieldStore.lifetimes.front().storageClass == cmm::source::StorageClass::Heap);
 
+
+    const auto globalStoreEscape = cmm::source::Pipeline::run(
+        "fn main():\n"
+        "    let value = 1\n"
+        "    let alias = value\n"
+        "    globalCache = alias\n");
+    assert(globalStoreEscape.ok());
+    assert(globalStoreEscape.lifetimes.size() == 2);
+    assert(globalStoreEscape.lifetimes[0].escapes);
+    assert(globalStoreEscape.lifetimes[1].escapes);
+    assert(globalStoreEscape.lifetimes[0].storageClass ==
+           cmm::source::StorageClass::Heap);
+    assert(globalStoreEscape.lifetimes[1].storageClass ==
+           cmm::source::StorageClass::Heap);
+
     const auto incrementWrites = cmm::source::Pipeline::run(
         "fn main():\n"
         "    var counter = 0\n"
