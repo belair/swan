@@ -315,11 +315,11 @@ Result Pipeline::run(const std::string& source) {
         });
     }
 
-    // Plan lexical lifetimes for local let/var/const bindings. This is an
-    // intentionally conservative first CMM analysis: top-level declarations
-    // are excluded, scopes follow Swan indentation, and only an explicit
-    // return of a binding is classified as an escape. No source rewriting or
-    // storage choice is made from this partial escape model.
+    // Plan lexical lifetimes for local let/var/const bindings. This
+    // conservative source analysis records lexical scopes, reads and writes,
+    // return/call/closure/heap-store escapes, and aggregate/alias dependencies.
+    // It intentionally does not claim typed borrow checking or full CFG
+    // precision; ambiguous external calls and escaping closures are promoted.
     if (result.diagnostics.empty()) {
         std::vector<bool> declarationName(result.tokens.size(), false);
         for (std::size_t index = 0; index + 1 < result.tokens.size(); ++index) {
