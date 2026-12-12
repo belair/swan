@@ -198,4 +198,96 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
     result.diagnostics = verifyStructure(module);
     return result;
 }
+
+namespace {
+struct AstNodeRef {
+    ast::Expr* expression{nullptr};
+    ast::Stmt* statement{nullptr};
+};
+
+void collectExpression(ast::Expr* expression, std::vector<AstNodeRef>& nodes);
+void collectStatement(ast::Stmt* statement, std::vector<AstNodeRef>& nodes) {
+    if (!statement) return;
+    nodes.push_back({nullptr, statement});
+    collectExpression(statement->expression.get(), nodes);
+    collectExpression(statement->condition.get(), nodes);
+    collectExpression(statement->pattern.get(), nodes);
+    for (auto& child : statement->body) collectStatement(child.get(), nodes);
+    for (auto& child : statement->alternative) collectStatement(child.get(), nodes);
+    for (auto& value : statement->parameterDefaults) collectExpression(value.get(), nodes);
+}
+
+void collectExpression(ast::Expr* expression, std::vector<AstNodeRef>& nodes) {
+    if (!expression) return;
+    nodes.push_back({expression, nullptr});
+    collectExpression(expression->left.get(), nodes);
+    collectExpression(expression->right.get(), nodes);
+    for (auto& argument : expression->arguments) collectExpression(argument.get(), nodes);
+    for (auto& child : expression->body) collectStatement(child.get(), nodes);
+}
+} // namespace
+
+std::vector<Diagnostic> Optimizer::applyToAST(ast::Program& program,
+                                               const Module& module) {
+    std::vector<Diagnostic> errors = verifyStructure(module);
+    if (!errors.empty()) return errors;
+
+    // Match the exact pre-order used by HIR::Builder and THIR::Annotator.
+    // Reverse application ensures a parent rewrite never invalidates a child
+    // pointer that has not yet been visited.
+    std::vector<AstNodeRef> nodes;
+    nodes.reserve(module.nodes.size());
+    nodes.push_back({});
+    for (auto& statement : program.statements)
+        collectStatement(statement.get(), nodes);
+    if (nodes.size() != module.nodes.size()) {
+        errors.push_back({"AST traversal does not match optimized THIR node count", {}});
+        return errors;
+    }
+
+    for (std::size_t index = module.nodes.size(); index-- > 1;) {
+        const TypedNode& typed = module.nodes[index];
+        const hir::Node& source = module.source.nodes[index];
+        AstNodeRef target = nodes[index];
+        if (typed.hasConstantBranch && source.kind == hir::NodeKind::If) {
+            if (!target.statement || target.statement->kind != ast::Stmt::Kind::If) {
+                errors.push_back({"THIR constant branch does not map to an AST if statement",
+                                  source.location});
+                return errors;
+            }
+            ast::Stmt& statement = *target.statement;
+            if (!typed.constantBranchTaken)
+                statement.body = std::move(statement.alternative);
+            statement.alternative.clear();
+            statement.condition.reset();
+            statement.kind = ast::Stmt::Kind::Block;
+        }
+
+        if (!typed.hasConstantValue || typed.hasSymbol ||
+            (source.kind != hir::NodeKind::Unary &&
+             source.kind != hir::NodeKind::Binary)) continue;
+        if (!target.expression) {
+            errors.push_back({"THIR constant expression does not map to an AST expression",
+                              source.location});
+            return errors;
+        }
+        ast::Expr& expression = *target.expression;
+        if (typed.type.category == TypeCategory::Integer)
+            expression.kind = ast::Expr::Kind::Integer;
+        else if (typed.type.category == TypeCategory::Boolean)
+            expression.kind = ast::Expr::Kind::Boolean;
+        else
+            continue;
+        expression.value = typed.constantValue;
+        expression.left.reset();
+        expression.right.reset();
+        expression.arguments.clear();
+        expression.body.clear();
+        expression.parameters.clear();
+        expression.typeArguments.clear();
+        expression.isOptionalAccess = false;
+    }
+    return errors;
+}
+
 } // namespace basicc::thir
