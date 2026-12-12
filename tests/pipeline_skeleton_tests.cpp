@@ -863,6 +863,80 @@ let value = "ok"
     assert(typedOverflowOptimization.statistics.binaryExpressionsFolded == 0);
 
 
+
+    ast::Program integerIdentityProgram;
+    auto integerIdentitySource = std::make_unique<ast::Stmt>();
+    integerIdentitySource->kind = ast::Stmt::Kind::Variable;
+    integerIdentitySource->bindingKind = ast::Stmt::BindingKind::Var;
+    integerIdentitySource->name = "identityInput";
+    integerIdentitySource->expression = std::make_unique<ast::Expr>();
+    integerIdentitySource->expression->kind = ast::Expr::Kind::Integer;
+    integerIdentitySource->expression->value = "5";
+    integerIdentityProgram.statements.push_back(std::move(integerIdentitySource));
+    auto integerIdentityResult = std::make_unique<ast::Stmt>();
+    integerIdentityResult->kind = ast::Stmt::Kind::Variable;
+    integerIdentityResult->name = "identityResult";
+    integerIdentityResult->expression = std::make_unique<ast::Expr>();
+    integerIdentityResult->expression->kind = ast::Expr::Kind::Binary;
+    integerIdentityResult->expression->value = "+";
+    integerIdentityResult->expression->left = std::make_unique<ast::Expr>();
+    integerIdentityResult->expression->left->kind = ast::Expr::Kind::Identifier;
+    integerIdentityResult->expression->left->value = "identityInput";
+    integerIdentityResult->expression->right = std::make_unique<ast::Expr>();
+    integerIdentityResult->expression->right->kind = ast::Expr::Kind::Integer;
+    integerIdentityResult->expression->right->value = "0";
+    integerIdentityProgram.statements.push_back(std::move(integerIdentityResult));
+    auto integerIdentitySemantics = semanticAnalyzer.analyze(integerIdentityProgram);
+    assert(integerIdentitySemantics.ok());
+    auto integerIdentityTHIR = thir::Lowering::run(
+        integerIdentityProgram, integerIdentitySemantics.model);
+    assert(integerIdentityTHIR.ok());
+    auto integerIdentityOptimization = thir::Optimizer::run(integerIdentityTHIR.module);
+    assert(integerIdentityOptimization.ok());
+    assert(integerIdentityOptimization.statistics.identityRewrites == 1);
+    assert(integerIdentityOptimization.statistics.passesExecuted == 9);
+    assert(thir::Optimizer::applyToAST(
+        integerIdentityProgram, integerIdentityTHIR.module).empty());
+    assert(integerIdentityProgram.statements[1]->expression->kind ==
+           ast::Expr::Kind::Identifier);
+    assert(integerIdentityProgram.statements[1]->expression->value == "identityInput");
+
+    ast::Program booleanIdentityProgram;
+    auto booleanIdentitySource = std::make_unique<ast::Stmt>();
+    booleanIdentitySource->kind = ast::Stmt::Kind::Variable;
+    booleanIdentitySource->bindingKind = ast::Stmt::BindingKind::Var;
+    booleanIdentitySource->name = "identityCondition";
+    booleanIdentitySource->expression = std::make_unique<ast::Expr>();
+    booleanIdentitySource->expression->kind = ast::Expr::Kind::Boolean;
+    booleanIdentitySource->expression->value = "false";
+    booleanIdentityProgram.statements.push_back(std::move(booleanIdentitySource));
+    auto booleanIdentityResult = std::make_unique<ast::Stmt>();
+    booleanIdentityResult->kind = ast::Stmt::Kind::Variable;
+    booleanIdentityResult->name = "booleanResult";
+    booleanIdentityResult->expression = std::make_unique<ast::Expr>();
+    booleanIdentityResult->expression->kind = ast::Expr::Kind::Binary;
+    booleanIdentityResult->expression->value = "||";
+    booleanIdentityResult->expression->left = std::make_unique<ast::Expr>();
+    booleanIdentityResult->expression->left->kind = ast::Expr::Kind::Identifier;
+    booleanIdentityResult->expression->left->value = "identityCondition";
+    booleanIdentityResult->expression->right = std::make_unique<ast::Expr>();
+    booleanIdentityResult->expression->right->kind = ast::Expr::Kind::Boolean;
+    booleanIdentityResult->expression->right->value = "false";
+    booleanIdentityProgram.statements.push_back(std::move(booleanIdentityResult));
+    auto booleanIdentitySemantics = semanticAnalyzer.analyze(booleanIdentityProgram);
+    assert(booleanIdentitySemantics.ok());
+    auto booleanIdentityTHIR = thir::Lowering::run(
+        booleanIdentityProgram, booleanIdentitySemantics.model);
+    assert(booleanIdentityTHIR.ok());
+    auto booleanIdentityOptimization = thir::Optimizer::run(booleanIdentityTHIR.module);
+    assert(booleanIdentityOptimization.ok());
+    assert(booleanIdentityOptimization.statistics.identityRewrites == 1);
+    assert(thir::Optimizer::applyToAST(
+        booleanIdentityProgram, booleanIdentityTHIR.module).empty());
+    assert(booleanIdentityProgram.statements[1]->expression->kind ==
+           ast::Expr::Kind::Identifier);
+    assert(booleanIdentityProgram.statements[1]->expression->value == "identityCondition");
+
     thir::Module genericTHIR;
     genericTHIR.root = 1;
     genericTHIR.source.root = 1;
