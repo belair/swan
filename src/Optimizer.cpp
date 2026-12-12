@@ -180,12 +180,21 @@ bool Optimizer::simplifyBooleanIdentities(
     if (function.external || function.blocks.empty()) return false;
 
     std::unordered_map<ValueId, bool> constants;
+    std::unordered_map<ValueId, TypeKind> valueKinds;
     std::unordered_map<ValueId, ValueId> replacements;
     std::size_t instructionCount = 0;
     for (const BasicBlock& block : function.blocks)
         instructionCount += block.instructions.size();
     constants.reserve(instructionCount);
+    valueKinds.reserve(instructionCount + function.parameters.size() +
+                       function.captures.size());
     replacements.reserve(instructionCount / 4 + 1);
+    for (const Parameter& parameter : function.parameters)
+        if (parameter.value != InvalidValue)
+            valueKinds.emplace(parameter.value, parameter.type.kind);
+    for (const Parameter& capture : function.captures)
+        if (capture.value != InvalidValue)
+            valueKinds.emplace(capture.value, capture.type.kind);
 
     auto parseBoolean = [](const Instruction& instruction, bool& value) {
         if (instruction.opcode != Opcode::Constant ||
@@ -203,6 +212,7 @@ bool Optimizer::simplifyBooleanIdentities(
     for (const BasicBlock& block : function.blocks) {
         for (const Instruction& instruction : block.instructions) {
             if (instruction.result == InvalidValue) continue;
+            valueKinds[instruction.result] = instruction.type.kind;
             bool value = false;
             if (parseBoolean(instruction, value))
                 constants.emplace(instruction.result, value);
@@ -219,6 +229,11 @@ bool Optimizer::simplifyBooleanIdentities(
 
             const ValueId lhs = instruction.operands[0];
             const ValueId rhs = instruction.operands[1];
+            const auto leftKind = valueKinds.find(lhs);
+            const auto rightKind = valueKinds.find(rhs);
+            if (leftKind == valueKinds.end() || rightKind == valueKinds.end() ||
+                leftKind->second != TypeKind::Bool ||
+                rightKind->second != TypeKind::Bool) continue;
             ValueId replacement = InvalidValue;
             bool replaceWithConstant = false;
             bool constantValue = false;
