@@ -394,7 +394,99 @@ Result Pipeline::run(const std::string& source) {
                 }
             }
 
-            if ((returnedFromScope || passedToCall) && !lifetime.escapes) {
+            // Capturing an outer local in a closure is conservatively an
+            // escape. This intentionally prefers a longer-lived storage
+            // class until the language has typed closure-escape contracts.
+            bool capturedByLambda = false;
+            for (std::size_t lambdaIndex = index; lambdaIndex > 0;) {
+                --lambdaIndex;
+                const Token& lambdaToken = result.tokens[lambdaIndex];
+                if (lambdaToken.kind != TokenKind::Identifier ||
+                    source.compare(lambdaToken.begin, lambdaToken.end - lambdaToken.begin, "fn") != 0 ||
+                    lambdaToken.begin >= lifetime.declarationOffset) continue;
+                const std::size_t open = lambdaIndex + 1;
+                if (open >= result.tokens.size() ||
+                    result.tokens[open].kind != TokenKind::Punctuation ||
+                    source[result.tokens[open].begin] != '(') continue;
+                std::size_t close = open + 1;
+                std::size_t nesting = 1;
+                std::vector<std::string_view> lambdaParameters;
+                for (; close < result.tokens.size() && nesting != 0; ++close) {
+                    const Token& parameterToken = result.tokens[close];
+                    if (parameterToken.kind == TokenKind::Punctuation) {
+                        const char punctuation = source[parameterToken.begin];
+                        if (punctuation == '(') ++nesting;
+                        else if (punctuation == ')') --nesting;
+                        else if (punctuation == ',' && nesting == 1) continue;
+                    }
+                    if (nesting == 1 && parameterToken.kind == TokenKind::Identifier) {
+                        const bool parameterPosition = close == open + 1 ||
+                            (close > open + 1 &&
+                             result.tokens[close - 1].kind == TokenKind::Punctuation &&
+                             source[result.tokens[close - 1].begin] == ',');
+                        if (parameterPosition)
+                            lambdaParameters.emplace_back(
+                                source.data() + parameterToken.begin,
+                                parameterToken.end - parameterToken.begin);
+                    }
+                }
+                if (nesting != 0 || close == 0) continue;
+                const std::size_t closeIndex = close - 1;
+                bool expressionBody = false;
+                std::size_t bodyStart = close;
+                for (std::size_t cursor = close; cursor + 1 < result.tokens.size(); ++cursor) {
+                    if (result.tokens[cursor].line != result.tokens[closeIndex].line) break;
+                    if (result.tokens[cursor].kind == TokenKind::Punctuation &&
+                        source[result.tokens[cursor].begin] == '=' &&
+                        result.tokens[cursor + 1].kind == TokenKind::Punctuation &&
+                        source[result.tokens[cursor + 1].begin] == '>') {
+                        expressionBody = true;
+                        bodyStart = cursor + 2;
+                        break;
+                    }
+                }
+                bool insideBody = expressionBody && token.line == lambdaToken.line &&
+                    index >= bodyStart;
+                if (!expressionBody) {
+                    std::size_t firstBody = result.tokens.size();
+                    for (std::size_t cursor = close; cursor < result.tokens.size(); ++cursor) {
+                        if (result.tokens[cursor].kind == TokenKind::Newline) continue;
+                        if (result.tokens[cursor].line > result.tokens[closeIndex].line) {
+                            firstBody = cursor;
+                            break;
+                        }
+                        if (result.tokens[cursor].line > token.line) break;
+                    }
+                    if (firstBody < result.tokens.size() &&
+                        result.tokens[firstBody].column > lambdaToken.column &&
+                        index >= firstBody) {
+                        insideBody = true;
+                        for (std::size_t cursor = firstBody; cursor < index; ++cursor) {
+                            if (result.tokens[cursor].line > result.tokens[firstBody].line &&
+                                result.tokens[cursor].column <= lambdaToken.column) {
+                                insideBody = false;
+                                break;
+                            }
+                        }
+                    }
+                }
+                if (!insideBody) continue;
+                const bool isParameter = std::find(
+                    lambdaParameters.begin(), lambdaParameters.end(), spelling
+                ) != lambdaParameters.end();
+                if (!isParameter) {
+                    capturedByLambda = true;
+                    break;
+                }
+            }
+
+            if (capturedByLambda) {
+                result.operations.push_back({
+                    OperationKind::CaptureBinding, binding, token.begin
+                });
+            }
+            if ((returnedFromScope || passedToCall || capturedByLambda) &&
+                !lifetime.escapes) {
                 lifetime.escapes = true;
                 result.operations.push_back({
                     OperationKind::EscapeBinding, binding, token.begin
