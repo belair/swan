@@ -1,8 +1,8 @@
-#include "basicc/sil/SIL.hpp"
-#include "basicc/ir/IR.hpp"
+#include "argonc/sil/SIL.hpp"
+#include "argonc/ir/IR.hpp"
 #include <cassert>
 
-using namespace basicc::sil;
+using namespace argonc::sil;
 
 static Type i64() { return {TypeKind::Int, "i64"}; }
 static Type boolean() { return {TypeKind::Bool, "bool"}; }
@@ -216,31 +216,31 @@ static void deadCodeChains() {
 
 
 static void irToSilGeneration() {
-    basicc::ir::Module source;
-    basicc::ir::Function function;
+    argonc::ir::Module source;
+    argonc::ir::Function function;
     function.name = "generated";
-    function.returnType = {basicc::ir::TypeKind::Int, "i64"};
+    function.returnType = {argonc::ir::TypeKind::Int, "i64"};
     function.parameters.push_back(
-        {1, basicc::ir::InvalidSymbol, "unused", {basicc::ir::TypeKind::Int, "i64"}});
-    basicc::ir::BasicBlock block;
+        {1, argonc::ir::InvalidSymbol, "unused", {argonc::ir::TypeKind::Int, "i64"}});
+    argonc::ir::BasicBlock block;
     block.id = 1;
     block.name = "entry";
-    basicc::ir::Instruction left;
-    left.opcode = basicc::ir::Opcode::Constant;
+    argonc::ir::Instruction left;
+    left.opcode = argonc::ir::Opcode::Constant;
     left.result = 2;
-    left.type = {basicc::ir::TypeKind::Int, "i64"};
+    left.type = {argonc::ir::TypeKind::Int, "i64"};
     left.text = "20";
-    basicc::ir::Instruction right = left;
+    argonc::ir::Instruction right = left;
     right.result = 3;
     right.text = "22";
-    basicc::ir::Instruction add;
-    add.opcode = basicc::ir::Opcode::Binary;
+    argonc::ir::Instruction add;
+    add.opcode = argonc::ir::Opcode::Binary;
     add.result = 4;
-    add.type = {basicc::ir::TypeKind::Int, "i64"};
+    add.type = {argonc::ir::TypeKind::Int, "i64"};
     add.text = "+";
     add.operands = {2, 3};
     block.instructions = {left, right, add};
-    block.terminator.kind = basicc::ir::Terminator::Kind::Return;
+    block.terminator.kind = argonc::ir::Terminator::Kind::Return;
     block.terminator.value = 4;
     function.blocks.push_back(block);
     source.functions.push_back(function);

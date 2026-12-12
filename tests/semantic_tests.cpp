@@ -1,17 +1,17 @@
-#include "basicc/Lexer.hpp"
-#include "basicc/parser/Parser.hpp"
-#include "basicc/semantic/SemanticAnalyzer.hpp"
+#include "argonc/Lexer.hpp"
+#include "argonc/parser/Parser.hpp"
+#include "argonc/semantic/SemanticAnalyzer.hpp"
 
 #include <cassert>
 #include <cstdio>
 #include <string>
 #include <utility>
 
-static basicc::semantic::AnalysisResult analyze(const std::string& source) {
-    basicc::Lexer lexer(source, "semantic-test.swan");
+static argonc::semantic::AnalysisResult analyze(const std::string& source) {
+    argonc::Lexer lexer(source, "semantic-test.argon");
     auto lexed = lexer.tokenize();
     assert(lexed.ok());
-    basicc::parser::Parser parser(std::move(lexed.tokens));
+    argonc::parser::Parser parser(std::move(lexed.tokens));
     auto parsed = parser.parse();
     if (!parsed.ok()) {
         std::fprintf(stderr, "source under test:\n%s\n", source.c_str());
@@ -21,7 +21,7 @@ static basicc::semantic::AnalysisResult analyze(const std::string& source) {
                          diagnostic.message.c_str());
     }
     assert(parsed.ok());
-    basicc::semantic::SemanticAnalyzer analyzer;
+    argonc::semantic::SemanticAnalyzer analyzer;
     return analyzer.analyze(parsed);
 }
 
@@ -88,7 +88,7 @@ int main() {
     assert(optionalNull.ok());
     auto optionalNonNull = analyze("let value ?? = 42\n");
     assert(!optionalNonNull.ok());
-    auto shortStringAlias = analyze("let value str = \"swan\"\n");
+    auto shortStringAlias = analyze("let value str = \"argon\"\n");
     assert(shortStringAlias.ok());
     auto aliasMismatch = analyze(
         "type UserId = int\n"
@@ -154,13 +154,13 @@ int main() {
         "struct User\n"
         "    name String\n"
         "    fn rename() -> void\n"
-        "        self.name = \"Swan\"\n");
+        "        self.name = \"Argon\"\n");
     assert(fieldAssignment.ok());
     auto invalidMemberAssignment = analyze(
         "struct User\n"
         "    fn getName() -> String\n"
-        "        return \"Swan\"\n"
-        "User.getName = \"Swan\"\n");
+        "        return \"Argon\"\n"
+        "User.getName = \"Argon\"\n");
     assert(!invalidMemberAssignment.ok());
     auto invalidFieldInitializer = analyze(
         "struct User\n"
@@ -225,7 +225,7 @@ int main() {
         "fn identity<T>(value T) -> T\n"
         "    return value\n"
         "let number int = identity(42)\n"
-        "let word String = identity(\"swan\")\n");
+        "let word String = identity(\"argon\")\n");
     assert(genericIdentity.ok());
     assert(genericIdentity.model.genericInstantiations.size() == 2);
     auto constrainedGeneric = analyze(
@@ -439,7 +439,7 @@ int main() {
     bool loopPatternKindsValid = false;
     for (const auto& symbol : tuplePatternLoop.model.symbols) {
         if (symbol.name == "value")
-            loopPatternKindsValid = symbol.kind == basicc::semantic::SymbolKind::LoopVariable;
+            loopPatternKindsValid = symbol.kind == argonc::semantic::SymbolKind::LoopVariable;
     }
     assert(loopPatternKindsValid);
     auto nestedArrayPatternLoop = analyze(
@@ -479,7 +479,7 @@ int main() {
     auto tupleValues = analyze(
         "let point (int, String) = (4, \"north\")\n"
         "let origin (int, int) = (0, 0)\n"
-        "let nested (int, (String, bool)) = (1, (\"swan\", true))\n"
+        "let nested (int, (String, bool)) = (1, (\"argon\", true))\n"
         "let unit () = ()\n");
     assert(tupleValues.ok());
     auto tupleDestructuring = analyze(
@@ -488,7 +488,7 @@ int main() {
     assert(tupleDestructuring.ok());
     assert(tupleDestructuring.model.patternBindings.size() == 2);
     auto nestedTupleDestructuring = analyze(
-        "let (x, (label, enabled)) = (4, (\"swan\", true))\n"
+        "let (x, (label, enabled)) = (4, (\"argon\", true))\n"
         "let result bool = enabled\n");
     assert(nestedTupleDestructuring.ok());
     auto tupleDestructuringArity = analyze("let (x, y) = (4, 9, 12)\n");
@@ -517,7 +517,7 @@ int main() {
     assert(!tupleArityMismatch.ok());
 
     auto defaultParameters = analyze(
-        "fn repeat(count int = 2, label String = \"swan\") -> int\n"
+        "fn repeat(count int = 2, label String = \"argon\") -> int\n"
         "    return count\n"
         "let one int = repeat()\n"
         "let three int = repeat(3)\n"
