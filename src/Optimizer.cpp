@@ -89,6 +89,7 @@ bool Optimizer::simplifyIntegerIdentities(
             if (instruction.opcode != Opcode::Binary ||
                 instruction.type.kind != TypeKind::Int ||
                 instruction.result == InvalidValue ||
+                instruction.symbol != InvalidSymbol ||
                 instruction.operands.size() != 2) continue;
 
             const ValueId lhs = instruction.operands[0];
@@ -355,6 +356,7 @@ bool Optimizer::foldConstantExpressions(
             std::string foldedBoolean;
 
             if (instruction.opcode == Opcode::Binary &&
+                instruction.symbol == InvalidSymbol &&
                 instruction.type.kind == TypeKind::Bool &&
                 instruction.operands.size() == 2) {
                 const auto left = integerConstants.find(instruction.operands[0]);
@@ -375,16 +377,18 @@ bool Optimizer::foldConstantExpressions(
                         foldedBoolean = value ? "true" : "false";
                     }
                 }
-            } else if (instruction.type.kind == TypeKind::Int &&
+            } else if (instruction.symbol == InvalidSymbol &&
+                       instruction.type.kind == TypeKind::Int &&
                        instruction.opcode == Opcode::Unary &&
-                instruction.text == "-" && instruction.operands.size() == 1) {
+                       instruction.text == "-" && instruction.operands.size() == 1) {
                 const auto operand = integerConstants.find(instruction.operands[0]);
                 if (operand != integerConstants.end() &&
                     operand->second != std::numeric_limits<std::int64_t>::min()) {
                     folded = -operand->second;
                     canFold = true;
                 }
-            } else if (instruction.type.kind == TypeKind::Int &&
+            } else if (instruction.symbol == InvalidSymbol &&
+                       instruction.type.kind == TypeKind::Int &&
                        instruction.opcode == Opcode::Binary &&
                        instruction.operands.size() == 2) {
                 const auto left = integerConstants.find(instruction.operands[0]);
