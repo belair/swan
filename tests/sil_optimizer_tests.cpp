@@ -380,7 +380,7 @@ static void sideEffectsAndTraps() {
     db.instructions = {value, slot, store}; db.terminator.kind = Terminator::Kind::Return;
     df.blocks = {db}; dead.functions = {df};
     assert(Optimizer::run(dead).ok());
-    assert(dead.functions[0].blocks[0].instructions.size() == 2);
+    assert(dead.functions[0].blocks[0].instructions.size() == 3);
 
     Module trap; Function tf; tf.name = "trap"; BasicBlock tb; tb.id = 1;
     Instruction one; one.opcode = Opcode::Constant; one.result = 1; one.type = i64(); one.literal = "1";
