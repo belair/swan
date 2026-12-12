@@ -255,6 +255,52 @@ int main() {
         assert(operation.kind != cmm::InternalOperationKind::Release);
     }
 
+    // Assigning an owned value into an array element retains the value
+    // before the container takes its reference.
+    mir::Module indexedStoreModule;
+    mir::Function indexedStoreFunction;
+    indexedStoreFunction.name = "store_owned_array_element";
+    indexedStoreFunction.returnType = {ir::TypeKind::Void, "void"};
+    mir::LocalDecl indexedStoreArray;
+    indexedStoreArray.id = 1;
+    indexedStoreArray.name = "items";
+    indexedStoreArray.type = {ir::TypeKind::Array, "Array<String>"};
+    indexedStoreArray.storageAddress = true;
+    indexedStoreArray.originOpcode = ir::Opcode::ArrayConstruct;
+    indexedStoreFunction.locals.push_back(indexedStoreArray);
+    mir::LocalDecl indexedStoreIndex;
+    indexedStoreIndex.id = 2;
+    indexedStoreIndex.name = "index";
+    indexedStoreIndex.type = {ir::TypeKind::Int, "Int"};
+    indexedStoreIndex.originOpcode = ir::Opcode::Constant;
+    indexedStoreFunction.locals.push_back(indexedStoreIndex);
+    mir::LocalDecl indexedStoreValue;
+    indexedStoreValue.id = 3;
+    indexedStoreValue.name = "value";
+    indexedStoreValue.type = {ir::TypeKind::String, "String"};
+    indexedStoreValue.originOpcode = ir::Opcode::Constant;
+    indexedStoreFunction.locals.push_back(indexedStoreValue);
+    indexedStoreFunction.nextLocal = 4;
+    mir::BasicBlock indexedStoreBlock;
+    indexedStoreBlock.id = 1;
+    indexedStoreBlock.name = "entry";
+    mir::Statement indexedStore;
+    indexedStore.kind = mir::StatementKind::Evaluate;
+    indexedStore.sourceOpcode = ir::Opcode::SetIndex;
+    indexedStore.operands = {1, 2, 3};
+    indexedStore.sideEffect = true;
+    indexedStoreBlock.statements.push_back(indexedStore);
+    indexedStoreBlock.terminator.kind = mir::TerminatorKind::Return;
+    indexedStoreFunction.blocks.push_back(indexedStoreBlock);
+    indexedStoreModule.functions.push_back(indexedStoreFunction);
+    const auto indexedStorePlan = cmm::Pipeline::run(indexedStoreModule);
+    assert(indexedStorePlan.ok());
+    assert(std::any_of(indexedStorePlan.operations.begin(),
+        indexedStorePlan.operations.end(), [](const cmm::InternalOperation& operation) {
+            return operation.kind == cmm::InternalOperationKind::Retain &&
+                   operation.local == 3;
+        }));
+
     // Returning a borrowed array parameter is rejected rather than silently
     // transferring a caller-owned reference.
     mir::Module escapingArrayModule;
