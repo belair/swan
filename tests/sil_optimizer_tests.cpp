@@ -1240,9 +1240,9 @@ static void builtInBooleanOperatorTypesAreVerified() {
         assert(!verification.ok());
     };
 
-    rejects(Opcode::Unary, boolean(), {i64()}, "!", "integer_logical_not");
-    rejects(Opcode::Binary, boolean(), {boolean(), i64()}, "&&",
-            "logical_and_with_integer");
+    rejects(Opcode::Unary, i64(), {i64()}, "!", "logical_not_with_integer_result");
+    rejects(Opcode::Binary, i64(), {boolean(), boolean()}, "&&",
+            "logical_and_with_integer_result");
     rejects(Opcode::Binary, i64(), {i64(), i64()}, "<",
             "comparison_with_integer_result");
 }
