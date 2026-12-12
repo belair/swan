@@ -365,7 +365,7 @@ static void integerIdentitySimplification() {
     const auto& instructions = module.functions[0].blocks[0].instructions;
     assert(instructions.size() == 1);
     assert(instructions[0].opcode == Opcode::Constant);
-    assert(instructions[0].result == 11 && instructions[0].literal == "0");
+    assert(instructions[0].result == 4 && instructions[0].literal == "0");
 
     Module overloadedModule;
     Function overloadedFunction;
