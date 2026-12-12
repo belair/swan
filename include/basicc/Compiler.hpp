@@ -26,6 +26,7 @@ enum class CompilationStage {
     THIRLowering,
     THIRVerification,
     THIROptimization,
+    THIRMonomorphizationPlanning,
     TraitResolution,
     IRGeneration,
     SILGeneration,
@@ -64,6 +65,8 @@ struct CompilationStatistics {
     std::size_t hirNodeCount{0};
     hir::OptimizationStatistics hirOptimization;
     thir::OptimizationStatistics thirOptimization;
+    std::size_t thirGenericCallSiteCount{0};
+    std::size_t thirUniqueSpecializationCount{0};
     std::size_t thirNodeCount{0};
     std::size_t symbolCount{0};
     std::size_t functionCount{0};
