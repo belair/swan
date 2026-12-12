@@ -14,6 +14,11 @@ LocalFacts* localFacts(FunctionFacts& facts, mir::LocalId local) {
     return &facts.locals[static_cast<std::size_t>(local - 1)];
 }
 
+const LocalFacts* localFacts(const FunctionFacts& facts, mir::LocalId local) {
+    if (!local || static_cast<std::size_t>(local) > facts.locals.size()) return nullptr;
+    return &facts.locals[static_cast<std::size_t>(local - 1)];
+}
+
 void addOperation(Plan& plan, const mir::Function& function, mir::BlockId block,
                   std::size_t index, mir::LocalId local, InternalOperationKind kind,
                   std::size_t sourceIndex = static_cast<std::size_t>(-1),
@@ -57,7 +62,7 @@ bool isTransferStore(const mir::Function& function,
         statement.operands.size() < 2) return false;
     const auto* destination = function.local(statement.operands.front());
     const auto* source = function.local(statement.operands.back());
-    const auto* sourceFacts = localFacts(const_cast<FunctionFacts&>(facts), statement.operands.back());
+    const auto* sourceFacts = localFacts(facts, statement.operands.back());
     const auto use = uses.find(statement.operands.back());
     return destination && destination->storageAddress && source &&
            !source->storageAddress && !source->argument &&
