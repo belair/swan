@@ -205,6 +205,31 @@ void DestructionPlanner::run(const mir::Module& module, Plan& plan) {
         // on one branch but dead on another must be released on the dead
         // successor, not retained until the value's final use on the other
         // branch. Insert only where successor liveIn proves it is dead.
+        std::unordered_map<mir::BlockId, std::size_t> reachablePredecessorCounts;
+        for (const auto& predecessor : function.blocks) {
+            if (!reachableBlocks.count(predecessor.id)) continue;
+            std::unordered_set<mir::BlockId> uniqueSuccessors;
+            auto countPredecessor = [&](mir::BlockId target) {
+                if (target && reachableBlocks.count(target) &&
+                    uniqueSuccessors.insert(target).second)
+                    ++reachablePredecessorCounts[target];
+            };
+            switch (predecessor.terminator.kind) {
+            case mir::TerminatorKind::Goto:
+            case mir::TerminatorKind::Call:
+                countPredecessor(predecessor.terminator.target);
+                break;
+            case mir::TerminatorKind::Switch:
+                countPredecessor(predecessor.terminator.target);
+                countPredecessor(predecessor.terminator.otherwise);
+                for (const auto& target : predecessor.terminator.targets)
+                    countPredecessor(target.target);
+                break;
+            default:
+                break;
+            }
+        }
+
         std::unordered_map<mir::BlockId, std::unordered_set<mir::LocalId>>
             scheduledBranchReleases;
         for (const auto& predecessor : function.blocks) {
@@ -232,7 +257,11 @@ void DestructionPlanner::run(const mir::Module& module, Plan& plan) {
             for (const auto successor : successors) {
                 if (!reachableBlocks.count(successor)) continue;
                 const auto* successorBlock = function.block(successor);
-                if (!successorBlock) continue;
+                // Without edge splitting, only insert at a successor with a
+                // single reachable predecessor. At joins, the value may not
+                // be initialized on every incoming path.
+                if (!successorBlock || reachablePredecessorCounts[successor] != 1)
+                    continue;
                 for (const auto local : liveOut[predecessor.id]) {
                     const auto* declaration = function.local(local);
                     auto* item = localFacts(facts, local);
