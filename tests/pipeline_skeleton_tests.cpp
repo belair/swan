@@ -978,6 +978,19 @@ let value = "ok"
     stringFoldVariable->expression->right->value = "ui";
     ast::Program stringFoldProgram;
     stringFoldProgram.statements.push_back(std::move(stringFoldVariable));
+    auto stringEqualityVariable = std::make_unique<ast::Stmt>();
+    stringEqualityVariable->kind = ast::Stmt::Kind::Variable;
+    stringEqualityVariable->name = "sameString";
+    stringEqualityVariable->expression = std::make_unique<ast::Expr>();
+    stringEqualityVariable->expression->kind = ast::Expr::Kind::Binary;
+    stringEqualityVariable->expression->value = "==";
+    stringEqualityVariable->expression->left = std::make_unique<ast::Expr>();
+    stringEqualityVariable->expression->left->kind = ast::Expr::Kind::String;
+    stringEqualityVariable->expression->left->value = "swan";
+    stringEqualityVariable->expression->right = std::make_unique<ast::Expr>();
+    stringEqualityVariable->expression->right->kind = ast::Expr::Kind::String;
+    stringEqualityVariable->expression->right->value = "swan";
+    stringFoldProgram.statements.push_back(std::move(stringEqualityVariable));
     auto stringFoldSemantics = semanticAnalyzer.analyze(stringFoldProgram);
     assert(stringFoldSemantics.ok());
     auto stringFoldTHIR = thir::Lowering::run(
@@ -985,14 +998,18 @@ let value = "ok"
     assert(stringFoldTHIR.ok());
     auto stringFoldOptimization = thir::Optimizer::run(stringFoldTHIR.module);
     assert(stringFoldOptimization.ok());
-    assert(stringFoldOptimization.statistics.stringConstantsDiscovered == 2);
+    assert(stringFoldOptimization.statistics.stringConstantsDiscovered == 4);
     assert(stringFoldOptimization.statistics.stringExpressionsFolded == 1);
+    assert(stringFoldOptimization.statistics.stringComparisonsFolded == 1);
     assert(stringFoldOptimization.statistics.passesExecuted == 20);
     assert(thir::Optimizer::applyToAST(
         stringFoldProgram, stringFoldTHIR.module).empty());
     assert(stringFoldProgram.statements.front()->expression->kind ==
            ast::Expr::Kind::String);
     assert(stringFoldProgram.statements.front()->expression->value == "swanui");
+    assert(stringFoldProgram.statements.back()->expression->kind ==
+           ast::Expr::Kind::Boolean);
+    assert(stringFoldProgram.statements.back()->expression->value == "true");
 
     auto immutableAnswer = std::make_unique<ast::Stmt>();
     immutableAnswer->kind = ast::Stmt::Kind::Variable;
