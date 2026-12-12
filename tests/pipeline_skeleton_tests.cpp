@@ -1022,6 +1022,19 @@ let value = "ok"
     callback->expression->left->value = "value";
     semanticProgram.statements.push_back(std::move(callback));
 
+    auto typedFunction = std::make_unique<ast::Stmt>();
+    typedFunction->kind = ast::Stmt::Kind::Function;
+    typedFunction->name = "typedParameter";
+    typedFunction->annotation = "int";
+    typedFunction->parameters = {"value: int"};
+    auto typedReturn = std::make_unique<ast::Stmt>();
+    typedReturn->kind = ast::Stmt::Kind::Return;
+    typedReturn->expression = std::make_unique<ast::Expr>();
+    typedReturn->expression->kind = ast::Expr::Kind::Identifier;
+    typedReturn->expression->value = "value";
+    typedFunction->body.push_back(std::move(typedReturn));
+    semanticProgram.statements.push_back(std::move(typedFunction));
+
     semantic::SemanticAnalyzer semanticAnalyzer;
     auto semanticResult = semanticAnalyzer.analyze(semanticProgram);
     assert(semanticResult.ok());
@@ -1037,7 +1050,19 @@ let value = "ok"
     }
     assert(patternSymbols >= 4);
     assert(lambdaHasFunctionType);
-
+    bool functionParameterTypePreserved = false;
+    for (std::size_t index = 0; index < typedResult.module.nodes.size(); ++index) {
+        const auto& sourceNode = typedResult.module.source.nodes[index];
+        const auto& typedNode = typedResult.module.nodes[index];
+        if (sourceNode.kind == hir::NodeKind::Function &&
+            sourceNode.name == "typedParameter") {
+            assert(typedNode.parameters.size() == 1);
+            assert(typedNode.parameterTypes.size() == 1);
+            assert(typedNode.parameterTypes[0].category == thir::TypeCategory::Integer);
+            functionParameterTypePreserved = true;
+        }
+    }
+    assert(functionParameterTypePreserved);
 
     ast::Program typedConstantsProgram;
     auto typedConstantVariable = std::make_unique<ast::Stmt>();
