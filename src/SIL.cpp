@@ -678,7 +678,8 @@ bool hasSideEffects(ir::Opcode opcode) {
     switch (opcode) {
     case ir::Opcode::Store: case ir::Opcode::Call: case ir::Opcode::IndirectCall:
     case ir::Opcode::Allocate: case ir::Opcode::ArrayConstruct: case ir::Opcode::EnumConstruct: case ir::Opcode::TaskConstruct:
-    case ir::Opcode::IteratorBegin: case ir::Opcode::IteratorNext:
+    case ir::Opcode::IteratorBegin: case ir::Opcode::IteratorHasNext:
+    case ir::Opcode::IteratorNext:
     case ir::Opcode::SetMember: case ir::Opcode::SetIndex:
         return true;
     default: return false;
