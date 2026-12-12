@@ -1,4 +1,4 @@
-#include "basicc/ir/Optimizer.hpp"
+#include "argonc/ir/Optimizer.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -9,7 +9,7 @@
 #include <unordered_set>
 #include <utility>
 
-namespace basicc::ir {
+namespace argonc::ir {
 namespace {
 
 // Only operations with no possible runtime effects or traps are removable.
@@ -751,4 +751,4 @@ OptimizationResult Optimizer::optimize(
     return result;
 }
 
-} // namespace basicc::ir
+} // namespace argonc::ir

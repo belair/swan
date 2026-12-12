@@ -1,4 +1,4 @@
-#include "basicc/Lexer.hpp"
+#include "argonc/Lexer.hpp"
 #include <cstdint>
 #include <algorithm>
 #include <string_view>
@@ -6,7 +6,7 @@
 #include <string>
 #include <utility>
 
-namespace basicc {
+namespace argonc {
 namespace {
 std::uint64_t fingerprintSource(const std::string& source) noexcept {
     // FNV-1a: checkpoints are tied to source contents, not merely source length.
@@ -824,7 +824,7 @@ void Lexer::scanPunctuation(){
     switch (ch) {
         case '@': enqueue(TokenKind::At, "@", start); break;
         case 0x24: enqueue(TokenKind::Dollar, std::string(1, static_cast<char>(0x24)), start); break;
-        case ':': enqueueError("':' is not part of Swan syntax", start, ":");
+        case ':': enqueueError("':' is not part of Argon syntax", start, ":");
             break;
         case ',':
             enqueue(TokenKind::Comma, ",", start);
@@ -869,7 +869,7 @@ void Lexer::scanPunctuation(){
             break;
         case '{':
         case '}':
-            enqueueError("brace-delimited blocks are not part of Swan syntax", start,
+            enqueueError("brace-delimited blocks are not part of Argon syntax", start,
                          std::string(1, ch));
             break;
         default:
@@ -1156,4 +1156,4 @@ std::string_view tokenKindName(TokenKind kind) noexcept {
     return "Unknown";
 }
 
-} // namespace basicc
+} // namespace argonc
