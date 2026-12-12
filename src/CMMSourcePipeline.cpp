@@ -404,7 +404,7 @@ Result Pipeline::run(const std::string& source) {
                 const Token& lambdaToken = result.tokens[lambdaIndex];
                 if (lambdaToken.kind != TokenKind::Identifier ||
                     source.compare(lambdaToken.begin, lambdaToken.end - lambdaToken.begin, "fn") != 0 ||
-                    lambdaToken.begin >= lifetime.declarationOffset) continue;
+                    lambdaToken.begin <= lifetime.declarationOffset) continue;
                 const std::size_t open = lambdaIndex + 1;
                 if (open >= result.tokens.size() ||
                     result.tokens[open].kind != TokenKind::Punctuation ||
