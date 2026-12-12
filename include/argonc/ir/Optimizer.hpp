@@ -1,12 +1,12 @@
 #pragma once
 
-#include "basicc/ir/IR.hpp"
+#include "argonc/ir/IR.hpp"
 
 #include <cstddef>
 #include <string>
 #include <vector>
 
-namespace basicc::ir {
+namespace argonc::ir {
 
 enum class OptimizationLevel {
     None = 0,
@@ -65,4 +65,4 @@ private:
     );
 };
 
-} // namespace basicc::ir
+} // namespace argonc::ir

@@ -1,14 +1,14 @@
 #pragma once
 
-#include "basicc/parser/AST.hpp"
-#include "basicc/semantic/SemanticAnalyzer.hpp"
+#include "argonc/parser/AST.hpp"
+#include "argonc/semantic/SemanticAnalyzer.hpp"
 
 #include <cstdint>
 #include <string>
 #include <utility>
 #include <vector>
 
-namespace basicc::ir {
+namespace argonc::ir {
 
 using ValueId = std::uint32_t;
 using BlockId = std::uint32_t;
@@ -176,4 +176,4 @@ public:
 const char* opcodeName(Opcode opcode) noexcept;
 const char* typeKindName(TypeKind kind) noexcept;
 
-} // namespace basicc::ir
+} // namespace argonc::ir

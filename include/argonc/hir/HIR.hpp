@@ -1,12 +1,12 @@
 #pragma once
 
-#include "basicc/parser/AST.hpp"
-#include "basicc/pipeline/Stage.hpp"
+#include "argonc/parser/AST.hpp"
+#include "argonc/pipeline/Stage.hpp"
 #include <cstdint>
 #include <string>
 #include <vector>
 
-namespace basicc::hir {
+namespace argonc::hir {
 using NodeId = std::uint32_t;
 constexpr NodeId InvalidNode = 0;
 
@@ -105,4 +105,4 @@ class Optimizer {
 public:
     static OptimizationResult run(Module& module, bool verifyInput = true);
 };
-} // namespace basicc::hir
+} // namespace argonc::hir

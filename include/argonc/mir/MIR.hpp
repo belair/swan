@@ -1,13 +1,13 @@
 #pragma once
 
-#include "basicc/ir/IR.hpp"
+#include "argonc/ir/IR.hpp"
 
 #include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
 
-namespace basicc::mir {
+namespace argonc::mir {
 
 using LocalId = std::uint32_t;
 using BlockId = std::uint32_t;
@@ -96,7 +96,7 @@ struct Function {
 };
 
 struct Module {
-    std::string name{"swan.mir"};
+    std::string name{"argon.mir"};
     std::vector<semantic::SymbolInfo> symbols;
     std::vector<ir::TypeDeclaration> types;
     std::vector<Function> functions;
@@ -163,4 +163,4 @@ public:
     static OptimizationResult run(Module& module, bool verifyInput = true);
 };
 
-} // namespace basicc::mir
+} // namespace argonc::mir

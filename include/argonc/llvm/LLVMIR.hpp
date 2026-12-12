@@ -1,6 +1,6 @@
 #pragma once
 
-#include "basicc/ir/IR.hpp"
+#include "argonc/ir/IR.hpp"
 
 #include <cstdint>
 #include <memory>
@@ -10,7 +10,7 @@
 #include <llvm/IR/LLVMContext.h>
 #include <llvm/IR/Module.h>
 
-namespace basicc::llvm_backend {
+namespace argonc::llvm_backend {
 
 struct LLVMModuleResult {
     std::unique_ptr<llvm::LLVMContext> context;
@@ -37,4 +37,4 @@ struct LLVMObjectResult {
     }
 };
 
-} // namespace basicc::llvm_backend
+} // namespace argonc::llvm_backend

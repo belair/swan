@@ -1,14 +1,14 @@
 #pragma once
 
-#include "basicc/pipeline/Stage.hpp"
+#include "argonc/pipeline/Stage.hpp"
 
 #include <string>
 #include <vector>
 
-namespace basicc::linker {
+namespace argonc::linker {
 
 struct RuntimeRequest {
-    std::string libraryName{"swan_runtime"};
+    std::string libraryName{"argon_runtime"};
     std::vector<std::string> searchPaths;
 };
 
@@ -46,4 +46,4 @@ public:
     static pipeline::StageResult run(const LinkRequest& request, LinkResult& result);
 };
 
-} // namespace basicc::linker
+} // namespace argonc::linker
