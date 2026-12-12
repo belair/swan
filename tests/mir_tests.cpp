@@ -1076,12 +1076,14 @@ int main() {
     unreachableEscapeModule.functions.push_back(unreachableEscapeFunction);
     cmm::AnalysisResult unreachableEscapeFacts;
     cmm::OwnershipAnalysis::run(unreachableEscapeModule, unreachableEscapeFacts);
+    cmm::LifetimeAnalysis::run(unreachableEscapeModule, unreachableEscapeFacts);
     cmm::EscapeAnalysis::run(unreachableEscapeModule, unreachableEscapeFacts);
     cmm::BorrowAnalysis::run(unreachableEscapeModule, unreachableEscapeFacts);
     assert(unreachableEscapeFacts.functions.size() == 1);
     assert(unreachableEscapeFacts.functions.front().locals.front().escape ==
            cmm::EscapeKind::None);
     assert(!unreachableEscapeFacts.functions.front().locals.front().borrowedEscape);
+    assert(unreachableEscapeFacts.functions.front().locals.front().liveBlocks.empty());
 
     auto malformed = built.module;
     malformed.functions.front().blocks.front().terminator.target = 999;
