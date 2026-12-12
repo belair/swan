@@ -608,7 +608,11 @@ These are implemented passes, not the 20-pass HIR target allocation.
 
 SIL optimization currently removes unreachable blocks, folds supported constant
 integer/Boolean expressions, folds constant branches, repairs and simplifies
-PHI inputs after CFG changes, and removes dead pure instructions. Its integer
+PHI inputs after CFG changes, removes dead pure instructions, and performs
+block-local SSA common-subexpression elimination. CSE is restricted to
+side-effect-free, non-trapping instructions and rewrites downstream SSA uses
+(including uses in successor blocks); it does not perform cross-block value
+numbering. Its integer
 identity pass handles additive zero, multiplicative zero/one, subtractive zero,
 division by one, modulo one, and integer self-comparisons. It preserves
 floating-point self-comparisons to retain IEEE NaN behavior and skips binary
@@ -627,7 +631,7 @@ conflicting-predecessor diamond tests.
 
 ### Current Argon IR optimization passes
 
-The Argon IR optimizer currently executes six passes for each non-external
+The Argon IR optimizer currently executes seven passes for each non-external
 function at Basic and Aggressive optimization levels:
 
 1. Constant-expression folding.
@@ -635,7 +639,10 @@ function at Basic and Aggressive optimization levels:
 3. Boolean identity simplification and constant Boolean folding.
 4. Constant-branch folding.
 5. Unreachable-block elimination.
-6. Dead pure-instruction elimination.
+6. Block-local common-subexpression elimination for exact SSA constants,
+   function references, unary operations, and binary operations. It rewrites
+   uses in successor blocks without assuming cross-block dominance.
+7. Dead pure-instruction elimination.
 
 The Boolean pass is restricted to Boolean-typed operands. It handles identity
 and absorbing values for `&&`/`||`, and Boolean self-equality/inequality.
