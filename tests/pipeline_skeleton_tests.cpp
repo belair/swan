@@ -374,6 +374,11 @@ int main() {
     assert(asyncLifetime.lifetimes.size() == 2);
     assert(asyncLifetime.lifetimes.front().storageClass ==
            cmm::source::StorageClass::AsyncFrame);
+    assert(asyncLifetime.insertedKeywords == 2);
+    assert(asyncLifetime.internalKeywords.front().kind ==
+           cmm::source::InternalKeywordKind::AsyncFrameStorage);
+    assert(asyncLifetime.internalKeywords.back().kind ==
+           cmm::source::InternalKeywordKind::StackStorage);
 
 
     const auto bracedAsyncLifetime = cmm::source::Pipeline::run(
