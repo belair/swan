@@ -170,6 +170,51 @@ static void booleanConstantsAreFolded() {
     assert(instructions[0].literal == "false");
 }
 
+
+static void overloadedOperatorsRemainEffectful() {
+    argonc::ir::Module source;
+    argonc::ir::Function function;
+    function.name = "overloaded_operator_effects";
+    function.returnType = {argonc::ir::TypeKind::Int, "i64"};
+    for (std::uint32_t value = 1; value <= 2; ++value) {
+        argonc::ir::Parameter parameter;
+        parameter.value = value;
+        parameter.name = "p" + std::to_string(value);
+        parameter.type = {argonc::ir::TypeKind::Int, "i64"};
+        function.parameters.push_back(parameter);
+    }
+    argonc::ir::BasicBlock block;
+    block.id = 1;
+    for (std::uint32_t result = 3; result <= 4; ++result) {
+        argonc::ir::Instruction operation;
+        operation.opcode = argonc::ir::Opcode::Binary;
+        operation.result = result;
+        operation.type = {argonc::ir::TypeKind::Int, "i64"};
+        operation.text = "+";
+        operation.operands = {1, 2};
+        operation.symbol = 77;
+        block.instructions.push_back(operation);
+    }
+    block.terminator.kind = argonc::ir::Terminator::Kind::Return;
+    block.terminator.value = 4;
+    function.blocks.push_back(block);
+    source.functions.push_back(function);
+
+    Module generated;
+    const auto generation = Generator::run(source, generated);
+    assert(generation.ready());
+    auto& instructions = generated.functions[0].blocks[0].instructions;
+    assert(instructions.size() == 4);
+    assert(instructions[2].opcode == Opcode::Binary && instructions[2].sideEffect);
+    assert(instructions[3].opcode == Opcode::Binary && instructions[3].sideEffect);
+
+    const auto optimized = Optimizer::run(generated);
+    assert(optimized.ok());
+    assert(optimized.statistics.commonExpressionsEliminated == 0);
+    assert(optimized.statistics.instructionsRemoved == 0);
+    assert(generated.functions[0].blocks[0].instructions.size() == 4);
+}
+
 static void sideEffectsAndTraps() {
     Module dead; Function df; df.name = "dead"; BasicBlock db; db.id = 1;
     Instruction value; value.opcode = Opcode::Constant; value.result = 1; value.type = i64(); value.literal = "9";
@@ -899,6 +944,7 @@ static void typedThirSignatureValidation() {
 int main() {
     arithmeticAndAdapters();
     overloadedConstantOperatorsArePreserved();
+    overloadedOperatorsRemainEffectful();
     booleanConstantsAreFolded();
     narrowIntegerOverflowIsNotFolded();
     sideEffectsAndTraps();
