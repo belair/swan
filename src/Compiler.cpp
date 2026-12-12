@@ -73,6 +73,27 @@ struct LoadedSourceModule {
     ast::Program program;
 };
 
+SourceLocation sourceLocationAt(const std::string& source, std::size_t offset) {
+    SourceLocation location;
+    location.offset = std::min(offset, source.size());
+    for (std::size_t index = 0; index < location.offset;) {
+        if (source[index] == '\\r') {
+            ++location.line;
+            location.column = 1;
+            ++index;
+            if (index < location.offset && source[index] == '\\n') ++index;
+        } else if (source[index] == '\\n') {
+            ++location.line;
+            location.column = 1;
+            ++index;
+        } else {
+            ++location.column;
+            ++index;
+        }
+    }
+    return location;
+}
+
 } // namespace
 
 Compiler::Compiler(CompilerOptions options)
@@ -94,7 +115,7 @@ CompilationResult Compiler::compile(
     const cmm::source::Result cmmSource = cmm::source::Pipeline::run(source);
     if (!cmmSource.ok()) {
         for (const auto& diagnostic : cmmSource.diagnostics)
-            result.diagnostics.push_back({CompilationStage::CMMPreprocessing, filename, diagnostic.message, {}});
+            result.diagnostics.push_back({CompilationStage::CMMPreprocessing, filename, diagnostic.message, sourceLocationAt(source, diagnostic.offset)});
         return result;
     }
     LexResult lexed;
@@ -224,7 +245,7 @@ CompilationResult Compiler::compile(
             const cmm::source::Result moduleCmm = cmm::source::Pipeline::run(moduleSource);
             if (!moduleCmm.ok()) {
                 for (const auto& diagnostic : moduleCmm.diagnostics)
-                    result.diagnostics.push_back({CompilationStage::CMMPreprocessing, moduleFilename, diagnostic.message, {}});
+                    result.diagnostics.push_back({CompilationStage::CMMPreprocessing, moduleFilename, diagnostic.message, sourceLocationAt(moduleSource, diagnostic.offset)});
                 continue;
             }
             LexResult moduleLexed;
