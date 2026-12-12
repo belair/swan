@@ -589,6 +589,60 @@ let value = "ok"
     assert(patternSymbols >= 4);
     assert(lambdaHasFunctionType);
 
+
+    ast::Program typedConstantsProgram;
+    auto typedConstantVariable = std::make_unique<ast::Stmt>();
+    typedConstantVariable->kind = ast::Stmt::Kind::Variable;
+    typedConstantVariable->name = "answer";
+    typedConstantVariable->expression = std::make_unique<ast::Expr>();
+    typedConstantVariable->expression->kind = ast::Expr::Kind::Binary;
+    typedConstantVariable->expression->value = "+";
+    typedConstantVariable->expression->left = std::make_unique<ast::Expr>();
+    typedConstantVariable->expression->left->kind = ast::Expr::Kind::Integer;
+    typedConstantVariable->expression->left->value = "20";
+    typedConstantVariable->expression->right = std::make_unique<ast::Expr>();
+    typedConstantVariable->expression->right->kind = ast::Expr::Kind::Integer;
+    typedConstantVariable->expression->right->value = "22";
+    typedConstantsProgram.statements.push_back(std::move(typedConstantVariable));
+    auto typedConstantsSemantics = semanticAnalyzer.analyze(typedConstantsProgram);
+    assert(typedConstantsSemantics.ok());
+    auto typedConstants = thir::Lowering::run(
+        typedConstantsProgram, typedConstantsSemantics.model);
+    assert(typedConstants.ok());
+    const auto typedOptimization = thir::Optimizer::run(typedConstants.module);
+    assert(typedOptimization.ok());
+    assert(typedOptimization.statistics.passesExecuted == 5);
+    assert(typedOptimization.statistics.integerConstantsDiscovered == 2);
+    assert(typedOptimization.statistics.binaryExpressionsFolded == 1);
+    bool typedAnswerFolded = false;
+    for (const auto& typedNode : typedConstants.module.nodes)
+        typedAnswerFolded = typedAnswerFolded ||
+            (typedNode.hasConstantValue && typedNode.constantValue == "42");
+    assert(typedAnswerFolded);
+
+    ast::Program typedOverflowProgram;
+    auto typedOverflowVariable = std::make_unique<ast::Stmt>();
+    typedOverflowVariable->kind = ast::Stmt::Kind::Variable;
+    typedOverflowVariable->name = "overflow";
+    typedOverflowVariable->expression = std::make_unique<ast::Expr>();
+    typedOverflowVariable->expression->kind = ast::Expr::Kind::Binary;
+    typedOverflowVariable->expression->value = "+";
+    typedOverflowVariable->expression->left = std::make_unique<ast::Expr>();
+    typedOverflowVariable->expression->left->kind = ast::Expr::Kind::Integer;
+    typedOverflowVariable->expression->left->value = "9223372036854775807";
+    typedOverflowVariable->expression->right = std::make_unique<ast::Expr>();
+    typedOverflowVariable->expression->right->kind = ast::Expr::Kind::Integer;
+    typedOverflowVariable->expression->right->value = "1";
+    typedOverflowProgram.statements.push_back(std::move(typedOverflowVariable));
+    auto typedOverflowSemantics = semanticAnalyzer.analyze(typedOverflowProgram);
+    assert(typedOverflowSemantics.ok());
+    auto typedOverflow = thir::Lowering::run(
+        typedOverflowProgram, typedOverflowSemantics.model);
+    assert(typedOverflow.ok());
+    const auto typedOverflowOptimization = thir::Optimizer::run(typedOverflow.module);
+    assert(typedOverflowOptimization.ok());
+    assert(typedOverflowOptimization.statistics.binaryExpressionsFolded == 0);
+
     driver::PassManager manager;
     manager.add(&hir::Lowering::run);
     assert(manager.run().state == pipeline::StageState::Scaffolded);
