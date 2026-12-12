@@ -4,6 +4,7 @@
 #include <cassert>
 #include <string>
 #include <algorithm>
+#include <cstdio>
 
 int main() {
     using namespace basicc;
@@ -365,6 +366,12 @@ int main() {
     storageReplacementFunction.blocks.push_back(storageReplacementBlock);
     storageReplacementModule.functions.push_back(storageReplacementFunction);
     const auto storageReplacementPlan = cmm::Pipeline::run(storageReplacementModule);
+    if (!storageReplacementPlan.ok()) {
+        for (const auto& diagnostic : storageReplacementPlan.diagnostics)
+            std::fprintf(stderr, "CMM test diagnostic: %s\\n", diagnostic.message.c_str());
+        for (const auto& diagnostic : storageReplacementPlan.analysis.diagnostics)
+            std::fprintf(stderr, "CMM analysis diagnostic: %s\\n", diagnostic.message.c_str());
+    }
     assert(storageReplacementPlan.ok());
     assert(std::any_of(storageReplacementPlan.operations.begin(),
         storageReplacementPlan.operations.end(), [](const cmm::InternalOperation& operation) {
