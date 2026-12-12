@@ -856,6 +856,37 @@ let value = "ok"
             foundFalseLiteral = true;
     assert(foundFalseLiteral && hir::Verifier::verify(booleanHIR.module).empty());
 
+    ast::Program overloadedBooleanProgram;
+    auto logicalOperator = std::make_unique<ast::Stmt>();
+    logicalOperator->kind = ast::Stmt::Kind::Function;
+    logicalOperator->name = "custom_and";
+    logicalOperator->isOperator = true;
+    logicalOperator->operatorSymbol = "&&";
+    overloadedBooleanProgram.statements.push_back(std::move(logicalOperator));
+    auto overloadedBooleanVariable = std::make_unique<ast::Stmt>();
+    overloadedBooleanVariable->kind = ast::Stmt::Kind::Variable;
+    overloadedBooleanVariable->name = "custom_flag";
+    overloadedBooleanVariable->expression = std::make_unique<ast::Expr>();
+    overloadedBooleanVariable->expression->kind = ast::Expr::Kind::Binary;
+    overloadedBooleanVariable->expression->value = "&&";
+    overloadedBooleanVariable->expression->left = std::make_unique<ast::Expr>();
+    overloadedBooleanVariable->expression->left->kind = ast::Expr::Kind::Boolean;
+    overloadedBooleanVariable->expression->left->value = "true";
+    overloadedBooleanVariable->expression->right = std::make_unique<ast::Expr>();
+    overloadedBooleanVariable->expression->right->kind = ast::Expr::Kind::Boolean;
+    overloadedBooleanVariable->expression->right->value = "false";
+    overloadedBooleanProgram.statements.push_back(std::move(overloadedBooleanVariable));
+    auto overloadedBooleanHIR = hir::Lowering::run(overloadedBooleanProgram);
+    assert(overloadedBooleanHIR.ok());
+    const auto overloadedBooleanOptimization = hir::Optimizer::run(overloadedBooleanHIR.module);
+    assert(overloadedBooleanOptimization.ok());
+    assert(overloadedBooleanOptimization.statistics.booleanExpressionsFolded == 0);
+    bool overloadedExpressionPreserved = false;
+    for (const auto& node : overloadedBooleanHIR.module.nodes)
+        if (node.kind == hir::NodeKind::Binary && node.value == "&&")
+            overloadedExpressionPreserved = true;
+    assert(overloadedExpressionPreserved);
+
     // Boolean folding precedes branch pruning so a constant expression can
     // select the reachable branch in the same optimizer invocation.
     ast::Program booleanBranchProgram;
