@@ -378,12 +378,17 @@ Result Pipeline::run(const std::string& source) {
                         if (callee.kind == TokenKind::Identifier) {
                             const std::string_view calleeName(
                                 source.data() + callee.begin, callee.end - callee.begin);
-                            passedToCall = calleeName != "if" &&
-                                calleeName != "while" && calleeName != "for" &&
-                                calleeName != "switch" && calleeName != "match";
+                            const bool controlOrReturn = calleeName == "if" ||
+                                calleeName == "while" || calleeName == "for" ||
+                                calleeName == "switch" || calleeName == "match" ||
+                                calleeName == "return";
+                            if (controlOrReturn) break;
+                            passedToCall = true;
+                            break;
                         }
                     }
-                    break;
+                    // This opening parenthesis may only group the expression.
+                    // Continue outward so consume((value)) is still recognized.
                 } else if (punctuation == ';') {
                     break;
                 }
