@@ -549,6 +549,24 @@ CompilationResult Compiler::compile(
         return result;
     }
 
+    const thir::MonomorphizationPlan thirMonomorphization =
+        thir::Monomorphizer::collect(result.thirModule);
+    if (!thirMonomorphization.ok()) {
+        for (const thir::Diagnostic& diagnostic : thirMonomorphization.diagnostics) {
+            result.diagnostics.push_back({
+                CompilationStage::THIRMonomorphizationPlanning,
+                filename,
+                diagnostic.message,
+                diagnostic.location
+            });
+        }
+        return result;
+    }
+    result.statistics.thirGenericCallSiteCount =
+        thirMonomorphization.callSites.size();
+    result.statistics.thirUniqueSpecializationCount =
+        thirMonomorphization.uniqueSpecializations;
+
     const auto appliedTHIRFacts =
         thir::Optimizer::applyToAST(combinedProgram, result.thirModule);
     if (!appliedTHIRFacts.empty()) {
@@ -742,6 +760,7 @@ const char* compilationStageName(CompilationStage stage) noexcept {
     case CompilationStage::THIRLowering: return "THIR lowering";
     case CompilationStage::THIRVerification: return "THIR verification";
     case CompilationStage::THIROptimization: return "THIR optimization";
+    case CompilationStage::THIRMonomorphizationPlanning: return "THIR monomorphization planning";
     case CompilationStage::TraitResolution: return "trait resolution";
     case CompilationStage::IRGeneration: return "IR generation";
     case CompilationStage::SILGeneration: return "SIL generation";
