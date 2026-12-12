@@ -1,13 +1,13 @@
-#include "basicc/Compiler.hpp"
+#include "argonc/Compiler.hpp"
 
-#include "basicc/Lexer.hpp"
-#include "basicc/cmm/SourcePipeline.hpp"
-#include "basicc/parser/Parser.hpp"
-#include "basicc/semantic/SemanticAnalyzer.hpp"
-#include "basicc/semantic/TraitResolution.hpp"
-#include "basicc/semantic/MacroExpansion.hpp"
-#include "basicc/pipeline/Stages.hpp"
-#include "basicc/frontend/ModuleResolver.hpp"
+#include "argonc/Lexer.hpp"
+#include "argonc/cmm/SourcePipeline.hpp"
+#include "argonc/parser/Parser.hpp"
+#include "argonc/semantic/SemanticAnalyzer.hpp"
+#include "argonc/semantic/TraitResolution.hpp"
+#include "argonc/semantic/MacroExpansion.hpp"
+#include "argonc/pipeline/Stages.hpp"
+#include "argonc/frontend/ModuleResolver.hpp"
 
 #include <algorithm>
 #include <array>
@@ -19,7 +19,7 @@
 #include <unordered_set>
 #include <utility>
 
-namespace basicc {
+namespace argonc {
 namespace {
 
 std::string normalizeImportName(std::string name) {
@@ -28,7 +28,7 @@ std::string normalizeImportName(std::string name) {
     while (prefix + 1 < name.size() && name[prefix] == '.' && name[prefix + 1] == '/')
         prefix += 2;
     if (prefix != 0) name.erase(0, prefix);
-    if (name.size() >= 5 && name.compare(name.size() - 5, 5, ".swan") == 0)
+    if (name.size() >= 5 && name.compare(name.size() - 5, 5, ".argon") == 0)
         name.resize(name.size() - 5);
     return name;
 }
@@ -42,9 +42,9 @@ std::optional<std::filesystem::path> locateModule(
     std::replace(relative.begin(), relative.end(), '.', '/');
     const std::filesystem::path modulePath(relative);
     std::filesystem::path fileCandidate = modulePath;
-    fileCandidate += ".swan";
+    fileCandidate += ".argon";
     const std::array<std::filesystem::path, 3> candidates{
-        std::move(fileCandidate), modulePath / "mod.swan", modulePath / "main.swan"
+        std::move(fileCandidate), modulePath / "mod.argon", modulePath / "main.argon"
     };
 
     const auto searchRoot = [&](const std::filesystem::path& root)
@@ -185,11 +185,11 @@ CompilationResult Compiler::compile(
     }
     for (const auto& path : options_.moduleSearchPaths)
         if (!path.empty()) globalSearchRoots.emplace_back(path);
-#ifdef SWAN_STDLIB_DIR
-    globalSearchRoots.emplace_back(SWAN_STDLIB_DIR);
+#ifdef ARGON_STDLIB_DIR
+    globalSearchRoots.emplace_back(ARGON_STDLIB_DIR);
 #endif
-#ifdef SWAN_INSTALL_STDLIB_DIR
-    globalSearchRoots.emplace_back(SWAN_INSTALL_STDLIB_DIR);
+#ifdef ARGON_INSTALL_STDLIB_DIR
+    globalSearchRoots.emplace_back(ARGON_INSTALL_STDLIB_DIR);
 #endif
 
     // Compilation diagnostics use locations embedded in tokens/AST nodes. The
@@ -197,7 +197,7 @@ CompilationResult Compiler::compile(
     // of the complete entry-file buffer.
     auto mainSourceId = sourceManager.addSource(filename, {});
     const frontend::ModuleId entryModule = moduleResolver.addModule(
-        "__swan_entry__", mainSourceId, parsed.program
+        "__argon_entry__", mainSourceId, parsed.program
     );
     if (!entryModule) {
         result.diagnostics.push_back({
@@ -206,9 +206,9 @@ CompilationResult Compiler::compile(
         });
         return result;
     }
-    moduleIds.emplace("__swan_entry__", entryModule);
+    moduleIds.emplace("__argon_entry__", entryModule);
     loadedModules.push_back({
-        entryModule, "__swan_entry__", filename, std::move(parsed.program)
+        entryModule, "__argon_entry__", filename, std::move(parsed.program)
     });
 
     // Self-recursive generic lambda avoids std::function type erasure and
@@ -326,7 +326,7 @@ CompilationResult Compiler::compile(
     loadImports(loadImports, 0);
 
     if (!result.diagnostics.empty()) return result;
-    const auto resolution = moduleResolver.resolve("__swan_entry__");
+    const auto resolution = moduleResolver.resolve("__argon_entry__");
     if (!resolution.ok) {
         for (const auto& diagnostic : resolution.diagnostics) {
             result.diagnostics.push_back({
@@ -904,4 +904,4 @@ const char* compilationStageName(CompilationStage stage) noexcept {
     return "unknown";
 }
 
-} // namespace basicc
+} // namespace argonc

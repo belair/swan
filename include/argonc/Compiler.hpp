@@ -1,18 +1,18 @@
 #pragma once
 
-#include "basicc/hir/HIR.hpp"
-#include "basicc/thir/THIR.hpp"
-#include "basicc/ir/IR.hpp"
-#include "basicc/ir/Optimizer.hpp"
-#include "basicc/mir/MIR.hpp"
-#include "basicc/cmm/CMM.hpp"
-#include "basicc/sil/SIL.hpp"
+#include "argonc/hir/HIR.hpp"
+#include "argonc/thir/THIR.hpp"
+#include "argonc/ir/IR.hpp"
+#include "argonc/ir/Optimizer.hpp"
+#include "argonc/mir/MIR.hpp"
+#include "argonc/cmm/CMM.hpp"
+#include "argonc/sil/SIL.hpp"
 
 #include <cstddef>
 #include <string>
 #include <vector>
 
-namespace basicc {
+namespace argonc {
 
 enum class CompilationStage {
     CMMPreprocessing,
@@ -113,4 +113,4 @@ private:
 
 const char* compilationStageName(CompilationStage stage) noexcept;
 
-} // namespace basicc
+} // namespace argonc

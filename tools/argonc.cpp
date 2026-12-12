@@ -1,6 +1,6 @@
-#include "basicc/Compiler.hpp"
-#include "basicc/llvm/LLVMIR.hpp"
-#include "basicc/pipeline/Stages.hpp"
+#include "argonc/Compiler.hpp"
+#include "argonc/llvm/LLVMIR.hpp"
+#include "argonc/pipeline/Stages.hpp"
 
 #include <chrono>
 #include <cstdint>
@@ -19,8 +19,8 @@
 #include <llvm/ADT/Triple.h>
 #endif
 
-#ifndef SWAN_VERSION
-#define SWAN_VERSION "0.1.0"
+#ifndef ARGON_VERSION
+#define ARGON_VERSION "0.1.0"
 #endif
 
 namespace {
@@ -38,7 +38,7 @@ struct Options {
 };
 
 void printUsage(std::ostream& output) {
-    output << "Usage: swanc [options] <source.swan>\n"
+    output << "Usage: argonc [options] <source.argon>\n"
               "Options:\n"
               "  -h, --help             Show this help\n"
               "  --version              Show compiler version\n"
@@ -49,7 +49,7 @@ void printUsage(std::ostream& output) {
               "  --target <triple>      Select LLVM target triple\n"
               "  --cpu <name>           Select target CPU\n"
               "  -I <directory>         Add a module search directory\n"
-              "With no output option, swanc validates the compiler pipeline only.\n";
+              "With no output option, argonc validates the compiler pipeline only.\n";
 }
 
 bool parseOptions(int argc, char** argv, Options& options, bool& showHelp, bool& showVersion) {
@@ -66,7 +66,7 @@ bool parseOptions(int argc, char** argv, Options& options, bool& showHelp, bool&
         } else if (argument == "-o" || argument == "--target" || argument == "--cpu" ||
                    argument == "-I" || argument == "--module-path") {
             if (index + 1 >= argc) {
-                std::cerr << "swanc: missing value for '" << argument << "'\n";
+                std::cerr << "argonc: missing value for '" << argument << "'\n";
                 return false;
             }
             const std::string value = argv[++index];
@@ -78,7 +78,7 @@ bool parseOptions(int argc, char** argv, Options& options, bool& showHelp, bool&
                    argument[1] == 'O' && argument[2] >= '0' && argument[2] <= '3') {
             options.optimizationLevel = static_cast<unsigned>(argument[2] - '0');
         } else if (!argument.empty() && argument.front() == '-') {
-            std::cerr << "swanc: unexpected option '" << argument << "'\n";
+            std::cerr << "argonc: unexpected option '" << argument << "'\n";
             return false;
         } else {
             options.sources.push_back(argument);
@@ -89,40 +89,40 @@ bool parseOptions(int argc, char** argv, Options& options, bool& showHelp, bool&
         options.mode = OutputMode::Executable;
     if (showHelp || showVersion) return true;
     if (options.sources.empty()) {
-        std::cerr << "swanc: no source files were provided\n";
+        std::cerr << "argonc: no source files were provided\n";
         return false;
     }
     if (options.mode != OutputMode::Check && options.sources.size() != 1) {
-        std::cerr << "swanc: native output currently requires exactly one source file\n";
+        std::cerr << "argonc: native output currently requires exactly one source file\n";
         return false;
     }
     return true;
 }
 
-basicc::ir::OptimizationLevel irOptimizationLevel(unsigned level) {
-    if (level == 0) return basicc::ir::OptimizationLevel::None;
-    if (level == 1) return basicc::ir::OptimizationLevel::Basic;
-    return basicc::ir::OptimizationLevel::Aggressive;
+argonc::ir::OptimizationLevel irOptimizationLevel(unsigned level) {
+    if (level == 0) return argonc::ir::OptimizationLevel::None;
+    if (level == 1) return argonc::ir::OptimizationLevel::Basic;
+    return argonc::ir::OptimizationLevel::Aggressive;
 }
 
 std::string findRuntimeLibrary(const char* executablePath) {
     std::vector<std::filesystem::path> candidates;
-    if (const char* configured = std::getenv("SWAN_RUNTIME_LIBRARY"))
+    if (const char* configured = std::getenv("ARGON_RUNTIME_LIBRARY"))
         if (*configured) candidates.emplace_back(configured);
-#ifdef SWAN_RUNTIME_LIBRARY_PATH
-    candidates.emplace_back(SWAN_RUNTIME_LIBRARY_PATH);
+#ifdef ARGON_RUNTIME_LIBRARY_PATH
+    candidates.emplace_back(ARGON_RUNTIME_LIBRARY_PATH);
 #endif
-#ifdef SWAN_INSTALL_RUNTIME_LIBRARY_PATH
-    candidates.emplace_back(SWAN_INSTALL_RUNTIME_LIBRARY_PATH);
+#ifdef ARGON_INSTALL_RUNTIME_LIBRARY_PATH
+    candidates.emplace_back(ARGON_INSTALL_RUNTIME_LIBRARY_PATH);
 #endif
-#ifdef SWAN_RUNTIME_LIBRARY_FILENAME
+#ifdef ARGON_RUNTIME_LIBRARY_FILENAME
     if (executablePath && *executablePath) {
         std::error_code executableError;
         const auto executable = std::filesystem::absolute(executablePath, executableError);
         if (!executableError) {
-#ifdef SWAN_INSTALL_LIBDIR
+#ifdef ARGON_INSTALL_LIBDIR
             candidates.push_back(executable.parent_path().parent_path() /
-                SWAN_INSTALL_LIBDIR / SWAN_RUNTIME_LIBRARY_FILENAME);
+                ARGON_INSTALL_LIBDIR / ARGON_RUNTIME_LIBRARY_FILENAME);
 #endif
         }
     }
@@ -137,19 +137,19 @@ std::string findRuntimeLibrary(const char* executablePath) {
 
 std::string findUiRuntimeLibrary(const char* executablePath) {
     std::vector<std::filesystem::path> candidates;
-    if (const char* configured = std::getenv("SWAN_UI_RUNTIME_LIBRARY"))
+    if (const char* configured = std::getenv("ARGON_UI_RUNTIME_LIBRARY"))
         if (*configured) candidates.emplace_back(configured);
-#ifdef SWAN_UI_RUNTIME_LIBRARY_PATH
-    candidates.emplace_back(SWAN_UI_RUNTIME_LIBRARY_PATH);
+#ifdef ARGON_UI_RUNTIME_LIBRARY_PATH
+    candidates.emplace_back(ARGON_UI_RUNTIME_LIBRARY_PATH);
 #endif
-#ifdef SWAN_UI_RUNTIME_LIBRARY_FILENAME
+#ifdef ARGON_UI_RUNTIME_LIBRARY_FILENAME
     if (executablePath && *executablePath) {
         std::error_code executableError;
         const auto executable = std::filesystem::absolute(executablePath, executableError);
         if (!executableError) {
-#ifdef SWAN_INSTALL_LIBDIR
+#ifdef ARGON_INSTALL_LIBDIR
             candidates.push_back(executable.parent_path().parent_path() /
-                SWAN_INSTALL_LIBDIR / SWAN_UI_RUNTIME_LIBRARY_FILENAME);
+                ARGON_INSTALL_LIBDIR / ARGON_UI_RUNTIME_LIBRARY_FILENAME);
 #endif
         }
     }
@@ -163,13 +163,13 @@ std::string findUiRuntimeLibrary(const char* executablePath) {
 }
 
 void printDiagnostics(const std::string& filename,
-                      const basicc::CompilationResult& result) {
+                      const argonc::CompilationResult& result) {
     for (const auto& diagnostic : result.diagnostics) {
         const std::string& sourceName = diagnostic.filename.empty()
             ? filename : diagnostic.filename;
         std::cerr << sourceName << ':' << diagnostic.location.line << ':'
                   << diagnostic.location.column << ": error: ["
-                  << basicc::compilationStageName(diagnostic.stage) << "]: "
+                  << argonc::compilationStageName(diagnostic.stage) << "]: "
                   << diagnostic.message << '\n';
     }
 }
@@ -177,7 +177,7 @@ void printDiagnostics(const std::string& filename,
 int compileSource(const std::string& filename, const Options& options, const char* executablePath) {
     std::ifstream input(filename, std::ios::binary);
     if (!input) {
-        std::cerr << "swanc: cannot open '" << filename << "'\n";
+        std::cerr << "argonc: cannot open '" << filename << "'\n";
         return 2;
     }
     const std::string source(
@@ -185,10 +185,10 @@ int compileSource(const std::string& filename, const Options& options, const cha
         std::istreambuf_iterator<char>()
     );
 
-    basicc::CompilerOptions compilerOptions;
+    argonc::CompilerOptions compilerOptions;
     compilerOptions.optimizationLevel = irOptimizationLevel(options.optimizationLevel);
     compilerOptions.moduleSearchPaths = options.moduleSearchPaths;
-    basicc::Compiler compiler(compilerOptions);
+    argonc::Compiler compiler(compilerOptions);
     const auto compilation = compiler.compile(source, filename);
     printDiagnostics(filename, compilation);
     if (!compilation.ok()) return 1;
@@ -207,14 +207,14 @@ int compileSource(const std::string& filename, const Options& options, const cha
         return 0;
     }
 
-    basicc::llvm_backend::LLVMModuleResult llvmModule;
-    auto stage = basicc::llvm_backend::Generator::run(compilation.module, llvmModule);
+    argonc::llvm_backend::LLVMModuleResult llvmModule;
+    auto stage = argonc::llvm_backend::Generator::run(compilation.module, llvmModule);
     if (!stage.ready()) {
         for (const auto& diagnostic : stage.diagnostics)
             std::cerr << filename << ": error: [LLVM IR generation]: " << diagnostic << '\n';
         return 1;
     }
-    stage = basicc::llvm_backend::Verifier::run(llvmModule);
+    stage = argonc::llvm_backend::Verifier::run(llvmModule);
     if (!stage.ready()) {
         for (const auto& diagnostic : stage.diagnostics)
             std::cerr << filename << ": error: [LLVM verification]: " << diagnostic << '\n';
@@ -227,7 +227,7 @@ int compileSource(const std::string& filename, const Options& options, const cha
         llvmModule.module->setTargetTriple(options.targetTriple);
 #endif
     }
-    stage = basicc::llvm_backend::Optimizer::run(llvmModule, options.optimizationLevel);
+    stage = argonc::llvm_backend::Optimizer::run(llvmModule, options.optimizationLevel);
     if (!stage.ready()) {
         for (const auto& diagnostic : stage.diagnostics)
             std::cerr << filename << ": error: [LLVM optimization]: " << diagnostic << '\n';
@@ -250,31 +250,31 @@ int compileSource(const std::string& filename, const Options& options, const cha
     }
 
     if (options.mode == OutputMode::LLVMIR) {
-        stage = basicc::emitter::Emitter::run(llvmModule, outputPath);
+        stage = argonc::emitter::Emitter::run(llvmModule, outputPath);
         if (!stage.ready()) {
             for (const auto& diagnostic : stage.diagnostics)
-                std::cerr << "swanc: error: [emission]: " << diagnostic << '\n';
+                std::cerr << "argonc: error: [emission]: " << diagnostic << '\n';
             return 1;
         }
         std::cout << filename << ": emitted LLVM IR to " << outputPath << '\n';
         return 0;
     }
 
-    basicc::llvm_backend::LLVMObjectResult object;
-    stage = basicc::llvm_backend::TargetCodeGenerator::run(
+    argonc::llvm_backend::LLVMObjectResult object;
+    stage = argonc::llvm_backend::TargetCodeGenerator::run(
         llvmModule, object, options.targetTriple, options.cpu
     );
     if (!stage.ready()) {
         for (const auto& diagnostic : stage.diagnostics)
-            std::cerr << "swanc: error: [target code generation]: " << diagnostic << '\n';
+            std::cerr << "argonc: error: [target code generation]: " << diagnostic << '\n';
         return 1;
     }
 
     if (options.mode == OutputMode::Object) {
-        stage = basicc::emitter::Emitter::run(object, outputPath);
+        stage = argonc::emitter::Emitter::run(object, outputPath);
         if (!stage.ready()) {
             for (const auto& diagnostic : stage.diagnostics)
-                std::cerr << "swanc: error: [object emission]: " << diagnostic << '\n';
+                std::cerr << "argonc: error: [object emission]: " << diagnostic << '\n';
             return 1;
         }
         std::cout << filename << ": emitted object file to " << outputPath << '\n';
@@ -285,29 +285,29 @@ int compileSource(const std::string& filename, const Options& options, const cha
         std::chrono::steady_clock::now().time_since_epoch().count();
     const std::filesystem::path temporaryObject =
         std::filesystem::temp_directory_path() /
-        (base + "." + std::to_string(temporaryNonce) + ".swan-link-input.o");
-    stage = basicc::emitter::Emitter::run(object, temporaryObject.string());
+        (base + "." + std::to_string(temporaryNonce) + ".argon-link-input.o");
+    stage = argonc::emitter::Emitter::run(object, temporaryObject.string());
     if (!stage.ready()) {
         for (const auto& diagnostic : stage.diagnostics)
-            std::cerr << "swanc: error: [object emission]: " << diagnostic << '\n';
+            std::cerr << "argonc: error: [object emission]: " << diagnostic << '\n';
         return 1;
     }
 
-    basicc::linker::LinkRequest request;
-#ifdef SWAN_LINKER_DRIVER
-    request.driver = SWAN_LINKER_DRIVER;
+    argonc::linker::LinkRequest request;
+#ifdef ARGON_LINKER_DRIVER
+    request.driver = ARGON_LINKER_DRIVER;
 #endif
     request.outputPath = outputPath;
     request.objectFiles.push_back(temporaryObject.string());
     const std::string runtimeLibrary = findRuntimeLibrary(executablePath);
     if (runtimeLibrary.empty()) {
-        std::cerr << "error: Swan runtime library was not found; set SWAN_RUNTIME_LIBRARY\n";
+        std::cerr << "error: Argon runtime library was not found; set ARGON_RUNTIME_LIBRARY\n";
         return 1;
     }
     request.objectFiles.push_back(runtimeLibrary);
     const std::string uiRuntimeLibrary = findUiRuntimeLibrary(executablePath);
     if (uiRuntimeLibrary.empty()) {
-        std::cerr << "error: SwanUI runtime library was not found; set SWAN_UI_RUNTIME_LIBRARY\\n";
+        std::cerr << "error: ArgonUI runtime library was not found; set ARGON_UI_RUNTIME_LIBRARY\\n";
         return 1;
     }
     request.objectFiles.push_back(uiRuntimeLibrary);
@@ -316,13 +316,13 @@ int compileSource(const std::string& filename, const Options& options, const cha
 #endif
     if (!options.targetTriple.empty())
         request.arguments.push_back("--target=" + options.targetTriple);
-    basicc::linker::LinkResult linkResult;
-    stage = basicc::linker::Linker::run(request, linkResult);
+    argonc::linker::LinkResult linkResult;
+    stage = argonc::linker::Linker::run(request, linkResult);
     std::error_code removeError;
     std::filesystem::remove(temporaryObject, removeError);
     if (!stage.ready()) {
         for (const auto& diagnostic : stage.diagnostics)
-            std::cerr << "swanc: error: [linking]: " << diagnostic << '\n';
+            std::cerr << "argonc: error: [linking]: " << diagnostic << '\n';
         return 1;
     }
 
@@ -345,7 +345,7 @@ int main(int argc, char** argv) {
         return 0;
     }
     if (showVersion) {
-        std::cout << "swanc " << SWAN_VERSION << '\n';
+        std::cout << "argonc " << ARGON_VERSION << '\n';
         return 0;
     }
 

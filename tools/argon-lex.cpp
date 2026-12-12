@@ -1,12 +1,12 @@
-#include "basicc/Lexer.hpp"
+#include "argonc/Lexer.hpp"
 
 #include <fstream>
 #include <iostream>
 #include <iterator>
 #include <string>
 
-#ifndef SWAN_VERSION
-#define SWAN_VERSION "dev"
+#ifndef ARGON_VERSION
+#define ARGON_VERSION "dev"
 #endif
 
 namespace {
@@ -30,17 +30,17 @@ void printEscaped(const std::string& value) {
 }
 
 void printUsage(std::ostream& output) {
-    output << "Swan lexer " << SWAN_VERSION << "\n"
-           << "Tokenize a Swan source file and print its token stream.\n"
-           << "Usage: swan-lex <source.bac>\n"
-           << "       swan-lex --help\n"
-           << "       swan-lex --version\n";
+    output << "Argon lexer " << ARGON_VERSION << "\n"
+           << "Tokenize a Argon source file and print its token stream.\n"
+           << "Usage: argon-lex <source.bac>\n"
+           << "       argon-lex --help\n"
+           << "       argon-lex --version\n";
 }
 } // namespace
 
 int main(int argc, char** argv) {
     if (argc == 2 && std::string(argv[1]) == "--version") {
-        std::cout << "swan-lex " << SWAN_VERSION << '\n';
+        std::cout << "argon-lex " << ARGON_VERSION << '\n';
         return 0;
     }
     if (argc == 2 && (std::string(argv[1]) == "--help" ||
@@ -53,30 +53,30 @@ int main(int argc, char** argv) {
         return 2;
     }
     if (argv[1][0] == '-') {
-        std::cerr << "swan-lex: unknown option '" << argv[1] << "'\n";
+        std::cerr << "argon-lex: unknown option '" << argv[1] << "'\n";
         printUsage(std::cerr);
         return 2;
     }
 
     std::ifstream input(argv[1], std::ios::binary);
     if (!input) {
-        std::cerr << "swan-lex: cannot open '" << argv[1] << "'\n";
+        std::cerr << "argon-lex: cannot open '" << argv[1] << "'\n";
         return 2;
     }
 
     const std::string source((std::istreambuf_iterator<char>(input)),
                              std::istreambuf_iterator<char>());
     if (input.bad()) {
-        std::cerr << "swan-lex: failed while reading '" << argv[1] << "'\n";
+        std::cerr << "argon-lex: failed while reading '" << argv[1] << "'\n";
         return 2;
     }
 
-    basicc::Lexer lexer(source, argv[1]);
-    const basicc::LexResult result = lexer.tokenize();
+    argonc::Lexer lexer(source, argv[1]);
+    const argonc::LexResult result = lexer.tokenize();
 
     for (const auto& token : result.tokens) {
         std::cout << token.location.line << ':' << token.location.column
-                  << "  " << basicc::tokenKindName(token.kind);
+                  << "  " << argonc::tokenKindName(token.kind);
         if (!token.lexeme.empty()) {
             std::cout << "  ";
             printEscaped(token.lexeme);

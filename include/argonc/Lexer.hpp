@@ -1,11 +1,11 @@
 #pragma once
-#include "basicc/Token.hpp"
+#include "argonc/Token.hpp"
 #include <cstdint>
 #include <deque>
 #include <optional>
 #include <string>
 #include <vector>
-namespace basicc {
+namespace argonc {
 struct BorrowedSourceTag {};
 
 struct LexError { std::string message; SourceLocation location; std::string filename; SourceLocation endLocation; };
@@ -87,4 +87,4 @@ private:
     void finish();
     void scanUntilToken();
 };
-} // namespace basicc
+} // namespace argonc
