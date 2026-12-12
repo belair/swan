@@ -1019,6 +1019,149 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
         return completedPass("THIR built-in string equality folding");
     };
 
+    auto pass21 = [&]() -> pipeline::StageResult {
+        // Pass 21: propagate string constants through immutable bindings after
+        // string literal discovery. Symbol identity keeps shadowed names apart.
+        ++result.statistics.passesExecuted;
+        for (std::size_t iteration = 0; iteration < module.nodes.size(); ++iteration) {
+            std::unordered_map<semantic::SymbolId, std::string> constants;
+            for (std::size_t i = 0; i < module.source.nodes.size(); ++i) {
+                const hir::Node& declaration = module.source.nodes[i];
+                const TypedNode& typedDeclaration = module.nodes[i];
+                if (declaration.kind != hir::NodeKind::Variable ||
+                    !typedDeclaration.hasSymbol || typedDeclaration.isMutable ||
+                    declaration.expression == hir::InvalidNode ||
+                    static_cast<std::size_t>(declaration.expression) > module.nodes.size()) continue;
+                const TypedNode& initializer =
+                    module.nodes[static_cast<std::size_t>(declaration.expression) - 1];
+                if (initializer.hasConstantValue && initializer.hasType &&
+                    initializer.type.category == TypeCategory::String)
+                    constants[typedDeclaration.symbol] = initializer.constantValue;
+            }
+            bool changed = false;
+            for (std::size_t i = 0; i < module.source.nodes.size(); ++i) {
+                const hir::Node& node = module.source.nodes[i];
+                TypedNode& typed = module.nodes[i];
+                if (node.kind != hir::NodeKind::Identifier || !typed.hasSymbol ||
+                    typed.hasConstantValue || !typed.hasType ||
+                    typed.type.category != TypeCategory::String) continue;
+                const auto parent = std::find_if(module.source.nodes.begin(),
+                    module.source.nodes.end(), [&](const hir::Node& candidate) {
+                        return candidate.kind == hir::NodeKind::Assignment &&
+                               candidate.left == node.id;
+                    });
+                if (parent != module.source.nodes.end()) continue;
+                const auto found = constants.find(typed.symbol);
+                if (found == constants.end()) continue;
+                typed.constantValue = found->second;
+                typed.hasConstantValue = true;
+                ++result.statistics.stringBindingsPropagated;
+                changed = true;
+            }
+            if (!changed) break;
+        }
+        return completedPass("THIR immutable string binding propagation");
+    };
+
+    auto pass22 = [&]() -> pipeline::StageResult {
+        // Pass 22: fold string concatenations exposed by immutable propagation.
+        ++result.statistics.passesExecuted;
+        for (std::size_t i = 0; i < module.source.nodes.size(); ++i) {
+            const hir::Node& node = module.source.nodes[i];
+            TypedNode& typed = module.nodes[i];
+            if (node.kind != hir::NodeKind::Binary || node.value != "+" ||
+                typed.hasSymbol || typed.hasConstantValue || !typed.hasType ||
+                typed.type.category != TypeCategory::String ||
+                node.left == hir::InvalidNode || node.right == hir::InvalidNode ||
+                static_cast<std::size_t>(node.left) > module.nodes.size() ||
+                static_cast<std::size_t>(node.right) > module.nodes.size()) continue;
+            const TypedNode& lhs = module.nodes[static_cast<std::size_t>(node.left) - 1];
+            const TypedNode& rhs = module.nodes[static_cast<std::size_t>(node.right) - 1];
+            if (!lhs.hasConstantValue || !rhs.hasConstantValue ||
+                !lhs.hasType || !rhs.hasType ||
+                lhs.type.category != TypeCategory::String ||
+                rhs.type.category != TypeCategory::String ||
+                lhs.constantValue.find(char{}) != std::string::npos ||
+                rhs.constantValue.find(char{}) != std::string::npos) continue;
+            typed.constantValue = lhs.constantValue + rhs.constantValue;
+            typed.hasConstantValue = true;
+            ++result.statistics.stringExpressionsFolded;
+        }
+        return completedPass("THIR post-propagation string concatenation");
+    };
+
+    auto pass23 = [&]() -> pipeline::StageResult {
+        // Pass 23: fold string equality after propagated constants are known.
+        ++result.statistics.passesExecuted;
+        for (std::size_t i = 0; i < module.source.nodes.size(); ++i) {
+            const hir::Node& node = module.source.nodes[i];
+            TypedNode& typed = module.nodes[i];
+            if (node.kind != hir::NodeKind::Binary || typed.hasSymbol ||
+                typed.hasConstantValue || (node.value != "==" && node.value != "!=") ||
+                !typed.hasType || typed.type.category != TypeCategory::Boolean ||
+                node.left == hir::InvalidNode || node.right == hir::InvalidNode ||
+                static_cast<std::size_t>(node.left) > module.nodes.size() ||
+                static_cast<std::size_t>(node.right) > module.nodes.size()) continue;
+            const TypedNode& lhs = module.nodes[static_cast<std::size_t>(node.left) - 1];
+            const TypedNode& rhs = module.nodes[static_cast<std::size_t>(node.right) - 1];
+            if (!lhs.hasConstantValue || !rhs.hasConstantValue ||
+                !lhs.hasType || !rhs.hasType ||
+                lhs.type.category != TypeCategory::String ||
+                rhs.type.category != TypeCategory::String ||
+                lhs.constantValue.find(char{}) != std::string::npos ||
+                rhs.constantValue.find(char{}) != std::string::npos) continue;
+            const bool equal = lhs.constantValue == rhs.constantValue;
+            typed.constantValue = (node.value == "==" ? equal : !equal)
+                ? "true" : "false";
+            typed.hasConstantValue = true;
+            ++result.statistics.stringComparisonsFolded;
+        }
+        return completedPass("THIR post-propagation string equality");
+    };
+
+    auto pass24 = [&]() -> pipeline::StageResult {
+        // Pass 24: refresh constant branch facts after all scalar and string
+        // comparison propagation has completed.
+        ++result.statistics.passesExecuted;
+        for (std::size_t i = 0; i < module.source.nodes.size(); ++i) {
+            const hir::Node& node = module.source.nodes[i];
+            TypedNode& typed = module.nodes[i];
+            if (node.kind != hir::NodeKind::If || typed.hasConstantBranch ||
+                node.condition == hir::InvalidNode ||
+                static_cast<std::size_t>(node.condition) > module.nodes.size()) continue;
+            const TypedNode& condition =
+                module.nodes[static_cast<std::size_t>(node.condition) - 1];
+            if (!condition.hasConstantValue || !condition.hasType ||
+                condition.type.category != TypeCategory::Boolean) continue;
+            typed.hasConstantBranch = true;
+            typed.constantBranchTaken = condition.constantValue == "true";
+            ++result.statistics.constantBranchesIdentified;
+        }
+        return completedPass("THIR post-propagation branch analysis");
+    };
+
+    auto pass25 = [&]() -> pipeline::StageResult {
+        // Pass 25: perform the final constant-false loop check after the
+        // post-propagation branch and comparison facts have been refreshed.
+        ++result.statistics.passesExecuted;
+        for (std::size_t i = 0; i < module.source.nodes.size(); ++i) {
+            const hir::Node& node = module.source.nodes[i];
+            TypedNode& typed = module.nodes[i];
+            if (node.kind != hir::NodeKind::While || typed.hasConstantLoopCondition ||
+                node.condition == hir::InvalidNode ||
+                static_cast<std::size_t>(node.condition) > module.nodes.size()) continue;
+            const TypedNode& condition =
+                module.nodes[static_cast<std::size_t>(node.condition) - 1];
+            if (!condition.hasConstantValue || !condition.hasType ||
+                condition.type.category != TypeCategory::Boolean ||
+                condition.constantValue != "false") continue;
+            typed.hasConstantLoopCondition = true;
+            typed.constantLoopCondition = false;
+            ++result.statistics.constantLoopsEliminated;
+        }
+        return completedPass("THIR final constant-false loop elimination");
+    };
+
     std::vector<driver::OptimizationPass> registeredPasses;
     const auto thirStageBit = driver::optimizationStageBit(
         driver::OptimizationStage::THIR);
@@ -1062,6 +1205,16 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
         driver::OptimizationStage::THIR, thirStageBit, pass19});
     registeredPasses.push_back({"thir-string-equality-folding",
         driver::OptimizationStage::THIR, thirStageBit, pass20});
+    registeredPasses.push_back({"thir-immutable-string-propagation",
+        driver::OptimizationStage::THIR, thirStageBit, pass21});
+    registeredPasses.push_back({"thir-post-propagation-string-concatenation",
+        driver::OptimizationStage::THIR, thirStageBit, pass22});
+    registeredPasses.push_back({"thir-post-propagation-string-equality",
+        driver::OptimizationStage::THIR, thirStageBit, pass23});
+    registeredPasses.push_back({"thir-post-propagation-branch-analysis",
+        driver::OptimizationStage::THIR, thirStageBit, pass24});
+    registeredPasses.push_back({"thir-final-constant-false-loop",
+        driver::OptimizationStage::THIR, thirStageBit, pass25});
 
     constexpr driver::OptimizationBudgets budgets{{10, 20, 25, 30, 55, 40, 70}};
     static_assert(budgets[0] + budgets[1] + budgets[2] + budgets[3] +
