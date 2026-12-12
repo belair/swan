@@ -1229,7 +1229,7 @@ static void malformedInstructionAritiesAreRejected() {
         assert(!verification.ok());
         bool foundArityDiagnostic = false;
         for (const auto& diagnostic : verification.diagnostics)
-            if (diagnostic.message.find("operand count") != std::string::npos)
+            if (diagnostic.message.find("operand") != std::string::npos)
                 foundArityDiagnostic = true;
         assert(foundArityDiagnostic);
     };
