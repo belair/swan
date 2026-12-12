@@ -471,8 +471,9 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
         }
         module.root = compactMap[module.root];
         module.nodes = std::move(compacted);
-        result.statistics.integerExpressionsFolded =
-            static_cast<std::size_t>(std::count(folded.begin(), folded.end(), true));
+        for (std::size_t id = 1; id <= optimizedCount; ++id)
+            if (folded[id] && !removed[id])
+                ++result.statistics.integerExpressionsFolded;
         result.statistics.passesExecuted += 1;
     }
 
