@@ -535,11 +535,20 @@ Result Pipeline::run(const std::string& source) {
                     if (lhs.kind == TokenKind::Punctuation &&
                         (source[lhs.begin] == '.' || source[lhs.begin] == ']')) {
                         storedOutsideLocal = true;
-                    } else if (lhs.kind == TokenKind::Identifier) {
+                    } else if (lhs.kind == TokenKind::Identifier &&
+                               !declarationName[previous - 1]) {
                         const std::string_view lhsName(
                             source.data() + lhs.begin, lhs.end - lhs.begin);
-                        storedOutsideLocal = lhsName == "self" ||
-                            lhsName == "global" || lhsName == "static";
+                        bool localTarget = false;
+                        for (const BindingLifetime& candidate : result.lifetimes) {
+                            if (candidate.name == lhsName &&
+                                candidate.declarationOffset < lhs.begin &&
+                                lhs.begin < candidate.scopeEndOffset) {
+                                localTarget = true;
+                                break;
+                            }
+                        }
+                        storedOutsideLocal = !localTarget;
                         if (previous >= 2 &&
                             result.tokens[previous - 2].kind == TokenKind::Punctuation &&
                             (source[result.tokens[previous - 2].begin] == '.' ||
