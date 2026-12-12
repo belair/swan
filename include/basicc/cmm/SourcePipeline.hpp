@@ -47,6 +47,7 @@ enum class OperationKind {
     WriteBinding,
     EscapeBinding,
     CaptureBinding,
+    AggregateBinding,
     SelectStorage,
     EndLifetime
 };
@@ -65,7 +66,9 @@ struct BindingLifetime {
     std::size_t useCount{0};
     std::size_t writeCount{0};
     bool mutableBinding{false};
+    bool aggregateMember{false};
     bool escapes{false};
+    std::vector<std::size_t> containedBindings;
     StorageClass storageClass{StorageClass::Stack};
 };
 
