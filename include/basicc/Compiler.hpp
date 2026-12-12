@@ -15,6 +15,7 @@
 namespace basicc {
 
 enum class CompilationStage {
+    CMMPreprocessing,
     Lexing,
     MacroExpansion,
     Parsing,
