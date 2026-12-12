@@ -648,20 +648,38 @@ pipeline::StageResult Generator::run(const thir::Module& typed,
 
     const auto lowerTypedType = [](const thir::Type& sourceType) {
         Type lowered;
+        const auto genericArgument = [&](const std::string& prefix) {
+            const auto& spelling = sourceType.spelling;
+            if (spelling.compare(0, prefix.size(), prefix) == 0 &&
+                spelling.size() > prefix.size() && spelling.back() == '>')
+                return spelling.substr(prefix.size(), spelling.size() - prefix.size() - 1);
+            return spelling;
+        };
         switch (sourceType.category) {
         case thir::TypeCategory::Void: lowered.kind = TypeKind::Void; break;
         case thir::TypeCategory::Boolean: lowered.kind = TypeKind::Bool; break;
         case thir::TypeCategory::Integer: lowered.kind = TypeKind::Int; break;
         case thir::TypeCategory::Floating: lowered.kind = TypeKind::Float; break;
         case thir::TypeCategory::String: lowered.kind = TypeKind::String; break;
-        case thir::TypeCategory::Array: lowered.kind = TypeKind::Array; break;
+        case thir::TypeCategory::Array:
+            lowered.kind = TypeKind::Array;
+            lowered.name = genericArgument("Array<");
+            if (lowered.name == sourceType.spelling)
+                lowered.name = genericArgument("array<");
+            return lowered;
         case thir::TypeCategory::Tuple: lowered.kind = TypeKind::Aggregate; break;
-        case thir::TypeCategory::Function: lowered.kind = TypeKind::Function; break;
+        case thir::TypeCategory::Function: lowered.kind = TypeKind::Pointer; break;
         case thir::TypeCategory::Aggregate: lowered.kind = TypeKind::Aggregate; break;
         case thir::TypeCategory::Enum: lowered.kind = TypeKind::Enum; break;
         case thir::TypeCategory::Pointer: lowered.kind = TypeKind::Pointer; break;
-        case thir::TypeCategory::Task: lowered.kind = TypeKind::Task; break;
-        case thir::TypeCategory::Iterator: lowered.kind = TypeKind::Iterator; break;
+        case thir::TypeCategory::Task:
+            lowered.kind = TypeKind::Task;
+            lowered.name = genericArgument("Task<");
+            return lowered;
+        case thir::TypeCategory::Iterator:
+            lowered.kind = TypeKind::Iterator;
+            lowered.name = genericArgument("Iterator<");
+            return lowered;
         case thir::TypeCategory::Null: lowered.kind = TypeKind::Null; break;
         case thir::TypeCategory::Never: lowered.kind = TypeKind::Void; break;
         case thir::TypeCategory::Unknown: lowered.kind = TypeKind::Unknown; break;
