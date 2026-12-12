@@ -148,9 +148,11 @@ int main() {
     Module overloadedOperatorModule;
     Function overloadedOperatorFunction;
     overloadedOperatorFunction.name = "overloaded_operator_fixture";
-    overloadedOperatorFunction.parameters.push_back(
-        Parameter{1, InvalidSymbol, "value", {TypeKind::Int, "i64"}}
-    );
+    overloadedOperatorFunction.parameters = {
+        Parameter{1, InvalidSymbol, "value", {TypeKind::Int, "i64"}},
+        Parameter{9, InvalidSymbol, "left_bool", {TypeKind::Bool, "bool"}},
+        Parameter{10, InvalidSymbol, "right_bool", {TypeKind::Bool, "bool"}}
+    };
     BasicBlock overloadedOperatorEntry;
     overloadedOperatorEntry.id = 1;
     overloadedOperatorEntry.name = "entry";
@@ -184,9 +186,15 @@ int main() {
     overloadedUnary.text = "-";
     overloadedUnary.symbol = 77;
     overloadedOperatorEntry.instructions.push_back(overloadedUnary);
+    Instruction overloadedBoolean = overloadedIdentity;
+    overloadedBoolean.result = 11;
+    overloadedBoolean.type = {TypeKind::Bool, "bool"};
+    overloadedBoolean.operands = {9, 10};
+    overloadedBoolean.text = "&&";
+    overloadedOperatorEntry.instructions.push_back(overloadedBoolean);
     Instruction observeOverloadedResults;
     observeOverloadedResults.opcode = Opcode::Call;
-    observeOverloadedResults.operands = {5, 6, 7, 8};
+    observeOverloadedResults.operands = {5, 6, 7, 8, 11};
     observeOverloadedResults.sideEffect = true;
     overloadedOperatorEntry.instructions.push_back(observeOverloadedResults);
     overloadedOperatorEntry.terminator.kind = Terminator::Kind::Return;
@@ -219,6 +227,12 @@ int main() {
         [](const Instruction& instruction) {
             return instruction.result == 8 && instruction.opcode == Opcode::Unary &&
                    instruction.symbol == 77;
+        }));
+
+    assert(std::any_of(overloadedInstructions.begin(), overloadedInstructions.end(),
+        [](const Instruction& instruction) {
+            return instruction.result == 11 && instruction.opcode == Opcode::Binary &&
+                   instruction.text == "&&" && instruction.symbol == 77;
         }));
 
     // A constant integer comparison becomes a Bool constant, then an
