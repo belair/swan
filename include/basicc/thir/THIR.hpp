@@ -85,6 +85,7 @@ struct OptimizationStatistics {
     std::size_t booleanConstantsDiscovered{0};
     std::size_t floatingConstantsDiscovered{0};
     std::size_t stringConstantsDiscovered{0};
+    std::size_t stringBindingsPropagated{0};
     std::size_t immutableBindingsPropagated{0};
     std::size_t unaryExpressionsFolded{0};
     std::size_t binaryExpressionsFolded{0};
