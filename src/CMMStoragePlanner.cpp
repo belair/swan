@@ -100,6 +100,7 @@ void StackPlanner::run(const mir::Module& module, Plan& plan) {
             if (!item.liveBlocks.empty()) {
                 for (auto& slot : slots) {
                     if (!slot.reusable || slot.size < item.size ||
+                        slot.alignment < std::max<std::size_t>(1, item.alignment) ||
                         slot.offset % std::max<std::size_t>(1, item.alignment) != 0)
                         continue;
                     bool overlaps = false;
