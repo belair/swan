@@ -1,29 +1,29 @@
-#include "basicc/Lexer.hpp"
-#include "basicc/ir/IR.hpp"
-#include "basicc/parser/Parser.hpp"
-#include "basicc/semantic/SemanticAnalyzer.hpp"
+#include "argonc/Lexer.hpp"
+#include "argonc/ir/IR.hpp"
+#include "argonc/parser/Parser.hpp"
+#include "argonc/semantic/SemanticAnalyzer.hpp"
 
 #include <cassert>
 #include <string>
 #include <utility>
 
 struct FrontendResult {
-    basicc::ast::Program program;
-    basicc::semantic::AnalysisResult semantic;
+    argonc::ast::Program program;
+    argonc::semantic::AnalysisResult semantic;
 };
 
 static FrontendResult buildFrontend(const std::string& source) {
-    basicc::Lexer lexer(source, "ir-test.bac");
+    argonc::Lexer lexer(source, "ir-test.bac");
     auto lexed = lexer.tokenize();
 
     assert(lexed.ok());
 
-    basicc::parser::Parser parser(std::move(lexed.tokens));
+    argonc::parser::Parser parser(std::move(lexed.tokens));
     auto parsed = parser.parse();
 
     assert(parsed.ok());
 
-    basicc::semantic::SemanticAnalyzer analyzer;
+    argonc::semantic::SemanticAnalyzer analyzer;
     auto semantic = analyzer.analyze(parsed);
 
     return {
@@ -46,13 +46,13 @@ int main() {
 
     assert(program.semantic.ok());
 
-    basicc::ir::IRGenerator generator;
+    argonc::ir::IRGenerator generator;
     auto generated = generator.generate(program.program, program.semantic);
 
     assert(generated.ok());
     assert(generated.module.functions.size() == 2);
     assert(generated.module.functions.front().name == "add");
-    assert(generated.module.functions.front().symbol != basicc::ir::InvalidSymbol);
+    assert(generated.module.functions.front().symbol != argonc::ir::InvalidSymbol);
     assert(generated.module.functions.front().parameters.size() == 2);
     assert(!generated.module.symbols.empty());
 
@@ -101,17 +101,17 @@ int main() {
         for (const auto& block : function.blocks) {
             for (const auto& instruction : block.instructions) {
                 sawArrayConstruction |= instruction.opcode ==
-                    basicc::ir::Opcode::ArrayConstruct;
+                    argonc::ir::Opcode::ArrayConstruct;
                 sawIndexedRead |= instruction.opcode ==
-                    basicc::ir::Opcode::GetIndex;
+                    argonc::ir::Opcode::GetIndex;
                 sawIndexedWrite |= instruction.opcode ==
-                    basicc::ir::Opcode::SetIndex;
+                    argonc::ir::Opcode::SetIndex;
                 sawIteratorBegin |= instruction.opcode ==
-                    basicc::ir::Opcode::IteratorBegin;
+                    argonc::ir::Opcode::IteratorBegin;
                 sawIteratorHasNext |= instruction.opcode ==
-                    basicc::ir::Opcode::IteratorHasNext;
+                    argonc::ir::Opcode::IteratorHasNext;
                 sawIteratorNext |= instruction.opcode ==
-                    basicc::ir::Opcode::IteratorNext;
+                    argonc::ir::Opcode::IteratorNext;
             }
         }
     }
@@ -142,7 +142,7 @@ int main() {
         for (const auto& block : function.blocks) {
             for (const auto& instruction : block.instructions) {
                 sawDynamicIndirectCall |= instruction.opcode ==
-                    basicc::ir::Opcode::IndirectCall;
+                    argonc::ir::Opcode::IndirectCall;
             }
         }
     }
@@ -165,13 +165,13 @@ int main() {
     bool sawAsyncFunctionType = false;
     for (const auto& function : asyncAwaitIR.module.functions) {
         sawAsyncFunctionType |= function.name == "compute" &&
-            function.returnType.kind == basicc::ir::TypeKind::Task;
+            function.returnType.kind == argonc::ir::TypeKind::Task;
         for (const auto& block : function.blocks) {
             for (const auto& instruction : block.instructions) {
                 sawTaskConstruction |= instruction.opcode ==
-                    basicc::ir::Opcode::TaskConstruct;
+                    argonc::ir::Opcode::TaskConstruct;
                 sawTaskExtraction |= instruction.opcode ==
-                    basicc::ir::Opcode::TaskGet;
+                    argonc::ir::Opcode::TaskGet;
             }
         }
     }
@@ -204,11 +204,11 @@ int main() {
         for (const auto& block : function.blocks) {
             for (const auto& instruction : block.instructions) {
                 sawClosureReference |= instruction.opcode ==
-                    basicc::ir::Opcode::FunctionReference;
+                    argonc::ir::Opcode::FunctionReference;
                 sawClosureIndirectCall |= instruction.opcode ==
-                    basicc::ir::Opcode::IndirectCall;
-                sawCapturedLoad |= instruction.opcode == basicc::ir::Opcode::Load &&
-                    instruction.symbol != basicc::ir::InvalidSymbol;
+                    argonc::ir::Opcode::IndirectCall;
+                sawCapturedLoad |= instruction.opcode == argonc::ir::Opcode::Load &&
+                    instruction.symbol != argonc::ir::InvalidSymbol;
             }
         }
     }
@@ -243,7 +243,7 @@ int main() {
         for (const auto& block : function.blocks) {
             for (const auto& instruction : block.instructions) {
                 sawPayloadConstruction |= instruction.opcode ==
-                    basicc::ir::Opcode::EnumConstruct;
+                    argonc::ir::Opcode::EnumConstruct;
             }
         }
     }
@@ -275,7 +275,7 @@ int main() {
         "fn direction() -> Direction\n"
         "    return Direction.South\n"
         "fn greeting() -> string\n"
-        "    return \"Swan\" + \"Lang\"\n"
+        "    return \"Argon\" + \"Lang\"\n"
         "let initialDirection = Direction.North\n"
     );
 
@@ -294,15 +294,15 @@ int main() {
     for (const auto& function : enumAndStringIR.module.functions) {
         for (const auto& block : function.blocks) {
             for (const auto& instruction : block.instructions) {
-                if (instruction.opcode == basicc::ir::Opcode::Constant &&
-                    instruction.type.kind == basicc::ir::TypeKind::Enum &&
+                if (instruction.opcode == argonc::ir::Opcode::Constant &&
+                    instruction.type.kind == argonc::ir::TypeKind::Enum &&
                     instruction.text == "1") {
                     sawEnumVariant = true;
                 }
 
-                if (instruction.opcode == basicc::ir::Opcode::Binary &&
+                if (instruction.opcode == argonc::ir::Opcode::Binary &&
                     instruction.text == "+" &&
-                    instruction.type.kind == basicc::ir::TypeKind::String) {
+                    instruction.type.kind == argonc::ir::TypeKind::String) {
                     sawStringConcatenation = true;
                 }
             }
@@ -337,26 +337,26 @@ int main() {
 
     assert(verifierIR.ok());
 
-    basicc::ir::Verifier verifier;
+    argonc::ir::Verifier verifier;
     const auto verifierDiagnostics = verifier.verify(verifierIR.module);
 
     assert(verifierDiagnostics.empty());
 
-    basicc::ir::Module malformedModule;
-    basicc::ir::Function malformedFunction;
+    argonc::ir::Module malformedModule;
+    argonc::ir::Function malformedFunction;
     malformedFunction.name = "malformed";
-    basicc::ir::BasicBlock malformedBlock;
+    argonc::ir::BasicBlock malformedBlock;
     malformedBlock.id = 1;
     malformedBlock.name = "entry";
 
-    basicc::ir::Instruction malformedLoad;
-    malformedLoad.opcode = basicc::ir::Opcode::Load;
+    argonc::ir::Instruction malformedLoad;
+    malformedLoad.opcode = argonc::ir::Opcode::Load;
     malformedLoad.result = 1;
     malformedLoad.operands = {999};
     malformedBlock.instructions.push_back(malformedLoad);
 
-    basicc::ir::Terminator malformedReturn;
-    malformedReturn.kind = basicc::ir::Terminator::Kind::Return;
+    argonc::ir::Terminator malformedReturn;
+    malformedReturn.kind = argonc::ir::Terminator::Kind::Return;
     malformedReturn.value = 999;
     malformedBlock.terminator = malformedReturn;
     malformedFunction.blocks.push_back(malformedBlock);
@@ -365,10 +365,10 @@ int main() {
     const auto malformedDiagnostics = verifier.verify(malformedModule);
     assert(malformedDiagnostics.size() >= 2);
 
-    basicc::ir::Module unterminatedModule;
-    basicc::ir::Function unterminatedFunction;
+    argonc::ir::Module unterminatedModule;
+    argonc::ir::Function unterminatedFunction;
     unterminatedFunction.name = "unterminated";
-    basicc::ir::BasicBlock unterminatedBlock;
+    argonc::ir::BasicBlock unterminatedBlock;
     unterminatedBlock.id = 1;
     unterminatedBlock.name = "entry";
     unterminatedFunction.blocks.push_back(unterminatedBlock);
@@ -377,23 +377,23 @@ int main() {
     const auto unterminatedDiagnostics = verifier.verify(unterminatedModule);
     assert(!unterminatedDiagnostics.empty());
 
-    basicc::ir::Module duplicateSymbolModule;
-    basicc::ir::Function firstFunction;
+    argonc::ir::Module duplicateSymbolModule;
+    argonc::ir::Function firstFunction;
     firstFunction.name = "first";
     firstFunction.symbol = 42;
-    basicc::ir::BasicBlock firstEntry;
+    argonc::ir::BasicBlock firstEntry;
     firstEntry.id = 1;
     firstEntry.name = "entry";
-    firstEntry.terminator.kind = basicc::ir::Terminator::Kind::Return;
+    firstEntry.terminator.kind = argonc::ir::Terminator::Kind::Return;
     firstFunction.blocks.push_back(firstEntry);
 
-    basicc::ir::Function secondFunction;
+    argonc::ir::Function secondFunction;
     secondFunction.name = "second";
     secondFunction.symbol = 42;
-    basicc::ir::BasicBlock secondEntry;
+    argonc::ir::BasicBlock secondEntry;
     secondEntry.id = 1;
     secondEntry.name = "entry";
-    secondEntry.terminator.kind = basicc::ir::Terminator::Kind::Return;
+    secondEntry.terminator.kind = argonc::ir::Terminator::Kind::Return;
     secondFunction.blocks.push_back(secondEntry);
 
     duplicateSymbolModule.functions.push_back(firstFunction);
@@ -402,29 +402,29 @@ int main() {
     const auto duplicateSymbolDiagnostics = verifier.verify(duplicateSymbolModule);
     assert(!duplicateSymbolDiagnostics.empty());
 
-    basicc::ir::Module useBeforeDefinitionModule;
-    basicc::ir::Function useBeforeDefinitionFunction;
+    argonc::ir::Module useBeforeDefinitionModule;
+    argonc::ir::Function useBeforeDefinitionFunction;
     useBeforeDefinitionFunction.name = "use_before_definition";
-    basicc::ir::BasicBlock useBeforeDefinitionBlock;
+    argonc::ir::BasicBlock useBeforeDefinitionBlock;
     useBeforeDefinitionBlock.id = 1;
     useBeforeDefinitionBlock.name = "entry";
 
-    basicc::ir::Instruction earlyUse;
-    earlyUse.opcode = basicc::ir::Opcode::Unary;
+    argonc::ir::Instruction earlyUse;
+    earlyUse.opcode = argonc::ir::Opcode::Unary;
     earlyUse.result = 1;
     earlyUse.operands = {2};
     earlyUse.text = "-";
     useBeforeDefinitionBlock.instructions.push_back(earlyUse);
 
-    basicc::ir::Instruction lateDefinition;
-    lateDefinition.opcode = basicc::ir::Opcode::Constant;
+    argonc::ir::Instruction lateDefinition;
+    lateDefinition.opcode = argonc::ir::Opcode::Constant;
     lateDefinition.result = 2;
-    lateDefinition.type = {basicc::ir::TypeKind::Int, "i64"};
+    lateDefinition.type = {argonc::ir::TypeKind::Int, "i64"};
     lateDefinition.text = "1";
     useBeforeDefinitionBlock.instructions.push_back(lateDefinition);
 
-    basicc::ir::Terminator useBeforeDefinitionReturn;
-    useBeforeDefinitionReturn.kind = basicc::ir::Terminator::Kind::Return;
+    argonc::ir::Terminator useBeforeDefinitionReturn;
+    useBeforeDefinitionReturn.kind = argonc::ir::Terminator::Kind::Return;
     useBeforeDefinitionBlock.terminator = useBeforeDefinitionReturn;
     useBeforeDefinitionFunction.blocks.push_back(useBeforeDefinitionBlock);
     useBeforeDefinitionModule.functions.push_back(useBeforeDefinitionFunction);
@@ -433,52 +433,52 @@ int main() {
         verifier.verify(useBeforeDefinitionModule);
     assert(!useBeforeDefinitionDiagnostics.empty());
 
-    basicc::ir::Module nonDominatingDefinitionModule;
-    basicc::ir::Function nonDominatingDefinitionFunction;
+    argonc::ir::Module nonDominatingDefinitionModule;
+    argonc::ir::Function nonDominatingDefinitionFunction;
     nonDominatingDefinitionFunction.name = "non_dominating_definition";
 
-    basicc::ir::BasicBlock dominanceEntry;
+    argonc::ir::BasicBlock dominanceEntry;
     dominanceEntry.id = 1;
     dominanceEntry.name = "entry";
 
-    basicc::ir::Instruction branchCondition;
-    branchCondition.opcode = basicc::ir::Opcode::Constant;
+    argonc::ir::Instruction branchCondition;
+    branchCondition.opcode = argonc::ir::Opcode::Constant;
     branchCondition.result = 1;
-    branchCondition.type = {basicc::ir::TypeKind::Bool, "bool"};
+    branchCondition.type = {argonc::ir::TypeKind::Bool, "bool"};
     branchCondition.text = "true";
     dominanceEntry.instructions.push_back(branchCondition);
 
-    basicc::ir::Terminator split;
-    split.kind = basicc::ir::Terminator::Kind::ConditionalBranch;
+    argonc::ir::Terminator split;
+    split.kind = argonc::ir::Terminator::Kind::ConditionalBranch;
     split.condition = 1;
     split.first = 2;
     split.second = 3;
     dominanceEntry.terminator = split;
 
-    basicc::ir::BasicBlock definingBranch;
+    argonc::ir::BasicBlock definingBranch;
     definingBranch.id = 2;
     definingBranch.name = "defining";
-    basicc::ir::Instruction branchLocalValue;
-    branchLocalValue.opcode = basicc::ir::Opcode::Constant;
+    argonc::ir::Instruction branchLocalValue;
+    branchLocalValue.opcode = argonc::ir::Opcode::Constant;
     branchLocalValue.result = 2;
-    branchLocalValue.type = {basicc::ir::TypeKind::Int, "i64"};
+    branchLocalValue.type = {argonc::ir::TypeKind::Int, "i64"};
     branchLocalValue.text = "42";
     definingBranch.instructions.push_back(branchLocalValue);
-    basicc::ir::Terminator definingReturn;
-    definingReturn.kind = basicc::ir::Terminator::Kind::Return;
+    argonc::ir::Terminator definingReturn;
+    definingReturn.kind = argonc::ir::Terminator::Kind::Return;
     definingBranch.terminator = definingReturn;
 
-    basicc::ir::BasicBlock usingBranch;
+    argonc::ir::BasicBlock usingBranch;
     usingBranch.id = 3;
     usingBranch.name = "using";
-    basicc::ir::Instruction invalidCrossBlockUse;
-    invalidCrossBlockUse.opcode = basicc::ir::Opcode::Unary;
+    argonc::ir::Instruction invalidCrossBlockUse;
+    invalidCrossBlockUse.opcode = argonc::ir::Opcode::Unary;
     invalidCrossBlockUse.result = 3;
     invalidCrossBlockUse.operands = {2};
     invalidCrossBlockUse.text = "-";
     usingBranch.instructions.push_back(invalidCrossBlockUse);
-    basicc::ir::Terminator usingReturn;
-    usingReturn.kind = basicc::ir::Terminator::Kind::Return;
+    argonc::ir::Terminator usingReturn;
+    usingReturn.kind = argonc::ir::Terminator::Kind::Return;
     usingBranch.terminator = usingReturn;
 
     nonDominatingDefinitionFunction.blocks.push_back(dominanceEntry);
@@ -492,17 +492,17 @@ int main() {
         verifier.verify(nonDominatingDefinitionModule);
     assert(!nonDominatingDiagnostics.empty());
 
-    basicc::ir::Module invalidExternalModule;
-    basicc::ir::Function invalidExternalFunction;
+    argonc::ir::Module invalidExternalModule;
+    argonc::ir::Function invalidExternalFunction;
     invalidExternalFunction.name = "external_duplicate_parameters";
     invalidExternalFunction.external = true;
 
-    basicc::ir::Parameter firstExternalParameter;
+    argonc::ir::Parameter firstExternalParameter;
     firstExternalParameter.value = 1;
     firstExternalParameter.symbol = 100;
     firstExternalParameter.name = "first";
 
-    basicc::ir::Parameter secondExternalParameter;
+    argonc::ir::Parameter secondExternalParameter;
     secondExternalParameter.value = 1;
     secondExternalParameter.symbol = 101;
     secondExternalParameter.name = "second";
@@ -515,23 +515,23 @@ int main() {
         verifier.verify(invalidExternalModule);
     assert(!invalidExternalDiagnostics.empty());
 
-    basicc::ir::Module invalidInstructionModule;
-    basicc::ir::Function invalidInstructionFunction;
+    argonc::ir::Module invalidInstructionModule;
+    argonc::ir::Function invalidInstructionFunction;
     invalidInstructionFunction.name = "invalid_instruction_result";
 
-    basicc::ir::BasicBlock invalidInstructionEntry;
+    argonc::ir::BasicBlock invalidInstructionEntry;
     invalidInstructionEntry.id = 1;
     invalidInstructionEntry.name = "entry";
 
-    basicc::ir::Instruction invalidStore;
-    invalidStore.opcode = basicc::ir::Opcode::Store;
+    argonc::ir::Instruction invalidStore;
+    invalidStore.opcode = argonc::ir::Opcode::Store;
     invalidStore.result = 1;
     invalidStore.operands = {2, 3};
-    invalidStore.type = {basicc::ir::TypeKind::Void, "void"};
+    invalidStore.type = {argonc::ir::TypeKind::Void, "void"};
     invalidInstructionEntry.instructions.push_back(invalidStore);
 
-    basicc::ir::Terminator invalidInstructionReturn;
-    invalidInstructionReturn.kind = basicc::ir::Terminator::Kind::Return;
+    argonc::ir::Terminator invalidInstructionReturn;
+    invalidInstructionReturn.kind = argonc::ir::Terminator::Kind::Return;
     invalidInstructionEntry.terminator = invalidInstructionReturn;
     invalidInstructionFunction.blocks.push_back(invalidInstructionEntry);
     invalidInstructionModule.functions.push_back(invalidInstructionFunction);
@@ -540,25 +540,25 @@ int main() {
         verifier.verify(invalidInstructionModule);
     assert(!invalidInstructionDiagnostics.empty());
 
-    basicc::ir::Module malformedTerminatorModule;
-    basicc::ir::Function malformedTerminatorFunction;
+    argonc::ir::Module malformedTerminatorModule;
+    argonc::ir::Function malformedTerminatorFunction;
     malformedTerminatorFunction.name = "malformed_terminator";
 
-    basicc::ir::BasicBlock malformedTerminatorEntry;
+    argonc::ir::BasicBlock malformedTerminatorEntry;
     malformedTerminatorEntry.id = 1;
     malformedTerminatorEntry.name = "entry";
 
-    basicc::ir::Terminator malformedBranch;
-    malformedBranch.kind = basicc::ir::Terminator::Kind::Branch;
+    argonc::ir::Terminator malformedBranch;
+    malformedBranch.kind = argonc::ir::Terminator::Kind::Branch;
     malformedBranch.first = 2;
     malformedBranch.second = 3;
     malformedTerminatorEntry.terminator = malformedBranch;
 
-    basicc::ir::BasicBlock malformedTerminatorTarget;
+    argonc::ir::BasicBlock malformedTerminatorTarget;
     malformedTerminatorTarget.id = 2;
     malformedTerminatorTarget.name = "target";
     malformedTerminatorTarget.terminator.kind =
-        basicc::ir::Terminator::Kind::Return;
+        argonc::ir::Terminator::Kind::Return;
 
     malformedTerminatorFunction.blocks.push_back(malformedTerminatorEntry);
     malformedTerminatorFunction.blocks.push_back(malformedTerminatorTarget);
@@ -586,7 +586,7 @@ int main() {
     for (const auto& function : compoundAssignmentIR.module.functions) {
         for (const auto& block : function.blocks) {
             for (const auto& instruction : block.instructions) {
-                if (instruction.opcode != basicc::ir::Opcode::Binary) continue;
+                if (instruction.opcode != argonc::ir::Opcode::Binary) continue;
                 sawCompoundAdd |= instruction.text == "+";
                 sawCompoundSubtract |= instruction.text == "-";
             }

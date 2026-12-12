@@ -1,4 +1,4 @@
-#include "basicc/cmm/CMM.hpp"
+#include "argonc/cmm/CMM.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -6,7 +6,7 @@
 #include <unordered_map>
 #include <unordered_set>
 
-namespace basicc::cmm {
+namespace argonc::cmm {
 namespace {
 
 LocalFacts* findFacts(FunctionFacts& function, mir::LocalId id) {
@@ -15,6 +15,11 @@ LocalFacts* findFacts(FunctionFacts& function, mir::LocalId id) {
 }
 
 const semantic::SymbolInfo* symbolInfo(const mir::Module& module, ir::SymbolId id) {
+    // Semantic symbol IDs are dense and normally index the symbol table
+    // directly. Keep a defensive fallback for externally constructed modules.
+    if (static_cast<std::size_t>(id) < module.symbols.size() &&
+        module.symbols[static_cast<std::size_t>(id)].id == id)
+        return &module.symbols[static_cast<std::size_t>(id)];
     auto found = std::find_if(module.symbols.begin(), module.symbols.end(),
         [&](const semantic::SymbolInfo& symbol) { return symbol.id == id; });
     return found == module.symbols.end() ? nullptr : &*found;
@@ -157,6 +162,12 @@ std::vector<mir::BlockId> successors(const mir::BasicBlock& block) {
     return result;
 }
 
+std::unordered_set<mir::BlockId> reachableBlocks(const mir::Function& function) {
+    const auto flow = mir::DataflowAnalysis::run(function);
+    if (!flow.ok()) return {};
+    return {flow.reachableBlocks.begin(), flow.reachableBlocks.end()};
+}
+
 void addDiagnostic(AnalysisResult& result, std::string message,
                    const mir::Function& function, mir::BlockId block = mir::InvalidBlock,
                    mir::LocalId local = mir::InvalidLocal) {
@@ -201,6 +212,7 @@ void OwnershipAnalysis::run(const mir::Module& module, AnalysisResult& result) {
         FunctionFacts facts;
         facts.name = function.name;
         facts.locals.resize(function.locals.size());
+        const auto reachable = reachableBlocks(function);
         for (const auto& local : function.locals) {
             auto& item = facts.locals[static_cast<std::size_t>(local.id - 1)];
             item.local = local.id;
@@ -218,6 +230,7 @@ void OwnershipAnalysis::run(const mir::Module& module, AnalysisResult& result) {
                 bool used = false;
                 bool readOnlyBorrow = true;
                 for (const auto& block : function.blocks) {
+                    if (!reachable.count(block.id)) continue;
                     for (const auto& statement : block.statements) {
                         for (std::size_t operand = 0; operand < statement.operands.size(); ++operand) {
                             if (statement.operands[operand] != local.id) continue;
@@ -255,11 +268,21 @@ void LifetimeAnalysis::run(const mir::Module& module, AnalysisResult& result) {
                                               diagnostic.block, diagnostic.local});
             continue;
         }
+        const std::unordered_set<mir::BlockId> reachable(
+            flow.reachableBlocks.begin(), flow.reachableBlocks.end());
+        // Dataflow results are emitted once per block. Index them once rather
+        // than linearly rescanning the result vector for every CFG block.
+        std::unordered_map<mir::BlockId, const mir::BlockDataflow*> factsByBlock;
+        factsByBlock.reserve(flow.blocks.size());
+        for (const auto& item : flow.blocks) factsByBlock.emplace(item.block, &item);
+
         for (const auto& block : function.blocks) {
+            if (!reachable.count(block.id)) continue;
             std::unordered_set<mir::LocalId> live;
-            auto blockFacts = std::find_if(flow.blocks.begin(), flow.blocks.end(),
-                [&](const mir::BlockDataflow& item) { return item.block == block.id; });
-            if (blockFacts != flow.blocks.end()) {
+            const auto foundBlockFacts = factsByBlock.find(block.id);
+            const mir::BlockDataflow* blockFacts =
+                foundBlockFacts == factsByBlock.end() ? nullptr : foundBlockFacts->second;
+            if (blockFacts) {
                 live.insert(blockFacts->liveOut.begin(), blockFacts->liveOut.end());
                 live.insert(blockFacts->liveIn.begin(), blockFacts->liveIn.end());
             }
@@ -275,10 +298,9 @@ void LifetimeAnalysis::run(const mir::Module& module, AnalysisResult& result) {
             }
 
             if (!function.isAsync) continue;
-            std::unordered_set<mir::LocalId> liveAfter = blockFacts == flow.blocks.end()
-                ? std::unordered_set<mir::LocalId>{}
-                : std::unordered_set<mir::LocalId>(blockFacts->liveOut.begin(),
-                                                   blockFacts->liveOut.end());
+            std::unordered_set<mir::LocalId> liveAfter;
+            if (blockFacts)
+                liveAfter.insert(blockFacts->liveOut.begin(), blockFacts->liveOut.end());
             for (auto it = block.statements.rbegin(); it != block.statements.rend(); ++it) {
                 if (it->sourceOpcode == ir::Opcode::TaskGet) {
                     for (auto local : liveAfter) {
@@ -302,6 +324,7 @@ void LifetimeAnalysis::run(const mir::Module& module, AnalysisResult& result) {
 void BorrowAnalysis::run(const mir::Module& module, AnalysisResult& result) {
     for (std::size_t f = 0; f < result.functions.size() && f < module.functions.size(); ++f) {
         const auto& sourceFunction = module.functions[f];
+        const auto reachable = reachableBlocks(sourceFunction);
         std::unordered_set<ir::SymbolId> borrowedArrayParameterSymbols;
         for (auto argument : sourceFunction.arguments) {
             const auto* declaration = sourceFunction.local(argument);
@@ -345,13 +368,102 @@ void BorrowAnalysis::run(const mir::Module& module, AnalysisResult& result) {
             }
             if (declaration && declaration->argument &&
                 resolvedType(module, *declaration).kind == ir::TypeKind::Pointer) {
+                // Independently classify pointer-parameter escape sites here.
+                // This keeps borrow safety fail-closed even when an upstream
+                // MIR producer omits a dataflow fact for a newly introduced
+                // memory opcode.
+                EscapeKind pointerEscape = local.escape;
+                auto promotePointerEscape = [&](EscapeKind candidate) {
+                    if (pointerEscape == EscapeKind::None ||
+                        (pointerEscape == EscapeKind::UnknownCall &&
+                         candidate != EscapeKind::UnknownCall))
+                        pointerEscape = candidate;
+                };
                 for (const auto& block : sourceFunction.blocks) {
-                    if (block.terminator.kind != mir::TerminatorKind::Return ||
-                        block.terminator.returnValue != local.local) continue;
+                    if (!reachable.count(block.id)) continue;
+                    if (block.terminator.kind == mir::TerminatorKind::Return &&
+                        block.terminator.returnValue == local.local)
+                        promotePointerEscape(EscapeKind::Return);
+                    for (const auto& statement : block.statements) {
+                        const auto containsArgument = [&](std::size_t operand) {
+                            return operand < statement.operands.size() &&
+                                   statement.operands[operand] == local.local;
+                        };
+                        switch (statement.sourceOpcode) {
+                        case ir::Opcode::Store:
+                            if (statement.operands.size() >= 2 &&
+                                containsArgument(1)) {
+                                const auto* destination =
+                                    sourceFunction.local(statement.operands[0]);
+                                if (!destination || !destination->storageAddress)
+                                    promotePointerEscape(EscapeKind::HeapStore);
+                            }
+                            break;
+                        case ir::Opcode::SetMember:
+                        case ir::Opcode::SetIndex:
+                            if (!statement.operands.empty() &&
+                                containsArgument(statement.operands.size() - 1))
+                                promotePointerEscape(EscapeKind::HeapStore);
+                            break;
+                        case ir::Opcode::ArrayConstruct:
+                        case ir::Opcode::EnumConstruct:
+                            if (std::find(statement.operands.begin(),
+                                          statement.operands.end(), local.local) !=
+                                statement.operands.end())
+                                promotePointerEscape(EscapeKind::HeapStore);
+                            break;
+                        case ir::Opcode::TaskConstruct:
+                            if (std::find(statement.operands.begin(),
+                                          statement.operands.end(), local.local) !=
+                                statement.operands.end())
+                                promotePointerEscape(EscapeKind::UnknownCall);
+                            break;
+                        case ir::Opcode::Call:
+                        case ir::Opcode::IndirectCall: {
+                            const std::size_t first =
+                                statement.sourceOpcode == ir::Opcode::IndirectCall ? 1 : 0;
+                            for (std::size_t operand = first;
+                                 operand < statement.operands.size(); ++operand) {
+                                if (!containsArgument(operand)) continue;
+                                bool knownNonEscaping = false;
+                                if (statement.sourceOpcode == ir::Opcode::Call) {
+                                    knownNonEscaping = std::any_of(
+                                        module.functions.begin(), module.functions.end(),
+                                        [&](const mir::Function& callee) {
+                                            return !callee.external && !callee.isAsync &&
+                                                (callee.name == statement.operation ||
+                                                 (statement.symbol != ir::InvalidSymbol &&
+                                                  callee.symbol == statement.symbol));
+                                        });
+                                }
+                                if (!knownNonEscaping)
+                                    promotePointerEscape(EscapeKind::UnknownCall);
+                            }
+                            break;
+                        }
+                        default:
+                            break;
+                        }
+                    }
+                    if (block.terminator.kind == mir::TerminatorKind::Call &&
+                        std::find(block.terminator.callArguments.begin(),
+                                  block.terminator.callArguments.end(), local.local) !=
+                            block.terminator.callArguments.end())
+                        promotePointerEscape(EscapeKind::UnknownCall);
+                }
+                if (pointerEscape != EscapeKind::None) {
+                    local.escape = pointerEscape;
                     local.borrowedEscape = true;
-                    addDiagnostic(result, "borrowed value escapes its proven lifetime",
-                                  sourceFunction, block.id, local.local);
-                    break;
+                    std::string reason;
+                    switch (pointerEscape) {
+                    case EscapeKind::Return: reason = "returned"; break;
+                    case EscapeKind::HeapStore: reason = "stored into escaping storage"; break;
+                    case EscapeKind::UnknownCall: reason = "passed to an unknown callee"; break;
+                    case EscapeKind::None: break;
+                    }
+                    addDiagnostic(result,
+                        "borrowed value escapes its proven lifetime (" + reason + ")",
+                        sourceFunction, mir::InvalidBlock, local.local);
                 }
             }
         }
@@ -362,6 +474,7 @@ void EscapeAnalysis::run(const mir::Module& module, AnalysisResult& result) {
     for (std::size_t f = 0; f < module.functions.size() && f < result.functions.size(); ++f) {
         const auto& function = module.functions[f];
         auto& facts = result.functions[f];
+        const auto reachable = reachableBlocks(function);
         std::unordered_set<mir::LocalId> arrayArgumentIds;
         std::unordered_set<ir::SymbolId> arrayArgumentSymbols;
         for (auto argument : function.arguments) {
@@ -380,6 +493,7 @@ void EscapeAnalysis::run(const mir::Module& module, AnalysisResult& result) {
                    arrayArgumentSymbols.count(declaration->symbol) != 0;
         };
         for (const auto& block : function.blocks) {
+            if (!reachable.count(block.id)) continue;
             if (block.terminator.kind == mir::TerminatorKind::Return &&
                 block.terminator.returnValue) {
                 if (auto* item = findFacts(facts, block.terminator.returnValue))
@@ -476,16 +590,21 @@ void EscapeAnalysis::run(const mir::Module& module, AnalysisResult& result) {
                         const bool nonEscapingArrayBuiltin =
                             statement.operation == "len" && argumentDeclaration &&
                             resolvedType(module, *argumentDeclaration).kind == ir::TypeKind::Array;
-                        const bool knownArrayParameter =
+                        const ir::TypeKind parameterKind = calleeParameter
+                            ? resolvedType(module, *calleeParameter).kind
+                            : ir::TypeKind::Unknown;
+                        const bool knownBorrowedParameter =
                             directCallee && !directCallee->external && !directCallee->isAsync &&
                             calleeParameter &&
-                            resolvedType(module, *calleeParameter).kind == ir::TypeKind::Array;
+                            (parameterKind == ir::TypeKind::Array ||
+                             parameterKind == ir::TypeKind::Pointer);
                         const bool borrowedArrayArgument =
                             isBorrowedArrayArgument(statement.operands[i]);
                         const bool stableArrayStorage =
                             argumentDeclaration &&
-                            argumentDeclaration->symbol != ir::InvalidSymbol;
-                        if ((knownArrayParameter && stableArrayStorage) ||
+                            (argumentDeclaration->argument ||
+                             argumentDeclaration->symbol != ir::InvalidSymbol);
+                        if ((knownBorrowedParameter && stableArrayStorage) ||
                             nonEscapingArrayBuiltin ||
                             (selfRecursive && borrowedArrayArgument))
                             continue;
@@ -515,16 +634,21 @@ void EscapeAnalysis::run(const mir::Module& module, AnalysisResult& result) {
                         directCallee && i < directCallee->arguments.size()
                             ? directCallee->local(directCallee->arguments[i])
                             : nullptr;
-                    const bool knownArrayParameter =
+                    const ir::TypeKind parameterKind = calleeParameter
+                        ? resolvedType(module, *calleeParameter).kind
+                        : ir::TypeKind::Unknown;
+                    const bool knownBorrowedParameter =
                         directCallee && !directCallee->external && !directCallee->isAsync &&
                         calleeParameter &&
-                        resolvedType(module, *calleeParameter).kind == ir::TypeKind::Array;
+                        (parameterKind == ir::TypeKind::Array ||
+                         parameterKind == ir::TypeKind::Pointer);
                     const auto* argumentDeclaration = function.local(argument);
                     const bool borrowedArrayArgument = isBorrowedArrayArgument(argument);
                     const bool stableArrayStorage =
                         argumentDeclaration &&
-                        argumentDeclaration->symbol != ir::InvalidSymbol;
-                    if ((knownArrayParameter && stableArrayStorage) ||
+                        (argumentDeclaration->argument ||
+                         argumentDeclaration->symbol != ir::InvalidSymbol);
+                    if ((knownBorrowedParameter && stableArrayStorage) ||
                         (selfRecursive && borrowedArrayArgument)) continue;
                     if (auto* item = findFacts(facts, argument))
                         promoteEscape(*item, EscapeKind::UnknownCall);
@@ -535,6 +659,7 @@ void EscapeAnalysis::run(const mir::Module& module, AnalysisResult& result) {
         while (propagated) {
             propagated = false;
             for (const auto& block : function.blocks) {
+                if (!reachable.count(block.id)) continue;
                 for (const auto& statement : block.statements) {
                     if (statement.sourceOpcode == ir::Opcode::Store &&
                         statement.operands.size() >= 2) {
@@ -556,6 +681,7 @@ void EscapeAnalysis::run(const mir::Module& module, AnalysisResult& result) {
                         if (!loadedFacts || loadedFacts->escape == EscapeKind::None) continue;
                         const mir::LocalId sourceStorage = statement.operands.front();
                         for (const auto& ownerBlock : function.blocks) {
+                            if (!reachable.count(ownerBlock.id)) continue;
                             for (const auto& store : ownerBlock.statements) {
                                 if (store.sourceOpcode != ir::Opcode::Store ||
                                     store.operands.size() < 2 ||
@@ -573,10 +699,9 @@ void EscapeAnalysis::run(const mir::Module& module, AnalysisResult& result) {
         }
     }
 
-    // Propagate array-parameter escapes across known direct and function-reference calls.
-    // A synchronous callee with a proven nonescaping Array parameter borrows the
-    // argument. If that parameter is later found to escape, promote the caller
-    // argument and iterate until the call graph reaches a fixed point.
+    // Propagate array and pointer parameter escapes across known direct and
+    // function-reference calls. If a callee lets a borrowed parameter escape,
+    // promote the caller argument and iterate to a call-graph fixed point.
     bool callEscapeChanged = true;
     while (callEscapeChanged) {
         callEscapeChanged = false;
@@ -585,6 +710,7 @@ void EscapeAnalysis::run(const mir::Module& module, AnalysisResult& result) {
              ++callerIndex) {
             const auto& caller = module.functions[callerIndex];
             auto& callerFacts = result.functions[callerIndex];
+            const auto callerReachable = reachableBlocks(caller);
             auto propagateArrayArgument = [&](const mir::Function* callee,
                                               const std::vector<mir::LocalId>& arguments) {
                 if (!callee || callee->external || callee->isAsync) return;
@@ -600,12 +726,15 @@ void EscapeAnalysis::run(const mir::Module& module, AnalysisResult& result) {
                 const std::size_t count = std::min(arguments.size(), callee->arguments.size());
                 for (std::size_t i = 0; i < count; ++i) {
                     const auto* parameter = callee->local(callee->arguments[i]);
-                    if (!parameter ||
-                        resolvedType(module, *parameter).kind != ir::TypeKind::Array) continue;
+                    if (!parameter) continue;
+                    const ir::TypeKind parameterKind =
+                        resolvedType(module, *parameter).kind;
+                    if (parameterKind != ir::TypeKind::Array &&
+                        parameterKind != ir::TypeKind::Pointer) continue;
                     const auto* parameterFacts =
                         findFacts(result.functions[calleeIndex], callee->arguments[i]);
-                    if (!parameterFacts || parameterFacts->escape == EscapeKind::None ||
-                        parameterFacts->escape == EscapeKind::Return) continue;
+                    if (!parameterFacts ||
+                        parameterFacts->escape == EscapeKind::None) continue;
                     const auto argument = arguments[i];
                     auto promoteCaller = [&](mir::LocalId local) {
                         auto* item = findFacts(callerFacts, local);
@@ -655,6 +784,7 @@ void EscapeAnalysis::run(const mir::Module& module, AnalysisResult& result) {
                 return callee;
             };
             for (const auto& block : caller.blocks) {
+                if (!callerReachable.count(block.id)) continue;
                 for (const auto& statement : block.statements) {
                     if (statement.sourceOpcode == ir::Opcode::Call) {
                         const auto* callee = statement.symbol != ir::InvalidSymbol
@@ -896,4 +1026,4 @@ void AggregateLayout::run(const mir::Module& module, AnalysisResult& result) {
     }
 }
 
-} // namespace basicc::cmm
+} // namespace argonc::cmm

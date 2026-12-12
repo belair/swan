@@ -1,4 +1,4 @@
-#include "basicc/linker/Linker.hpp"
+#include "argonc/linker/Linker.hpp"
 
 #include <cerrno>
 #include <filesystem>
@@ -13,7 +13,7 @@
 #include <unistd.h>
 #endif
 
-namespace basicc::linker {
+namespace argonc::linker {
 namespace {
 
 pipeline::StageResult failed(const std::string& stage, const std::string& message) {
@@ -194,4 +194,4 @@ pipeline::StageResult Linker::run(const LinkRequest& request, LinkResult& result
     return stage;
 }
 
-} // namespace basicc::linker
+} // namespace argonc::linker

@@ -1,15 +1,15 @@
-#include "basicc/frontend/SourceManager.hpp"
+#include "argonc/frontend/SourceManager.hpp"
 
 #include <cassert>
 #include <stdexcept>
 #include <string>
 
 int main() {
-    using namespace basicc::frontend;
+    using namespace argonc::frontend;
 
     SourceManager sources;
     const SourceFileId first = sources.addSource(
-        "main.swan",
+        "main.argon",
         "fn main()\n    log: \"hello\"\r\n\n"
     );
     assert(first.valid());
@@ -17,9 +17,9 @@ int main() {
 
     const SourceFile* file = sources.getSource(first);
     assert(file != nullptr);
-    assert(file->name == "main.swan");
-    assert(sources.findSource("main.swan") == file);
-    assert(sources.findSource("missing.swan") == nullptr);
+    assert(file->name == "main.argon");
+    assert(sources.findSource("main.argon") == file);
+    assert(sources.findSource("missing.argon") == nullptr);
 
     const auto start = sources.getLocation(first, 0);
     assert(start && start->line == 1 && start->column == 1);
@@ -37,14 +37,14 @@ int main() {
     assert(!sources.slice({first, 9, 2}));
     assert(!sources.slice({first, 0, file->contents.size() + 1}));
 
-    const SourceFileId second = sources.addSource("empty.swan", "");
+    const SourceFileId second = sources.addSource("empty.argon", "");
     assert(second.value == first.value + 1);
     assert(sources.getSource(second)->lineStarts.size() == 1);
     assert(sources.getLocation(second, 0)->line == 1);
 
     bool duplicateRejected = false;
     try {
-        sources.addSource("main.swan", "different");
+        sources.addSource("main.argon", "different");
     } catch (const std::invalid_argument&) {
         duplicateRejected = true;
     }
@@ -59,5 +59,5 @@ int main() {
     assert(emptyNameRejected);
 
     assert(SourceManager::run().state ==
-           basicc::pipeline::StageState::Implemented);
+           argonc::pipeline::StageState::Implemented);
 }

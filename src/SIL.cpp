@@ -1,4 +1,4 @@
-#include "basicc/sil/SIL.hpp"
+#include "argonc/sil/SIL.hpp"
 #include <algorithm>
 #include <cerrno>
 #include <climits>
@@ -8,7 +8,7 @@
 #include <unordered_set>
 #include <utility>
 
-namespace basicc::sil {
+namespace argonc::sil {
 namespace {
 using Defs = std::unordered_map<ValueId,const Instruction*>;
 bool produces(const Instruction& instruction) {
@@ -23,6 +23,9 @@ bool produces(const Instruction& instruction) {
 bool sameType(const Type& left, const Type& right) {
  if (left.kind == TypeKind::Unknown || right.kind == TypeKind::Unknown) return true;
  if (left.kind != right.kind) {
+  if ((left.kind == TypeKind::Aggregate && right.kind == TypeKind::Enum) ||
+      (left.kind == TypeKind::Enum && right.kind == TypeKind::Aggregate))
+   return left.name == right.name;
   const bool leftPointerLike = left.kind == TypeKind::Pointer ||
       left.kind == TypeKind::Aggregate || left.kind == TypeKind::Array ||
       left.kind == TypeKind::Task || left.kind == TypeKind::Iterator;
@@ -35,6 +38,16 @@ bool sameType(const Type& left, const Type& right) {
  switch (left.kind) {
  case TypeKind::Int:
  case TypeKind::Float: {
+  if (left.kind == TypeKind::Int) {
+   const bool leftUnsigned = !left.name.empty() && left.name.front() == 'u';
+   const bool rightUnsigned = !right.name.empty() && right.name.front() == 'u';
+   const bool leftSigned = left.name == "Int" || left.name == "int" ||
+       (!left.name.empty() && left.name.front() == 'i');
+   const bool rightSigned = right.name == "Int" || right.name == "int" ||
+       (!right.name.empty() && right.name.front() == 'i');
+   if ((leftUnsigned && rightSigned) || (rightUnsigned && leftSigned))
+    return false;
+  }
   auto width = [](const std::string& name) {
    std::size_t first = name.find_first_of("0123456789");
    if (first == std::string::npos) return std::size_t{0};
@@ -60,15 +73,48 @@ bool removable(const Instruction& i) {
  switch(i.opcode){case Opcode::Constant:case Opcode::Parameter:case Opcode::Undef:case Opcode::Unary:case Opcode::Binary:case Opcode::Cast:case Opcode::Phi:case Opcode::GetField:case Opcode::GetIndex:case Opcode::Array:case Opcode::Tuple:case Opcode::Enum:case Opcode::FunctionReference:case Opcode::IteratorHasNext:return i.result!=0;default:return false;}
 }
 bool integer(const std::string&s,long long&v){if(s.empty())return false;char*e=nullptr;errno=0;v=std::strtoll(s.c_str(),&e,10);return errno!=ERANGE&&e==s.c_str()+s.size();}
+bool signedIntegerBounds(const Type& type, long long& minimum, long long& maximum) {
+ if (type.kind != TypeKind::Int) return false;
+ unsigned bits = 64;
+ if (type.name == "Int" || type.name == "int" || type.name == "i64" ||
+     type.name.empty()) bits = 64;
+ else if (type.name.size() >= 2 && type.name[0] == 'i') {
+  try {
+   const auto parsed = std::stoul(type.name.substr(1));
+   if (parsed == 0 || parsed > 64) return false;
+   bits = static_cast<unsigned>(parsed);
+  } catch (...) { return false; }
+ } else return false; // Unsigned and target-specific integer formats need unsigned arithmetic.
+ if (bits == 64) {
+  minimum = LLONG_MIN;
+  maximum = LLONG_MAX;
+ } else {
+  const long long magnitude = 1LL << (bits - 1);
+  minimum = -magnitude;
+  maximum = magnitude - 1;
+ }
+ return true;
+}
+bool fitsIntegerType(const Type& type, long long value) {
+ long long minimum = 0, maximum = 0;
+ return signedIntegerBounds(type, minimum, maximum) &&
+        value >= minimum && value <= maximum;
+}
 bool fold(const Instruction&i,const Defs&d,std::string&out){
- if(i.mayTrap)return false;
+ if(i.mayTrap || i.sideEffect || i.symbol != ir::InvalidSymbol)return false;
  if(i.opcode==Opcode::Unary&&i.operands.size()==1){
   auto operand=d.find(i.operands[0]);
   if(operand==d.end()||operand->second->opcode!=Opcode::Constant||
      operand->second->type.kind!=i.type.kind||operand->second->type.name!=i.type.name)return false;
-  if(i.operation=="+"&&i.type.kind==TypeKind::Int){out=operand->second->literal;return true;}
+  if(i.operation=="+"&&i.type.kind==TypeKind::Int){
+   long long value;
+   if(!integer(operand->second->literal,value)||!fitsIntegerType(i.type,value))return false;
+   out=operand->second->literal;return true;
+  }
   if(i.operation=="-"&&i.type.kind==TypeKind::Int){
-   long long value;if(!integer(operand->second->literal,value)||value==LLONG_MIN)return false;
+   long long value;if(!integer(operand->second->literal,value)||
+      !fitsIntegerType(i.type,value)||value==LLONG_MIN||
+      !fitsIntegerType(i.type,-value))return false;
    out=std::to_string(-value);return true;
   }
   if((i.operation=="!"||i.operation=="not")&&i.type.kind==TypeKind::Bool){
@@ -79,6 +125,29 @@ bool fold(const Instruction&i,const Defs&d,std::string&out){
   return false;
  }
  if(i.opcode!=Opcode::Binary||i.operands.size()!=2)return false;
+ if(i.type.kind==TypeKind::Bool) {
+  const auto left=d.find(i.operands[0]), right=d.find(i.operands[1]);
+  if(left!=d.end()&&right!=d.end()&&
+     left->second->opcode==Opcode::Constant&&right->second->opcode==Opcode::Constant&&
+     left->second->type.kind==TypeKind::Bool&&right->second->type.kind==TypeKind::Bool) {
+   const auto truth=[](const std::string& literal,bool& value) {
+    if(literal=="true"||literal=="1"){value=true;return true;}
+    if(literal=="false"||literal=="0"){value=false;return true;}
+    return false;
+   };
+   bool lhs=false,rhs=false;
+   if(!truth(left->second->literal,lhs)||!truth(right->second->literal,rhs))return false;
+   bool value=false;
+   if(i.operation=="&&"||i.operation=="and")value=lhs&&rhs;
+   else if(i.operation=="||"||i.operation=="or")value=lhs||rhs;
+   else if(i.operation=="^^")value=lhs!=rhs;
+   else if(i.operation=="==")value=lhs==rhs;
+   else if(i.operation=="!=")value=lhs!=rhs;
+   else return false;
+   out=value?"true":"false";
+   return true;
+  }
+ }
  const bool comparison=i.operation=="=="||i.operation=="!="||i.operation=="<"||
      i.operation=="<="||i.operation==">"||i.operation==">=";
  if((comparison&&i.type.kind!=TypeKind::Bool)||(!comparison&&i.type.kind!=TypeKind::Int))return false;
@@ -87,16 +156,438 @@ bool fold(const Instruction&i,const Defs&d,std::string&out){
     a->second->type.kind!=TypeKind::Int||b->second->type.kind!=TypeKind::Int||
     a->second->type.name!=b->second->type.name||
     (!comparison&&a->second->type.name!=i.type.name))return false;
- long long x,y,z;if(!integer(a->second->literal,x)||!integer(b->second->literal,y))return false;
+ long long x,y,z;
+ if(!integer(a->second->literal,x)||!integer(b->second->literal,y)||
+    !fitsIntegerType(a->second->type,x)||!fitsIntegerType(b->second->type,y))return false;
  if(i.operation=="+"){if(__builtin_add_overflow(x,y,&z))return false;}
  else if(i.operation=="-"){if(__builtin_sub_overflow(x,y,&z))return false;}
  else if(i.operation=="*"){if(__builtin_mul_overflow(x,y,&z))return false;}
  else if(i.operation=="/"||i.operation=="%"){if(!y||(x==LLONG_MIN&&y==-1))return false;z=i.operation=="/"?x/y:x%y;}
  else if(i.operation=="=="||i.operation=="!="||i.operation=="<"||i.operation=="<="||i.operation==">"||i.operation==">="){
  bool q=i.operation=="=="?x==y:i.operation=="!="?x!=y:i.operation=="<"?x<y:i.operation=="<="?x<=y:i.operation==">"?x>y:x>=y;out=q?"true":"false";return true;
- }else return false;out=std::to_string(z);return true;
+ }else return false;
+ if(!fitsIntegerType(i.type,z))return false;
+ out=std::to_string(z);return true;
 }
 }
+bool simplifyIntegerIdentities(Function& function,
+                               OptimizationStatistics& statistics) {
+ Defs definitions;
+ for (const auto& block : function.blocks)
+  for (const auto& instruction : block.instructions)
+   if (instruction.result) definitions[instruction.result] = &instruction;
+
+ std::unordered_map<ValueId, ValueId> replacements;
+ bool changed = false;
+ for (auto& block : function.blocks) {
+  for (auto& instruction : block.instructions) {
+   if (instruction.opcode != Opcode::Binary || instruction.operands.size() != 2 ||
+       instruction.symbol != ir::InvalidSymbol || instruction.sideEffect ||
+       instruction.mayTrap)
+    continue;
+   const ValueId lhs = instruction.operands[0];
+   const ValueId rhs = instruction.operands[1];
+   if (instruction.type.kind == TypeKind::Int) {
+    auto constant = [&](ValueId value, long long& parsed) {
+     const auto found = definitions.find(value);
+     return found != definitions.end() &&
+            found->second->opcode == Opcode::Constant &&
+            found->second->type.kind == TypeKind::Int &&
+            sameType(found->second->type, instruction.type) &&
+            integer(found->second->literal, parsed);
+    };
+    long long left = 0, right = 0;
+    const bool hasLeft = constant(lhs, left);
+    const bool hasRight = constant(rhs, right);
+    const auto leftDefinition = definitions.find(lhs);
+    const auto rightDefinition = definitions.find(rhs);
+    const bool leftCompatible = leftDefinition != definitions.end() &&
+        leftDefinition->second->type.kind == TypeKind::Int &&
+        sameType(leftDefinition->second->type, instruction.type);
+    const bool rightCompatible = rightDefinition != definitions.end() &&
+        rightDefinition->second->type.kind == TypeKind::Int &&
+        sameType(rightDefinition->second->type, instruction.type);
+    ValueId replacement = InvalidValue;
+    bool zeroResult = false;
+    if (instruction.operation == "+") {
+     if (hasLeft && left == 0 && rightCompatible) replacement = rhs;
+     else if (hasRight && right == 0 && leftCompatible) replacement = lhs;
+    } else if (instruction.operation == "-") {
+     if (hasRight && right == 0 && leftCompatible) replacement = lhs;
+     else if (lhs == rhs && leftCompatible) zeroResult = true;
+    } else if (instruction.operation == "*") {
+     if ((hasLeft && left == 0 && rightCompatible) ||
+         (hasRight && right == 0 && leftCompatible))
+      zeroResult = true;
+     else if (hasLeft && left == 1 && rightCompatible) replacement = rhs;
+     else if (hasRight && right == 1 && leftCompatible) replacement = lhs;
+    } else if (instruction.operation == "/" && hasRight && right == 1 &&
+               leftCompatible) {
+     replacement = lhs;
+    } else if (instruction.operation == "%" && hasRight && right == 1 &&
+               leftCompatible) {
+     zeroResult = true;
+    }
+
+    if (replacement != InvalidValue && replacement != instruction.result) {
+     replacements[instruction.result] = replacement;
+     ++statistics.integerIdentitiesSimplified;
+     changed = true;
+    } else if (zeroResult) {
+     instruction.opcode = Opcode::Constant;
+     instruction.literal = "0";
+     instruction.operation.clear();
+     instruction.operands.clear();
+     instruction.sideEffect = false;
+     instruction.mayTrap = false;
+     ++statistics.integerIdentitiesSimplified;
+     changed = true;
+    }
+   } else if (instruction.type.kind == TypeKind::Bool && lhs == rhs) {
+    const auto operand = definitions.find(lhs);
+    if (operand == definitions.end() || operand->second->type.kind != TypeKind::Int)
+     continue;
+    const auto& operation = instruction.operation;
+    if (operation == "==" || operation == "<=" || operation == ">=" ||
+        operation == "!=" || operation == "<" || operation == ">") {
+     const bool value = operation == "==" || operation == "<=" ||
+                        operation == ">=";
+     instruction.opcode = Opcode::Constant;
+     instruction.literal = value ? "true" : "false";
+     instruction.operation.clear();
+     instruction.operands.clear();
+     instruction.sideEffect = false;
+     instruction.mayTrap = false;
+     ++statistics.integerIdentitiesSimplified;
+     changed = true;
+    }
+   }
+  }
+ }
+
+ if (!replacements.empty()) {
+  const auto resolve = [&](ValueId initial) {
+   ValueId value = initial;
+   auto found = replacements.find(value);
+   std::size_t remaining = replacements.size() + 1;
+   while (found != replacements.end() && remaining-- != 0) {
+    value = found->second;
+    found = replacements.find(value);
+   }
+   return value;
+  };
+  for (auto& block : function.blocks) {
+   for (auto& instruction : block.instructions)
+    for (auto& operand : instruction.operands) operand = resolve(operand);
+   block.terminator.condition = resolve(block.terminator.condition);
+   block.terminator.value = resolve(block.terminator.value);
+  }
+  for (auto& block : function.blocks) {
+   const auto oldSize = block.instructions.size();
+   block.instructions.erase(
+    std::remove_if(block.instructions.begin(), block.instructions.end(),
+     [&](const Instruction& instruction) {
+      return instruction.result && replacements.count(instruction.result);
+     }),
+    block.instructions.end());
+   statistics.instructionsRemoved += oldSize - block.instructions.size();
+  }
+ }
+ return changed;
+}
+
+
+
+bool simplifyUnaryIntegerIdentities(Function& function,
+                                    OptimizationStatistics& statistics) {
+ Defs definitions;
+ for (const auto& block : function.blocks)
+  for (const auto& instruction : block.instructions)
+   if (instruction.result) definitions[instruction.result] = &instruction;
+ std::unordered_map<ValueId, ValueId> replacements;
+ for (const auto& block : function.blocks) {
+  for (const auto& instruction : block.instructions) {
+   if (instruction.opcode != Opcode::Unary || !instruction.result ||
+       instruction.type.kind != TypeKind::Int || instruction.operands.size() != 1 ||
+       instruction.operation != "+" || instruction.sideEffect || instruction.mayTrap ||
+       instruction.symbol != ir::InvalidSymbol)
+    continue;
+   const auto operand = definitions.find(instruction.operands.front());
+   if (operand == definitions.end() || operand->second->type.kind != TypeKind::Int ||
+       !sameType(operand->second->type, instruction.type))
+    continue;
+   replacements.emplace(instruction.result, instruction.operands.front());
+  }
+ }
+ if (replacements.empty()) return false;
+ const auto resolve = [&](ValueId initial) {
+  ValueId value = initial;
+  auto found = replacements.find(value);
+  std::size_t remaining = replacements.size() + 1;
+  while (found != replacements.end() && remaining-- != 0) {
+   value = found->second;
+   found = replacements.find(value);
+  }
+  return value;
+ };
+ for (auto& block : function.blocks) {
+  for (auto& instruction : block.instructions)
+   for (auto& operand : instruction.operands) operand = resolve(operand);
+  block.terminator.condition = resolve(block.terminator.condition);
+  block.terminator.value = resolve(block.terminator.value);
+ }
+ for (auto& block : function.blocks) {
+  const auto oldSize = block.instructions.size();
+  block.instructions.erase(
+   std::remove_if(block.instructions.begin(), block.instructions.end(),
+    [&](const Instruction& instruction) {
+     return instruction.result && replacements.count(instruction.result);
+    }),
+   block.instructions.end());
+  statistics.instructionsRemoved += oldSize - block.instructions.size();
+ }
+ statistics.integerIdentitiesSimplified += replacements.size();
+ return true;
+}
+
+bool simplifyBooleanIdentities(Function& function,
+                               OptimizationStatistics& statistics) {
+ Defs definitions;
+ for (const auto& block : function.blocks)
+  for (const auto& instruction : block.instructions)
+   if (instruction.result) definitions[instruction.result] = &instruction;
+
+ std::unordered_map<ValueId, ValueId> replacements;
+ bool changed = false;
+ for (auto& block : function.blocks) {
+  for (auto& instruction : block.instructions) {
+   if (instruction.opcode != Opcode::Binary || instruction.type.kind != TypeKind::Bool ||
+       instruction.operands.size() != 2 || instruction.symbol != ir::InvalidSymbol ||
+       instruction.sideEffect || instruction.mayTrap ||
+       (instruction.operation != "&&" && instruction.operation != "||" &&
+        instruction.operation != "==" && instruction.operation != "!=" &&
+        instruction.operation != "^^"))
+    continue;
+
+   const ValueId lhs = instruction.operands[0];
+   const ValueId rhs = instruction.operands[1];
+   const auto left = definitions.find(lhs);
+   const auto right = definitions.find(rhs);
+   const bool leftCompatible = left != definitions.end() &&
+       left->second->type.kind == TypeKind::Bool &&
+       sameType(left->second->type, instruction.type);
+   const bool rightCompatible = right != definitions.end() &&
+       right->second->type.kind == TypeKind::Bool &&
+       sameType(right->second->type, instruction.type);
+   if (!leftCompatible || !rightCompatible) continue;
+   if (lhs == rhs && leftCompatible) {
+    if (instruction.operation == "==" || instruction.operation == "!=" ||
+        instruction.operation == "^^") {
+     instruction.opcode = Opcode::Constant;
+     instruction.literal = instruction.operation == "==" ? "true" : "false";
+     instruction.operation.clear();
+     instruction.operands.clear();
+     instruction.sideEffect = false;
+     instruction.mayTrap = false;
+     ++statistics.booleanIdentitiesSimplified;
+     changed = true;
+     continue;
+    }
+    if (instruction.operation == "&&" || instruction.operation == "||") {
+     replacements[instruction.result] = lhs;
+     ++statistics.booleanIdentitiesSimplified;
+     changed = true;
+     continue;
+    }
+   }
+   const bool hasLeft = left->second->opcode == Opcode::Constant;
+   const bool hasRight = right->second->opcode == Opcode::Constant;
+   const auto truth = [](const Instruction* constant, bool& value) {
+    if (constant->literal == "true" || constant->literal == "1") {
+     value = true; return true;
+    }
+    if (constant->literal == "false" || constant->literal == "0") {
+     value = false; return true;
+    }
+    return false;
+   };
+   bool leftValue = false, rightValue = false;
+   const bool leftKnown = hasLeft && truth(left->second, leftValue);
+   const bool rightKnown = hasRight && truth(right->second, rightValue);
+   if (!leftKnown && !rightKnown) continue;
+
+   const bool isAnd = instruction.operation == "&&";
+   if ((leftKnown && leftValue != isAnd) ||
+       (rightKnown && rightValue != isAnd)) {
+    instruction.opcode = Opcode::Constant;
+    instruction.literal = isAnd ? "false" : "true";
+    instruction.operation.clear();
+    instruction.operands.clear();
+    instruction.sideEffect = false;
+    instruction.mayTrap = false;
+    ++statistics.booleanIdentitiesSimplified;
+    changed = true;
+    continue;
+   }
+
+   if (leftKnown) {
+    replacements[instruction.result] = rhs;
+   } else {
+    replacements[instruction.result] = lhs;
+   }
+   ++statistics.booleanIdentitiesSimplified;
+   changed = true;
+  }
+ }
+
+ if (!replacements.empty()) {
+  const auto resolve = [&](ValueId initial) {
+   ValueId value = initial;
+   auto found = replacements.find(value);
+   std::size_t remaining = replacements.size() + 1;
+   while (found != replacements.end() && remaining-- != 0) {
+    value = found->second;
+    found = replacements.find(value);
+   }
+   return value;
+  };
+  for (auto& block : function.blocks) {
+   for (auto& instruction : block.instructions)
+    for (auto& operand : instruction.operands) operand = resolve(operand);
+   block.terminator.condition = resolve(block.terminator.condition);
+   block.terminator.value = resolve(block.terminator.value);
+  }
+  for (auto& block : function.blocks) {
+   const auto oldSize = block.instructions.size();
+   block.instructions.erase(
+    std::remove_if(block.instructions.begin(), block.instructions.end(),
+     [&](const Instruction& instruction) {
+      return instruction.result && replacements.count(instruction.result);
+     }),
+    block.instructions.end());
+   statistics.instructionsRemoved += oldSize - block.instructions.size();
+  }
+ }
+ return changed;
+}
+
+
+
+bool simplifyUnaryBooleanIdentities(Function& function,
+                                    OptimizationStatistics& statistics) {
+ Defs definitions;
+ for (const auto& block : function.blocks)
+  for (const auto& instruction : block.instructions)
+   if (instruction.result) definitions[instruction.result] = &instruction;
+ std::unordered_map<ValueId, ValueId> replacements;
+ for (const auto& block : function.blocks) {
+  for (const auto& instruction : block.instructions) {
+   if (instruction.opcode != Opcode::Unary || instruction.type.kind != TypeKind::Bool ||
+       instruction.operands.size() != 1 || instruction.sideEffect || instruction.mayTrap ||
+       instruction.symbol != ir::InvalidSymbol ||
+       (instruction.operation != "!" && instruction.operation != "not"))
+    continue;
+   const auto inner = definitions.find(instruction.operands.front());
+   if (inner == definitions.end()) continue;
+   const Instruction& nested = *inner->second;
+   if (nested.opcode != Opcode::Unary || nested.type.kind != TypeKind::Bool ||
+       nested.operands.size() != 1 || nested.sideEffect || nested.mayTrap ||
+       nested.symbol != ir::InvalidSymbol ||
+       (nested.operation != "!" && nested.operation != "not") ||
+       !sameType(nested.type, instruction.type))
+    continue;
+   const auto base = definitions.find(nested.operands.front());
+   if (base == definitions.end() || base->second->type.kind != TypeKind::Bool)
+    continue;
+   replacements.emplace(instruction.result, nested.operands.front());
+  }
+ }
+ if (replacements.empty()) return false;
+ const auto resolve = [&](ValueId initial) {
+  ValueId value = initial;
+  auto found = replacements.find(value);
+  std::size_t remaining = replacements.size() + 1;
+  while (found != replacements.end() && remaining-- != 0) {
+   value = found->second;
+   found = replacements.find(value);
+  }
+  return value;
+ };
+ for (auto& block : function.blocks) {
+  for (auto& instruction : block.instructions)
+   for (auto& operand : instruction.operands) operand = resolve(operand);
+  block.terminator.condition = resolve(block.terminator.condition);
+  block.terminator.value = resolve(block.terminator.value);
+ }
+ for (auto& block : function.blocks) {
+  const auto oldSize = block.instructions.size();
+  block.instructions.erase(
+   std::remove_if(block.instructions.begin(), block.instructions.end(),
+    [&](const Instruction& instruction) {
+     return instruction.result && replacements.count(instruction.result);
+    }),
+   block.instructions.end());
+  statistics.instructionsRemoved += oldSize - block.instructions.size();
+ }
+ statistics.booleanIdentitiesSimplified += replacements.size();
+ return true;
+}
+
+bool eliminateRedundantCasts(Function& function,
+                             OptimizationStatistics& statistics) {
+ Defs definitions;
+ for (const auto& block : function.blocks)
+  for (const auto& instruction : block.instructions)
+   if (instruction.result) definitions[instruction.result] = &instruction;
+
+ std::unordered_map<ValueId, ValueId> replacements;
+ for (const auto& block : function.blocks) {
+  for (const auto& instruction : block.instructions) {
+   if (instruction.opcode != Opcode::Cast || !instruction.result ||
+       instruction.operands.size() != 1 || instruction.sideEffect ||
+       instruction.mayTrap || instruction.symbol != ir::InvalidSymbol)
+    continue;
+   const auto source = definitions.find(instruction.operands.front());
+   if (source == definitions.end()) continue;
+   const Type& from = source->second->type;
+   const Type& to = instruction.type;
+   if (from.kind == TypeKind::Unknown || to.kind == TypeKind::Unknown ||
+       from.kind != to.kind || from.name != to.name)
+    continue;
+   replacements.emplace(instruction.result, instruction.operands.front());
+  }
+ }
+ if (replacements.empty()) return false;
+
+ const auto resolve = [&](ValueId initial) {
+  ValueId value = initial;
+  auto found = replacements.find(value);
+  std::size_t remaining = replacements.size() + 1;
+  while (found != replacements.end() && remaining-- != 0) {
+   value = found->second;
+   found = replacements.find(value);
+  }
+  return value;
+ };
+ for (auto& block : function.blocks) {
+  for (auto& instruction : block.instructions)
+   for (auto& operand : instruction.operands) operand = resolve(operand);
+  block.terminator.condition = resolve(block.terminator.condition);
+  block.terminator.value = resolve(block.terminator.value);
+ }
+ for (auto& block : function.blocks) {
+  const auto oldSize = block.instructions.size();
+  block.instructions.erase(
+   std::remove_if(block.instructions.begin(), block.instructions.end(),
+    [&](const Instruction& instruction) {
+     return instruction.result && replacements.count(instruction.result);
+    }),
+   block.instructions.end());
+  statistics.redundantCastsRemoved += oldSize - block.instructions.size();
+ }
+ return true;
+}
+
 bool repairPhiNodes(Function& function, OptimizationStatistics& statistics) {
  std::unordered_map<BlockId,std::unordered_set<BlockId>> predecessors;
  std::unordered_set<BlockId> blockIds;
@@ -239,6 +730,63 @@ VerificationResult Verifier::verify(const Module&m){
     }else{
      sawNonPhi=true;
      if(!instruction.incomingBlocks.empty())err("non-phi instruction has incoming predecessor metadata",f,b.id,instruction.result);
+     std::size_t expectedOperands = 0;
+     bool fixedArity = true;
+     switch (instruction.opcode) {
+     case Opcode::Unary:
+     case Opcode::Cast:
+     case Opcode::Load:
+     case Opcode::GetField:
+     case Opcode::TaskGet:
+     case Opcode::IteratorBegin:
+     case Opcode::IteratorHasNext:
+     case Opcode::IteratorNext:
+         expectedOperands = 1;
+         break;
+     case Opcode::GetIndex:
+     case Opcode::Binary:
+     case Opcode::SetField:
+     case Opcode::Store:
+         expectedOperands = 2;
+         break;
+     case Opcode::SetIndex:
+         expectedOperands = 3;
+         break;
+     case Opcode::Constant:
+     case Opcode::Parameter:
+     case Opcode::Undef:
+     case Opcode::FunctionReference:
+     case Opcode::Allocate:
+         expectedOperands = 0;
+         break;
+     default:
+         fixedArity = false;
+         break;
+     }
+     if (fixedArity && instruction.operands.size() != expectedOperands)
+         err("instruction operand count does not match opcode arity",f,b.id,instruction.result);
+     if (instruction.opcode == Opcode::IndirectCall && instruction.operands.empty())
+         err("indirect call requires a callee operand",f,b.id,instruction.result);
+     if (instruction.symbol == ir::InvalidSymbol &&
+         instruction.opcode == Opcode::Unary && instruction.operands.size() == 1 &&
+         (instruction.operation == "!" || instruction.operation == "not")) {
+         if (instruction.type.kind != TypeKind::Bool)
+             err("logical negation result type must be boolean",f,b.id,instruction.result);
+     }
+     if (instruction.symbol == ir::InvalidSymbol &&
+         instruction.opcode == Opcode::Binary && instruction.operands.size() == 2) {
+         const auto& operation = instruction.operation;
+         const bool logical = operation == "&&" || operation == "and" ||
+             operation == "||" || operation == "or" || operation == "^^";
+         const bool comparison = operation == "==" || operation == "!=" ||
+             operation == "<" || operation == "<=" || operation == ">" || operation == ">=";
+         if (logical) {
+             if (instruction.type.kind != TypeKind::Bool)
+                 err("logical binary result type must be boolean",f,b.id,instruction.result);
+         } else if (comparison && instruction.type.kind != TypeKind::Bool) {
+             err("comparison result type must be boolean",f,b.id,instruction.result);
+         }
+     }
      for(auto value:instruction.operands)checkUse(value,b.id,n);
     }
    }
@@ -282,6 +830,85 @@ DemandAnalysis::Result DemandAnalysis::run(const Function&f){
  while(!todo.empty()){auto v=todo.back();todo.pop_back();if(!live.insert(v).second)continue;auto it=defs.find(v);if(it!=defs.end())for(auto x:it->second->operands)todo.push_back(x);}
  r.demandedValues.assign(live.begin(),live.end());r.reachableBlocks.assign(reach.begin(),reach.end());std::sort(r.demandedValues.begin(),r.demandedValues.end());std::sort(r.reachableBlocks.begin(),r.reachableBlocks.end());return r;
 }
+namespace {
+bool eliminateCommonExpressions(Function& function, OptimizationStatistics& statistics) {
+ if (function.blocks.empty()) return false;
+ std::unordered_map<ValueId, ValueId> replacements;
+ const auto resolve = [&](ValueId value) {
+  std::size_t remaining = replacements.size() + 1;
+  while (value && remaining--) {
+   const auto found = replacements.find(value);
+   if (found == replacements.end() || found->second == value) break;
+   value = found->second;
+  }
+  return value;
+ };
+ bool changed = false;
+ for (auto& block : function.blocks) {
+  std::unordered_map<std::string, ValueId> expressions;
+  std::vector<Instruction> retained;
+  retained.reserve(block.instructions.size());
+  for (auto instruction : block.instructions) {
+   for (auto& operand : instruction.operands) operand = resolve(operand);
+   const bool eligible = instruction.result && !instruction.sideEffect &&
+       !instruction.mayTrap &&
+       (instruction.opcode == Opcode::Constant ||
+        instruction.opcode == Opcode::Unary ||
+        instruction.opcode == Opcode::Binary ||
+        instruction.opcode == Opcode::Cast ||
+        instruction.opcode == Opcode::FunctionReference);
+   if (!eligible) {
+    retained.push_back(std::move(instruction));
+    continue;
+   }
+   std::string key;
+   key += std::to_string(static_cast<unsigned>(instruction.opcode));
+   key.push_back('|');
+   key += std::to_string(static_cast<unsigned>(instruction.type.kind));
+   key.push_back(':');
+   key += std::to_string(instruction.type.name.size());
+   key.push_back(':');
+   key += instruction.type.name;
+   key.push_back('|');
+   key += std::to_string(instruction.operation.size());
+   key.push_back(':');
+   key += instruction.operation;
+   key.push_back('|');
+   key += std::to_string(instruction.literal.size());
+   key.push_back(':');
+   key += instruction.literal;
+   key.push_back('|');
+   key += std::to_string(instruction.symbol);
+   key.push_back('|');
+   for (ValueId operand : instruction.operands) {
+    key += std::to_string(operand);
+    key.push_back(',');
+   }
+   const auto found = expressions.find(key);
+   if (found != expressions.end()) {
+    replacements.emplace(instruction.result, resolve(found->second));
+    ++statistics.commonExpressionsEliminated;
+    changed = true;
+   } else {
+    expressions.emplace(std::move(key), instruction.result);
+    retained.push_back(std::move(instruction));
+   }
+  }
+  if (retained.size() != block.instructions.size())
+   block.instructions = std::move(retained);
+ }
+ if (changed) {
+  for (auto& block : function.blocks) {
+   for (auto& instruction : block.instructions)
+    for (auto& operand : instruction.operands) operand = resolve(operand);
+   block.terminator.condition = resolve(block.terminator.condition);
+   block.terminator.value = resolve(block.terminator.value);
+  }
+ }
+ return changed;
+}
+} // namespace
+
 OptimizationResult Optimizer::run(Module&m,bool verifyInput){
  OptimizationResult r;auto initial=Verifier::verify(m);if(verifyInput&&!initial.ok()){r.diagnostics=std::move(initial.diagnostics);return r;}
  for(auto&f:m.functions){if(f.blocks.empty())continue;++r.statistics.passesExecuted;
@@ -290,6 +917,12 @@ OptimizationResult Optimizer::run(Module&m,bool verifyInput){
  repairPhiNodes(f,r.statistics);
  bool changed=true;while(changed){changed=false;Defs defs;for(const auto&b:f.blocks)for(const auto&i:b.instructions)if(i.result)defs[i.result]=&i;
  for(auto&b:f.blocks)for(auto&i:b.instructions){std::string lit;if(fold(i,defs,lit)){i.opcode=Opcode::Constant;i.literal=std::move(lit);i.operation.clear();i.operands.clear();++r.statistics.constantsFolded;changed=true;}}
+ if(simplifyIntegerIdentities(f,r.statistics))changed=true;
+ if(simplifyUnaryIntegerIdentities(f,r.statistics))changed=true;
+ if(simplifyBooleanIdentities(f,r.statistics))changed=true;
+ if(simplifyUnaryBooleanIdentities(f,r.statistics))changed=true;
+ if(eliminateRedundantCasts(f,r.statistics))changed=true;
+ if(eliminateCommonExpressions(f,r.statistics))changed=true;
  defs.clear();for(const auto&b:f.blocks)for(const auto&i:b.instructions)if(i.result)defs[i.result]=&i;
  for(auto&b:f.blocks)if(b.terminator.kind==Terminator::Kind::Conditional){auto it=defs.find(b.terminator.condition);if(it!=defs.end()&&it->second->opcode==Opcode::Constant){auto&s=it->second->literal;if(s=="true"||s=="false"||s=="1"||s=="0"){bool yes=s=="true"||s=="1";b.terminator.first=yes?b.terminator.first:b.terminator.second;b.terminator.second=0;b.terminator.condition=0;b.terminator.kind=Terminator::Kind::Branch;++r.statistics.branchesFolded;changed=true;}}}
  auto d=DemandAnalysis::run(f);std::unordered_set<ValueId> live(d.demandedValues.begin(),d.demandedValues.end());
@@ -323,7 +956,8 @@ bool hasSideEffects(ir::Opcode opcode) {
     switch (opcode) {
     case ir::Opcode::Store: case ir::Opcode::Call: case ir::Opcode::IndirectCall:
     case ir::Opcode::Allocate: case ir::Opcode::ArrayConstruct: case ir::Opcode::EnumConstruct: case ir::Opcode::TaskConstruct:
-    case ir::Opcode::IteratorBegin: case ir::Opcode::IteratorNext:
+    case ir::Opcode::IteratorBegin: case ir::Opcode::IteratorHasNext:
+    case ir::Opcode::IteratorNext:
     case ir::Opcode::SetMember: case ir::Opcode::SetIndex:
         return true;
     default: return false;
@@ -440,6 +1074,13 @@ pipeline::StageResult Generator::run(const ir::Module& source, Module& output) {
                 if (sourceInstruction.opcode == ir::Opcode::Constant)
                     instruction.literal = sourceInstruction.text;
                 instruction.sideEffect = hasSideEffects(sourceInstruction.opcode);
+                // A resolved operator is a user-defined call. Until semantic
+                // purity is represented explicitly, retain it as effectful so
+                // DCE and CSE cannot erase or merge observable operator bodies.
+                if (sourceInstruction.symbol != ir::InvalidSymbol &&
+                    (sourceInstruction.opcode == ir::Opcode::Unary ||
+                     sourceInstruction.opcode == ir::Opcode::Binary))
+                    instruction.sideEffect = true;
                 instruction.mayTrap = mayTrap(sourceInstruction);
                 instruction.symbol = sourceInstruction.symbol;
                 block.instructions.push_back(std::move(instruction));
@@ -494,12 +1135,151 @@ pipeline::StageResult Generator::run(const ir::Module& source, Module& output) {
 
 pipeline::StageResult Generator::run(const thir::Module& typed,
                                      const ir::Module& source, Module& output) {
-    if (typed.nodes.empty() && !source.functions.empty()) {
-        pipeline::StageResult failed;
+    pipeline::StageResult failed;
+    failed.stage = "SIL generation";
+
+    if (typed.root == hir::InvalidNode ||
+        typed.root != typed.source.root ||
+        typed.nodes.size() != typed.source.nodes.size()) {
         failed.state = pipeline::StageState::Failed;
-        failed.stage = "SIL generation";
-        failed.diagnostics.push_back("typed THIR is empty while the IR contains functions");
+        failed.diagnostics.push_back(
+            "typed THIR does not preserve the complete source HIR node sequence");
         return failed;
+    }
+
+    // SIL generation still lowers executable CFG and instructions from IR,
+    // because THIR currently carries typed node facts rather than executable
+    // basic blocks. However, the typed overload must validate that IR function
+    // signatures agree with the semantic function declarations in THIR; it
+    // must not silently ignore the typed input.
+    std::unordered_map<semantic::SymbolId, const thir::TypedNode*> typedFunctions;
+    for (std::size_t index = 0; index < typed.nodes.size(); ++index) {
+        const auto& sourceNode = typed.source.nodes[index];
+        const auto& typedNode = typed.nodes[index];
+        if (sourceNode.id != typedNode.id ||
+            sourceNode.id != static_cast<hir::NodeId>(index + 1)) {
+            failed.state = pipeline::StageState::Failed;
+            failed.diagnostics.push_back("THIR node identity does not match its HIR source");
+            return failed;
+        }
+        if (sourceNode.kind != hir::NodeKind::Function || !typedNode.hasSymbol)
+            continue;
+        if (!typedFunctions.emplace(typedNode.symbol, &typedNode).second) {
+            failed.state = pipeline::StageState::Failed;
+            failed.diagnostics.push_back(
+                "THIR contains duplicate typed declarations for one function symbol");
+            return failed;
+        }
+    }
+
+    const auto lowerTypedType = [](const thir::Type& sourceType) {
+        Type lowered;
+        const auto genericArgument = [&](const std::string& prefix) {
+            const auto& spelling = sourceType.spelling;
+            if (spelling.compare(0, prefix.size(), prefix) == 0 &&
+                spelling.size() > prefix.size() && spelling.back() == '>')
+                return spelling.substr(prefix.size(), spelling.size() - prefix.size() - 1);
+            return spelling;
+        };
+        switch (sourceType.category) {
+        case thir::TypeCategory::Void: lowered.kind = TypeKind::Void; break;
+        case thir::TypeCategory::Boolean: lowered.kind = TypeKind::Bool; break;
+        case thir::TypeCategory::Integer: lowered.kind = TypeKind::Int; break;
+        case thir::TypeCategory::Floating: lowered.kind = TypeKind::Float; break;
+        case thir::TypeCategory::String: lowered.kind = TypeKind::String; break;
+        case thir::TypeCategory::Array:
+            lowered.kind = TypeKind::Array;
+            lowered.name = genericArgument("Array<");
+            if (lowered.name == sourceType.spelling)
+                lowered.name = genericArgument("array<");
+            return lowered;
+        case thir::TypeCategory::Tuple: lowered.kind = TypeKind::Aggregate; break;
+        case thir::TypeCategory::Function: lowered.kind = TypeKind::Pointer; break;
+        case thir::TypeCategory::Aggregate: lowered.kind = TypeKind::Aggregate; break;
+        case thir::TypeCategory::Enum: lowered.kind = TypeKind::Enum; break;
+        case thir::TypeCategory::Pointer:
+            lowered.kind = TypeKind::Pointer;
+            lowered.name = !sourceType.spelling.empty() &&
+                           sourceType.spelling.back() == '*'
+                ? sourceType.spelling.substr(0, sourceType.spelling.size() - 1)
+                : sourceType.spelling;
+            return lowered;
+        case thir::TypeCategory::Task:
+            lowered.kind = TypeKind::Task;
+            lowered.name = genericArgument("Task<");
+            return lowered;
+        case thir::TypeCategory::Iterator:
+            lowered.kind = TypeKind::Iterator;
+            lowered.name = genericArgument("Iterator<");
+            return lowered;
+        case thir::TypeCategory::Null: lowered.kind = TypeKind::Null; break;
+        case thir::TypeCategory::Never: lowered.kind = TypeKind::Void; break;
+        case thir::TypeCategory::Unknown: lowered.kind = TypeKind::Unknown; break;
+        }
+        lowered.name = sourceType.spelling;
+        return lowered;
+    };
+
+    for (const auto& function : source.functions) {
+        if (function.external) continue;
+        const semantic::SymbolId declarationSymbol =
+            function.genericSpecializationOf != ir::InvalidSymbol
+                ? function.genericSpecializationOf : function.symbol;
+        const auto declaration = typedFunctions.find(declarationSymbol);
+        if (declaration == typedFunctions.end()) {
+            // The IR generator synthesizes module initialization functions after
+            // THIR lowering. They have no source-level THIR declaration to match.
+            if (function.name.rfind("__argon_module_init", 0) == 0) continue;
+            failed.state = pipeline::StageState::Failed;
+            failed.diagnostics.push_back(
+                "IR function has no matching typed THIR declaration: " + function.name);
+            return failed;
+        }
+        const auto* typedFunction = declaration->second;
+        if (typedFunction->hasType &&
+            function.genericSpecializationOf == ir::InvalidSymbol &&
+            !function.isGenericTemplate) {
+            const Type typedReturn = lowerTypedType(typedFunction->type);
+            if (!sameType(typedReturn, lowerType(function.returnType))) {
+                failed.state = pipeline::StageState::Failed;
+                failed.diagnostics.push_back(
+                    "typed THIR return type disagrees with IR function signature: " +
+                    function.name);
+                return failed;
+            }
+        }
+        if (function.genericSpecializationOf == ir::InvalidSymbol) {
+            if (typedFunction->parameters.size() != function.parameters.size() ||
+                typedFunction->parameterTypes.size() != function.parameters.size()) {
+                failed.state = pipeline::StageState::Failed;
+                failed.diagnostics.push_back(
+                    "typed THIR parameter count/type facts disagree with IR function signature: " +
+                    function.name);
+                return failed;
+            }
+            for (std::size_t index = 0; index < function.parameters.size(); ++index) {
+                if (typedFunction->parameters[index] != function.parameters[index].symbol) {
+                    failed.state = pipeline::StageState::Failed;
+                    failed.diagnostics.push_back(
+                        "typed THIR parameter order disagrees with IR function signature: " +
+                        function.name);
+                    return failed;
+                }
+                if (!function.isGenericTemplate &&
+                    typedFunction->parameterTypes[index].category !=
+                        thir::TypeCategory::Unknown) {
+                    const Type typedParameter =
+                        lowerTypedType(typedFunction->parameterTypes[index]);
+                    if (!sameType(typedParameter, lowerType(function.parameters[index].type))) {
+                        failed.state = pipeline::StageState::Failed;
+                        failed.diagnostics.push_back(
+                            "typed THIR parameter type disagrees with IR function signature: " +
+                            function.name + " parameter " + std::to_string(index));
+                        return failed;
+                    }
+                }
+            }
+        }
     }
     return run(source, output);
 }
@@ -535,4 +1315,4 @@ pipeline::StageResult Optimizer::runStage(Module& module, bool verifyInput) {
  for(const auto& diagnostic:optimized.diagnostics) result.diagnostics.push_back(diagnostic.function+": "+diagnostic.message);
  return result;
 }
-} // namespace basicc::sil
+} // namespace argonc::sil

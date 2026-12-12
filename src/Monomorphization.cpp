@@ -1,4 +1,4 @@
-#include "basicc/pipeline/Stages.hpp"
+#include "argonc/pipeline/Stages.hpp"
 #include <algorithm>
 #include <cctype>
 #include <limits>
@@ -6,7 +6,7 @@
 #include <unordered_map>
 #include <unordered_set>
 
-namespace basicc::monomorphization {
+namespace argonc::monomorphization {
 namespace {
 using Substitutions = std::unordered_map<std::string, std::string>;
 pipeline::StageResult ok(const char* name) {
@@ -183,4 +183,4 @@ pipeline::StageResult Specializer::run(ir::Module& module){
     }
     return ok("monomorphization");
 }
-} // namespace basicc::monomorphization
+} // namespace argonc::monomorphization

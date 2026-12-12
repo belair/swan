@@ -1,4 +1,4 @@
-#include "basicc/semantic/MacroExpansion.hpp"
+#include "argonc/semantic/MacroExpansion.hpp"
 
 #include <algorithm>
 #include <array>
@@ -6,7 +6,7 @@
 #include <unordered_set>
 #include <utility>
 
-namespace basicc::macro {
+namespace argonc::macro {
 namespace {
 
 using MacroMap = std::unordered_map<std::string, struct MacroDefinition>;
@@ -471,4 +471,4 @@ ExpansionResult Expander::expand(const std::vector<Token>& input) const {
     return result;
 }
 
-} // namespace basicc::macro
+} // namespace argonc::macro

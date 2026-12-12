@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Generate Swan frontend workloads inspired by the Goose benchmark categories.
+"""Generate Argon frontend workloads inspired by the Goose benchmark categories.
 
-These are Swan-native source fixtures, not translations of Goose source. They
-exercise only constructs currently accepted by Swan's frontend and IR pipeline.
+These are Argon-native source fixtures, not translations of Goose source. They
+exercise only constructs currently accepted by Argon's frontend and IR pipeline.
 """
 
 from pathlib import Path

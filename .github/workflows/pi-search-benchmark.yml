@@ -6,7 +6,7 @@ on:
   push:
     branches: [main]
     paths:
-      - "benchmarks/pi_search.swan"
+      - "benchmarks/pi_search.argon"
       - "benchmarks/pi_search.c"
       - "benchmarks/pi_search.cpp"
       - "benchmarks/pi_search.rs"
@@ -17,7 +17,7 @@ on:
       - "src/SemanticAnalyzer.cpp"
       - "src/Compiler.cpp"
       - "src/SourceManagerAndModuleResolver.cpp"
-      - "tools/swanc.cpp"
+      - "tools/argonc.cpp"
       - "runtime/src/memory.cpp"
       - "runtime/Runtime.cpp"
       - ".github/workflows/pi-search-benchmark.yml"
@@ -42,10 +42,10 @@ jobs:
       - name: Install Rust stable
         uses: dtolnay/rust-toolchain@stable
 
-      - name: Configure and build Swan compiler
+      - name: Configure and build Argon compiler
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Release
-          cmake --build build --target swanc --parallel 2
+          cmake --build build --target argonc --parallel 2
 
       - name: Generate shared pi input
         run: |
@@ -77,8 +77,8 @@ jobs:
             awk -v a="$start" -v b="$finish" 'BEGIN { printf "%.6f\n", (b-a)/1000000000 }' > "build/comparison-results/$name.compile_seconds"
           }
 
-          measure_compile swan ./build/swanc -O2 benchmarks/pi_search.swan -o build/pi_search_swan
-          ./build/swanc -O2 --emit-llvm benchmarks/pi_search.swan -o build/comparison-results/pi_search_swan.ll
+          measure_compile argon ./build/argonc -O2 benchmarks/pi_search.argon -o build/pi_search_argon
+          ./build/argonc -O2 --emit-llvm benchmarks/pi_search.argon -o build/comparison-results/pi_search_argon.ll
           measure_compile rust rustc --edition=2021 -C opt-level=2 -C codegen-units=1 benchmarks/pi_search.rs -o build/pi_search_rust
           measure_compile c clang -std=c17 -O2 benchmarks/pi_search.c -o build/pi_search_c
           measure_compile cpp clang++ -std=c++20 -O2 benchmarks/pi_search.cpp -o build/pi_search_cpp
@@ -104,7 +104,7 @@ jobs:
             done
           }
 
-          measure_runtime swan build/pi_search_swan
+          measure_runtime argon build/pi_search_argon
           measure_runtime rust build/pi_search_rust
           measure_runtime c build/pi_search_c
           measure_runtime cpp build/pi_search_cpp
@@ -119,7 +119,7 @@ jobs:
 
           root = Path("build/comparison-results")
           specs = [
-              ("Swan", "swan", "swanc -O2", "swan"),
+              ("Argon", "argon", "argonc -O2", "argon"),
               ("Rust", "rust", "rustc -C opt-level=2", "rs"),
               ("C", "c", "clang -std=c17 -O2", "c"),
               ("C++", "cpp", "clang++ -std=c++20 -O2", "cpp"),
@@ -185,8 +185,8 @@ jobs:
       - name: Upload cross-language results
         uses: actions/upload-artifact@v4
         with:
-          name: swan-rust-c-cpp-pi-comparison
+          name: argon-rust-c-cpp-pi-comparison
           path: |
             build/comparison-results/comparison.*
-            build/comparison-results/pi_search_swan.ll
+            build/comparison-results/pi_search_argon.ll
           if-no-files-found: error

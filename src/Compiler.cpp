@@ -1,12 +1,13 @@
-#include "basicc/Compiler.hpp"
+#include "argonc/Compiler.hpp"
 
-#include "basicc/Lexer.hpp"
-#include "basicc/parser/Parser.hpp"
-#include "basicc/semantic/SemanticAnalyzer.hpp"
-#include "basicc/semantic/TraitResolution.hpp"
-#include "basicc/semantic/MacroExpansion.hpp"
-#include "basicc/pipeline/Stages.hpp"
-#include "basicc/frontend/ModuleResolver.hpp"
+#include "argonc/Lexer.hpp"
+#include "argonc/cmm/SourcePipeline.hpp"
+#include "argonc/parser/Parser.hpp"
+#include "argonc/semantic/SemanticAnalyzer.hpp"
+#include "argonc/semantic/TraitResolution.hpp"
+#include "argonc/semantic/MacroExpansion.hpp"
+#include "argonc/pipeline/Stages.hpp"
+#include "argonc/frontend/ModuleResolver.hpp"
 
 #include <algorithm>
 #include <array>
@@ -18,7 +19,7 @@
 #include <unordered_set>
 #include <utility>
 
-namespace basicc {
+namespace argonc {
 namespace {
 
 std::string normalizeImportName(std::string name) {
@@ -27,7 +28,7 @@ std::string normalizeImportName(std::string name) {
     while (prefix + 1 < name.size() && name[prefix] == '.' && name[prefix + 1] == '/')
         prefix += 2;
     if (prefix != 0) name.erase(0, prefix);
-    if (name.size() >= 5 && name.compare(name.size() - 5, 5, ".swan") == 0)
+    if (name.size() >= 5 && name.compare(name.size() - 5, 5, ".argon") == 0)
         name.resize(name.size() - 5);
     return name;
 }
@@ -41,9 +42,9 @@ std::optional<std::filesystem::path> locateModule(
     std::replace(relative.begin(), relative.end(), '.', '/');
     const std::filesystem::path modulePath(relative);
     std::filesystem::path fileCandidate = modulePath;
-    fileCandidate += ".swan";
+    fileCandidate += ".argon";
     const std::array<std::filesystem::path, 3> candidates{
-        std::move(fileCandidate), modulePath / "mod.swan", modulePath / "main.swan"
+        std::move(fileCandidate), modulePath / "mod.argon", modulePath / "main.argon"
     };
 
     const auto searchRoot = [&](const std::filesystem::path& root)
@@ -72,6 +73,27 @@ struct LoadedSourceModule {
     ast::Program program;
 };
 
+SourceLocation sourceLocationAt(const std::string& source, std::size_t offset) {
+    SourceLocation location;
+    location.offset = std::min(offset, source.size());
+    for (std::size_t index = 0; index < location.offset;) {
+        if (source[index] == '\r') {
+            ++location.line;
+            location.column = 1;
+            ++index;
+            if (index < location.offset && source[index] == '\n') ++index;
+        } else if (source[index] == '\n') {
+            ++location.line;
+            location.column = 1;
+            ++index;
+        } else {
+            ++location.column;
+            ++index;
+        }
+    }
+    return location;
+}
+
 } // namespace
 
 Compiler::Compiler(CompilerOptions options)
@@ -89,9 +111,22 @@ CompilationResult Compiler::compile(
 
     // Keep the lexer's owned source copy scoped to tokenization. Retaining it
     // until compile() returns needlessly overlaps it with every later IR stage.
+    // CMM runs on raw source before the normal lexer.
+    const cmm::source::Result cmmSource = cmm::source::Pipeline::run(source);
+    result.statistics.cmmPlannedOperationCount += cmmSource.plannedOperations;
+    result.statistics.cmmBindingCount += cmmSource.lifetimes.size();
+    result.statistics.cmmEscapeCount += static_cast<std::size_t>(std::count_if(
+        cmmSource.lifetimes.begin(), cmmSource.lifetimes.end(),
+        [](const cmm::source::BindingLifetime& binding) { return binding.escapes; }
+    ));
+    if (!cmmSource.ok()) {
+        for (const auto& diagnostic : cmmSource.diagnostics)
+            result.diagnostics.push_back({CompilationStage::CMMPreprocessing, filename, diagnostic.message, sourceLocationAt(source, diagnostic.offset)});
+        return result;
+    }
     LexResult lexed;
     {
-        Lexer lexer(source, filename, BorrowedSourceTag{});
+        Lexer lexer(cmmSource.source, filename, BorrowedSourceTag{});
         lexed = lexer.tokenize();
     }
     result.statistics.tokenCount = lexed.tokens.size();
@@ -150,11 +185,11 @@ CompilationResult Compiler::compile(
     }
     for (const auto& path : options_.moduleSearchPaths)
         if (!path.empty()) globalSearchRoots.emplace_back(path);
-#ifdef SWAN_STDLIB_DIR
-    globalSearchRoots.emplace_back(SWAN_STDLIB_DIR);
+#ifdef ARGON_STDLIB_DIR
+    globalSearchRoots.emplace_back(ARGON_STDLIB_DIR);
 #endif
-#ifdef SWAN_INSTALL_STDLIB_DIR
-    globalSearchRoots.emplace_back(SWAN_INSTALL_STDLIB_DIR);
+#ifdef ARGON_INSTALL_STDLIB_DIR
+    globalSearchRoots.emplace_back(ARGON_INSTALL_STDLIB_DIR);
 #endif
 
     // Compilation diagnostics use locations embedded in tokens/AST nodes. The
@@ -162,7 +197,7 @@ CompilationResult Compiler::compile(
     // of the complete entry-file buffer.
     auto mainSourceId = sourceManager.addSource(filename, {});
     const frontend::ModuleId entryModule = moduleResolver.addModule(
-        "__swan_entry__", mainSourceId, parsed.program
+        "__argon_entry__", mainSourceId, parsed.program
     );
     if (!entryModule) {
         result.diagnostics.push_back({
@@ -171,9 +206,9 @@ CompilationResult Compiler::compile(
         });
         return result;
     }
-    moduleIds.emplace("__swan_entry__", entryModule);
+    moduleIds.emplace("__argon_entry__", entryModule);
     loadedModules.push_back({
-        entryModule, "__swan_entry__", filename, std::move(parsed.program)
+        entryModule, "__argon_entry__", filename, std::move(parsed.program)
     });
 
     // Self-recursive generic lambda avoids std::function type erasure and
@@ -213,9 +248,21 @@ CompilationResult Compiler::compile(
             const std::string moduleFilename = modulePath->string();
 
             // Transfer the file buffer and release it as soon as tokenization ends.
+            const cmm::source::Result moduleCmm = cmm::source::Pipeline::run(moduleSource);
+            result.statistics.cmmPlannedOperationCount += moduleCmm.plannedOperations;
+            result.statistics.cmmBindingCount += moduleCmm.lifetimes.size();
+            result.statistics.cmmEscapeCount += static_cast<std::size_t>(std::count_if(
+                moduleCmm.lifetimes.begin(), moduleCmm.lifetimes.end(),
+                [](const cmm::source::BindingLifetime& binding) { return binding.escapes; }
+            ));
+            if (!moduleCmm.ok()) {
+                for (const auto& diagnostic : moduleCmm.diagnostics)
+                    result.diagnostics.push_back({CompilationStage::CMMPreprocessing, moduleFilename, diagnostic.message, sourceLocationAt(moduleSource, diagnostic.offset)});
+                continue;
+            }
             LexResult moduleLexed;
             {
-                Lexer moduleLexer(std::move(moduleSource), moduleFilename);
+                Lexer moduleLexer(moduleCmm.source, moduleFilename);
                 moduleLexed = moduleLexer.tokenize();
             }
             result.statistics.tokenCount += moduleLexed.tokens.size();
@@ -279,7 +326,7 @@ CompilationResult Compiler::compile(
     loadImports(loadImports, 0);
 
     if (!result.diagnostics.empty()) return result;
-    const auto resolution = moduleResolver.resolve("__swan_entry__");
+    const auto resolution = moduleResolver.resolve("__argon_entry__");
     if (!resolution.ok) {
         for (const auto& diagnostic : resolution.diagnostics) {
             result.diagnostics.push_back({
@@ -410,6 +457,23 @@ CompilationResult Compiler::compile(
         return result;
     }
 
+    const hir::OptimizationResult hirOptimized =
+        hir::Optimizer::run(result.hirModule, options_.verifyIR);
+    result.statistics.hirOptimization = hirOptimized.statistics;
+    if (!hirOptimized.ok()) {
+        for (const hir::Diagnostic& diagnostic : hirOptimized.diagnostics) {
+            result.diagnostics.push_back({
+                CompilationStage::HIROptimization,
+                filename,
+                diagnostic.message,
+                diagnostic.location
+            });
+        }
+        result.hirModule = hir::Module{};
+        return result;
+    }
+    result.statistics.hirNodeCount = result.hirModule.nodes.size();
+
     semantic::SemanticAnalyzer analyzer;
     semantic::AnalysisResult analyzed = analyzer.analyze(combinedProgram);
     if (!analyzed.ok()) {
@@ -466,6 +530,54 @@ CompilationResult Compiler::compile(
             });
         }
         result.thirModule = thir::Module{};
+        return result;
+    }
+
+    const thir::OptimizationResult thirOptimized =
+        thir::Optimizer::run(result.thirModule, options_.verifyIR);
+    result.statistics.thirOptimization = thirOptimized.statistics;
+    if (!thirOptimized.ok()) {
+        for (const thir::Diagnostic& diagnostic : thirOptimized.diagnostics) {
+            result.diagnostics.push_back({
+                CompilationStage::THIRVerification,
+                filename,
+                diagnostic.message,
+                diagnostic.location
+            });
+        }
+        result.thirModule = thir::Module{};
+        return result;
+    }
+
+    const thir::MonomorphizationPlan thirMonomorphization =
+        thir::Monomorphizer::collect(result.thirModule);
+    if (!thirMonomorphization.ok()) {
+        for (const thir::Diagnostic& diagnostic : thirMonomorphization.diagnostics) {
+            result.diagnostics.push_back({
+                CompilationStage::THIRMonomorphizationPlanning,
+                filename,
+                diagnostic.message,
+                diagnostic.location
+            });
+        }
+        return result;
+    }
+    result.statistics.thirGenericCallSiteCount =
+        thirMonomorphization.callSites.size();
+    result.statistics.thirUniqueSpecializationCount =
+        thirMonomorphization.uniqueSpecializations;
+
+    const auto appliedTHIRFacts =
+        thir::Optimizer::applyToAST(combinedProgram, result.thirModule);
+    if (!appliedTHIRFacts.empty()) {
+        for (const thir::Diagnostic& diagnostic : appliedTHIRFacts) {
+            result.diagnostics.push_back({
+                CompilationStage::THIROptimization,
+                filename,
+                diagnostic.message,
+                diagnostic.location
+            });
+        }
         return result;
     }
 
@@ -535,6 +647,17 @@ CompilationResult Compiler::compile(
         result.silModule = sil::Module{};
         return result;
     }
+    // Demand analysis is an explicit pipeline stage. The optimizer also
+    // consults demand information while iterating, but this first analysis
+    // establishes and records the verified module's live-value/reachability
+    // baseline before any SIL rewrites.
+    for (const auto& function : result.silModule.functions) {
+        const sil::DemandAnalysis::Result demand =
+            sil::DemandAnalysis::run(function);
+        result.statistics.silDemandedValueCount += demand.demandedValues.size();
+        result.statistics.silDemandReachableBlockCount += demand.reachableBlocks.size();
+    }
+
     const sil::OptimizationResult silOptimized = sil::Optimizer::run(result.silModule);
     if (!silOptimized.ok()) {
         for (const sil::Diagnostic& diagnostic : silOptimized.diagnostics)
@@ -583,6 +706,79 @@ CompilationResult Compiler::compile(
     }
     result.mirModule = std::move(mirBuilt.module);
 
+    // CMM's typed ownership/storage analysis runs once the verified MIR exposes
+    // control-flow, local types, address-taking, and suspension points. The
+    // source-oriented CMM planner still runs before lexing; this materialization
+    // boundary turns those semantic facts into executable runtime operations.
+    result.cmmPlan = cmm::Pipeline::run(result.mirModule);
+    if (!result.cmmPlan.ok()) {
+        for (const cmm::Diagnostic& diagnostic : result.cmmPlan.diagnostics) {
+            result.diagnostics.push_back({
+                CompilationStage::CMMAnalysis, filename,
+                diagnostic.message + (diagnostic.function.empty()
+                    ? std::string{} : " in " + diagnostic.function), {}
+            });
+        }
+        result.mirModule = mir::Module{};
+        return result;
+    }
+    result.statistics.cmmOperationCount = result.cmmPlan.operations.size();
+    for (const auto& function : result.cmmPlan.analysis.functions) {
+        result.statistics.stackFrameBytes += function.stackSize;
+        result.statistics.asyncFrameBytes += function.asyncFrameSize;
+    }
+    const auto cmmErrors = cmm::Verifier::verify(result.mirModule, result.cmmPlan);
+    if (!cmmErrors.empty()) {
+        for (const cmm::Diagnostic& diagnostic : cmmErrors) {
+            result.diagnostics.push_back({
+                CompilationStage::CMMVerification, filename,
+                diagnostic.message + (diagnostic.function.empty()
+                    ? std::string{} : " in " + diagnostic.function), {}
+            });
+        }
+        result.mirModule = mir::Module{};
+        return result;
+    }
+
+    const cmm::LoweringResult cmmLowered =
+        cmm::Lowering::apply(result.mirModule, result.cmmPlan, result.module);
+    if (!cmmLowered.ok()) {
+        for (const cmm::Diagnostic& diagnostic : cmmLowered.diagnostics) {
+            result.diagnostics.push_back({
+                CompilationStage::CMMLowering, filename,
+                diagnostic.message + (diagnostic.function.empty()
+                    ? std::string{} : " in " + diagnostic.function), {}
+            });
+        }
+        result.mirModule = mir::Module{};
+        return result;
+    }
+    if (options_.verifyIR) {
+        const auto errors = ir::Verifier{}.verify(result.module);
+        for (const auto& error : errors)
+            result.diagnostics.push_back({
+                CompilationStage::IRVerification, filename, error.message, error.location
+            });
+        if (!result.diagnostics.empty()) {
+            result.mirModule = mir::Module{};
+            return result;
+        }
+    }
+
+    // Runtime calls and ownership operations change the executable IR. Rebuild
+    // MIR from the lowered module so downstream consumers never observe stale
+    // pre-lowering control-flow or local metadata.
+    mirBuilt = mir::Construction::run(result.module);
+    if (!mirBuilt.ok()) {
+        for (const mir::Diagnostic& diagnostic : mirBuilt.diagnostics)
+            result.diagnostics.push_back({
+                CompilationStage::MIRConstruction, filename, diagnostic.message, {}
+            });
+        result.mirModule = mir::Module{};
+        return result;
+    }
+    result.mirModule = std::move(mirBuilt.module);
+
     if (options_.verifyIR) {
         const std::vector<mir::Diagnostic> mirErrors = mir::Verifier::verify(result.mirModule);
         if (!mirErrors.empty()) {
@@ -617,63 +813,81 @@ CompilationResult Compiler::compile(
         result.statistics.mirLocalCount += function.locals.size();
         result.statistics.mirBlockCount += function.blocks.size();
     }
+    result.statistics.functionCount = result.module.functions.size();
 
-    result.cmmPlan = cmm::Pipeline::run(result.mirModule);
-    if (!result.cmmPlan.ok()) {
-        for (const cmm::Diagnostic& diagnostic : result.cmmPlan.diagnostics) {
+    // CMM may add runtime declarations and synthesized drop functions after
+    // the ordinary SIL stage. Refresh the returned SIL artifact from the final
+    // executable IR so the public compilation result does not expose a stale
+    // pre-CMM view of the module.
+    sil::Module finalSil;
+    const pipeline::StageResult finalSilGenerated =
+        sil::Generator::run(result.thirModule, result.module, finalSil);
+    if (!finalSilGenerated.ready()) {
+        for (const std::string& message : finalSilGenerated.diagnostics)
             result.diagnostics.push_back({
-                CompilationStage::CMMPlanning,
-                filename,
-                diagnostic.message,
-                {}
+                CompilationStage::SILGeneration, filename,
+                "final IR-to-SIL synchronization: " + message, {}
             });
-        }
-        result.mirModule = mir::Module{};
-        result.cmmPlan = cmm::Plan{};
+        result.silModule = sil::Module{};
         return result;
     }
-    result.statistics.cmmOperationCount = result.cmmPlan.operations.size();
-    const auto cmmLowered = cmm::Lowering::apply(result.mirModule, result.cmmPlan, result.module);
-    if (!cmmLowered.ok()) {
-        for (const cmm::Diagnostic& diagnostic : cmmLowered.diagnostics) {
+    const pipeline::StageResult finalSilVerified = sil::Verifier::runStage(finalSil);
+    if (!finalSilVerified.ready()) {
+        for (const std::string& message : finalSilVerified.diagnostics)
             result.diagnostics.push_back({
-                CompilationStage::CMMLowering,
-                filename,
-                diagnostic.message,
-                {}
+                CompilationStage::SILVerification, filename,
+                "final SIL verification: " + message, {}
             });
-        }
-        result.mirModule = mir::Module{};
-        result.cmmPlan = cmm::Plan{};
+        result.silModule = sil::Module{};
         return result;
     }
-    for (const auto& operation : result.cmmPlan.operations) {
-        if (operation.kind == cmm::InternalOperationKind::Retain ||
-            operation.kind == cmm::InternalOperationKind::Release ||
-            operation.kind == cmm::InternalOperationKind::Destroy)
-            ++result.statistics.cmmRuntimeCallCount;
+    result.statistics.silDemandedValueCount = 0;
+    result.statistics.silDemandReachableBlockCount = 0;
+    for (const auto& function : finalSil.functions) {
+        const sil::DemandAnalysis::Result demand =
+            sil::DemandAnalysis::run(function);
+        result.statistics.silDemandedValueCount += demand.demandedValues.size();
+        result.statistics.silDemandReachableBlockCount += demand.reachableBlocks.size();
     }
-    for (const auto& function : result.cmmPlan.analysis.functions) {
-        result.statistics.stackFrameBytes += function.stackSize;
-        result.statistics.asyncFrameBytes += function.asyncFrameSize;
+    const sil::OptimizationResult finalSilOptimized = sil::Optimizer::run(finalSil);
+    if (!finalSilOptimized.ok()) {
+        for (const sil::Diagnostic& diagnostic : finalSilOptimized.diagnostics)
+            result.diagnostics.push_back({
+                CompilationStage::SILOptimization, filename,
+                "final SIL optimization: " + diagnostic.message +
+                    " in " + diagnostic.function, {}
+            });
+        result.silModule = sil::Module{};
+        return result;
     }
+    result.silModule = std::move(finalSil);
+    result.statistics.silFunctionCount = result.silModule.functions.size();
+    result.statistics.silBlockCount = 0;
+    for (const auto& function : result.silModule.functions)
+        result.statistics.silBlockCount += function.blocks.size();
+
     return result;
 }
 
 const char* compilationStageName(CompilationStage stage) noexcept {
     switch (stage) {
+    case CompilationStage::CMMPreprocessing: return "CMM pre-lexer preprocessing";
     case CompilationStage::Lexing: return "lexing";
     case CompilationStage::MacroExpansion: return "macro expansion";
     case CompilationStage::Parsing: return "parsing";
     case CompilationStage::HIRLowering: return "HIR lowering";
     case CompilationStage::HIRVerification: return "HIR verification";
+    case CompilationStage::HIROptimization: return "HIR optimization";
     case CompilationStage::SemanticAnalysis: return "semantic analysis";
     case CompilationStage::THIRLowering: return "THIR lowering";
     case CompilationStage::THIRVerification: return "THIR verification";
+    case CompilationStage::THIROptimization: return "THIR optimization";
+    case CompilationStage::THIRMonomorphizationPlanning: return "THIR monomorphization planning";
     case CompilationStage::TraitResolution: return "trait resolution";
     case CompilationStage::IRGeneration: return "IR generation";
     case CompilationStage::SILGeneration: return "SIL generation";
     case CompilationStage::SILVerification: return "SIL verification";
+    case CompilationStage::SILDemandAnalysis: return "SIL demand analysis";
     case CompilationStage::SILOptimization: return "SIL optimization";
     case CompilationStage::Monomorphization: return "monomorphization";
     case CompilationStage::IRVerification: return "IR verification";
@@ -690,4 +904,4 @@ const char* compilationStageName(CompilationStage stage) noexcept {
     return "unknown";
 }
 
-} // namespace basicc
+} // namespace argonc

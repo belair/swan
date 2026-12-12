@@ -1,0 +1,48 @@
+import argonui
+
+fn main() -> Int
+    let context Int = argonui.create_context()
+    let rootView Int = argonui.vstack(context)
+    argonui.padding(context, rootView, 16.0, 16.0, 16.0, 16.0)
+    argonui.spacing(context, rootView, 12.0)
+    argonui.background(context, rootView, 4279244832)
+
+    let topbar Int = argonui.hstack(context)
+    argonui.frame(context, topbar, 1248.0, 56.0)
+    argonui.spacing(context, topbar, 12.0)
+    let title Int = argonui.text(context, "Argon OS")
+    let search Int = argonui.textfield(context, "Search apps")
+    argonui.frame(context, search, 260.0, 40.0)
+    argonui.add(context, topbar, title)
+    argonui.add(context, topbar, search)
+
+    let content Int = argonui.hstack(context)
+    argonui.spacing(context, content, 16.0)
+    let sidebar Int = argonui.list(context)
+    argonui.frame(context, sidebar, 220.0, 600.0)
+    let home Int = argonui.text(context, "Home")
+    let files Int = argonui.text(context, "Files")
+    let settings Int = argonui.text(context, "Settings")
+    argonui.add(context, sidebar, home)
+    argonui.add(context, sidebar, files)
+    argonui.add(context, sidebar, settings)
+
+    let workspace Int = argonui.vstack(context)
+    argonui.spacing(context, workspace, 10.0)
+    let heading Int = argonui.text(context, "Desktop")
+    let wifi Int = argonui.toggle(context, "Wi-Fi", true, 10)
+    let brightness Int = argonui.slider(context, 0.75, 0.0, 1.0)
+    let launch Int = argonui.button(context, "Open settings", 11)
+    argonui.add(context, workspace, heading)
+    argonui.add(context, workspace, wifi)
+    argonui.add(context, workspace, brightness)
+    argonui.add(context, workspace, launch)
+
+    argonui.add(context, content, sidebar)
+    argonui.add(context, content, workspace)
+    argonui.add(context, rootView, topbar)
+    argonui.add(context, rootView, content)
+    argonui.set_root(context, rootView)
+    argonui.render(context, 1280.0, 720.0, 4279244832)
+    argonui.destroy_context(context)
+    return 0
