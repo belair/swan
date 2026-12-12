@@ -179,6 +179,18 @@ int main() {
     assert(asyncLifetime.lifetimes.front().storageClass ==
            cmm::source::StorageClass::AsyncFrame);
 
+
+    const auto bracedAsyncLifetime = cmm::source::Pipeline::run(
+        "async fn main() {\n"
+        "    let across = 1\n"
+        "await task\n"
+        "    use(across)\n"
+        "}\n");
+    assert(bracedAsyncLifetime.ok());
+    assert(bracedAsyncLifetime.lifetimes.size() == 1);
+    assert(bracedAsyncLifetime.lifetimes.front().storageClass ==
+           cmm::source::StorageClass::AsyncFrame);
+
     const auto nestedComments = cmm::source::Pipeline::run(
         R"(let value = (1 /* outer
  /* nested */ comment */ + 2) // tail
