@@ -341,16 +341,59 @@ Result Pipeline::run(const std::string& source) {
             result.operations.push_back({
                 OperationKind::UseBinding, binding, token.begin
             });
-            if (index > 0 && result.tokens[index - 1].line == token.line) {
-                const Token& previous = result.tokens[index - 1];
+            // A returned value escapes even when wrapped in grouping or
+            // a compound expression (for example, return (value + 1)).
+            bool returnedFromScope = false;
+            for (std::size_t previousIndex = index; previousIndex > 0;) {
+                --previousIndex;
+                const Token& previous = result.tokens[previousIndex];
+                if (previous.line != token.line) break;
+                if (previous.kind != TokenKind::Identifier) continue;
                 const std::string_view previousWord(
                     source.data() + previous.begin, previous.end - previous.begin);
-                if (previousWord == "return" && !lifetime.escapes) {
-                    lifetime.escapes = true;
-                    result.operations.push_back({
-                        OperationKind::EscapeBinding, binding, token.begin
-                    });
+                if (previousWord == "return") {
+                    returnedFromScope = true;
+                    break;
                 }
+            }
+
+            // Passing a local to an unknown call is conservatively treated as
+            // an escape until typed noescape contracts are available.
+            bool passedToCall = false;
+            std::size_t nestedClosers = 0;
+            for (std::size_t previousIndex = index; previousIndex > 0;) {
+                --previousIndex;
+                const Token& previous = result.tokens[previousIndex];
+                if (previous.kind != TokenKind::Punctuation) continue;
+                const char punctuation = source[previous.begin];
+                if (punctuation == ')') {
+                    ++nestedClosers;
+                } else if (punctuation == '(') {
+                    if (nestedClosers != 0) {
+                        --nestedClosers;
+                        continue;
+                    }
+                    if (previousIndex > 0) {
+                        const Token& callee = result.tokens[previousIndex - 1];
+                        if (callee.kind == TokenKind::Identifier) {
+                            const std::string_view calleeName(
+                                source.data() + callee.begin, callee.end - callee.begin);
+                            passedToCall = calleeName != "if" &&
+                                calleeName != "while" && calleeName != "for" &&
+                                calleeName != "switch" && calleeName != "match";
+                        }
+                    }
+                    break;
+                } else if (punctuation == ';') {
+                    break;
+                }
+            }
+
+            if ((returnedFromScope || passedToCall) && !lifetime.escapes) {
+                lifetime.escapes = true;
+                result.operations.push_back({
+                    OperationKind::EscapeBinding, binding, token.begin
+                });
             }
         }
 
