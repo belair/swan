@@ -1,15 +1,15 @@
 #pragma once
 
-#include "basicc/hir/HIR.hpp"
-#include "basicc/semantic/SemanticModel.hpp"
-#include "basicc/pipeline/Stage.hpp"
+#include "argonc/hir/HIR.hpp"
+#include "argonc/semantic/SemanticModel.hpp"
+#include "argonc/pipeline/Stage.hpp"
 
 #include <cstddef>
 #include <string>
 #include <utility>
 #include <vector>
 
-namespace basicc::thir {
+namespace argonc::thir {
 
 enum class TypeCategory {
     Void, Boolean, Integer, Floating, String, Array, Tuple, Function,
@@ -134,4 +134,4 @@ public:
     // executable function bodies and symbol-table mutation.
     static MonomorphizationPlan collect(const Module& module);
 };
-} // namespace basicc::thir
+} // namespace argonc::thir

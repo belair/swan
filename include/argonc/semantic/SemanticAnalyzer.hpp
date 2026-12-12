@@ -1,14 +1,14 @@
 #pragma once
 
-#include "basicc/parser/AST.hpp"
-#include "basicc/parser/Parser.hpp"
-#include "basicc/semantic/SemanticModel.hpp"
+#include "argonc/parser/AST.hpp"
+#include "argonc/parser/Parser.hpp"
+#include "argonc/semantic/SemanticModel.hpp"
 #include <cstddef>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
-namespace basicc::semantic {
+namespace argonc::semantic {
 
 enum class Severity { Warning, Error };
 
@@ -88,4 +88,4 @@ private:
     void bindPattern(const ast::Expr&, const std::string&, bool, bool = false);
 };
 
-} // namespace basicc::semantic
+} // namespace argonc::semantic

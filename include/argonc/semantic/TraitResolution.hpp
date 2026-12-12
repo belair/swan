@@ -1,10 +1,10 @@
 #pragma once
 
-#include "basicc/semantic/SemanticModel.hpp"
+#include "argonc/semantic/SemanticModel.hpp"
 #include <string>
 #include <vector>
 
-namespace basicc::semantic {
+namespace argonc::semantic {
 
 struct TraitResolutionDiagnostic {
     std::string message;
@@ -24,4 +24,4 @@ public:
     static TraitResolutionResult run(const SemanticModel& model);
 };
 
-} // namespace basicc::semantic
+} // namespace argonc::semantic

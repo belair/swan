@@ -1,14 +1,14 @@
 #pragma once
 
-#include "basicc/pipeline/Stage.hpp"
-#include "basicc/ir/IR.hpp"
-#include "basicc/thir/THIR.hpp"
+#include "argonc/pipeline/Stage.hpp"
+#include "argonc/ir/IR.hpp"
+#include "argonc/thir/THIR.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
 
-namespace basicc::sil {
+namespace argonc::sil {
 using ValueId = std::uint32_t;
 using BlockId = std::uint32_t;
 constexpr ValueId InvalidValue = 0;
@@ -59,7 +59,7 @@ struct Function {
     std::vector<BasicBlock> blocks;
     ValueId nextValue{1};
 };
-struct Module { std::string name{"swan.sil"}; std::vector<Function> functions; };
+struct Module { std::string name{"argon.sil"}; std::vector<Function> functions; };
 struct Diagnostic { std::string message; std::string function; BlockId block{InvalidBlock}; ValueId value{InvalidValue}; };
 struct VerificationResult {
     std::vector<Diagnostic> diagnostics;
@@ -93,4 +93,4 @@ public:
     static pipeline::StageResult run(const thir::Module& typed,
                                      const ir::Module& source, Module& output);
 };
-} // namespace basicc::sil
+} // namespace argonc::sil

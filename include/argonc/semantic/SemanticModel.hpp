@@ -1,6 +1,6 @@
 #pragma once
 
-#include "basicc/Token.hpp"
+#include "argonc/Token.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -9,12 +9,12 @@
 #include <unordered_set>
 #include <vector>
 
-namespace basicc::ast {
+namespace argonc::ast {
 struct Expr;
 struct Stmt;
 }
 
-namespace basicc::semantic {
+namespace argonc::semantic {
 
 // Stable IDs are assigned in declaration order and remain valid for the
 // lifetime of the AnalysisResult. Basic IR lowering should use these IDs
@@ -146,4 +146,4 @@ struct SemanticModel {
     }
 };
 
-} // namespace basicc::semantic
+} // namespace argonc::semantic
