@@ -94,6 +94,36 @@ static void narrowIntegerOverflowIsNotFolded() {
     assert(unaryResult.ok());
     assert(unaryResult.statistics.constantsFolded == 0);
     assert(unary.functions[0].blocks[0].instructions.back().opcode == Opcode::Unary);
+
+    Module unsignedModule;
+    Function unsignedFunction;
+    unsignedFunction.name = "u64_unsigned_arithmetic";
+    unsignedFunction.returnType = {TypeKind::Int, "u64"};
+    BasicBlock unsignedBlock;
+    unsignedBlock.id = 1;
+    Instruction unsignedOne;
+    unsignedOne.opcode = Opcode::Constant;
+    unsignedOne.result = 1;
+    unsignedOne.type = {TypeKind::Int, "u64"};
+    unsignedOne.literal = "1";
+    Instruction unsignedTwo = unsignedOne;
+    unsignedTwo.result = 2;
+    unsignedTwo.literal = "2";
+    Instruction unsignedAdd;
+    unsignedAdd.opcode = Opcode::Binary;
+    unsignedAdd.result = 3;
+    unsignedAdd.type = {TypeKind::Int, "u64"};
+    unsignedAdd.operation = "+";
+    unsignedAdd.operands = {1, 2};
+    unsignedBlock.instructions = {unsignedOne, unsignedTwo, unsignedAdd};
+    unsignedBlock.terminator.kind = Terminator::Kind::Return;
+    unsignedBlock.terminator.value = 3;
+    unsignedFunction.blocks = {unsignedBlock};
+    unsignedModule.functions = {unsignedFunction};
+    const auto unsignedResult = Optimizer::run(unsignedModule);
+    assert(unsignedResult.ok());
+    assert(unsignedResult.statistics.constantsFolded == 0);
+    assert(unsignedModule.functions[0].blocks[0].instructions.back().opcode == Opcode::Binary);
 }
 
 
