@@ -35,11 +35,18 @@ struct Diagnostic {
     std::size_t offset{0};
 };
 
+enum class StorageClass {
+    Stack,
+    Heap,
+    AsyncFrame
+};
+
 enum class OperationKind {
     DeclareBinding,
     UseBinding,
     EscapeBinding,
     CaptureBinding,
+    SelectStorage,
     EndLifetime
 };
 
@@ -56,6 +63,7 @@ struct BindingLifetime {
     std::size_t scopeEndOffset{0};
     std::size_t useCount{0};
     bool escapes{false};
+    StorageClass storageClass{StorageClass::Stack};
 };
 
 struct Result {
