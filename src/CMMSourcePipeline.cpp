@@ -646,6 +646,18 @@ Result Pipeline::run(const std::string& source) {
                             break;
                         }
                     }
+                    // A braced function body is authoritative even when
+                    // its contents use a different indentation level.
+                    std::size_t functionBraceWidth = source.size() + 1;
+                    for (const auto& [openOffset, closeOffset] : bracePairs) {
+                        if (openOffset >= candidate.begin || closeOffset <= candidate.begin)
+                            continue;
+                        const std::size_t width = closeOffset - openOffset;
+                        if (width < functionBraceWidth) {
+                            functionBraceWidth = width;
+                            scopeEnd = closeOffset;
+                        }
+                    }
                     if (lifetime.declarationOffset >= scopeEnd) continue;
                     if (enclosingFunction == result.tokens.size() ||
                         candidate.begin > result.tokens[enclosingFunction].begin) {
