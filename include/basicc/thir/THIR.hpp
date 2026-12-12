@@ -35,6 +35,8 @@ struct TypedNode {
     bool hasConstantValue{false};
     bool hasConstantBranch{false};
     bool constantBranchTaken{false};
+    bool hasIdentityReplacement{false};
+    hir::NodeId identityReplacement{hir::InvalidNode};
 };
 
 struct Module {
@@ -82,6 +84,7 @@ struct OptimizationStatistics {
     std::size_t unaryExpressionsFolded{0};
     std::size_t binaryExpressionsFolded{0};
     std::size_t constantBranchesIdentified{0};
+    std::size_t identityRewrites{0};
     std::size_t passesExecuted{0};
 };
 
