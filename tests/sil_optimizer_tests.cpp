@@ -1207,6 +1207,46 @@ static void typedThirSignatureValidation() {
     assert(unresolvedGenericParameter.ready());
 }
 
+static void builtInBooleanOperatorTypesAreVerified() {
+    const auto rejects = [](Opcode opcode, Type resultType,
+                            std::vector<Type> operandTypes,
+                            const std::string& operation, const char* name) {
+        Module module;
+        Function function;
+        function.name = name;
+        function.returnType = {TypeKind::Void, "void"};
+        BasicBlock block;
+        block.id = 1;
+        ValueId next = 1;
+        for (const Type& type : operandTypes) {
+            Instruction parameter;
+            parameter.opcode = Opcode::Parameter;
+            parameter.result = next++;
+            parameter.type = type;
+            block.instructions.push_back(parameter);
+        }
+        Instruction operationInstruction;
+        operationInstruction.opcode = opcode;
+        operationInstruction.result = next;
+        operationInstruction.type = resultType;
+        operationInstruction.operation = operation;
+        for (ValueId value = 1; value < next; ++value)
+            operationInstruction.operands.push_back(value);
+        block.instructions.push_back(operationInstruction);
+        block.terminator.kind = Terminator::Kind::Return;
+        function.blocks.push_back(block);
+        module.functions.push_back(function);
+        const auto verification = Verifier::verify(module);
+        assert(!verification.ok());
+    };
+
+    rejects(Opcode::Unary, boolean(), {i64()}, "!", "integer_logical_not");
+    rejects(Opcode::Binary, boolean(), {boolean(), i64()}, "&&",
+            "logical_and_with_integer");
+    rejects(Opcode::Binary, i64(), {i64(), i64()}, "<",
+            "comparison_with_integer_result");
+}
+
 static void malformedInstructionAritiesAreRejected() {
     const auto rejects = [](Opcode opcode, std::vector<ValueId> operands,
                             const char* name, bool producesValue = true) {
@@ -1246,6 +1286,7 @@ static void malformedInstructionAritiesAreRejected() {
 }
 
 int main() {
+    builtInBooleanOperatorTypesAreVerified();
     malformedInstructionAritiesAreRejected();
     arithmeticAndAdapters();
     overloadedConstantOperatorsArePreserved();
