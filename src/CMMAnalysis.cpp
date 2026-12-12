@@ -162,6 +162,12 @@ std::vector<mir::BlockId> successors(const mir::BasicBlock& block) {
     return result;
 }
 
+std::unordered_set<mir::BlockId> reachableBlocks(const mir::Function& function) {
+    const auto flow = mir::DataflowAnalysis::run(function);
+    if (!flow.ok()) return {};
+    return {flow.reachableBlocks.begin(), flow.reachableBlocks.end()};
+}
+
 void addDiagnostic(AnalysisResult& result, std::string message,
                    const mir::Function& function, mir::BlockId block = mir::InvalidBlock,
                    mir::LocalId local = mir::InvalidLocal) {
@@ -206,6 +212,7 @@ void OwnershipAnalysis::run(const mir::Module& module, AnalysisResult& result) {
         FunctionFacts facts;
         facts.name = function.name;
         facts.locals.resize(function.locals.size());
+        const auto reachable = reachableBlocks(function);
         for (const auto& local : function.locals) {
             auto& item = facts.locals[static_cast<std::size_t>(local.id - 1)];
             item.local = local.id;
@@ -223,6 +230,7 @@ void OwnershipAnalysis::run(const mir::Module& module, AnalysisResult& result) {
                 bool used = false;
                 bool readOnlyBorrow = true;
                 for (const auto& block : function.blocks) {
+                    if (!reachable.count(block.id)) continue;
                     for (const auto& statement : block.statements) {
                         for (std::size_t operand = 0; operand < statement.operands.size(); ++operand) {
                             if (statement.operands[operand] != local.id) continue;
@@ -313,6 +321,7 @@ void LifetimeAnalysis::run(const mir::Module& module, AnalysisResult& result) {
 void BorrowAnalysis::run(const mir::Module& module, AnalysisResult& result) {
     for (std::size_t f = 0; f < result.functions.size() && f < module.functions.size(); ++f) {
         const auto& sourceFunction = module.functions[f];
+        const auto reachable = reachableBlocks(sourceFunction);
         std::unordered_set<ir::SymbolId> borrowedArrayParameterSymbols;
         for (auto argument : sourceFunction.arguments) {
             const auto* declaration = sourceFunction.local(argument);
@@ -368,6 +377,7 @@ void BorrowAnalysis::run(const mir::Module& module, AnalysisResult& result) {
                         pointerEscape = candidate;
                 };
                 for (const auto& block : sourceFunction.blocks) {
+                    if (!reachable.count(block.id)) continue;
                     if (block.terminator.kind == mir::TerminatorKind::Return &&
                         block.terminator.returnValue == local.local)
                         promotePointerEscape(EscapeKind::Return);
@@ -461,6 +471,7 @@ void EscapeAnalysis::run(const mir::Module& module, AnalysisResult& result) {
     for (std::size_t f = 0; f < module.functions.size() && f < result.functions.size(); ++f) {
         const auto& function = module.functions[f];
         auto& facts = result.functions[f];
+        const auto reachable = reachableBlocks(function);
         std::unordered_set<mir::LocalId> arrayArgumentIds;
         std::unordered_set<ir::SymbolId> arrayArgumentSymbols;
         for (auto argument : function.arguments) {
@@ -479,6 +490,7 @@ void EscapeAnalysis::run(const mir::Module& module, AnalysisResult& result) {
                    arrayArgumentSymbols.count(declaration->symbol) != 0;
         };
         for (const auto& block : function.blocks) {
+            if (!reachable.count(block.id)) continue;
             if (block.terminator.kind == mir::TerminatorKind::Return &&
                 block.terminator.returnValue) {
                 if (auto* item = findFacts(facts, block.terminator.returnValue))
@@ -665,6 +677,7 @@ void EscapeAnalysis::run(const mir::Module& module, AnalysisResult& result) {
                         if (!loadedFacts || loadedFacts->escape == EscapeKind::None) continue;
                         const mir::LocalId sourceStorage = statement.operands.front();
                         for (const auto& ownerBlock : function.blocks) {
+                            if (!reachable.count(ownerBlock.id)) continue;
                             for (const auto& store : ownerBlock.statements) {
                                 if (store.sourceOpcode != ir::Opcode::Store ||
                                     store.operands.size() < 2 ||
@@ -693,6 +706,7 @@ void EscapeAnalysis::run(const mir::Module& module, AnalysisResult& result) {
              ++callerIndex) {
             const auto& caller = module.functions[callerIndex];
             auto& callerFacts = result.functions[callerIndex];
+            const auto callerReachable = reachableBlocks(caller);
             auto propagateArrayArgument = [&](const mir::Function* callee,
                                               const std::vector<mir::LocalId>& arguments) {
                 if (!callee || callee->external || callee->isAsync) return;
@@ -766,6 +780,7 @@ void EscapeAnalysis::run(const mir::Module& module, AnalysisResult& result) {
                 return callee;
             };
             for (const auto& block : caller.blocks) {
+                if (!callerReachable.count(block.id)) continue;
                 for (const auto& statement : block.statements) {
                     if (statement.sourceOpcode == ir::Opcode::Call) {
                         const auto* callee = statement.symbol != ir::InvalidSymbol
