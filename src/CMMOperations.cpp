@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cctype>
 #include <limits>
-#include <limits>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -80,8 +79,11 @@ void InitializationPlanner::run(const mir::Module& module, Plan& plan) {
         if (function.external || function.blocks.empty() ||
             f >= plan.analysis.functions.size()) continue;
         auto& facts = plan.analysis.functions[f];
-        const mir::BlockId entry = function.blocks.empty()
-            ? mir::InvalidBlock : function.blocks.front().id;
+        const mir::BlockId entry = function.blocks.front().id;
+        const auto controlFlow = mir::DataflowAnalysis::run(function);
+        if (!controlFlow.ok()) continue;
+        const std::unordered_set<mir::BlockId> reachableBlocks(
+            controlFlow.reachableBlocks.begin(), controlFlow.reachableBlocks.end());
 
         for (auto argument : function.arguments) {
             auto* item = localFacts(facts, argument);
@@ -91,6 +93,7 @@ void InitializationPlanner::run(const mir::Module& module, Plan& plan) {
 
         std::unordered_set<mir::LocalId> initializedStorage;
         for (const auto& block : function.blocks) {
+            if (!reachableBlocks.count(block.id)) continue;
             // Track only writes proven to occur earlier in this same basic
             // block. That gives us a definite previous value without making
             // an unsound assumption about predecessor/branch initialization.
@@ -187,12 +190,15 @@ void DestructionPlanner::run(const mir::Module& module, Plan& plan) {
         auto& facts = plan.analysis.functions[f];
         auto flow = mir::DataflowAnalysis::run(function);
         if (!flow.ok()) continue;
+        const std::unordered_set<mir::BlockId> reachableBlocks(
+            flow.reachableBlocks.begin(), flow.reachableBlocks.end());
         std::unordered_map<mir::BlockId, std::unordered_set<mir::LocalId>> liveOut;
         for (const auto& blockFacts : flow.blocks)
             liveOut[blockFacts.block] = std::unordered_set<mir::LocalId>(
                 blockFacts.liveOut.begin(), blockFacts.liveOut.end());
 
         for (const auto& block : function.blocks) {
+            if (!reachableBlocks.count(block.id)) continue;
             auto live = liveOut[block.id];
             if (block.terminator.condition) live.insert(block.terminator.condition);
             if (block.terminator.returnValue) live.insert(block.terminator.returnValue);
@@ -287,6 +293,7 @@ void LifetimeBoundaryPlanner::run(const mir::Module& module, Plan& plan) {
         }
 
         for (const auto& block : function.blocks) {
+            if (!reachableBlocks.count(block.id)) continue;
             std::unordered_set<mir::LocalId> seenDefinitions;
             for (std::size_t i = 0; i < block.statements.size(); ++i) {
                 const auto& statement = block.statements[i];
