@@ -502,10 +502,14 @@ manual allocator/deallocator operations such as `new`, `malloc`, `free`, or
 and lifetime requirements, then creates a storage plan and inserts internal
 lifetime operations where needed.
 
-The current CMM pipeline has analysis, storage planning, verification, and MIR
-lowering/insertion of internal operations. Its data includes stack and async-frame
-sizes and retain/release/destroy operations. The runtime contains support routines
-for managed arrays, iterators, tasks, enums, and allocation headers.
+The current CMM pipeline has ownership, lifetime, escape, borrow,
+initialization, and aggregate-layout analysis; register, stack, heap, and
+async-frame planning; verification; and MIR-driven lowering of internal
+operations. Stack and async-frame slots can be reused when their proven
+live-block sets are disjoint. The allocator is deliberately conservative:
+unknown/empty liveness and any shared live block prevent slot reuse. CMM records
+frame sizes and retain/release/destroy operations. The runtime contains support
+routines for managed arrays, iterators, tasks, enums, and allocation headers.
 
 Do not interpret the language-level prohibition on manual memory management as a
 claim that the implementation never allocates memory internally. Compiler/runtime
