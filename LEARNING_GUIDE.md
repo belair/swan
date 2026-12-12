@@ -654,8 +654,10 @@ level and adds an eighth CFG pass at Aggressive level:
    one predecessor. The merge preserves instruction order and refuses conditional
    edges, entry-block removal, and multi-predecessor join blocks.
 
-The Boolean pass is restricted to Boolean-typed operands. It handles identity
-and absorbing values for `&&`/`||`, and Boolean self-equality/inequality.
+The integer identity pass also folds reflexive comparisons on integer-typed
+SSA values (`x == x`, `x != x`, and ordered comparisons) to their exact Boolean
+results. The Boolean pass is restricted to Boolean-typed operands. It handles
+identity and absorbing values for `&&`/`||`, and Boolean self-equality/inequality.
 All IR unary/binary folding and identity passes skip instructions with a resolved
 operator symbol, preserving user-defined overload semantics. The optimizer also
 does not fold floating-point self-comparisons because IEEE NaN semantics make
