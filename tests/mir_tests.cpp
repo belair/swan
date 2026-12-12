@@ -380,6 +380,23 @@ int main() {
             return operation.kind == cmm::InternalOperationKind::ReleaseReplacedValue &&
                    operation.local == 2 && operation.sourceInstructionIndex == 1;
         }));
+    // A distinct source-lifetime release at the same IR boundary must not be
+    // deduplicated with the release of the previous storage-slot ownership.
+    storageReplacementPlan.operations.push_back({
+        storageReplacementFunction.name, 1, 1, 2,
+        cmm::InternalOperationKind::Release, 1
+    });
+    cmm::StorageReleasePlanner::run(storageReplacementModule, storageReplacementPlan);
+    assert(std::any_of(storageReplacementPlan.operations.begin(),
+        storageReplacementPlan.operations.end(), [](const cmm::InternalOperation& operation) {
+            return operation.kind == cmm::InternalOperationKind::Release &&
+                   operation.local == 2 && operation.sourceInstructionIndex == 1;
+        }));
+    assert(std::any_of(storageReplacementPlan.operations.begin(),
+        storageReplacementPlan.operations.end(), [](const cmm::InternalOperation& operation) {
+            return operation.kind == cmm::InternalOperationKind::ReleaseReplacedValue &&
+                   operation.local == 2 && operation.sourceInstructionIndex == 1;
+        }));
 
     // Repeated writes to the same aggregate member or provably identical
     // indexed place release the previous owned element after retaining the new one.
