@@ -1083,6 +1083,38 @@ static void reflexiveBooleanIdentitiesAreSimplified() {
     assert(instructions[2].operands == std::vector<ValueId>({2, 1}));
 }
 
+
+static void unaryIntegerIdentityIsRemoved() {
+    Module module;
+    Function function;
+    function.name = "unary_plus_identity";
+    function.returnType = i64();
+    BasicBlock block;
+    block.id = 1;
+    Instruction parameter;
+    parameter.opcode = Opcode::Parameter;
+    parameter.result = 1;
+    parameter.type = i64();
+    Instruction unaryPlus;
+    unaryPlus.opcode = Opcode::Unary;
+    unaryPlus.result = 2;
+    unaryPlus.type = i64();
+    unaryPlus.operation = "+";
+    unaryPlus.operands = {1};
+    block.instructions = {parameter, unaryPlus};
+    block.terminator.kind = Terminator::Kind::Return;
+    block.terminator.value = 2;
+    function.blocks = {block};
+    module.functions = {function};
+
+    const auto result = Optimizer::run(module);
+    assert(result.ok());
+    assert(result.statistics.integerIdentitiesSimplified == 1);
+    assert(module.functions[0].blocks[0].instructions.size() == 1);
+    assert(module.functions[0].blocks[0].instructions[0].opcode == Opcode::Parameter);
+    assert(module.functions[0].blocks[0].terminator.value == 1);
+}
+
 static void typedThirSignatureValidation() {
     argonc::thir::Module typed;
     typed.root = 1;
@@ -1189,6 +1221,7 @@ int main() {
     irToSilGeneration();
     typedThirSignatureValidation();
     integerIdentitySimplification();
+    unaryIntegerIdentityIsRemoved();
     booleanIdentitySimplification();
     doubleBooleanNegationIsRemoved();
     reflexiveBooleanIdentitiesAreSimplified();
