@@ -388,12 +388,22 @@ void BorrowAnalysis::run(const mir::Module& module, AnalysisResult& result) {
                             break;
                         case ir::Opcode::SetMember:
                         case ir::Opcode::SetIndex:
-                        case ir::Opcode::ArrayConstruct:
-                        case ir::Opcode::EnumConstruct:
-                        case ir::Opcode::TaskConstruct:
                             if (!statement.operands.empty() &&
                                 containsArgument(statement.operands.size() - 1))
                                 promotePointerEscape(EscapeKind::HeapStore);
+                            break;
+                        case ir::Opcode::ArrayConstruct:
+                        case ir::Opcode::EnumConstruct:
+                            if (std::find(statement.operands.begin(),
+                                          statement.operands.end(), local.local) !=
+                                statement.operands.end())
+                                promotePointerEscape(EscapeKind::HeapStore);
+                            break;
+                        case ir::Opcode::TaskConstruct:
+                            if (std::find(statement.operands.begin(),
+                                          statement.operands.end(), local.local) !=
+                                statement.operands.end())
+                                promotePointerEscape(EscapeKind::UnknownCall);
                             break;
                         case ir::Opcode::Call:
                         case ir::Opcode::IndirectCall: {
