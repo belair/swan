@@ -27,7 +27,9 @@ int main() {
 
     // The CMM source phase is entered before lexing and must preserve source
     // exactly until its structural analysis/lowering stages are implemented.
-    const std::string rawSource = "func main():\\n    println(\\\"hello\\\")\\n";
+    const std::string rawSource = R"(func main():
+    println("hello")
+)";
     const auto cmmSource = cmm::source::Pipeline::run(rawSource);
     assert(cmmSource.ok());
     assert(cmmSource.source == rawSource);
@@ -37,13 +39,14 @@ int main() {
     assert(cmmSource.tokens.front().kind == cmm::source::TokenKind::Identifier);
 
     const auto nestedComments = cmm::source::Pipeline::run(
-        "let value = (1 /* outer /* nested */ comment */ + 2) // tail\\n"
+        R"(let value = (1 /* outer /* nested */ comment */ + 2) // tail
+)"
     );
     assert(nestedComments.ok());
     assert(nestedComments.source.find("nested") != std::string::npos);
 
     const auto quotedDelimiters = cmm::source::Pipeline::run(
-        "let text = \"not a ) or } delimiter\"\\n"
+        R"(let text = "not a ) or } delimiter")"
     );
     assert(quotedDelimiters.ok());
 
