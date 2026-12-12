@@ -509,6 +509,7 @@ void StorageReleasePlanner::run(const mir::Module& module, Plan& plan) {
         switch (kind) {
         case InternalOperationKind::StorageLive: return 0;
         case InternalOperationKind::Initialize: return 1;
+        case InternalOperationKind::Transfer: return 1;
         case InternalOperationKind::Retain: return 2;
         case InternalOperationKind::Release: return 3;
         case InternalOperationKind::ReleaseReplacedValue: return 3;
