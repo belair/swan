@@ -1134,6 +1134,38 @@ let value = "ok"
            ast::Expr::Kind::Identifier);
     assert(unaryPlusProgram.statements[1]->expression->value == "unaryPlusInput");
 
+
+    ast::Program constantDoubleNegationProgram;
+    auto constantDoubleNegation = std::make_unique<ast::Stmt>();
+    constantDoubleNegation->kind = ast::Stmt::Kind::Variable;
+    constantDoubleNegation->name = "constantDoubleNegation";
+    constantDoubleNegation->expression = std::make_unique<ast::Expr>();
+    constantDoubleNegation->expression->kind = ast::Expr::Kind::Unary;
+    constantDoubleNegation->expression->value = "!";
+    constantDoubleNegation->expression->left = std::make_unique<ast::Expr>();
+    constantDoubleNegation->expression->left->kind = ast::Expr::Kind::Unary;
+    constantDoubleNegation->expression->left->value = "!";
+    constantDoubleNegation->expression->left->left = std::make_unique<ast::Expr>();
+    constantDoubleNegation->expression->left->left->kind = ast::Expr::Kind::Boolean;
+    constantDoubleNegation->expression->left->left->value = "true";
+    constantDoubleNegationProgram.statements.push_back(
+        std::move(constantDoubleNegation));
+    auto constantDoubleNegationSemantics = semanticAnalyzer.analyze(
+        constantDoubleNegationProgram);
+    assert(constantDoubleNegationSemantics.ok());
+    auto constantDoubleNegationTHIR = thir::Lowering::run(
+        constantDoubleNegationProgram, constantDoubleNegationSemantics.model);
+    assert(constantDoubleNegationTHIR.ok());
+    auto constantDoubleNegationOptimization = thir::Optimizer::run(
+        constantDoubleNegationTHIR.module);
+    assert(constantDoubleNegationOptimization.ok());
+    assert(constantDoubleNegationOptimization.statistics.passesExecuted == 14);
+    assert(thir::Optimizer::applyToAST(
+        constantDoubleNegationProgram, constantDoubleNegationTHIR.module).empty());
+    assert(constantDoubleNegationProgram.statements.front()->expression->kind ==
+           ast::Expr::Kind::Boolean);
+    assert(constantDoubleNegationProgram.statements.front()->expression->value == "true");
+
     ast::Program floatingFoldProgram;
     auto floatingFoldResult = std::make_unique<ast::Stmt>();
     floatingFoldResult->kind = ast::Stmt::Kind::Variable;
