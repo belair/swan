@@ -162,11 +162,18 @@ std::vector<Diagnostic> verifyStructure(const Module& module) {
             if (source.kind == hir::NodeKind::Binary) {
                 validReplacement = typed.identityReplacement == source.left ||
                     typed.identityReplacement == source.right;
-            } else if (source.kind == hir::NodeKind::Unary) {
+            } else if (source.kind == hir::NodeKind::Unary &&
+                       (source.value == "!" || source.value == "not") &&
+                       !typed.hasSymbol && typed.hasType &&
+                       typed.type.category == TypeCategory::Boolean) {
                 const hir::NodeId innerId = source.left != hir::InvalidNode
                     ? source.left : source.right;
                 const hir::Node* inner = module.source.get(innerId);
+                const TypedNode* typedInner = module.get(innerId);
                 validReplacement = inner && inner->kind == hir::NodeKind::Unary &&
+                    (inner->value == "!" || inner->value == "not") &&
+                    typedInner && !typedInner->hasSymbol && typedInner->hasType &&
+                    typedInner->type.category == TypeCategory::Boolean &&
                     (typed.identityReplacement == inner->left ||
                      typed.identityReplacement == inner->right);
             }
