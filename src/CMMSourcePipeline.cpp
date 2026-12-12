@@ -381,7 +381,7 @@ Result Pipeline::run(const std::string& source) {
                             const bool controlOrReturn = calleeName == "if" ||
                                 calleeName == "while" || calleeName == "for" ||
                                 calleeName == "switch" || calleeName == "match" ||
-                                calleeName == "return";
+                                calleeName == "return" || calleeName == "fn";
                             if (controlOrReturn) break;
                             passedToCall = true;
                             break;
