@@ -567,9 +567,11 @@ Result Pipeline::run(const std::string& source) {
                 for (std::size_t tokenIndex = 0; tokenIndex < result.tokens.size(); ++tokenIndex) {
                     const Token& candidate = result.tokens[tokenIndex];
                     if (candidate.begin >= lifetime.declarationOffset ||
-                        candidate.kind != TokenKind::Identifier ||
-                        source.compare(candidate.begin, candidate.end - candidate.begin, "func") != 0)
+                        candidate.kind != TokenKind::Identifier)
                         continue;
+                    const std::string_view functionWord(
+                        source.data() + candidate.begin, candidate.end - candidate.begin);
+                    if (functionWord != "fn" && functionWord != "func") continue;
                     const std::size_t functionIndent =
                         tokenIndex > 0 &&
                         result.tokens[tokenIndex - 1].line == candidate.line &&
