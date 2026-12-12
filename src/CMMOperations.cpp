@@ -506,9 +506,16 @@ LoweringResult Lowering::apply(const mir::Module& mirModule, const Plan& plan,
         ir::Type type;
         ir::SymbolId storageSymbol{ir::InvalidSymbol};
     };
+    struct EdgeRelease {
+        std::string function;
+        mir::BlockId predecessor{mir::InvalidBlock};
+        mir::BlockId successor{mir::InvalidBlock};
+        ir::ValueId value{ir::InvalidValue};
+    };
     std::unordered_map<std::string,
         std::unordered_map<mir::BlockId, std::vector<Insertion>>> insertions;
     std::vector<HeapAllocation> heapAllocations;
+    std::vector<EdgeRelease> edgeReleases;
     std::unordered_set<std::string> requiredRuntimeFunctions;
 
     std::uint64_t nextValue = 1;
@@ -603,6 +610,21 @@ LoweringResult Lowering::apply(const mir::Module& mirModule, const Plan& plan,
         if (!local || local->sourceValue == ir::InvalidValue) {
             result.diagnostics.push_back({"CMM operation has no corresponding source IR value",
                                           operation.function, operation.block, operation.local});
+            continue;
+        }
+        if (operation.edgeTarget != mir::InvalidBlock) {
+            if (operation.kind != InternalOperationKind::Release ||
+                !function->block(operation.block) ||
+                !function->block(operation.edgeTarget)) {
+                result.diagnostics.push_back({
+                    "CMM edge cleanup references an invalid MIR edge",
+                    operation.function, operation.block, operation.local
+                });
+                continue;
+            }
+            edgeReleases.push_back(
+                {operation.function, operation.block, operation.edgeTarget, local->sourceValue});
+            requiredRuntimeFunctions.insert("__swan_release");
             continue;
         }
         if (operation.sourceInstructionIndex == static_cast<std::size_t>(-1)) {
@@ -932,6 +954,90 @@ LoweringResult Lowering::apply(const mir::Module& mirModule, const Plan& plan,
             }
             block.instructions = std::move(lowered);
         }
+    }
+    if (!result.diagnostics.empty()) return result;
+
+    // Split every join edge that carries a path-specific cleanup. The release
+    // executes only on the predecessor path that no longer needs the value;
+    // the join block itself remains untouched for other incoming paths.
+    std::unordered_set<std::string> processedEdges;
+    for (const auto& edge : edgeReleases) {
+        const std::string edgeKey = edge.function + ":" +
+            std::to_string(edge.predecessor) + ":" + std::to_string(edge.successor);
+        if (!processedEdges.insert(edgeKey).second) continue;
+
+        auto function = std::find_if(output.functions.begin(), output.functions.end(),
+            [&](const ir::Function& item) { return item.name == edge.function; });
+        if (function == output.functions.end()) {
+            result.diagnostics.push_back({"CMM edge cleanup references an unknown IR function",
+                                          edge.function, edge.predecessor});
+            continue;
+        }
+        auto predecessor = std::find_if(function->blocks.begin(), function->blocks.end(),
+            [&](const ir::BasicBlock& item) { return item.id == edge.predecessor; });
+        if (predecessor == function->blocks.end()) {
+            result.diagnostics.push_back({"CMM edge cleanup predecessor is missing from IR",
+                                          edge.function, edge.predecessor});
+            continue;
+        }
+        const auto releaseSymbol = runtimeSymbols.find("__swan_release");
+        if (releaseSymbol == runtimeSymbols.end()) {
+            result.diagnostics.push_back({"CMM edge cleanup has no __swan_release declaration",
+                                          edge.function, edge.predecessor});
+            continue;
+        }
+
+        std::uint64_t nextBlock = 1;
+        for (const auto& block : function->blocks)
+            nextBlock = std::max(nextBlock, static_cast<std::uint64_t>(block.id) + 1);
+        if (nextBlock >= static_cast<std::uint64_t>(std::numeric_limits<ir::BlockId>::max())) {
+            result.diagnostics.push_back({"IR block identifier space exhausted while splitting CMM cleanup edge",
+                                          edge.function, edge.predecessor});
+            continue;
+        }
+
+        bool retargeted = false;
+        auto& terminator = predecessor->terminator;
+        if (terminator.kind == ir::Terminator::Kind::Branch) {
+            if (terminator.first == edge.successor) {
+                terminator.first = static_cast<ir::BlockId>(nextBlock);
+                retargeted = true;
+            }
+        } else if (terminator.kind == ir::Terminator::Kind::ConditionalBranch) {
+            if (terminator.first == edge.successor) {
+                terminator.first = static_cast<ir::BlockId>(nextBlock);
+                retargeted = true;
+            }
+            if (terminator.second == edge.successor) {
+                terminator.second = static_cast<ir::BlockId>(nextBlock);
+                retargeted = true;
+            }
+        }
+        if (!retargeted) {
+            result.diagnostics.push_back({"CMM cleanup edge does not match an IR terminator successor",
+                                          edge.function, edge.predecessor});
+            continue;
+        }
+
+        ir::BasicBlock cleanup;
+        cleanup.id = static_cast<ir::BlockId>(nextBlock);
+        cleanup.name = "cmm_cleanup_" + std::to_string(edge.predecessor) + "_" +
+                       std::to_string(edge.successor);
+        for (const auto& release : edgeReleases) {
+            if (release.function != edge.function ||
+                release.predecessor != edge.predecessor ||
+                release.successor != edge.successor) continue;
+            ir::Instruction call;
+            call.opcode = ir::Opcode::Call;
+            call.type = {ir::TypeKind::Void, "void"};
+            call.operands = {release.value};
+            call.text = "__swan_release";
+            call.symbol = releaseSymbol->second;
+            cleanup.instructions.push_back(std::move(call));
+        }
+        cleanup.terminator.kind = ir::Terminator::Kind::Branch;
+        cleanup.terminator.first = edge.successor;
+        function->blocks.push_back(std::move(cleanup));
     }
     if (!result.diagnostics.empty()) return result;
 
