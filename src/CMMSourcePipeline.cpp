@@ -519,6 +519,37 @@ Result Pipeline::run(const std::string& source) {
             const bool returnedFromScope =
                 !writeTarget && returnExpressionToken[index];
 
+            // Storing a local into a field or indexed aggregate can outlive
+            // the current lexical scope. A plain assignment to another local
+            // remains an alias edge and is handled by dependency propagation.
+            bool storedOutsideLocal = false;
+            if (!writeTarget) {
+                for (std::size_t previous = index; previous > 0;) {
+                    --previous;
+                    const Token& candidate = result.tokens[previous];
+                    if (candidate.kind == TokenKind::Newline) break;
+                    if (candidate.kind != TokenKind::Punctuation ||
+                        source[candidate.begin] != '=') continue;
+                    if (previous == 0) break;
+                    const Token& lhs = result.tokens[previous - 1];
+                    if (lhs.kind == TokenKind::Punctuation &&
+                        (source[lhs.begin] == '.' || source[lhs.begin] == ']')) {
+                        storedOutsideLocal = true;
+                    } else if (lhs.kind == TokenKind::Identifier) {
+                        const std::string_view lhsName(
+                            source.data() + lhs.begin, lhs.end - lhs.begin);
+                        storedOutsideLocal = lhsName == "self" ||
+                            lhsName == "global" || lhsName == "static";
+                        if (previous >= 2 &&
+                            result.tokens[previous - 2].kind == TokenKind::Punctuation &&
+                            (source[result.tokens[previous - 2].begin] == '.' ||
+                             source[result.tokens[previous - 2].begin] == ']'))
+                            storedOutsideLocal = true;
+                    }
+                    break;
+                }
+            }
+
             // Passing a local to an unknown call is conservatively treated as
             // an escape until typed noescape contracts are available.
             bool passedToCall = false;
@@ -693,8 +724,8 @@ Result Pipeline::run(const std::string& source) {
                     OperationKind::CaptureBinding, binding, token.begin
                 });
             }
-            if ((returnedFromScope || passedToCall || capturedByLambda) &&
-                !lifetime.escapes) {
+            if ((returnedFromScope || passedToCall || storedOutsideLocal ||
+                 capturedByLambda) && !lifetime.escapes) {
                 lifetime.escapes = true;
                 result.operations.push_back({
                     OperationKind::EscapeBinding, binding, token.begin
