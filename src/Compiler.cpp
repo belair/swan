@@ -813,6 +813,58 @@ CompilationResult Compiler::compile(
         result.statistics.mirLocalCount += function.locals.size();
         result.statistics.mirBlockCount += function.blocks.size();
     }
+    result.statistics.functionCount = result.module.functions.size();
+
+    // CMM may add runtime declarations and synthesized drop functions after
+    // the ordinary SIL stage. Refresh the returned SIL artifact from the final
+    // executable IR so the public compilation result does not expose a stale
+    // pre-CMM view of the module.
+    sil::Module finalSil;
+    const pipeline::StageResult finalSilGenerated =
+        sil::Generator::run(result.thirModule, result.module, finalSil);
+    if (!finalSilGenerated.ready()) {
+        for (const std::string& message : finalSilGenerated.diagnostics)
+            result.diagnostics.push_back({
+                CompilationStage::SILGeneration, filename,
+                "final IR-to-SIL synchronization: " + message, {}
+            });
+        result.silModule = sil::Module{};
+        return result;
+    }
+    const pipeline::StageResult finalSilVerified = sil::Verifier::runStage(finalSil);
+    if (!finalSilVerified.ready()) {
+        for (const std::string& message : finalSilVerified.diagnostics)
+            result.diagnostics.push_back({
+                CompilationStage::SILVerification, filename,
+                "final SIL verification: " + message, {}
+            });
+        result.silModule = sil::Module{};
+        return result;
+    }
+    result.statistics.silDemandedValueCount = 0;
+    result.statistics.silDemandReachableBlockCount = 0;
+    for (const auto& function : finalSil.functions) {
+        const sil::DemandAnalysis::Result demand =
+            sil::DemandAnalysis::run(function);
+        result.statistics.silDemandedValueCount += demand.demandedValues.size();
+        result.statistics.silDemandReachableBlockCount += demand.reachableBlocks.size();
+    }
+    const sil::OptimizationResult finalSilOptimized = sil::Optimizer::run(finalSil);
+    if (!finalSilOptimized.ok()) {
+        for (const sil::Diagnostic& diagnostic : finalSilOptimized.diagnostics)
+            result.diagnostics.push_back({
+                CompilationStage::SILOptimization, filename,
+                "final SIL optimization: " + diagnostic.message +
+                    " in " + diagnostic.function, {}
+            });
+        result.silModule = sil::Module{};
+        return result;
+    }
+    result.silModule = std::move(finalSil);
+    result.statistics.silFunctionCount = result.silModule.functions.size();
+    result.statistics.silBlockCount = 0;
+    for (const auto& function : result.silModule.functions)
+        result.statistics.silBlockCount += function.blocks.size();
 
     return result;
 }
