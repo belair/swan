@@ -62,6 +62,8 @@ int main() {
             std::cerr << diagnostic.message << "\n";
     }
     assert(genericResult.ok());
+    assert(genericResult.statistics.thirGenericCallSiteCount == 2);
+    assert(genericResult.statistics.thirUniqueSpecializationCount == 2);
     assert(genericResult.statistics.cmmBindingCount == 2);
     assert(genericResult.statistics.cmmPlannedOperationCount >= 4);
     assert(genericResult.statistics.cmmEscapeCount >= 1);
