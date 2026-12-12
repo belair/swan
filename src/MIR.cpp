@@ -687,18 +687,32 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
                 blockCount, std::vector<ConstantFact>(localCount + 1));
             std::vector<std::vector<ConstantFact>> outgoing(
                 blockCount, std::vector<ConstantFact>(localCount + 1));
-            const auto sameFact = [](const ConstantFact& left, const ConstantFact& right) {
+            const auto sameConstant = [](const ConstantValue& left,
+                                         const ConstantValue& right) {
+                if (left.type.kind != right.type.kind ||
+                    left.literal != right.literal) return false;
+                switch (left.type.kind) {
+                case ir::TypeKind::Pointer:
+                case ir::TypeKind::Array:
+                case ir::TypeKind::Iterator:
+                case ir::TypeKind::Task:
+                case ir::TypeKind::Aggregate:
+                case ir::TypeKind::Enum:
+                    return left.type.name == right.type.name;
+                default:
+                    return true;
+                }
+            };
+            const auto sameFact = [&](const ConstantFact& left, const ConstantFact& right) {
                 if (left.state != right.state) return false;
                 if (left.state != 1) return true;
-                return left.value.type.kind == right.value.type.kind &&
-                       left.value.literal == right.value.literal;
+                return sameConstant(left.value, right.value);
             };
             const auto joinFact = [&](const ConstantFact& left, const ConstantFact& right) {
                 if (left.state == 0) return right;
                 if (right.state == 0) return left;
                 if (left.state == 1 && right.state == 1 &&
-                    left.value.type.kind == right.value.type.kind &&
-                    left.value.literal == right.value.literal) return left;
+                    sameConstant(left.value, right.value)) return left;
                 ConstantFact overdefined;
                 overdefined.state = 2;
                 return overdefined;
