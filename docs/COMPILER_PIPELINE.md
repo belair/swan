@@ -39,6 +39,12 @@ Linker
 Emitter
 ```
 
+The machine-readable canonical stage manifest is
+`include/basicc/pipeline/PipelinePlan.hpp`. It fixes all 27 stage positions
+and uses compile-time assertions to prevent accidental changes to the 370-pass
+budget. The manifest defines the target contract; it does not silently reorder
+or pretend to implement compiler stages.
+
 The optimization budget is exactly **370 passes**: CMM 15 + HIR 25 + THIR
 35 + SIL 40 + IR 90 + MIR 65 + LLVM 100. These are planned budgets, not a
 claim that 370 optimizer passes currently exist or execute. A pass is counted
