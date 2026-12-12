@@ -119,7 +119,7 @@ production-complete.
 | `src/SIL.cpp` | Finished (S) | Substantial SIL generation, verification, and optimization; generation still depends on legacy IR input. |
 | `src/MIR.cpp` | Finished (S) | MIR construction, verification, dataflow, and optimization are implemented. |
 | `src/CMMAnalysis.cpp`, `src/CMMStoragePlanner.cpp`, `src/CMMOperations.cpp`, `src/CMMVerifier.cpp` | Legacy implementation | Substantial MIR-based CMM work exists, but it is not the required pre-lexer CMM implementation and is disconnected from the current compile path. |
-| `src/CMMSourcePipeline.cpp` | In progress | Structural pre-lexer scanner plus conservative indentation-scoped binding/use analysis that marks grouped returns and unknown call arguments as escapes; storage selection, internal-keyword insertion, lowering, and the 10-pass manager remain incomplete. |
+| `src/CMMSourcePipeline.cpp` | In progress | Structural pre-lexer scanner plus conservative indentation-scoped binding/use analysis that marks grouped returns unknown call arguments, and outer locals captured by `fn(...) => ...` or block-bodied `fn` lambdas as escapes; storage selection, internal-keyword insertion, lowering, and the 10-pass manager remain incomplete. |
 | `include/basicc/pipeline/PipelinePlan.hpp` | In progress | Canonical target order and compile-time 250-pass budget contract; not yet a complete stage orchestrator. |
 | `src/LLVMIR.cpp`, `src/LLVMBackend.cpp` | In progress | Wired into native-output CLI; the exact 70-pass LLVM optimization budget and final pipeline orchestration are not implemented. |
 | `src/Linker.cpp`, `src/Emitter.cpp` | Finished (S) | Wired into native executable/object/LLVM-IR output paths; platform-specific packaging remains. |
@@ -194,3 +194,17 @@ the HIR tree. Five executable passes are currently wired after THIR
 verification in `Compiler::compile`; this is an initial substantive optimizer,
 not completion of the planned 25-pass THIR allocation or a replacement for
 THIR-native code generation.
+
+
+### CMM closure-capture analysis boundary
+
+The pre-lexer lifetime planner now recognizes the Swan `fn(...)` lambda
+syntax. References to an outer local inside a lambda body produce an explicit
+`CaptureBinding` operation and conservatively mark the binding as escaping.
+Lambda parameters shadow same-named outer locals and are not counted as uses
+or captures of those outer bindings. This is intentionally conservative:
+without typed closure escape/noescape contracts, every detected capture is
+treated as requiring a lifetime that outlives the current lexical activation.
+This still does not model arbitrary nested aggregate propagation, full
+control-flow liveness, escaping closures passed through typed noescape APIs,
+or sound storage lowering.
