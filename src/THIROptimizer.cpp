@@ -158,13 +158,21 @@ std::vector<Diagnostic> verifyStructure(const Module& module) {
             }
         }
         if (typed.hasIdentityReplacement) {
-            if ((source.kind != hir::NodeKind::Binary &&
-                 source.kind != hir::NodeKind::Unary) ||
-                (typed.identityReplacement != source.left &&
-                 typed.identityReplacement != source.right) ||
-                typed.identityReplacement == hir::InvalidNode ||
+            bool validReplacement = false;
+            if (source.kind == hir::NodeKind::Binary) {
+                validReplacement = typed.identityReplacement == source.left ||
+                    typed.identityReplacement == source.right;
+            } else if (source.kind == hir::NodeKind::Unary) {
+                const hir::NodeId innerId = source.left != hir::InvalidNode
+                    ? source.left : source.right;
+                const hir::Node* inner = module.source.get(innerId);
+                validReplacement = inner && inner->kind == hir::NodeKind::Unary &&
+                    (typed.identityReplacement == inner->left ||
+                     typed.identityReplacement == inner->right);
+            }
+            if (!validReplacement || typed.identityReplacement == hir::InvalidNode ||
                 static_cast<std::size_t>(typed.identityReplacement) > module.nodes.size()) {
-                errors.push_back({"THIR identity rewrite does not reference a direct binary operand",
+                errors.push_back({"THIR identity rewrite does not reference a valid operand",
                                   source.location});
             } else {
                 const TypedNode& replacement = module.nodes[
