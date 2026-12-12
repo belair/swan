@@ -730,6 +730,39 @@ VerificationResult Verifier::verify(const Module&m){
     }else{
      sawNonPhi=true;
      if(!instruction.incomingBlocks.empty())err("non-phi instruction has incoming predecessor metadata",f,b.id,instruction.result);
+     std::size_t expectedOperands = 0;
+     bool fixedArity = true;
+     switch (instruction.opcode) {
+     case Opcode::Unary:
+     case Opcode::Cast:
+     case Opcode::Load:
+     case Opcode::GetField:
+     case Opcode::TaskGet:
+     case Opcode::IteratorBegin:
+     case Opcode::IteratorHasNext:
+     case Opcode::IteratorNext:
+         expectedOperands = 1;
+         break;
+     case Opcode::GetIndex:
+     case Opcode::Binary:
+     case Opcode::SetField:
+         expectedOperands = 2;
+         break;
+     case Opcode::SetIndex:
+         expectedOperands = 3;
+         break;
+     case Opcode::Constant:
+     case Opcode::Parameter:
+     case Opcode::Undef:
+     case Opcode::FunctionReference:
+         expectedOperands = 0;
+         break;
+     default:
+         fixedArity = false;
+         break;
+     }
+     if (fixedArity && instruction.operands.size() != expectedOperands)
+         err("instruction operand count does not match opcode arity",f,b.id,instruction.result);
      for(auto value:instruction.operands)checkUse(value,b.id,n);
     }
    }
