@@ -91,6 +91,10 @@ void InitializationPlanner::run(const mir::Module& module, Plan& plan) {
 
         std::unordered_set<mir::LocalId> initializedStorage;
         for (const auto& block : function.blocks) {
+            // Track only writes proven to occur earlier in this same basic
+            // block. That gives us a definite previous value without making
+            // an unsound assumption about predecessor/branch initialization.
+            std::unordered_map<mir::LocalId, mir::LocalId> previousStoredValues;
             for (std::size_t i = 0; i < block.statements.size(); ++i) {
                 const auto& statement = block.statements[i];
                 if (statement.kind == mir::StatementKind::Assign && statement.destination) {
@@ -120,6 +124,31 @@ void InitializationPlanner::run(const mir::Module& module, Plan& plan) {
                     if (valueFacts && valueFacts->ownership == OwnershipKind::Owned)
                         addOperation(plan, function, block.id, i, storedValue,
                                      InternalOperationKind::Retain, statement.sourceIndex);
+                }
+
+                // A Store replaces the value in a symbol-backed storage slot.
+                // Retain the incoming value first (above), then release the
+                // previous owned value before the raw store. The retain-first
+                // order also makes self-assignment safe. Only same-block
+                // predecessors are considered definitely initialized here.
+                if (statement.sourceOpcode == ir::Opcode::Store &&
+                    statement.operands.size() >= 2) {
+                    const mir::LocalId storage = statement.operands.front();
+                    const auto* destination = function.local(storage);
+                    if (destination && destination->storageAddress) {
+                        const auto previous = previousStoredValues.find(storage);
+                        if (previous != previousStoredValues.end()) {
+                            auto* previousFacts = localFacts(facts, previous->second);
+                            if (previousFacts &&
+                                previousFacts->ownership == OwnershipKind::Owned) {
+                                addOperation(plan, function, block.id, i,
+                                             previous->second,
+                                             InternalOperationKind::Release,
+                                             statement.sourceIndex);
+                            }
+                        }
+                        previousStoredValues[storage] = statement.operands.back();
+                    }
                 }
 
                 if (writesStorage) {
