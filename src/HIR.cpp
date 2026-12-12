@@ -385,12 +385,18 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
         // Unary negation is folded only for a literal operand. In particular,
         // negating INT64_MIN is rejected rather than invoking signed overflow.
         if (node.kind == NodeKind::Unary && node.value == "-" &&
-            !hasMinusOverload && node.left != InvalidNode &&
-            node.children.size() == 1 && node.children.front() == node.left &&
-            node.right == InvalidNode && node.arguments.empty() &&
-            node.body.empty() && node.alternative.empty()) {
+            !hasMinusOverload && node.children.size() == 1 &&
+            node.arguments.empty() && node.body.empty() &&
+            node.alternative.empty()) {
+            // Frontend ASTs may represent a prefix operand in either unary
+            // edge. Accept exactly one owning operand and keep the alias
+            // consistent; reject malformed or multi-operand nodes.
+            const NodeId operandId = node.left != InvalidNode ? node.left : node.right;
+            if (operandId == InvalidNode ||
+                (node.left != InvalidNode && node.right != InvalidNode) ||
+                node.children.front() != operandId) return false;
             std::int64_t operand = 0;
-            if (!self(self, node.left, depth + 1, operand) ||
+            if (!self(self, operandId, depth + 1, operand) ||
                 operand == std::numeric_limits<std::int64_t>::min()) return false;
             value = -operand;
             return true;
