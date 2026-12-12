@@ -157,12 +157,37 @@ std::vector<Diagnostic> verifyStructure(const Module& module) {
                 }
             }
         }
-        if (typed.negateIdentityReplacement &&
-            (!typed.hasIdentityReplacement || source.kind != hir::NodeKind::Binary ||
-             (source.value != "==" && source.value != "!=") || typed.hasSymbol ||
-             !typed.hasType || typed.type.category != TypeCategory::Boolean)) {
-            errors.push_back({"THIR negating identity rewrite is not a built-in boolean comparison",
-                              source.location});
+        if (typed.negateIdentityReplacement) {
+            bool validNegation = typed.hasIdentityReplacement &&
+                source.kind == hir::NodeKind::Binary &&
+                (source.value == "==" || source.value == "!=") &&
+                !typed.hasSymbol && typed.hasType &&
+                typed.type.category == TypeCategory::Boolean &&
+                source.left != hir::InvalidNode && source.right != hir::InvalidNode &&
+                static_cast<std::size_t>(source.left) <= module.nodes.size() &&
+                static_cast<std::size_t>(source.right) <= module.nodes.size();
+            if (validNegation) {
+                const TypedNode& lhs = module.nodes[
+                    static_cast<std::size_t>(source.left) - 1];
+                const TypedNode& rhs = module.nodes[
+                    static_cast<std::size_t>(source.right) - 1];
+                if (rhs.hasConstantValue && rhs.hasType &&
+                    rhs.type.category == TypeCategory::Boolean &&
+                    ((source.value == "==" && rhs.constantValue == "false") ||
+                     (source.value == "!=" && rhs.constantValue == "true"))) {
+                    validNegation = typed.identityReplacement == source.left;
+                } else if (lhs.hasConstantValue && lhs.hasType &&
+                           lhs.type.category == TypeCategory::Boolean &&
+                           ((source.value == "==" && lhs.constantValue == "false") ||
+                            (source.value == "!=" && lhs.constantValue == "true"))) {
+                    validNegation = typed.identityReplacement == source.right;
+                } else {
+                    validNegation = false;
+                }
+            }
+            if (!validNegation)
+                errors.push_back({"THIR negating identity rewrite is not a valid built-in boolean comparison",
+                                  source.location});
         }
         if (typed.hasIdentityReplacement) {
             bool validReplacement = false;
