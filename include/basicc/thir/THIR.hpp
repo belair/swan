@@ -4,6 +4,7 @@
 #include "basicc/semantic/SemanticModel.hpp"
 #include "basicc/pipeline/Stage.hpp"
 
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -26,6 +27,10 @@ struct TypedNode {
     bool hasType{false};
     bool hasSymbol{false};
     std::vector<semantic::SymbolId> parameters;
+    std::string constantValue;
+    bool hasConstantValue{false};
+    bool hasConstantBranch{false};
+    bool constantBranchTaken{false};
 };
 
 struct Module {
@@ -63,6 +68,27 @@ public:
         const semantic::SemanticModel& semantics
     );
     static pipeline::StageResult run();
+};
+
+struct OptimizationStatistics {
+    std::size_t nodesVisited{0};
+    std::size_t integerConstantsDiscovered{0};
+    std::size_t booleanConstantsDiscovered{0};
+    std::size_t unaryExpressionsFolded{0};
+    std::size_t binaryExpressionsFolded{0};
+    std::size_t constantBranchesIdentified{0};
+    std::size_t passesExecuted{0};
+};
+
+struct OptimizationResult {
+    OptimizationStatistics statistics;
+    std::vector<Diagnostic> diagnostics;
+    bool ok() const noexcept { return diagnostics.empty(); }
+};
+
+class Optimizer {
+public:
+    static OptimizationResult run(Module& module, bool verifyInput = true);
 };
 
 } // namespace basicc::thir
