@@ -631,8 +631,7 @@ int main() {
     auto& storedBorrowBlock = storedBorrowFunction.blocks.front();
     storedBorrowBlock.terminator.kind = mir::TerminatorKind::Unreachable;
     mir::Statement storeBorrow;
-    storeBorrow.kind = mir::StatementKind::Assign;
-    storeBorrow.destination = 2;
+    storeBorrow.kind = mir::StatementKind::Evaluate;
     storeBorrow.sourceOpcode = ir::Opcode::Store;
     storeBorrow.operands = {2, 1};
     storeBorrow.sideEffect = true;
