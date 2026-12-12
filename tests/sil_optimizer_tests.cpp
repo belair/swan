@@ -1,6 +1,8 @@
 #include "argonc/sil/SIL.hpp"
 #include "argonc/ir/IR.hpp"
 #include <cassert>
+#include <utility>
+#include <vector>
 
 using namespace argonc::sil;
 
