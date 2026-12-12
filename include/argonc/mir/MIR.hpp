@@ -134,6 +134,7 @@ struct OptimizationStatistics {
     std::size_t blocksRemoved{0};
     std::size_t statementsRemoved{0};
     std::size_t constantsFolded{0};
+    std::size_t crossBlockConstantsFolded{0};
     std::size_t branchesFolded{0};
     std::size_t passesExecuted{0};
 };
