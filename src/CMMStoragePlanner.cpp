@@ -99,9 +99,11 @@ void StackPlanner::run(const mir::Module& module, Plan& plan) {
             // disjoint. Empty facts are not evidence of non-overlap.
             if (!item.liveBlocks.empty()) {
                 for (auto& slot : slots) {
+                    const std::size_t requestedAlignment =
+                        std::max<std::size_t>(1, item.alignment);
                     if (!slot.reusable || slot.size < item.size ||
-                        slot.alignment < std::max<std::size_t>(1, item.alignment) ||
-                        slot.offset % std::max<std::size_t>(1, item.alignment) != 0)
+                        slot.alignment % requestedAlignment != 0 ||
+                        slot.offset % requestedAlignment != 0)
                         continue;
                     bool overlaps = false;
                     for (const auto block : item.liveBlocks) {
