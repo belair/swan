@@ -143,7 +143,7 @@ void InitializationPlanner::run(const mir::Module& module, Plan& plan) {
                                 previousFacts->ownership == OwnershipKind::Owned) {
                                 addOperation(plan, function, block.id, i,
                                              previous->second,
-                                             InternalOperationKind::Release,
+                                             InternalOperationKind::ReleaseReplacedValue,
                                              statement.sourceIndex);
                             }
                         }
@@ -334,6 +334,7 @@ void StorageReleasePlanner::run(const mir::Module& module, Plan& plan) {
         case InternalOperationKind::Initialize: return 1;
         case InternalOperationKind::Retain: return 2;
         case InternalOperationKind::Release: return 3;
+        case InternalOperationKind::ReleaseReplacedValue: return 3;
         case InternalOperationKind::Destroy: return 4;
         case InternalOperationKind::StorageDead: return 5;
         }
@@ -497,7 +498,8 @@ LoweringResult Lowering::apply(const mir::Module& mirModule, const Plan& plan,
         }
 
         if (operation.kind == InternalOperationKind::Retain ||
-            operation.kind == InternalOperationKind::Release) {
+            operation.kind == InternalOperationKind::Release ||
+            operation.kind == InternalOperationKind::ReleaseReplacedValue) {
             appendRuntimeCall(operation.function, operation.block,
                               operation.sourceInstructionIndex,
                               operation.kind == InternalOperationKind::Retain
