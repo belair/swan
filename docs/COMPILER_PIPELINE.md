@@ -216,7 +216,7 @@ The source-level lifetime plan now assigns a conservative storage class to
 each local binding. Bindings that escape through returns, unknown calls, or
 closure captures are assigned `Heap`; non-escaping locals default to
 `Stack`; and a non-escaping local used after an `await` in an enclosing
-`async func` is assigned `AsyncFrame`. A `SelectStorage` operation records
+`async fn` is assigned `AsyncFrame`. A `SelectStorage` operation records
 the decision in the CMM operation plan. These decisions are planning metadata
 only: source rewriting, frame layout, allocation/lifetime cleanup lowering,
 and sound branch-sensitive liveness are still required before these choices
