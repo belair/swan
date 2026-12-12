@@ -705,6 +705,43 @@ let value = "ok"
     assert(!typedConstantsProgram.statements.front()->expression->left);
     assert(!typedConstantsProgram.statements.front()->expression->right);
 
+
+    ast::Program typedBranchProgram;
+    auto typedBranch = std::make_unique<ast::Stmt>();
+    typedBranch->kind = ast::Stmt::Kind::If;
+    typedBranch->condition = std::make_unique<ast::Expr>();
+    typedBranch->condition->kind = ast::Expr::Kind::Boolean;
+    typedBranch->condition->value = "true";
+    auto selectedBranchValue = std::make_unique<ast::Stmt>();
+    selectedBranchValue->kind = ast::Stmt::Kind::Variable;
+    selectedBranchValue->name = "selected";
+    selectedBranchValue->expression = std::make_unique<ast::Expr>();
+    selectedBranchValue->expression->kind = ast::Expr::Kind::Integer;
+    selectedBranchValue->expression->value = "7";
+    typedBranch->body.push_back(std::move(selectedBranchValue));
+    auto discardedBranchValue = std::make_unique<ast::Stmt>();
+    discardedBranchValue->kind = ast::Stmt::Kind::Variable;
+    discardedBranchValue->name = "discarded";
+    discardedBranchValue->expression = std::make_unique<ast::Expr>();
+    discardedBranchValue->expression->kind = ast::Expr::Kind::Integer;
+    discardedBranchValue->expression->value = "9";
+    typedBranch->alternative.push_back(std::move(discardedBranchValue));
+    typedBranchProgram.statements.push_back(std::move(typedBranch));
+    auto typedBranchSemantics = semanticAnalyzer.analyze(typedBranchProgram);
+    assert(typedBranchSemantics.ok());
+    auto typedBranchHIR = thir::Lowering::run(
+        typedBranchProgram, typedBranchSemantics.model);
+    assert(typedBranchHIR.ok());
+    auto typedBranchOptimization = thir::Optimizer::run(typedBranchHIR.module);
+    assert(typedBranchOptimization.ok());
+    assert(typedBranchOptimization.statistics.constantBranchesIdentified == 1);
+    assert(thir::Optimizer::applyToAST(
+        typedBranchProgram, typedBranchHIR.module).empty());
+    assert(typedBranchProgram.statements.front()->kind == ast::Stmt::Kind::Block);
+    assert(typedBranchProgram.statements.front()->body.size() == 1);
+    assert(typedBranchProgram.statements.front()->alternative.empty());
+    assert(typedBranchProgram.statements.front()->body.front()->name == "selected");
+
     ast::Program typedOverflowProgram;
     auto typedOverflowVariable = std::make_unique<ast::Stmt>();
     typedOverflowVariable->kind = ast::Stmt::Kind::Variable;
