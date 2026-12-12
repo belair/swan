@@ -251,6 +251,103 @@ std::vector<Diagnostic> Verifier::verify(const Module& module) {
 } // namespace basicc::hir
 
 namespace basicc::hir {
+OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
+    OptimizationResult result;
+    if (verifyInput) {
+        result.diagnostics = Verifier::verify(module);
+        if (!result.diagnostics.empty()) return result;
+    }
+    if (module.nodes.empty()) return result;
+
+    // Parenthesized expressions are represented as single-child Group nodes.
+    // They carry no semantics after parsing, so remove them and compact the
+    // arena while remapping every owning edge and typed alias.
+    const std::size_t count = module.nodes.size();
+    std::vector<bool> removableGroup(count + 1, false);
+    for (const Node& node : module.nodes) {
+        if (node.kind == NodeKind::Group &&
+            node.children.size() == 1 &&
+            node.left == node.children.front() &&
+            node.right == InvalidNode &&
+            node.arguments.empty() &&
+            node.body.empty() &&
+            node.alternative.empty() &&
+            node.expression == InvalidNode &&
+            node.condition == InvalidNode &&
+            node.pattern == InvalidNode &&
+            node.parameterDefaults.empty()) {
+            removableGroup[node.id] = true;
+        }
+    }
+
+    const auto representative = [&](NodeId initial) {
+        NodeId current = initial;
+        std::size_t remaining = count;
+        while (current != InvalidNode &&
+               static_cast<std::size_t>(current) <= count &&
+               removableGroup[current] && remaining-- != 0) {
+            const Node& group = module.nodes[static_cast<std::size_t>(current) - 1];
+            current = group.children.front();
+        }
+        return current;
+    };
+
+    std::vector<NodeId> remap(count + 1, InvalidNode);
+    NodeId next = 1;
+    for (const Node& node : module.nodes) {
+        if (!removableGroup[node.id]) remap[node.id] = next++;
+    }
+    for (const Node& node : module.nodes) {
+        if (removableGroup[node.id]) {
+            const NodeId target = representative(node.id);
+            if (target == InvalidNode || static_cast<std::size_t>(target) > count ||
+                remap[target] == InvalidNode) {
+                result.diagnostics.push_back({
+                    "HIR group expression has an invalid child", node.location
+                });
+                return result;
+            }
+            remap[node.id] = remap[target];
+        }
+    }
+
+    auto mapId = [&](NodeId& id) {
+        if (id != InvalidNode && static_cast<std::size_t>(id) <= count)
+            id = remap[id];
+    };
+    auto mapIds = [&](std::vector<NodeId>& ids) {
+        for (NodeId& id : ids) mapId(id);
+    };
+
+    std::vector<Node> optimized;
+    optimized.reserve(static_cast<std::size_t>(next - 1));
+    for (const Node& original : module.nodes) {
+        if (removableGroup[original.id]) continue;
+        Node node = original;
+        node.id = remap[original.id];
+        mapIds(node.children);
+        mapIds(node.alternative);
+        mapId(node.left);
+        mapId(node.right);
+        mapId(node.expression);
+        mapId(node.condition);
+        mapId(node.pattern);
+        mapIds(node.arguments);
+        mapIds(node.body);
+        mapIds(node.parameterDefaults);
+        optimized.push_back(std::move(node));
+    }
+
+    result.statistics.groupExpressionsEliminated =
+        count - optimized.size();
+    result.statistics.passesExecuted = 1;
+    module.root = remap[module.root];
+    module.nodes = std::move(optimized);
+
+    result.diagnostics = Verifier::verify(module);
+    return result;
+}
+
 pipeline::StageResult Lowering::run() { return pipeline::scaffolded("HIR lowering requires an AST input"); }
 pipeline::StageResult Verifier::run() { return pipeline::scaffolded("HIR verifier requires a HIR module input"); }
 }
