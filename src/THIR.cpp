@@ -135,8 +135,18 @@ private:
                 typed.hasType = true;
             }
         }
-        if (const auto* parameters = model_.parametersOf(*statement))
+        if (const auto* parameters = model_.parametersOf(*statement)) {
             typed.parameters = *parameters;
+            typed.parameterTypes.reserve(parameters->size());
+            for (semantic::SymbolId parameter : *parameters) {
+                const semantic::SymbolInfo* parameterSymbol = model_.find(parameter);
+                if (!parameterSymbol || parameterSymbol->declaredType.empty()) {
+                    typed.parameterTypes.emplace_back();
+                } else {
+                    typed.parameterTypes.push_back(makeType(parameterSymbol->declaredType));
+                }
+            }
+        }
 
         expr(statement->expression.get());
         expr(statement->condition.get());
@@ -193,9 +203,22 @@ std::vector<Diagnostic> Verifier::verify(
             errors.push_back({"THIR node ID does not match source HIR position", source.location});
         if (node.hasSymbol && !semantics.find(node.symbol))
             errors.push_back({"THIR node references an unknown semantic symbol", source.location});
-        for (semantic::SymbolId parameter : node.parameters) {
-            if (!semantics.find(parameter))
-                errors.push_back({"THIR function parameter references an unknown semantic symbol", source.location});
+        if (node.parameterTypes.size() != node.parameters.size())
+            errors.push_back({"THIR function parameter types do not match parameter symbol count",
+                              source.location});
+        for (std::size_t parameterIndex = 0;
+             parameterIndex < node.parameters.size(); ++parameterIndex) {
+            const semantic::SymbolInfo* parameter = semantics.find(node.parameters[parameterIndex]);
+            if (!parameter) {
+                errors.push_back({"THIR function parameter references an unknown semantic symbol",
+                                  source.location});
+                continue;
+            }
+            if (parameterIndex < node.parameterTypes.size() &&
+                !node.parameterTypes[parameterIndex].spelling.empty() &&
+                node.parameterTypes[parameterIndex].spelling != parameter->declaredType)
+                errors.push_back({"THIR parameter type disagrees with semantic symbol facts",
+                                  source.location});
         }
         if (node.hasType && node.type.spelling.empty())
             errors.push_back({"THIR typed node has an empty type spelling", source.location});
