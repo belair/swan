@@ -604,6 +604,17 @@ Boolean folding runs before constant control-flow pruning, so a constant Boolean
 expression can make an `if` or `while` eligible in the same optimizer invocation.
 These are implemented passes, not the 20-pass HIR target allocation.
 
+### Current MIR optimization behavior
+
+The MIR optimizer performs iterative constant propagation and folding, including
+forward propagation across CFG edges. At control-flow joins it preserves a
+constant only when every reachable predecessor supplies the same value; a
+conflicting or overwritten value becomes overdefined. It then folds eligible
+Boolean branches, removes unreachable blocks, and eliminates dead assignments.
+Potentially trapping and side-effecting operations are not discarded by these
+transformations. Cross-block propagation is covered by equal-value and
+conflicting-predecessor diamond tests.
+
 ### Current Argon IR optimization passes
 
 The Argon IR optimizer currently executes six passes for each non-external
