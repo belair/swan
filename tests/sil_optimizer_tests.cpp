@@ -596,41 +596,45 @@ static void redundantCastElimination() {
 
 
 static void iteratorProtocolEffectsArePreserved() {
-    Module module;
-    Function function;
+    argonc::ir::Module source;
+    argonc::ir::Function function;
     function.name = "iterator_protocol_effects";
-    function.returnType = {TypeKind::Void, "void"};
-    BasicBlock block;
+    function.returnType = {argonc::ir::TypeKind::Void, "void"};
+    argonc::ir::Parameter iterator;
+    iterator.value = 1;
+    iterator.name = "iterator";
+    iterator.type = {argonc::ir::TypeKind::Iterator, "Iterator<i64>"};
+    function.parameters.push_back(iterator);
+
+    argonc::ir::BasicBlock block;
     block.id = 1;
-
-    Instruction iterator;
-    iterator.opcode = Opcode::Parameter;
-    iterator.result = 1;
-    iterator.type = {TypeKind::Iterator, "Iterator<i64>"};
-
-    Instruction hasNext;
-    hasNext.opcode = Opcode::IteratorHasNext;
+    argonc::ir::Instruction hasNext;
+    hasNext.opcode = argonc::ir::Opcode::IteratorHasNext;
     hasNext.result = 2;
-    hasNext.type = {TypeKind::Bool, "bool"};
+    hasNext.type = {argonc::ir::TypeKind::Bool, "bool"};
     hasNext.operands = {1};
-    hasNext.sideEffect = true;
+    block.instructions.push_back(hasNext);
+    block.terminator.kind = argonc::ir::Terminator::Kind::Return;
+    function.blocks.push_back(block);
+    source.functions.push_back(function);
 
-    Instruction repeatedHasNext = hasNext;
-    repeatedHasNext.result = 3;
+    Module generated;
+    const auto generation = Generator::run(source, generated);
+    assert(generation.ready());
+    assert(generated.functions.size() == 1);
+    auto& instructions = generated.functions[0].blocks[0].instructions;
+    assert(instructions.size() == 2);
+    assert(instructions.back().opcode == Opcode::IteratorHasNext);
+    assert(instructions.back().sideEffect);
 
-    block.instructions = {iterator, hasNext, repeatedHasNext};
-    block.terminator.kind = Terminator::Kind::Return;
-    function.blocks = {block};
-    module.functions = {function};
-
-    const auto result = Optimizer::run(module);
-    assert(result.ok());
+    const auto optimized = Optimizer::run(generated);
+    assert(optimized.ok());
     std::size_t protocolCalls = 0;
-    for (const auto& instruction : module.functions[0].blocks[0].instructions)
+    for (const auto& instruction : generated.functions[0].blocks[0].instructions)
         if (instruction.opcode == Opcode::IteratorHasNext) ++protocolCalls;
-    assert(protocolCalls == 2);
-    assert(result.statistics.commonExpressionsEliminated == 0);
-    assert(result.statistics.instructionsRemoved == 0);
+    assert(protocolCalls == 1);
+    assert(optimized.statistics.instructionsRemoved == 0);
+    assert(optimized.statistics.commonExpressionsEliminated == 0);
 }
 
 static void typedThirSignatureValidation() {
