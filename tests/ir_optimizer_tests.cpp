@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cassert>
 #include <string>
+#include <utility>
+#include <vector>
 
 using namespace argonc::ir;
 
@@ -303,9 +305,18 @@ int main() {
     reflexiveIntegerComparison.operands = {1, 1};
     reflexiveIntegerComparison.text = "==";
     identityEntry.instructions.push_back(reflexiveIntegerComparison);
+    const std::vector<std::pair<ValueId, std::string>> reflexiveOperators = {
+        {5, "!="}, {6, "<"}, {7, "<="}, {8, ">"}, {9, ">="}
+    };
+    for (const auto& [result, operation] : reflexiveOperators) {
+        Instruction comparison = reflexiveIntegerComparison;
+        comparison.result = result;
+        comparison.text = operation;
+        identityEntry.instructions.push_back(comparison);
+    }
     Instruction observeComparison;
     observeComparison.opcode = Opcode::Call;
-    observeComparison.operands = {4};
+    observeComparison.operands = {4, 5, 6, 7, 8, 9};
     observeComparison.sideEffect = true;
     identityEntry.instructions.push_back(observeComparison);
     identityEntry.terminator.kind = Terminator::Kind::Return;
@@ -316,16 +327,26 @@ int main() {
     const OptimizationResult identityResult =
         optimizer.optimize(identityModule, OptimizationLevel::Basic);
     assert(identityResult.ok());
-    assert(identityResult.statistics.integerIdentitiesSimplified == 2);
+    assert(identityResult.statistics.integerIdentitiesSimplified == 7);
     const auto& identityInstructions =
         identityModule.functions.front().blocks.front().instructions;
-    assert(identityInstructions.size() == 2);
-    assert(identityInstructions[0].opcode == Opcode::Constant);
-    assert(identityInstructions[0].result == 4);
-    assert(identityInstructions[0].type.kind == TypeKind::Bool);
-    assert(identityInstructions[0].text == "true");
-    assert(identityInstructions[1].opcode == Opcode::Call);
-    assert(identityInstructions[1].operands == std::vector<ValueId>{4});
+    assert(identityInstructions.size() == 7);
+    const std::vector<std::string> expectedReflexiveResults = {
+        "true", "false", "false", "true", "false", "true"
+    };
+    for (ValueId result = 4; result <= 9; ++result) {
+        const auto folded = std::find_if(identityInstructions.begin(),
+            identityInstructions.end(), [result](const Instruction& instruction) {
+                return instruction.result == result;
+            });
+        assert(folded != identityInstructions.end());
+        assert(folded->opcode == Opcode::Constant);
+        assert(folded->type.kind == TypeKind::Bool);
+        assert(folded->text == expectedReflexiveResults[result - 4]);
+    }
+    assert(identityInstructions.back().opcode == Opcode::Call);
+    assert(identityInstructions.back().operands ==
+           (std::vector<ValueId>{4, 5, 6, 7, 8, 9}));
     assert(identityModule.functions.front().blocks.front().terminator.value == 1);
 
     // Boolean identities preserve the already-evaluated SSA operands,
