@@ -258,6 +258,18 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
         if (!result.diagnostics.empty()) return result;
     }
     if (module.nodes.empty()) return result;
+    if (module.root == InvalidNode ||
+        static_cast<std::size_t>(module.root) > module.nodes.size()) {
+        result.diagnostics.push_back({"HIR optimizer received an invalid root", {}});
+        return result;
+    }
+    for (const Node& node : module.nodes) {
+        if (node.id == InvalidNode ||
+            static_cast<std::size_t>(node.id) > module.nodes.size()) {
+            result.diagnostics.push_back({"HIR optimizer received an invalid node ID", node.location});
+            return result;
+        }
+    }
 
     // Parenthesized expressions are represented as single-child Group nodes.
     // They carry no semantics after parsing, so remove them and compact the
