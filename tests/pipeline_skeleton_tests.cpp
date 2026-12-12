@@ -254,6 +254,54 @@ let value = "ok"
             overflowExpressionPreserved = true;
     assert(overflowExpressionPreserved);
 
+    ast::Program divisionProgram;
+    auto divisionVariable = std::make_unique<ast::Stmt>();
+    divisionVariable->kind = ast::Stmt::Kind::Variable;
+    divisionVariable->name = "quotient";
+    divisionVariable->expression = std::make_unique<ast::Expr>();
+    divisionVariable->expression->kind = ast::Expr::Kind::Binary;
+    divisionVariable->expression->value = "/";
+    divisionVariable->expression->left = std::make_unique<ast::Expr>();
+    divisionVariable->expression->left->kind = ast::Expr::Kind::Integer;
+    divisionVariable->expression->left->value = "84";
+    divisionVariable->expression->right = std::make_unique<ast::Expr>();
+    divisionVariable->expression->right->kind = ast::Expr::Kind::Integer;
+    divisionVariable->expression->right->value = "2";
+    divisionProgram.statements.push_back(std::move(divisionVariable));
+    auto divisionHIR = hir::Lowering::run(divisionProgram);
+    assert(divisionHIR.ok());
+    const auto divisionOptimization = hir::Optimizer::run(divisionHIR.module);
+    assert(divisionOptimization.ok());
+    bool foundQuotient = false;
+    for (const auto& node : divisionHIR.module.nodes)
+        if (node.kind == hir::NodeKind::Integer && node.value == "42")
+            foundQuotient = true;
+    assert(foundQuotient);
+
+    ast::Program divideByZeroProgram;
+    auto divideByZeroVariable = std::make_unique<ast::Stmt>();
+    divideByZeroVariable->kind = ast::Stmt::Kind::Variable;
+    divideByZeroVariable->name = "invalid";
+    divideByZeroVariable->expression = std::make_unique<ast::Expr>();
+    divideByZeroVariable->expression->kind = ast::Expr::Kind::Binary;
+    divideByZeroVariable->expression->value = "/";
+    divideByZeroVariable->expression->left = std::make_unique<ast::Expr>();
+    divideByZeroVariable->expression->left->kind = ast::Expr::Kind::Integer;
+    divideByZeroVariable->expression->left->value = "1";
+    divideByZeroVariable->expression->right = std::make_unique<ast::Expr>();
+    divideByZeroVariable->expression->right->kind = ast::Expr::Kind::Integer;
+    divideByZeroVariable->expression->right->value = "0";
+    divideByZeroProgram.statements.push_back(std::move(divideByZeroVariable));
+    auto divideByZeroHIR = hir::Lowering::run(divideByZeroProgram);
+    assert(divideByZeroHIR.ok());
+    const auto divideByZeroOptimization = hir::Optimizer::run(divideByZeroHIR.module);
+    assert(divideByZeroOptimization.ok());
+    bool divideByZeroPreserved = false;
+    for (const auto& node : divideByZeroHIR.module.nodes)
+        if (node.kind == hir::NodeKind::Binary && node.value == "/")
+            divideByZeroPreserved = true;
+    assert(divideByZeroPreserved);
+
     ast::Program unaryProgram;
     auto unaryVariable = std::make_unique<ast::Stmt>();
     unaryVariable->kind = ast::Stmt::Kind::Variable;
