@@ -746,6 +746,7 @@ VerificationResult Verifier::verify(const Module&m){
      case Opcode::GetIndex:
      case Opcode::Binary:
      case Opcode::SetField:
+     case Opcode::Store:
          expectedOperands = 2;
          break;
      case Opcode::SetIndex:
@@ -755,6 +756,7 @@ VerificationResult Verifier::verify(const Module&m){
      case Opcode::Parameter:
      case Opcode::Undef:
      case Opcode::FunctionReference:
+     case Opcode::Allocate:
          expectedOperands = 0;
          break;
      default:
