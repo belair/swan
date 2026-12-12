@@ -428,11 +428,8 @@ void DestructionPlanner::run(const mir::Module& module, Plan& plan) {
         };
         std::unordered_map<mir::BlockId,
             std::unordered_map<std::size_t, std::vector<ReplacementUse>>> replacementUses;
-        std::unordered_set<mir::LocalId> transferredLocals;
         for (const auto& operation : plan.operations) {
             if (operation.function != function.name) continue;
-            if (operation.kind == InternalOperationKind::Transfer)
-                transferredLocals.insert(operation.local);
             if (operation.kind == InternalOperationKind::ReleaseReplacedValue)
                 replacementUses[operation.block][operation.statementIndex].push_back(
                     {operation.local, operation.sourceInstructionIndex});
