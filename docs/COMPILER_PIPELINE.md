@@ -6,36 +6,57 @@ native LLVM backend. The target architecture is documented in
 
 ## Target pipeline
 
+The compiler's required execution order is:
+
 ```text
-Source.swan
-    -> Lexer.cpp
-    -> MacroExpansion.cpp\n    -> Parser.cpp
-    -> HIR.cpp
-    -> Sema.cpp
-    -> TraitResolution.cpp
-    -> THIR.cpp
-    -> Monomorphization.cpp
-    -> THIR.cpp
-    -> SIL.cpp
-    -> MIR.cpp
-    -> CMM
-    -> LLVMIR.cpp
-    -> LLVM.cpp
-    -> Linker.cpp
-    -> Emitter.cpp
-    -> Native executable
+CMM (pre-lexer)
+  1. operation planning
+  2. lifetime analysis
+  3. internal keyword insertion
+  4. CMM lowering
+  5. CMM optimization (15 passes)
+Lexer
+Macro expansion
+Parser
+Module resolution
+HIR lowering and verification
+HIR optimization (25 passes)
+Semantic analysis
+THIR lowering and verification
+THIR optimization (35 passes)
+Monomorphization
+SIL generation
+SIL verification
+SIL demand analysis
+SIL optimization (40 passes)
+IR generation
+IR optimization (90 passes)
+MIR construction and verification
+MIR optimization (65 passes)
+LLVM backend and machine-code generation
+LLVM optimization (100 passes)
+Linker
+Emitter
 ```
 
-The source-level stages remain independent of LLVM. Semantic analysis produces
-the typed representation and CMM storage/lifetime plan. LLVM IR lowering
-translates that representation to LLVM IR. LLVM's optimizer and TargetMachine
-produce native object code. LLD links the objects and runtime. The emitter
-writes the requested final artifact.
+The optimization budget is exactly **370 passes**: CMM 15 + HIR 25 + THIR
+35 + SIL 40 + IR 90 + MIR 65 + LLVM 100. These are planned budgets, not a
+claim that 370 optimizer passes currently exist or execute. A pass is counted
+only when it has a concrete implementation, is registered in its stage's pass
+manager, and is exercised by tests.
 
-The project will not generate C as an intermediate language and will not invoke
-Clang, GCC, or another compiler to compile Swan source files. The Swan compiler
-itself remains a C++ program and therefore still needs a host C++ toolchain to
-build. LLD is a linker, not a compiler.
+CMM is a compile-time source transformation and analysis phase. It must finish
+before the normal Swan lexer runs. Its scanner/parser must understand source
+structure; it must not infer lifetimes with regular expressions or unsafe text
+substitution. CMM-generated internal keywords are then consumed by the normal
+lexer. The programmer-facing language remains free of manual ownership,
+retain/release, allocation, and deallocation annotations.
+
+The native backend is the final sequence: LLVM lowering, LLVM verification and
+optimization, target machine-code generation, linking, and emission. The
+compiler must not insert C compilation as an intermediate stage. The Swan
+compiler itself remains a C++ program and therefore still needs a host C++
+toolchain to build.
 
 ## Current implementation boundary
 
