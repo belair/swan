@@ -176,6 +176,36 @@ int main() {
            Terminator::Kind::Branch);
     assert(branchModule.functions.front().blocks.front().terminator.first == 3);
 
+    Module identityModule;
+    Function identityFunction;
+    identityFunction.name = "integer_identity_fixture";
+    BasicBlock identityEntry;
+    identityEntry.id = 1;
+    identityEntry.name = "entry";
+    identityEntry.instructions.push_back(makeConstant(1, "123"));
+    identityEntry.instructions.push_back(makeConstant(2, "0"));
+    Instruction addZero;
+    addZero.opcode = Opcode::Binary;
+    addZero.result = 3;
+    addZero.type = {TypeKind::Int, "i64"};
+    addZero.operands = {1, 2};
+    addZero.text = "+";
+    identityEntry.instructions.push_back(addZero);
+    identityEntry.terminator.kind = Terminator::Kind::Return;
+    identityEntry.terminator.value = 3;
+    identityFunction.blocks.push_back(identityEntry);
+    identityModule.functions.push_back(identityFunction);
+
+    const OptimizationResult identityResult =
+        optimizer.optimize(identityModule, OptimizationLevel::Basic);
+    assert(identityResult.ok());
+    assert(identityResult.statistics.integerIdentitiesSimplified == 1);
+    const auto& identityInstructions =
+        identityModule.functions.front().blocks.front().instructions;
+    assert(identityInstructions.size() == 1);
+    assert(identityInstructions.front().result == 1);
+    assert(identityModule.functions.front().blocks.front().terminator.value == 1);
+
     Module overflowModule;
     Function overflowFunction;
     overflowFunction.name = "constant_overflow_fixture";
