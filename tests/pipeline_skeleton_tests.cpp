@@ -54,9 +54,11 @@ int main() {
     assert(lifetimePlan.lifetimes[0].name == "answer");
     assert(lifetimePlan.lifetimes[0].useCount == 2);
     assert(lifetimePlan.lifetimes[0].escapes);
+    assert(lifetimePlan.lifetimes[0].storageClass == cmm::source::StorageClass::Heap);
     assert(lifetimePlan.lifetimes[0].scopeEndOffset ==
            lifetimeSource.find("func next"));
     assert(lifetimePlan.lifetimes[1].useCount == 0);
+    assert(lifetimePlan.lifetimes[1].storageClass == cmm::source::StorageClass::Stack);
     assert(lifetimePlan.plannedOperations == lifetimePlan.operations.size());
     bool plannedEscape = false;
     for (const auto& operation : lifetimePlan.operations)
@@ -102,6 +104,8 @@ int main() {
         captureOperationFound = captureOperationFound ||
             operation.kind == cmm::source::OperationKind::CaptureBinding;
     assert(captureOperationFound);
+    assert(capturedClosure.lifetimes.front().storageClass ==
+           cmm::source::StorageClass::Heap);
 
     const auto shadowedClosureParameter = cmm::source::Pipeline::run(
         "func main():\n"
@@ -111,6 +115,17 @@ int main() {
     assert(shadowedClosureParameter.lifetimes.size() == 2);
     assert(!shadowedClosureParameter.lifetimes.front().escapes);
     assert(shadowedClosureParameter.lifetimes.front().useCount == 0);
+
+
+    const auto asyncLifetime = cmm::source::Pipeline::run(
+        "async func main():\n"
+        "    let value = 1\n"
+        "    await task\n"
+        "    println(value)\n");
+    assert(asyncLifetime.ok());
+    assert(asyncLifetime.lifetimes.size() == 1);
+    assert(asyncLifetime.lifetimes.front().storageClass ==
+           cmm::source::StorageClass::AsyncFrame);
 
     const auto nestedComments = cmm::source::Pipeline::run(
         R"(let value = (1 /* outer
