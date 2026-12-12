@@ -118,6 +118,8 @@ std::vector<Diagnostic> verifyStructure(const Module& module) {
             } else if (typed.type.category == TypeCategory::Floating) {
                 double value = 0.0;
                 validConstant = parseFloating(typed.constantValue, value);
+            } else if (typed.type.category == TypeCategory::String) {
+                validConstant = true;
             }
             if (!validConstant)
                 errors.push_back({"THIR constant fact is invalid for its resolved type",
@@ -945,6 +947,76 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
         return completedPass("THIR boolean comparison negation elimination");
     };
 
+    auto pass18 = [&]() -> pipeline::StageResult {
+        // Pass 18: seed typed string literal facts. The AST/HIR literal value
+        // is already decoded by the lexer, so no source escaping is repeated.
+        ++result.statistics.passesExecuted;
+        for (std::size_t i = 0; i < module.source.nodes.size(); ++i) {
+            const hir::Node& node = module.source.nodes[i];
+            TypedNode& typed = module.nodes[i];
+            if (node.kind != hir::NodeKind::String || typed.hasSymbol ||
+                !typed.hasType || typed.type.category != TypeCategory::String) continue;
+            typed.constantValue = node.value;
+            typed.hasConstantValue = true;
+            ++result.statistics.stringConstantsDiscovered;
+        }
+        return completedPass("THIR string literal discovery");
+    };
+
+    auto pass19 = [&]() -> pipeline::StageResult {
+        // Pass 19: fold built-in string concatenation only. Resolved operator
+        // overloads remain untouched and string evaluation has no side effects.
+        ++result.statistics.passesExecuted;
+        for (std::size_t i = 0; i < module.source.nodes.size(); ++i) {
+            const hir::Node& node = module.source.nodes[i];
+            TypedNode& typed = module.nodes[i];
+            if (node.kind != hir::NodeKind::Binary || node.value != "+" ||
+                typed.hasSymbol || !typed.hasType ||
+                typed.type.category != TypeCategory::String ||
+                node.left == hir::InvalidNode || node.right == hir::InvalidNode ||
+                static_cast<std::size_t>(node.left) > module.nodes.size() ||
+                static_cast<std::size_t>(node.right) > module.nodes.size()) continue;
+            const TypedNode& lhs = module.nodes[static_cast<std::size_t>(node.left) - 1];
+            const TypedNode& rhs = module.nodes[static_cast<std::size_t>(node.right) - 1];
+            if (!lhs.hasConstantValue || !rhs.hasConstantValue ||
+                !lhs.hasType || !rhs.hasType ||
+                lhs.type.category != TypeCategory::String ||
+                rhs.type.category != TypeCategory::String) continue;
+            typed.constantValue = lhs.constantValue + rhs.constantValue;
+            typed.hasConstantValue = true;
+            ++result.statistics.stringExpressionsFolded;
+        }
+        return completedPass("THIR built-in string concatenation folding");
+    };
+
+    auto pass20 = [&]() -> pipeline::StageResult {
+        // Pass 20: fold equality of typed string constants using bytewise
+        // equality, matching the runtime's string comparison contract.
+        ++result.statistics.passesExecuted;
+        for (std::size_t i = 0; i < module.source.nodes.size(); ++i) {
+            const hir::Node& node = module.source.nodes[i];
+            TypedNode& typed = module.nodes[i];
+            if (node.kind != hir::NodeKind::Binary || typed.hasSymbol ||
+                (node.value != "==" && node.value != "!=") ||
+                !typed.hasType || typed.type.category != TypeCategory::Boolean ||
+                node.left == hir::InvalidNode || node.right == hir::InvalidNode ||
+                static_cast<std::size_t>(node.left) > module.nodes.size() ||
+                static_cast<std::size_t>(node.right) > module.nodes.size()) continue;
+            const TypedNode& lhs = module.nodes[static_cast<std::size_t>(node.left) - 1];
+            const TypedNode& rhs = module.nodes[static_cast<std::size_t>(node.right) - 1];
+            if (!lhs.hasConstantValue || !rhs.hasConstantValue ||
+                !lhs.hasType || !rhs.hasType ||
+                lhs.type.category != TypeCategory::String ||
+                rhs.type.category != TypeCategory::String) continue;
+            const bool equal = lhs.constantValue == rhs.constantValue;
+            typed.constantValue = (node.value == "==" ? equal : !equal)
+                ? "true" : "false";
+            typed.hasConstantValue = true;
+            ++result.statistics.stringComparisonsFolded;
+        }
+        return completedPass("THIR built-in string equality folding");
+    };
+
     std::vector<driver::OptimizationPass> registeredPasses;
     const auto thirStageBit = driver::optimizationStageBit(
         driver::OptimizationStage::THIR);
@@ -982,6 +1054,12 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
         driver::OptimizationStage::THIR, thirStageBit, pass16});
     registeredPasses.push_back({"thir-boolean-comparison-negation",
         driver::OptimizationStage::THIR, thirStageBit, pass17});
+    registeredPasses.push_back({"thir-string-literal-discovery",
+        driver::OptimizationStage::THIR, thirStageBit, pass18});
+    registeredPasses.push_back({"thir-string-concatenation-folding",
+        driver::OptimizationStage::THIR, thirStageBit, pass19});
+    registeredPasses.push_back({"thir-string-equality-folding",
+        driver::OptimizationStage::THIR, thirStageBit, pass20});
 
     constexpr driver::OptimizationBudgets budgets{{10, 20, 25, 30, 55, 40, 70}};
     static_assert(budgets[0] + budgets[1] + budgets[2] + budgets[3] +
@@ -1165,6 +1243,8 @@ std::vector<Diagnostic> Optimizer::applyToAST(ast::Program& program,
             expression.kind = ast::Expr::Kind::Boolean;
         else if (typed.type.category == TypeCategory::Floating)
             expression.kind = ast::Expr::Kind::Float;
+        else if (typed.type.category == TypeCategory::String)
+            expression.kind = ast::Expr::Kind::String;
         else
             continue;
         expression.value = typed.constantValue;
