@@ -723,7 +723,7 @@ let value = "ok"
     assert(typedConstants.ok());
     const auto typedOptimization = thir::Optimizer::run(typedConstants.module);
     assert(typedOptimization.ok());
-    assert(typedOptimization.statistics.passesExecuted == 12);
+    assert(typedOptimization.statistics.passesExecuted == 13);
     assert(typedOptimization.statistics.integerConstantsDiscovered == 2);
     assert(typedOptimization.statistics.binaryExpressionsFolded == 1);
     bool typedAnswerFolded = false;
@@ -915,7 +915,7 @@ let value = "ok"
     auto integerIdentityOptimization = thir::Optimizer::run(integerIdentityTHIR.module);
     assert(integerIdentityOptimization.ok());
     assert(integerIdentityOptimization.statistics.identityRewrites == 1);
-    assert(integerIdentityOptimization.statistics.passesExecuted == 12);
+    assert(integerIdentityOptimization.statistics.passesExecuted == 13);
     assert(thir::Optimizer::applyToAST(
         integerIdentityProgram, integerIdentityTHIR.module).empty());
     assert(integerIdentityProgram.statements[1]->expression->kind ==
@@ -978,7 +978,7 @@ let value = "ok"
     auto booleanNegationOptimization = thir::Optimizer::run(booleanNegationTHIR.module);
     assert(booleanNegationOptimization.ok());
     assert(booleanNegationOptimization.statistics.unaryExpressionsFolded == 1);
-    assert(booleanNegationOptimization.statistics.passesExecuted == 12);
+    assert(booleanNegationOptimization.statistics.passesExecuted == 13);
     assert(thir::Optimizer::applyToAST(
         booleanNegationProgram, booleanNegationTHIR.module).empty());
     assert(booleanNegationProgram.statements.front()->expression->kind ==
@@ -1009,7 +1009,7 @@ let value = "ok"
     assert(floatingFoldOptimization.ok());
     assert(floatingFoldOptimization.statistics.floatingConstantsDiscovered == 2);
     assert(floatingFoldOptimization.statistics.floatingExpressionsFolded == 1);
-    assert(floatingFoldOptimization.statistics.passesExecuted == 12);
+    assert(floatingFoldOptimization.statistics.passesExecuted == 13);
     assert(thir::Optimizer::applyToAST(
         floatingFoldProgram, floatingFoldTHIR.module).empty());
     assert(floatingFoldProgram.statements.front()->expression->kind ==
@@ -1077,13 +1077,43 @@ let value = "ok"
         floatingIdentityTHIR.module);
     assert(floatingIdentityOptimization.ok());
     assert(floatingIdentityOptimization.statistics.identityRewrites == 1);
-    assert(floatingIdentityOptimization.statistics.passesExecuted == 12);
+    assert(floatingIdentityOptimization.statistics.passesExecuted == 13);
     assert(thir::Optimizer::applyToAST(
         floatingIdentityProgram, floatingIdentityTHIR.module).empty());
     assert(floatingIdentityProgram.statements[1]->expression->kind ==
            ast::Expr::Kind::Identifier);
     assert(floatingIdentityProgram.statements[1]->expression->value ==
            "floatingInput");
+
+
+    ast::Program constantLoopProgram;
+    auto constantLoop = std::make_unique<ast::Stmt>();
+    constantLoop->kind = ast::Stmt::Kind::While;
+    constantLoop->condition = std::make_unique<ast::Expr>();
+    constantLoop->condition->kind = ast::Expr::Kind::Boolean;
+    constantLoop->condition->value = "false";
+    auto unreachableLoopBinding = std::make_unique<ast::Stmt>();
+    unreachableLoopBinding->kind = ast::Stmt::Kind::Variable;
+    unreachableLoopBinding->name = "unreachableLoopValue";
+    unreachableLoopBinding->expression = std::make_unique<ast::Expr>();
+    unreachableLoopBinding->expression->kind = ast::Expr::Kind::Integer;
+    unreachableLoopBinding->expression->value = "1";
+    constantLoop->body.push_back(std::move(unreachableLoopBinding));
+    constantLoopProgram.statements.push_back(std::move(constantLoop));
+    auto constantLoopSemantics = semanticAnalyzer.analyze(constantLoopProgram);
+    assert(constantLoopSemantics.ok());
+    auto constantLoopTHIR = thir::Lowering::run(
+        constantLoopProgram, constantLoopSemantics.model);
+    assert(constantLoopTHIR.ok());
+    auto constantLoopOptimization = thir::Optimizer::run(constantLoopTHIR.module);
+    assert(constantLoopOptimization.ok());
+    assert(constantLoopOptimization.statistics.constantLoopsEliminated == 1);
+    assert(constantLoopOptimization.statistics.passesExecuted == 13);
+    assert(thir::Optimizer::applyToAST(
+        constantLoopProgram, constantLoopTHIR.module).empty());
+    assert(constantLoopProgram.statements.front()->kind == ast::Stmt::Kind::Block);
+    assert(constantLoopProgram.statements.front()->body.empty());
+    assert(!constantLoopProgram.statements.front()->condition);
 
     thir::Module genericTHIR;
     genericTHIR.root = 1;
