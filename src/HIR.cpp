@@ -537,6 +537,141 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
         result.statistics.passesExecuted += 1;
     }
 
+    // Fold literal integer comparisons before semantic analysis only
+    // when no declaration overloads the operator. The arena is compacted so
+    // the removed operand nodes do not become unreachable HIR.
+    const std::size_t comparisonCount = module.nodes.size();
+    bool hasEqualOverload = false;
+    bool hasNotEqualOverload = false;
+    bool hasLessOverload = false;
+    bool hasLessEqualOverload = false;
+    bool hasGreaterOverload = false;
+    bool hasGreaterEqualOverload = false;
+    for (const Node& node : module.nodes) {
+        if (!node.isOperator) continue;
+        hasEqualOverload = hasEqualOverload || node.operatorSymbol == "==";
+        hasNotEqualOverload = hasNotEqualOverload || node.operatorSymbol == "!=";
+        hasLessOverload = hasLessOverload || node.operatorSymbol == "<";
+        hasLessEqualOverload = hasLessEqualOverload || node.operatorSymbol == "<=";
+        hasGreaterOverload = hasGreaterOverload || node.operatorSymbol == ">";
+        hasGreaterEqualOverload = hasGreaterEqualOverload || node.operatorSymbol == ">=";
+    }
+
+    std::vector<bool> foldedComparisons(comparisonCount + 1, false);
+    std::vector<bool> comparisonValues(comparisonCount + 1, false);
+    for (const Node& node : module.nodes) {
+        if (node.kind != NodeKind::Binary || node.left == InvalidNode ||
+            node.right == InvalidNode || node.children.size() != 2 ||
+            node.children[0] != node.left || node.children[1] != node.right ||
+            !node.arguments.empty() || !node.body.empty() ||
+            !node.alternative.empty() || !node.parameterDefaults.empty() ||
+            node.expression != InvalidNode || node.condition != InvalidNode ||
+            node.pattern != InvalidNode)
+            continue;
+        const bool overloaded =
+            (node.value == "==" && hasEqualOverload) ||
+            (node.value == "!=" && hasNotEqualOverload) ||
+            (node.value == "<" && hasLessOverload) ||
+            (node.value == "<=" && hasLessEqualOverload) ||
+            (node.value == ">" && hasGreaterOverload) ||
+            (node.value == ">=" && hasGreaterEqualOverload);
+        if (overloaded || (node.value != "==" && node.value != "!=" &&
+                           node.value != "<" && node.value != "<=" &&
+                           node.value != ">" && node.value != ">="))
+            continue;
+        const Node* left = module.get(node.left);
+        const Node* right = module.get(node.right);
+        if (!left || !right || left->kind != NodeKind::Integer ||
+            right->kind != NodeKind::Integer)
+            continue;
+        std::int64_t lhs = 0, rhs = 0;
+        const auto parseLeft = std::from_chars(
+            left->value.data(), left->value.data() + left->value.size(), lhs);
+        const auto parseRight = std::from_chars(
+            right->value.data(), right->value.data() + right->value.size(), rhs);
+        if (parseLeft.ec != std::errc{} ||
+            parseLeft.ptr != left->value.data() + left->value.size() ||
+            parseRight.ec != std::errc{} ||
+            parseRight.ptr != right->value.data() + right->value.size())
+            continue;
+        bool value = false;
+        if (node.value == "==") value = lhs == rhs;
+        else if (node.value == "!=") value = lhs != rhs;
+        else if (node.value == "<") value = lhs < rhs;
+        else if (node.value == "<=") value = lhs <= rhs;
+        else if (node.value == ">") value = lhs > rhs;
+        else value = lhs >= rhs;
+        foldedComparisons[node.id] = true;
+        comparisonValues[node.id] = value;
+    }
+
+    if (std::any_of(foldedComparisons.begin(), foldedComparisons.end(),
+                    [](bool value) { return value; })) {
+        std::vector<bool> removedComparisons(comparisonCount + 1, false);
+        auto markComparisonSubtree = [&](auto&& self, NodeId initial) -> void {
+            if (initial == InvalidNode ||
+                static_cast<std::size_t>(initial) > comparisonCount ||
+                removedComparisons[initial]) return;
+            removedComparisons[initial] = true;
+            const Node& node = module.nodes[static_cast<std::size_t>(initial) - 1];
+            for (NodeId child : node.children) self(self, child);
+            for (NodeId child : node.alternative) self(self, child);
+        };
+        for (const Node& node : module.nodes) {
+            if (!foldedComparisons[node.id]) continue;
+            for (NodeId child : node.children)
+                markComparisonSubtree(markComparisonSubtree, child);
+        }
+
+        std::vector<NodeId> comparisonMap(comparisonCount + 1, InvalidNode);
+        NodeId comparisonNext = 1;
+        for (const Node& node : module.nodes)
+            if (!removedComparisons[node.id]) comparisonMap[node.id] = comparisonNext++;
+        auto remapComparison = [&](NodeId& id) {
+            if (id != InvalidNode &&
+                static_cast<std::size_t>(id) <= comparisonCount)
+                id = comparisonMap[id];
+        };
+        auto remapComparisons = [&](std::vector<NodeId>& ids) {
+            for (NodeId& id : ids) remapComparison(id);
+        };
+
+        std::vector<Node> compacted;
+        compacted.reserve(static_cast<std::size_t>(comparisonNext - 1));
+        for (const Node& original : module.nodes) {
+            if (removedComparisons[original.id]) continue;
+            Node node = original;
+            node.id = comparisonMap[original.id];
+            if (foldedComparisons[original.id]) {
+                node.kind = NodeKind::Boolean;
+                node.value = comparisonValues[original.id] ? "true" : "false";
+                node.left = node.right = node.expression = InvalidNode;
+                node.condition = node.pattern = InvalidNode;
+                node.children.clear();
+                node.alternative.clear();
+                node.arguments.clear();
+                node.body.clear();
+                node.parameterDefaults.clear();
+                ++result.statistics.integerComparisonsFolded;
+            } else {
+                remapComparisons(node.children);
+                remapComparisons(node.alternative);
+                remapComparison(node.left);
+                remapComparison(node.right);
+                remapComparison(node.expression);
+                remapComparison(node.condition);
+                remapComparison(node.pattern);
+                remapComparisons(node.arguments);
+                remapComparisons(node.body);
+                remapComparisons(node.parameterDefaults);
+            }
+            compacted.push_back(std::move(node));
+        }
+        module.root = comparisonMap[module.root];
+        module.nodes = std::move(compacted);
+        result.statistics.passesExecuted += 1;
+    }
+
     // Fold only fully literal built-in Boolean expressions. Operator
     // overload declarations disable folding for that operator globally because
     // HIR has not resolved the operand-specific overload yet.
