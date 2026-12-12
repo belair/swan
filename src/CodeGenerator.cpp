@@ -1,4 +1,4 @@
-#include "basicc/codegen/CodeGenerator.hpp"
+#include "argonc/codegen/CodeGenerator.hpp"
 
 #include <cctype>
 #include <algorithm>
@@ -10,7 +10,7 @@
 #include <unordered_set>
 #include <utility>
 
-namespace basicc::codegen {
+namespace argonc::codegen {
 namespace {
 
 using namespace ir;
@@ -49,7 +49,7 @@ std::string cIdentifier(const std::string& value) {
         }
 
         std::ostringstream suffix;
-        suffix << "swan_" << result << "_" << std::hex
+        suffix << "argon_" << result << "_" << std::hex
                << std::setw(16) << std::setfill('0') << hash;
         return suffix.str();
     }
@@ -58,8 +58,8 @@ std::string cIdentifier(const std::string& value) {
 }
 
 std::string taskTypeIdentifier(const std::string& valueTypeName) {
-    const std::string prefixedName = cIdentifier("swan_task_" + valueTypeName);
-    return prefixedName.substr(std::string("swan_task_").size());
+    const std::string prefixedName = cIdentifier("argon_task_" + valueTypeName);
+    return prefixedName.substr(std::string("argon_task_").size());
 }
 
 Type symbolTypeFromName(const std::string& name) {
@@ -99,13 +99,13 @@ std::string cType(const Type& type) {
     case TypeKind::Int: return "int64_t";
     case TypeKind::Float: return "double";
     case TypeKind::String: return "const char *";
-    case TypeKind::Array: return "struct swan_array";
-    case TypeKind::Iterator: return "struct swan_iterator *";
-    case TypeKind::Task: return "struct swan_task_" + taskTypeIdentifier(type.name);
+    case TypeKind::Array: return "struct argon_array";
+    case TypeKind::Iterator: return "struct argon_iterator *";
+    case TypeKind::Task: return "struct argon_task_" + taskTypeIdentifier(type.name);
     case TypeKind::Null: return "void *";
     case TypeKind::Pointer:
-        return isFunctionTypeName(type.name) ? "struct swan_closure" : "void *";
-    case TypeKind::Aggregate: return "struct swan_type_" + cIdentifier(type.name);
+        return isFunctionTypeName(type.name) ? "struct argon_closure" : "void *";
+    case TypeKind::Aggregate: return "struct argon_type_" + cIdentifier(type.name);
     case TypeKind::Enum: return "int64_t";
     case TypeKind::Unknown: return "int64_t";
     }
@@ -216,7 +216,7 @@ Type effectiveReturnType(const Function& function) {
 }
 
 std::string fnName(SymbolId id) {
-    return "swan_fn_" + std::to_string(id);
+    return "argon_fn_" + std::to_string(id);
 }
 std::string valueName(ValueId id) {
     return "v" + std::to_string(id);
@@ -391,7 +391,7 @@ public:
     std::string capturePointer(SymbolId symbol) const {
         for (std::size_t index = 0; index < function_.captures.size(); ++index) {
             if (function_.captures[index].symbol == symbol) {
-                return "((struct swan_env_" + std::to_string(function_.symbol) +
+                return "((struct argon_env_" + std::to_string(function_.symbol) +
                     " *)environment)->capture_" + std::to_string(index);
             }
         }
@@ -401,7 +401,7 @@ public:
     std::string environmentExpression(const Function& target) const {
         if (target.captures.empty()) return "NULL";
         std::ostringstream out;
-        out << "&(struct swan_env_" << target.symbol << "){";
+        out << "&(struct argon_env_" << target.symbol << "){";
         for (std::size_t index = 0; index < target.captures.size(); ++index) {
             if (index) out << ", ";
             out << ".capture_" << index << " = "
@@ -448,7 +448,7 @@ public:
                 continue;
             }
             if (functionSymbol != valueFunctionSymbols_.end()) {
-                out << "    struct swan_closure " << valueName(item.first)
+                out << "    struct argon_closure " << valueName(item.first)
                     << " = {0};\n";
             } else {
                 out << "    " << cType(item.second) << " " << valueName(item.first)
@@ -494,7 +494,7 @@ private:
                 return;
             }
             const Type elementType = arrayElementType(in.type.name);
-            out << "    " << result << " = (struct swan_array){ .data = ";
+            out << "    " << result << " = (struct argon_array){ .data = ";
             if (in.operands.empty()) {
                 out << "NULL";
             } else {
@@ -515,7 +515,7 @@ private:
                       in.location);
                 return;
             }
-            out << "    " << result << " = (struct swan_task_"
+            out << "    " << result << " = (struct argon_task_"
                 << taskTypeIdentifier(in.type.name) << "){ .completed = true";
             if (symbolTypeFromName(in.type.name).kind != TypeKind::Void) {
                 out << ", .result = ";
@@ -565,7 +565,7 @@ private:
             const std::size_t tag = static_cast<std::size_t>(
                 std::distance(owner->members.data(), variant)
             );
-            out << "    " << result << " = (struct swan_type_"
+            out << "    " << result << " = (struct argon_type_"
                 << cIdentifier(owner->name) << "){ .tag = " << tag;
             if (!in.operands.empty()) {
                 out << ", .payload." << cIdentifier(variant->name) << " = {";
@@ -726,7 +726,7 @@ private:
                           aggregate->name + "'", in.location);
                     return;
                 }
-                out << "    " << result << " = (struct swan_type_"
+                out << "    " << result << " = (struct argon_type_"
                     << cIdentifier(aggregate->name) << "){";
                 for (std::size_t i = 0; i < in.operands.size(); ++i) {
                     if (i) out << ", ";
@@ -949,7 +949,7 @@ private:
             {
                 const Type iterableType = valueTypes_.count(in.operands[0])
                     ? valueTypes_.at(in.operands[0]) : Type{};
-                out << "    " << result << " = &(struct swan_iterator){ .index = 0, ";
+                out << "    " << result << " = &(struct argon_iterator){ .index = 0, ";
                 if (iterableType.kind == TypeKind::String) {
                     out << ".is_string = true, .string_data = " << operand(in, 0);
                 } else if (iterableType.kind == TypeKind::Array) {
@@ -1138,28 +1138,28 @@ Result CBackend::generate(const ir::Module& module) const {
     if (!result.diagnostics.empty()) return result;
 
     std::ostringstream out;
-    out << "/* Generated by Swan C backend. Do not edit. */\n"
+    out << "/* Generated by Argon C backend. Do not edit. */\n"
         << "#include <stdbool.h>\n#include <stdint.h>\n"
         << "#include <stddef.h>\n#include <stdio.h>\n#include <string.h>\n\n"
-        << "struct swan_array { void *data; size_t length; size_t element_size; };\n"
-        << "struct swan_iterator { const char *string_data; struct swan_array array; "
+        << "struct argon_array { void *data; size_t length; size_t element_size; };\n"
+        << "struct argon_iterator { const char *string_data; struct argon_array array; "
         << "size_t index; bool is_string; char character[2]; };\n"
-        << "struct swan_closure { void (*function)(void); void *environment; bool has_environment; };\n\n";
+        << "struct argon_closure { void (*function)(void); void *environment; bool has_environment; };\n\n";
 
     for (const ir::TypeDeclaration& type : module.types)
-        out << "struct swan_type_" << cIdentifier(type.name) << ";\n";
+        out << "struct argon_type_" << cIdentifier(type.name) << ";\n";
     out << "\n";
 
     for (const ir::TypeDeclaration& type : module.types) {
         if (type.kind == "struct") {
-            out << "struct swan_type_" << cIdentifier(type.name) << " {\n";
+            out << "struct argon_type_" << cIdentifier(type.name) << " {\n";
             for (const ir::TypeMember& member : type.members)
                 out << "    " << cType(member.type) << " "
                     << cIdentifier(member.name) << ";\n";
             out << "};\n";
         } else if (type.kind == "enum") {
             if (enumHasPayload(type)) {
-                out << "struct swan_type_" << cIdentifier(type.name) << " {\n"
+                out << "struct argon_type_" << cIdentifier(type.name) << " {\n"
                     << "    int64_t tag;\n"
                     << "    union {\n";
                 for (const TypeMember& variant : type.members) {
@@ -1175,7 +1175,7 @@ Result CBackend::generate(const ir::Module& module) const {
                 out << "    } payload;\n};\n";
             }
             for (std::size_t i = 0; i < type.members.size(); ++i) {
-                out << "static const int64_t swan_enum_" << cIdentifier(type.name)
+                out << "static const int64_t argon_enum_" << cIdentifier(type.name)
                     << "_" << cIdentifier(type.members[i].name)
                     << " = " << i << ";\n";
             }
@@ -1213,7 +1213,7 @@ Result CBackend::generate(const ir::Module& module) const {
                     : Type{TypeKind::Enum, taskValueName};
             }
         }
-        out << "struct swan_task_" << taskTypeIdentifier(taskValueName) << " { bool completed;";
+        out << "struct argon_task_" << taskTypeIdentifier(taskValueName) << " { bool completed;";
         if (taskValueType.kind != TypeKind::Void) {
             out << " " << cType(taskValueType) << " result;";
         }
@@ -1223,7 +1223,7 @@ Result CBackend::generate(const ir::Module& module) const {
 
     for (const ir::Function& function : module.functions) {
         if (function.isGenericTemplate || function.external || function.captures.empty()) continue;
-        out << "struct swan_env_" << function.symbol << " {\n";
+        out << "struct argon_env_" << function.symbol << " {\n";
         for (std::size_t index = 0; index < function.captures.size(); ++index) {
             out << "    " << cType(function.captures[index].type) << " *capture_"
                 << index << ";\n";
@@ -1264,7 +1264,7 @@ Result CBackend::generate(const ir::Module& module) const {
         out << "}\n";
     } else {
         result.diagnostics.push_back({
-            "Executable C output requires a Swan main() function", {}
+            "Executable C output requires a Argon main() function", {}
         });
     }
 
@@ -1272,4 +1272,4 @@ Result CBackend::generate(const ir::Module& module) const {
     return result;
 }
 
-} // namespace basicc::codegen
+} // namespace argonc::codegen

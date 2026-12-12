@@ -1,4 +1,4 @@
-#include "basicc/cmm/CMM.hpp"
+#include "argonc/cmm/CMM.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -6,7 +6,7 @@
 #include <unordered_map>
 #include <unordered_set>
 
-namespace basicc::cmm {
+namespace argonc::cmm {
 namespace {
 
 LocalFacts* findFacts(FunctionFacts& function, mir::LocalId id) {
@@ -1026,4 +1026,4 @@ void AggregateLayout::run(const mir::Module& module, AnalysisResult& result) {
     }
 }
 
-} // namespace basicc::cmm
+} // namespace argonc::cmm

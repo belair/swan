@@ -1,9 +1,9 @@
-#include "basicc/cmm/CMM.hpp"
+#include "argonc/cmm/CMM.hpp"
 
 #include <algorithm>
 #include <limits>
 
-namespace basicc::cmm {
+namespace argonc::cmm {
 namespace {
 
 std::size_t alignOffset(std::size_t value, std::size_t alignment) {
@@ -153,4 +153,4 @@ void ABIStoragePlanner::run(const mir::Module& module, Plan& plan) {
     }
 }
 
-} // namespace basicc::cmm
+} // namespace argonc::cmm
