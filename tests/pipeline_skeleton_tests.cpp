@@ -686,7 +686,7 @@ let value = "ok"
     assert(typedConstants.ok());
     const auto typedOptimization = thir::Optimizer::run(typedConstants.module);
     assert(typedOptimization.ok());
-    assert(typedOptimization.statistics.passesExecuted == 5);
+    assert(typedOptimization.statistics.passesExecuted == 7);
     assert(typedOptimization.statistics.integerConstantsDiscovered == 2);
     assert(typedOptimization.statistics.binaryExpressionsFolded == 1);
     bool typedAnswerFolded = false;
@@ -705,6 +705,43 @@ let value = "ok"
     assert(!typedConstantsProgram.statements.front()->expression->left);
     assert(!typedConstantsProgram.statements.front()->expression->right);
 
+
+
+    ast::Program immutablePropagationProgram;
+    auto immutableBase = std::make_unique<ast::Stmt>();
+    immutableBase->kind = ast::Stmt::Kind::Variable;
+    immutableBase->name = "base";
+    immutableBase->expression = std::make_unique<ast::Expr>();
+    immutableBase->expression->kind = ast::Expr::Kind::Integer;
+    immutableBase->expression->value = "20";
+    immutablePropagationProgram.statements.push_back(std::move(immutableBase));
+    auto immutableAnswer = std::make_unique<ast::Stmt>();
+    immutableAnswer->kind = ast::Stmt::Kind::Variable;
+    immutableAnswer->name = "answer";
+    immutableAnswer->expression = std::make_unique<ast::Expr>();
+    immutableAnswer->expression->kind = ast::Expr::Kind::Binary;
+    immutableAnswer->expression->value = "+";
+    immutableAnswer->expression->left = std::make_unique<ast::Expr>();
+    immutableAnswer->expression->left->kind = ast::Expr::Kind::Identifier;
+    immutableAnswer->expression->left->value = "base";
+    immutableAnswer->expression->right = std::make_unique<ast::Expr>();
+    immutableAnswer->expression->right->kind = ast::Expr::Kind::Integer;
+    immutableAnswer->expression->right->value = "22";
+    immutablePropagationProgram.statements.push_back(std::move(immutableAnswer));
+    auto immutableSemantics = semanticAnalyzer.analyze(immutablePropagationProgram);
+    assert(immutableSemantics.ok());
+    auto immutableTHIR = thir::Lowering::run(
+        immutablePropagationProgram, immutableSemantics.model);
+    assert(immutableTHIR.ok());
+    auto immutableOptimization = thir::Optimizer::run(immutableTHIR.module);
+    assert(immutableOptimization.ok());
+    assert(immutableOptimization.statistics.immutableBindingsPropagated == 1);
+    assert(immutableOptimization.statistics.binaryExpressionsFolded == 1);
+    assert(thir::Optimizer::applyToAST(
+        immutablePropagationProgram, immutableTHIR.module).empty());
+    assert(immutablePropagationProgram.statements[1]->expression->kind ==
+           ast::Expr::Kind::Integer);
+    assert(immutablePropagationProgram.statements[1]->expression->value == "42");
 
     ast::Program typedBranchProgram;
     auto typedBranch = std::make_unique<ast::Stmt>();
