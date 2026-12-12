@@ -328,23 +328,20 @@ int main() {
     assert(identityResult.statistics.integerIdentitiesSimplified == 7);
     const auto& identityInstructions =
         identityModule.functions.front().blocks.front().instructions;
-    assert(identityInstructions.size() == 7);
-    const std::vector<std::string> expectedReflexiveResults = {
-        "true", "false", "false", "true", "false", "true"
-    };
-    for (ValueId result = 4; result <= 9; ++result) {
-        const auto folded = std::find_if(identityInstructions.begin(),
-            identityInstructions.end(), [result](const Instruction& instruction) {
-                return instruction.result == result;
-            });
-        assert(folded != identityInstructions.end());
-        assert(folded->opcode == Opcode::Constant);
-        assert(folded->type.kind == TypeKind::Bool);
-        assert(folded->text == expectedReflexiveResults[result - 4]);
-    }
-    assert(identityInstructions.back().opcode == Opcode::Call);
-    assert(identityInstructions.back().operands ==
-           (std::vector<ValueId>{4, 5, 6, 7, 8, 9}));
+    // Block-local CSE merges identical Boolean constants after the
+    // identity pass, so all six uses resolve to the two canonical facts.
+    assert(identityInstructions.size() == 3);
+    assert(identityInstructions[0].opcode == Opcode::Constant);
+    assert(identityInstructions[0].result == 4);
+    assert(identityInstructions[0].type.kind == TypeKind::Bool);
+    assert(identityInstructions[0].text == "true");
+    assert(identityInstructions[1].opcode == Opcode::Constant);
+    assert(identityInstructions[1].result == 5);
+    assert(identityInstructions[1].type.kind == TypeKind::Bool);
+    assert(identityInstructions[1].text == "false");
+    assert(identityInstructions[2].opcode == Opcode::Call);
+    assert(identityInstructions[2].operands ==
+           (std::vector<ValueId>{4, 5, 5, 4, 5, 4}));
     assert(identityModule.functions.front().blocks.front().terminator.value == 1);
 
     // Boolean identities preserve the already-evaluated SSA operands,
