@@ -66,6 +66,22 @@ int main() {
             operation.kind == cmm::source::OperationKind::EscapeBinding;
     assert(plannedEscape);
 
+
+    const std::string bracedScopeSource =
+        "fn main() {\n"
+        "    let scoped = 1\n"
+        "use(scoped)\n"
+        "}\n"
+        "fn next() {\n"
+        "    let scoped = 2\n"
+        "}\n";
+    const auto bracedScope = cmm::source::Pipeline::run(bracedScopeSource);
+    assert(bracedScope.ok());
+    assert(bracedScope.lifetimes.size() == 2);
+    assert(bracedScope.lifetimes.front().useCount == 1);
+    assert(bracedScope.lifetimes.front().scopeEndOffset ==
+           bracedScopeSource.find("}"));
+
     const auto groupedReturn = cmm::source::Pipeline::run(
         "func main():\n"
         "    let item = 1\n"
