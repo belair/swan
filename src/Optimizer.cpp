@@ -844,6 +844,56 @@ bool Optimizer::eliminateDeadPureInstructions(
     return changed;
 }
 
+bool Optimizer::mergeLinearBlocks(
+    Function& function,
+    OptimizationStatistics& statistics
+) {
+    if (function.external || function.blocks.size() < 2) return false;
+    bool changed = false;
+    bool merged = true;
+    while (merged && function.blocks.size() > 1) {
+        merged = false;
+        std::unordered_map<BlockId, std::size_t> predecessors;
+        predecessors.reserve(function.blocks.size());
+        for (const BasicBlock& block : function.blocks) {
+            if (block.terminator.kind == Terminator::Kind::Branch)
+                ++predecessors[block.terminator.first];
+            else if (block.terminator.kind == Terminator::Kind::ConditionalBranch) {
+                ++predecessors[block.terminator.first];
+                ++predecessors[block.terminator.second];
+            }
+        }
+
+        const BlockId entry = function.blocks.front().id;
+        for (std::size_t index = 0; index < function.blocks.size(); ++index) {
+            BasicBlock& predecessor = function.blocks[index];
+            if (predecessor.terminator.kind != Terminator::Kind::Branch)
+                continue;
+            const BlockId successorId = predecessor.terminator.first;
+            if (successorId == InvalidBlock || successorId == predecessor.id ||
+                successorId == entry || predecessors[successorId] != 1)
+                continue;
+
+            const auto successor = std::find_if(
+                function.blocks.begin(), function.blocks.end(),
+                [successorId](const BasicBlock& block) {
+                    return block.id == successorId;
+                });
+            if (successor == function.blocks.end()) continue;
+
+            for (Instruction& instruction : successor->instructions)
+                predecessor.instructions.push_back(std::move(instruction));
+            predecessor.terminator = std::move(successor->terminator);
+            function.blocks.erase(successor);
+            ++statistics.blocksMerged;
+            changed = true;
+            merged = true;
+            break; // Recompute predecessor counts after every CFG rewrite.
+        }
+    }
+    return changed;
+}
+
 bool Optimizer::eliminateCommonSubexpressions(
     Function& function,
     OptimizationStatistics& statistics
@@ -993,6 +1043,11 @@ OptimizationResult Optimizer::optimize(
             level == OptimizationLevel::Aggressive) {
             ++result.statistics.passesExecuted;
             eliminateCommonSubexpressions(function, result.statistics);
+        }
+
+        if (level == OptimizationLevel::Aggressive) {
+            ++result.statistics.passesExecuted;
+            mergeLinearBlocks(function, result.statistics);
         }
 
         if (level == OptimizationLevel::Basic ||
