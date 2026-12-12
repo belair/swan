@@ -249,7 +249,7 @@ int main() {
         "async fn main() {\n"
         "    let across = 1\n"
         "await task\n"
-        "    use(across)\n"
+        "    let after = across + 1\n"
         "}\n");
     assert(bracedAsyncLifetime.ok());
     assert(bracedAsyncLifetime.lifetimes.size() == 1);
