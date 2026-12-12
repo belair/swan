@@ -132,7 +132,7 @@ production-complete.
 | `src/SourceManagerAndModuleResolver.cpp` | Finished (S) | Source identity and dependency resolution are implemented and tested. |
 | `src/HIR.cpp` | In progress | AST-to-HIR lowering, structural verification, and three tested passes (group-expression elimination, checked signed-64-bit integer folding for unary negation and +, -, *, /, and % (with overload, overflow, and divide-by-zero guards), and constant-boolean branch elimination) execute in the compiler; the 20-pass target manager is not complete. |
 | `src/SemanticAnalyzer.cpp` | Finished (S) | Production semantic analysis; see the limitations below. |
-| `src/THIR.cpp`, `src/THIROptimizer.cpp` | In progress | Typed HIR representation/verification, seventeen checked typed optimization passes (including immutable propagation, branch folding, and type-preserving integer/boolean identity rewrites, boolean negation, and checked floating-point folding and signed-zero-safe floating identities, plus constant-false loop, double-boolean-negation, short-circuit constant-folding, unary-plus elimination, and boolean comparison identity and negation elimination) consumed before IR generation, and THIR generic-instantiation collection/validation; 25-pass target manager and THIR-native body specialization remain incomplete. |
+| `src/THIR.cpp`, `src/THIROptimizer.cpp` | In progress | Typed HIR representation/verification, twenty-five checked typed optimization passes consumed before IR generation, including checked integer/boolean/floating folding, signed-zero-safe floating identities, overload-preserving boolean rewrites, constant branch/loop analysis, string literal discovery, built-in string concatenation/equality folding, and immutable string propagation; THIR generic-instantiation collection/validation is implemented, while THIR-native body specialization remains incomplete. |
 | `src/Monomorphization.cpp` | Finished (S) | Generic specialization currently consumes the legacy IR representation. |
 | `src/IR.cpp`, `src/Optimizer.cpp` | In progress | Production IR generation; five conservative optimizer passes (checked integer constant folding, safe integer identity simplification, constant-boolean branch folding, unreachable-block elimination, dead pure-instruction elimination) execute per function. The 55-pass target manager is not complete. |
 | `src/SIL.cpp` | Finished (S) | Substantial SIL generation, verification, and optimization; generation still depends on legacy IR input. |
@@ -145,8 +145,8 @@ production-complete.
 
 No unfinished stage is marked `Finished (S)`. The current compiler path is
 not yet the target pipeline: notably, CMM performs only conservative source-level lifetime planning before lexing, SIL
-generation still consumes legacy IR, the 20/25/30/55/40/70 optimizer budgets
-are not implemented as the specified stage pass managers (THIR currently has seventeen implemented typed passes). LLVM lowering,
+generation still consumes legacy IR, the 10/20/25/30/55/40/70 optimizer budgets
+are not all populated (THIR now has 25 implemented typed passes; CMM, HIR, SIL, IR, MIR, and LLVM still need their full planned pass registrations). LLVM lowering,
 verification/optimization, machine-code generation, linking, and emission are
 wired into the CLI native-output path, but the LLVM 70-pass budget is not
 implemented.
@@ -161,7 +161,7 @@ implemented.
 - **Sema.cpp:** AST to typed semantic model, ABI facts, and CMM storage/lifetime plans. The implementation resolves lexical names and scopes, validates declarations and access, infers and checks expression types, checks calls/default arguments and generic substitutions (including tuple, array, function, task, and iterator types), validates aggregates/enums and exhaustive matches, checks return/control-flow rules, and creates tuple/array destructuring bindings, typed lambda scopes/signatures, and basic try/catch semantics with typed catch bindings and non-returning throw flow. Unary/binary operator declarations are signature-checked and operand types are resolved to a unique overload in the semantic model; generic operator overloads remain explicitly rejected, and backend lowering consumes the recorded operator resolution later. Trait conformance is delegated to TraitResolution.cpp.
 - **TraitResolution.cpp:** validates each inferred generic substitution against its declared trait constraints before IR generation; rejects unknown traits and unsupported conformances. Built-in primitive/composite conformances and basic user-defined trait/`impl` contract validation are implemented. The current implementation checks required method names, arity, parameter and return type spellings, duplicate implementations, and unknown targets. Trait method dispatch, associated types, default methods, generic implementations, blanket implementations, and orphan/coherence rules are not implemented yet.
 - **Monomorphization.cpp:** collect concrete generic call-site substitutions, create one specialized function per unique type-argument set, remap cloned local symbols, and rewrite calls before backend lowering. Trait-conformance validation remains the responsibility of trait resolution.
-- **THIR.cpp:** attaches semantic expression types, declaration symbols, resolved references, and function parameter symbol IDs to HIR nodes. The THIR module and verifier run in the production compiler. SIL, MIR, and CMM remain under implementation.
+- **THIR.cpp:** attaches semantic expression types, declaration symbols, resolved references, and function parameter symbol IDs to HIR nodes. The THIR module and verifier run in the production compiler. SIL and MIR have substantial verified implementations; CMM ownership materialization remains in progress.
 - **LLVMIR.cpp:** typed semantic model to verified LLVM module.
 - **LLVM.cpp:** LLVM optimization and target-specific object/assembly emission.
 - **Linker.cpp:** LLD-based linking of object files, Swan runtime, and platform
@@ -204,16 +204,7 @@ This scheduler is now implemented and regression-tested. Its executor runs sched
 ### THIR optimizer implementation boundary
 
 The THIR optimizer preserves the one-to-one mapping between typed nodes and
-their source HIR nodes. It records typed literal constants, propagates immutable scalar bindings by resolved symbol ID, performs checked signed-64-bit unary/binary folding and integer comparisons, folds boolean operators, and identifies constant `if` branches. It refuses to fold resolved
-operator overloads, division/remainder by zero, or signed overflow. Immutable scalar propagation iterates through declaration chains to a fixed point and excludes mutable bindings, assignment targets, and destructuring-pattern nodes. Branch
-decisions are recorded as typed metadata rather than destructively rewriting
-the HIR tree. Thirteen executable passes are currently wired after THIR
-verification in `Compiler::compile`. Their checked constant-expression and
-constant-branch facts are applied back to the still-owned AST before IR
-generation, so IR generation consumes typed THIR results instead of leaving
-them as unused metadata. This is an initial substantive optimizer, not
-completion of the planned 25-pass THIR allocation or a replacement for
-THIR-native code generation.
+their source HIR nodes. It records typed integer, boolean, floating-point, and string literal facts; propagates immutable scalar and string bindings by resolved symbol ID; performs checked integer and floating-point folding; folds built-in string concatenation/equality; applies type-safe integer, floating, and boolean identities; and identifies constant branches and false loops. It refuses to fold resolved operator overloads, division/remainder by zero, signed overflow, non-finite floating results, signed-zero-unsafe identities, and strings containing embedded NUL bytes where the runtime C-string representation would change semantics. Immutable propagation iterates through declaration chains to a fixed point and excludes mutable bindings and assignment targets. Twenty-five executable passes are registered with the THIR stage scheduler. Their typed constant, identity, branch, and loop facts are applied to the still-owned AST before IR generation. THIR-native function-body specialization and code generation remain incomplete.
 
 
 ### CMM closure-capture analysis boundary
