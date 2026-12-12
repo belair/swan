@@ -633,7 +633,7 @@ int main() {
     mir::Statement storeBorrow;
     storeBorrow.kind = mir::StatementKind::Assign;
     storeBorrow.destination = 2;
-    storeBorrow.sourceOpcode = ir::Opcode::SetMember;
+    storeBorrow.sourceOpcode = ir::Opcode::Store;
     storeBorrow.operands = {2, 1};
     storeBorrow.sideEffect = true;
     storedBorrowBlock.statements.push_back(storeBorrow);
