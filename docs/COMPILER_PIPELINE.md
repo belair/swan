@@ -170,8 +170,7 @@ frontend implementation detail is allocation-free.
 ## Optimization pass scheduling
 
 `driver::OptimizationPassManager` now provides a concrete preservation scheduler.
-Each registered optimization declares its preferred stage and an explicit
-compatibility mask covering every IR representation on which it is valid.
+Each registered optimization declares its preferred stage, a callable (which can capture its typed module/context), and an explicit compatibility mask covering every IR representation on which it is valid.
 The planner retains every valid registered pass, fills the preferred stage
 within its budget, and carries overflow to the earliest later compatible stage
 with capacity. If no later compatible stage has capacity, it keeps the pass
