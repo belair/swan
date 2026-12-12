@@ -863,8 +863,14 @@ Result Pipeline::run(const std::string& source) {
                         }
                         return result.tokens.size();
                     };
-                    const char previousPunctuation = cursor > initializerStart
-                        ? punctuationAt(cursor - 1) : '\0';
+                    std::size_t previousSignificant = cursor;
+                    while (previousSignificant > initializerStart) {
+                        --previousSignificant;
+                        if (result.tokens[previousSignificant].kind != TokenKind::Newline)
+                            break;
+                    }
+                    const char previousPunctuation = previousSignificant < cursor
+                        ? punctuationAt(previousSignificant) : '\0';
                     const bool elementBoundary =
                         previousPunctuation == '[' || previousPunctuation == '(' ||
                         previousPunctuation == '{' || previousPunctuation == ',' ||
@@ -872,7 +878,7 @@ Result Pipeline::run(const std::string& source) {
                     const std::size_t openingToken = elementBoundary
                         ? (previousPunctuation == '[' || previousPunctuation == '(' ||
                            previousPunctuation == '{'
-                            ? cursor - 1 : aggregateOpening(cursor - 1))
+                            ? previousSignificant : aggregateOpening(previousSignificant))
                         : result.tokens.size();
                     bool aggregateContext = openingToken < result.tokens.size();
                     if (aggregateContext && openingToken != initializerStart) {
@@ -891,12 +897,16 @@ Result Pipeline::run(const std::string& source) {
                                 beforePunctuation == '[' || beforePunctuation == '{';
                         }
                     }
+                    std::size_t nextSignificant = cursor + 1;
+                    while (nextSignificant < expressionEnd &&
+                           result.tokens[nextSignificant].kind == TokenKind::Newline)
+                        ++nextSignificant;
                     const bool standaloneElement =
-                        aggregateContext && cursor + 1 < expressionEnd &&
-                        (punctuationAt(cursor + 1) == ']' ||
-                         punctuationAt(cursor + 1) == ')' ||
-                         punctuationAt(cursor + 1) == '}' ||
-                         punctuationAt(cursor + 1) == ',');
+                        aggregateContext && nextSignificant < expressionEnd &&
+                        (punctuationAt(nextSignificant) == ']' ||
+                         punctuationAt(nextSignificant) == ')' ||
+                         punctuationAt(nextSignificant) == '}' ||
+                         punctuationAt(nextSignificant) == ',');
                     if (!simpleAliasInitializer && !standaloneElement) continue;
                     // Resolve shadowed names to the nearest preceding
                     // declaration whose lexical scope contains this use.
