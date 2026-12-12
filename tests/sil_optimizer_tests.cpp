@@ -1242,6 +1242,7 @@ static void malformedInstructionAritiesAreRejected() {
     rejects(Opcode::Cast, {1, 1}, "cast_with_extra_operand");
     rejects(Opcode::Store, {1}, "store_without_value", false);
     rejects(Opcode::Allocate, {1}, "allocate_with_operand");
+    rejects(Opcode::IndirectCall, {}, "indirect_call_without_callee", false);
 }
 
 int main() {
