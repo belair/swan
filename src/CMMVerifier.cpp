@@ -86,6 +86,12 @@ std::vector<Diagnostic> Verifier::verify(const mir::Module& module, const Plan& 
                 report("register or heap local unexpectedly has a frame offset", function.name,
                        mir::InvalidBlock, local.id);
             }
+            if ((item.storage == StorageKind::Stack ||
+                 item.storage == StorageKind::AsyncFrame) &&
+                item.offset != static_cast<std::size_t>(-1) && item.alignment &&
+                item.offset % item.alignment != 0)
+                report("frame local offset does not satisfy its required alignment",
+                       function.name, mir::InvalidBlock, local.id);
             if (item.storage == StorageKind::AsyncFrame && !function.isAsync)
                 report("non-async function local is assigned to an async frame", function.name,
                        mir::InvalidBlock, local.id);
