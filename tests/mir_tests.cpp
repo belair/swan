@@ -662,7 +662,7 @@ int main() {
     const auto edgeCleanup = std::find_if(joinCleanupPlan.operations.begin(),
         joinCleanupPlan.operations.end(), [](const cmm::InternalOperation& operation) {
             return operation.function == "join_edge_cleanup" &&
-                   operation.block == 2 && operation.local == 1 &&
+                   operation.block == 2 && operation.local == 3 &&
                    operation.kind == cmm::InternalOperationKind::Release &&
                    operation.edgeTarget == 4;
         });
