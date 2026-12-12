@@ -742,6 +742,79 @@ Result Pipeline::run(const std::string& source) {
             }
         );
         result.plannedOperations = result.operations.size();
+
+        // Validate the source-level plan before it is consumed by the normal
+        // lexer. This catches stale binding indices and inconsistent lifetime
+        // facts at the phase boundary instead of propagating them downstream.
+        std::vector<std::size_t> uses(result.lifetimes.size(), 0);
+        std::vector<std::size_t> declarations(result.lifetimes.size(), 0);
+        std::vector<std::size_t> storageSelections(result.lifetimes.size(), 0);
+        std::vector<std::size_t> lifetimeEnds(result.lifetimes.size(), 0);
+        std::vector<std::size_t> escapes(result.lifetimes.size(), 0);
+        for (const PlannedOperation& operation : result.operations) {
+            if (operation.bindingIndex >= result.lifetimes.size()) {
+                result.diagnostics.push_back({
+                    "CMM operation references an unknown binding", operation.offset
+                });
+                continue;
+            }
+            if (operation.offset > source.size()) {
+                result.diagnostics.push_back({
+                    "CMM operation lies outside the source buffer", source.size()
+                });
+                continue;
+            }
+            switch (operation.kind) {
+            case OperationKind::UseBinding:
+                ++uses[operation.bindingIndex];
+                break;
+            case OperationKind::DeclareBinding:
+                ++declarations[operation.bindingIndex];
+                break;
+            case OperationKind::SelectStorage:
+                ++storageSelections[operation.bindingIndex];
+                break;
+            case OperationKind::EndLifetime:
+                ++lifetimeEnds[operation.bindingIndex];
+                break;
+            case OperationKind::EscapeBinding:
+                ++escapes[operation.bindingIndex];
+                break;
+            case OperationKind::CaptureBinding:
+                break;
+            }
+        }
+        for (std::size_t index = 0; index < result.lifetimes.size(); ++index) {
+            const BindingLifetime& lifetime = result.lifetimes[index];
+            if (lifetime.name.empty() ||
+                lifetime.declarationOffset >= source.size() ||
+                lifetime.scopeEndOffset <= lifetime.declarationOffset ||
+                lifetime.scopeEndOffset > source.size() ||
+                lifetime.lastUseOffset < lifetime.declarationOffset ||
+                lifetime.lastUseOffset >= lifetime.scopeEndOffset) {
+                result.diagnostics.push_back({
+                    "CMM binding has an invalid declaration, use, or scope range",
+                    lifetime.declarationOffset
+                });
+            }
+            if (uses[index] != lifetime.useCount || declarations[index] != 1 ||
+                storageSelections[index] != 1 || lifetimeEnds[index] != 1 ||
+                escapes[index] != (lifetime.escapes ? 1u : 0u)) {
+                result.diagnostics.push_back({
+                    "CMM binding facts do not match their planned operations",
+                    lifetime.declarationOffset
+                });
+            }
+            if ((lifetime.escapes &&
+                 lifetime.storageClass != StorageClass::Heap) ||
+                (!lifetime.escapes &&
+                 lifetime.storageClass == StorageClass::Heap)) {
+                result.diagnostics.push_back({
+                    "CMM escape and storage decisions are inconsistent",
+                    lifetime.declarationOffset
+                });
+            }
+        }
     }
     return result;
 }
