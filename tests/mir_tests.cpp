@@ -710,6 +710,34 @@ int main() {
             return diagnostic.message.find("borrowed value escapes") != std::string::npos;
         }));
 
+    // Every aggregate payload position is an escape boundary; checking
+    // only the final operand would miss pointers in earlier tuple/array slots.
+    auto aggregateBorrowModule = borrowedEscapeModule;
+    auto& aggregateBorrowFunction = aggregateBorrowModule.functions.front();
+    aggregateBorrowFunction.name = "aggregate_borrowed_pointer";
+    mir::LocalDecl aggregateIndex;
+    aggregateIndex.id = 2;
+    aggregateIndex.name = "other";
+    aggregateIndex.type = {ir::TypeKind::Int, "Int"};
+    aggregateIndex.originOpcode = ir::Opcode::Constant;
+    aggregateBorrowFunction.locals.push_back(aggregateIndex);
+    aggregateBorrowFunction.nextLocal = 3;
+    auto& aggregateBorrowBlock = aggregateBorrowFunction.blocks.front();
+    aggregateBorrowBlock.terminator.kind = mir::TerminatorKind::Unreachable;
+    aggregateBorrowBlock.terminator.returnValue = mir::InvalidLocal;
+    mir::Statement aggregateConstruction;
+    aggregateConstruction.kind = mir::StatementKind::Evaluate;
+    aggregateConstruction.sourceOpcode = ir::Opcode::ArrayConstruct;
+    aggregateConstruction.operands = {1, 2};
+    aggregateConstruction.sideEffect = true;
+    aggregateBorrowBlock.statements.push_back(aggregateConstruction);
+    const auto aggregateBorrowPlan = cmm::Pipeline::run(aggregateBorrowModule);
+    assert(!aggregateBorrowPlan.ok());
+    assert(std::any_of(aggregateBorrowPlan.diagnostics.begin(),
+        aggregateBorrowPlan.diagnostics.end(), [](const cmm::Diagnostic& diagnostic) {
+            return diagnostic.message.find("borrowed value escapes") != std::string::npos;
+        }));
+
     // A known synchronous callee may borrow a pointer, but if its
     // parameter escapes by return the caller's parameter must be promoted
     // through the interprocedural escape fixed point as well.
