@@ -915,6 +915,13 @@ pipeline::StageResult Generator::run(const ir::Module& source, Module& output) {
                 if (sourceInstruction.opcode == ir::Opcode::Constant)
                     instruction.literal = sourceInstruction.text;
                 instruction.sideEffect = hasSideEffects(sourceInstruction.opcode);
+                // A resolved operator is a user-defined call. Until semantic
+                // purity is represented explicitly, retain it as effectful so
+                // DCE and CSE cannot erase or merge observable operator bodies.
+                if (sourceInstruction.symbol != ir::InvalidSymbol &&
+                    (sourceInstruction.opcode == ir::Opcode::Unary ||
+                     sourceInstruction.opcode == ir::Opcode::Binary))
+                    instruction.sideEffect = true;
                 instruction.mayTrap = mayTrap(sourceInstruction);
                 instruction.symbol = sourceInstruction.symbol;
                 block.instructions.push_back(std::move(instruction));
