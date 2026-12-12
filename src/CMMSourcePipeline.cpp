@@ -648,13 +648,17 @@ Result Pipeline::run(const std::string& source) {
                     }
                     // A braced function body is authoritative even when
                     // its contents use a different indentation level.
-                    std::size_t functionBraceWidth = source.size() + 1;
+                    std::size_t functionBraceOpen = source.size() + 1;
                     for (const auto& [openOffset, closeOffset] : bracePairs) {
-                        if (openOffset >= candidate.begin || closeOffset <= candidate.begin)
+                        if (openOffset <= candidate.begin ||
+                            openOffset >= lifetime.declarationOffset ||
+                            closeOffset <= lifetime.declarationOffset)
                             continue;
-                        const std::size_t width = closeOffset - openOffset;
-                        if (width < functionBraceWidth) {
-                            functionBraceWidth = width;
+                        // The first opening brace after the function header
+                        // encloses the complete function body, including any
+                        // nested lexical blocks.
+                        if (openOffset < functionBraceOpen) {
+                            functionBraceOpen = openOffset;
                             scopeEnd = closeOffset;
                         }
                     }
