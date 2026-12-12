@@ -75,7 +75,7 @@ optimization. The CLI's native-output path then invokes LLVM IR generation,
 LLVM verification and optimization, target machine-code generation, artifact
 emission, and linking for executable output.
 
-The current IR optimizer performs checked signed-64-bit constant folding for unary negation and integer +, -, *, /, and % (preserving divide-by-zero and overflow cases), constant-boolean branch folding, unreachable-block elimination, and dead pure-instruction elimination. The compiler still uses legacy IR as the bridge into SIL and MIR. SIL accepts
+The current IR optimizer performs checked signed-64-bit constant folding for unary negation and integer +, -, *, /, and % (preserving divide-by-zero and overflow cases), plus integer comparisons, constant-boolean branch folding, unreachable-block elimination, and dead pure-instruction elimination. The compiler still uses legacy IR as the bridge into SIL and MIR. SIL accepts
 THIR as validation input but currently derives its instructions from legacy IR,
 so it is not independent of IR generation and does not yet satisfy the target
 ordering. CMM runs before lexing and performs structural scanning with source
