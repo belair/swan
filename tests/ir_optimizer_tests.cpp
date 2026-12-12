@@ -14,6 +14,15 @@ static Instruction makeConstant(ValueId result, const std::string& value) {
     return instruction;
 }
 
+static Instruction makeBoolConstant(ValueId result, const std::string& value) {
+    Instruction instruction;
+    instruction.opcode = Opcode::Constant;
+    instruction.result = result;
+    instruction.type = {TypeKind::Bool, "bool"};
+    instruction.text = value;
+    return instruction;
+}
+
 int main() {
     Module module;
     Function function;
@@ -122,7 +131,7 @@ int main() {
     const OptimizationResult arithmeticResult =
         optimizer.optimize(arithmeticModule, OptimizationLevel::Basic);
     assert(arithmeticResult.ok());
-    assert(arithmeticResult.statistics.passesExecuted == 5);
+    assert(arithmeticResult.statistics.passesExecuted == 6);
     assert(arithmeticResult.statistics.constantExpressionsFolded == 2);
     const auto& arithmeticInstructions =
         arithmeticModule.functions.front().blocks.front().instructions;
@@ -205,6 +214,52 @@ int main() {
         identityModule.functions.front().blocks.front().instructions;
     assert(identityInstructions.empty());
     assert(identityModule.functions.front().blocks.front().terminator.value == 1);
+
+    // Boolean identities preserve the already-evaluated SSA operands,
+    // replace identity operations with their surviving operand, and fold
+    // absorbing/equality cases to typed Boolean constants.
+    Module booleanIdentityModule;
+    Function booleanIdentityFunction;
+    booleanIdentityFunction.name = "boolean_identity_fixture";
+    booleanIdentityFunction.parameters = {
+        Parameter{1, InvalidSymbol, "left", {TypeKind::Bool, "bool"}},
+        Parameter{2, InvalidSymbol, "right", {TypeKind::Bool, "bool"}}
+    };
+    BasicBlock booleanIdentityEntry;
+    booleanIdentityEntry.id = 1;
+    booleanIdentityEntry.name = "entry";
+    booleanIdentityEntry.instructions.push_back(makeBoolConstant(3, "true"));
+    booleanIdentityEntry.instructions.push_back(makeBoolConstant(4, "false"));
+    auto booleanBinary = [](ValueId result, ValueId left, ValueId right,
+                            const std::string& operation) {
+        Instruction instruction;
+        instruction.opcode = Opcode::Binary;
+        instruction.result = result;
+        instruction.type = {TypeKind::Bool, "bool"};
+        instruction.operands = {left, right};
+        instruction.text = operation;
+        return instruction;
+    };
+    booleanIdentityEntry.instructions.push_back(booleanBinary(5, 1, 3, "&&"));
+    booleanIdentityEntry.instructions.push_back(booleanBinary(6, 2, 4, "||"));
+    booleanIdentityEntry.instructions.push_back(booleanBinary(7, 1, 1, "=="));
+    booleanIdentityEntry.instructions.push_back(booleanBinary(8, 7, 3, "&&"));
+    booleanIdentityEntry.instructions.push_back(booleanBinary(9, 1, 4, "&&"));
+    booleanIdentityEntry.instructions.push_back(booleanBinary(10, 9, 2, "||"));
+    booleanIdentityEntry.terminator.kind = Terminator::Kind::Return;
+    booleanIdentityEntry.terminator.value = 10;
+    booleanIdentityFunction.blocks.push_back(booleanIdentityEntry);
+    booleanIdentityModule.functions.push_back(booleanIdentityFunction);
+
+    const OptimizationResult booleanIdentityResult =
+        optimizer.optimize(booleanIdentityModule, OptimizationLevel::Basic);
+    assert(booleanIdentityResult.ok());
+    assert(booleanIdentityResult.statistics.booleanIdentitiesSimplified == 6);
+    assert(booleanIdentityResult.statistics.passesExecuted == 6);
+    const auto& booleanIdentityOptimized =
+        booleanIdentityModule.functions.front().blocks.front();
+    assert(booleanIdentityOptimized.instructions.empty());
+    assert(booleanIdentityOptimized.terminator.value == 2);
 
     Module overflowModule;
     Function overflowFunction;
