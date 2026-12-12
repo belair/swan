@@ -81,13 +81,36 @@ bool Optimizer::foldConstantExpressions(
     bool changed = false;
     for (BasicBlock& block : function.blocks) {
         for (Instruction& instruction : block.instructions) {
-            if (instruction.result == InvalidValue ||
-                instruction.type.kind != TypeKind::Int) continue;
+            if (instruction.result == InvalidValue) continue;
 
             std::int64_t folded = 0;
             bool canFold = false;
+            bool booleanResult = false;
+            std::string foldedBoolean;
 
-            if (instruction.opcode == Opcode::Unary &&
+            if (instruction.opcode == Opcode::Binary &&
+                instruction.type.kind == TypeKind::Bool &&
+                instruction.operands.size() == 2) {
+                const auto left = integerConstants.find(instruction.operands[0]);
+                const auto right = integerConstants.find(instruction.operands[1]);
+                if (left != integerConstants.end() &&
+                    right != integerConstants.end()) {
+                    const std::int64_t a = left->second;
+                    const std::int64_t b = right->second;
+                    bool value = false;
+                    if (instruction.text == "==") { value = a == b; canFold = true; }
+                    else if (instruction.text == "!=") { value = a != b; canFold = true; }
+                    else if (instruction.text == "<") { value = a < b; canFold = true; }
+                    else if (instruction.text == "<=") { value = a <= b; canFold = true; }
+                    else if (instruction.text == ">") { value = a > b; canFold = true; }
+                    else if (instruction.text == ">=") { value = a >= b; canFold = true; }
+                    if (canFold) {
+                        booleanResult = true;
+                        foldedBoolean = value ? "true" : "false";
+                    }
+                }
+            } else if (instruction.type.kind == TypeKind::Int &&
+                       instruction.opcode == Opcode::Unary &&
                 instruction.text == "-" && instruction.operands.size() == 1) {
                 const auto operand = integerConstants.find(instruction.operands[0]);
                 if (operand != integerConstants.end() &&
@@ -95,7 +118,8 @@ bool Optimizer::foldConstantExpressions(
                     folded = -operand->second;
                     canFold = true;
                 }
-            } else if (instruction.opcode == Opcode::Binary &&
+            } else if (instruction.type.kind == TypeKind::Int &&
+                       instruction.opcode == Opcode::Binary &&
                        instruction.operands.size() == 2) {
                 const auto left = integerConstants.find(instruction.operands[0]);
                 const auto right = integerConstants.find(instruction.operands[1]);
@@ -126,8 +150,12 @@ bool Optimizer::foldConstantExpressions(
             if (!canFold) continue;
             instruction.opcode = Opcode::Constant;
             instruction.operands.clear();
-            instruction.text = std::to_string(folded);
-            integerConstants[instruction.result] = folded;
+            if (booleanResult) {
+                instruction.text = foldedBoolean;
+            } else {
+                instruction.text = std::to_string(folded);
+                integerConstants[instruction.result] = folded;
+            }
             ++statistics.constantExpressionsFolded;
             changed = true;
         }
