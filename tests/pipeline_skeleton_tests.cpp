@@ -745,7 +745,7 @@ let value = "ok"
     assert(typedConstants.ok());
     const auto typedOptimization = thir::Optimizer::run(typedConstants.module);
     assert(typedOptimization.ok());
-    assert(typedOptimization.statistics.passesExecuted == 13);
+    assert(typedOptimization.statistics.passesExecuted == 14);
     assert(typedOptimization.statistics.integerConstantsDiscovered == 2);
     assert(typedOptimization.statistics.binaryExpressionsFolded == 1);
     bool typedAnswerFolded = false;
@@ -937,7 +937,7 @@ let value = "ok"
     auto integerIdentityOptimization = thir::Optimizer::run(integerIdentityTHIR.module);
     assert(integerIdentityOptimization.ok());
     assert(integerIdentityOptimization.statistics.identityRewrites == 1);
-    assert(integerIdentityOptimization.statistics.passesExecuted == 13);
+    assert(integerIdentityOptimization.statistics.passesExecuted == 14);
     assert(thir::Optimizer::applyToAST(
         integerIdentityProgram, integerIdentityTHIR.module).empty());
     assert(integerIdentityProgram.statements[1]->expression->kind ==
@@ -1000,13 +1000,54 @@ let value = "ok"
     auto booleanNegationOptimization = thir::Optimizer::run(booleanNegationTHIR.module);
     assert(booleanNegationOptimization.ok());
     assert(booleanNegationOptimization.statistics.unaryExpressionsFolded == 1);
-    assert(booleanNegationOptimization.statistics.passesExecuted == 13);
+    assert(booleanNegationOptimization.statistics.passesExecuted == 14);
     assert(thir::Optimizer::applyToAST(
         booleanNegationProgram, booleanNegationTHIR.module).empty());
     assert(booleanNegationProgram.statements.front()->expression->kind ==
            ast::Expr::Kind::Boolean);
     assert(booleanNegationProgram.statements.front()->expression->value == "false");
 
+
+
+    ast::Program doubleBooleanNegationProgram;
+    auto doubleNegationSource = std::make_unique<ast::Stmt>();
+    doubleNegationSource->kind = ast::Stmt::Kind::Variable;
+    doubleNegationSource->bindingKind = ast::Stmt::BindingKind::Var;
+    doubleNegationSource->name = "doubleNegationInput";
+    doubleNegationSource->expression = std::make_unique<ast::Expr>();
+    doubleNegationSource->expression->kind = ast::Expr::Kind::Boolean;
+    doubleNegationSource->expression->value = "true";
+    doubleBooleanNegationProgram.statements.push_back(std::move(doubleNegationSource));
+    auto doubleNegationResult = std::make_unique<ast::Stmt>();
+    doubleNegationResult->kind = ast::Stmt::Kind::Variable;
+    doubleNegationResult->name = "doubleNegationResult";
+    doubleNegationResult->expression = std::make_unique<ast::Expr>();
+    doubleNegationResult->expression->kind = ast::Expr::Kind::Unary;
+    doubleNegationResult->expression->value = "!";
+    doubleNegationResult->expression->left = std::make_unique<ast::Expr>();
+    doubleNegationResult->expression->left->kind = ast::Expr::Kind::Unary;
+    doubleNegationResult->expression->left->value = "!";
+    doubleNegationResult->expression->left->left = std::make_unique<ast::Expr>();
+    doubleNegationResult->expression->left->left->kind = ast::Expr::Kind::Identifier;
+    doubleNegationResult->expression->left->left->value = "doubleNegationInput";
+    doubleBooleanNegationProgram.statements.push_back(std::move(doubleNegationResult));
+    auto doubleNegationSemantics = semanticAnalyzer.analyze(
+        doubleBooleanNegationProgram);
+    assert(doubleNegationSemantics.ok());
+    auto doubleNegationTHIR = thir::Lowering::run(
+        doubleBooleanNegationProgram, doubleNegationSemantics.model);
+    assert(doubleNegationTHIR.ok());
+    auto doubleNegationOptimization = thir::Optimizer::run(
+        doubleNegationTHIR.module);
+    assert(doubleNegationOptimization.ok());
+    assert(doubleNegationOptimization.statistics.identityRewrites == 1);
+    assert(doubleNegationOptimization.statistics.passesExecuted == 14);
+    assert(thir::Optimizer::applyToAST(
+        doubleBooleanNegationProgram, doubleNegationTHIR.module).empty());
+    assert(doubleBooleanNegationProgram.statements[1]->expression->kind ==
+           ast::Expr::Kind::Identifier);
+    assert(doubleBooleanNegationProgram.statements[1]->expression->value ==
+           "doubleNegationInput");
 
     ast::Program floatingFoldProgram;
     auto floatingFoldResult = std::make_unique<ast::Stmt>();
@@ -1031,7 +1072,7 @@ let value = "ok"
     assert(floatingFoldOptimization.ok());
     assert(floatingFoldOptimization.statistics.floatingConstantsDiscovered == 2);
     assert(floatingFoldOptimization.statistics.floatingExpressionsFolded == 1);
-    assert(floatingFoldOptimization.statistics.passesExecuted == 13);
+    assert(floatingFoldOptimization.statistics.passesExecuted == 14);
     assert(thir::Optimizer::applyToAST(
         floatingFoldProgram, floatingFoldTHIR.module).empty());
     assert(floatingFoldProgram.statements.front()->expression->kind ==
@@ -1099,7 +1140,7 @@ let value = "ok"
         floatingIdentityTHIR.module);
     assert(floatingIdentityOptimization.ok());
     assert(floatingIdentityOptimization.statistics.identityRewrites == 1);
-    assert(floatingIdentityOptimization.statistics.passesExecuted == 13);
+    assert(floatingIdentityOptimization.statistics.passesExecuted == 14);
     assert(thir::Optimizer::applyToAST(
         floatingIdentityProgram, floatingIdentityTHIR.module).empty());
     assert(floatingIdentityProgram.statements[1]->expression->kind ==
@@ -1130,7 +1171,7 @@ let value = "ok"
     auto constantLoopOptimization = thir::Optimizer::run(constantLoopTHIR.module);
     assert(constantLoopOptimization.ok());
     assert(constantLoopOptimization.statistics.constantLoopsEliminated == 1);
-    assert(constantLoopOptimization.statistics.passesExecuted == 13);
+    assert(constantLoopOptimization.statistics.passesExecuted == 14);
     assert(thir::Optimizer::applyToAST(
         constantLoopProgram, constantLoopTHIR.module).empty());
     assert(constantLoopProgram.statements.front()->kind == ast::Stmt::Kind::Block);
