@@ -632,19 +632,10 @@ CompilationResult Compiler::compile(
         result.statistics.mirBlockCount += function.blocks.size();
     }
 
-    result.cmmPlan = cmm::Pipeline::run(result.mirModule);
-    if (!result.cmmPlan.ok()) {
-        for (const cmm::Diagnostic& diagnostic : result.cmmPlan.diagnostics) {
-            result.diagnostics.push_back({
-                CompilationStage::CMMPlanning,
-                filename,
-                diagnostic.message,
-                {}
-            });
-        }
-        result.mirModule = mir::Module{};
-        result.cmmPlan = cmm::Plan{};
-        return result;
+    // CMM is now entered before lexing through cmm::source::Pipeline.
+    // The old MIR-dependent CMM planner is intentionally no longer invoked here;
+    // its analysis/lowering implementation will be migrated into the source pipeline.
+    return result;
     }
     result.statistics.cmmOperationCount = result.cmmPlan.operations.size();
     const auto cmmLowered = cmm::Lowering::apply(result.mirModule, result.cmmPlan, result.module);
