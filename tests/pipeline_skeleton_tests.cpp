@@ -204,6 +204,56 @@ let value = "ok"
             foundFoldedAnswer = true;
     assert(foundFoldedAnswer);
 
+    ast::Program multiplyProgram;
+    auto multiplyVariable = std::make_unique<ast::Stmt>();
+    multiplyVariable->kind = ast::Stmt::Kind::Variable;
+    multiplyVariable->name = "product";
+    multiplyVariable->expression = std::make_unique<ast::Expr>();
+    multiplyVariable->expression->kind = ast::Expr::Kind::Binary;
+    multiplyVariable->expression->value = "*";
+    multiplyVariable->expression->left = std::make_unique<ast::Expr>();
+    multiplyVariable->expression->left->kind = ast::Expr::Kind::Integer;
+    multiplyVariable->expression->left->value = "6";
+    multiplyVariable->expression->right = std::make_unique<ast::Expr>();
+    multiplyVariable->expression->right->kind = ast::Expr::Kind::Integer;
+    multiplyVariable->expression->right->value = "7";
+    multiplyProgram.statements.push_back(std::move(multiplyVariable));
+    auto multiplyHIR = hir::Lowering::run(multiplyProgram);
+    assert(multiplyHIR.ok());
+    const auto multiplyOptimization = hir::Optimizer::run(multiplyHIR.module);
+    assert(multiplyOptimization.ok());
+    assert(multiplyOptimization.statistics.integerExpressionsFolded == 1);
+    bool foundProduct = false;
+    for (const auto& node : multiplyHIR.module.nodes)
+        if (node.kind == hir::NodeKind::Integer && node.value == "42")
+            foundProduct = true;
+    assert(foundProduct);
+
+    ast::Program multiplyOverflowProgram;
+    auto overflowVariable = std::make_unique<ast::Stmt>();
+    overflowVariable->kind = ast::Stmt::Kind::Variable;
+    overflowVariable->name = "overflow";
+    overflowVariable->expression = std::make_unique<ast::Expr>();
+    overflowVariable->expression->kind = ast::Expr::Kind::Binary;
+    overflowVariable->expression->value = "*";
+    overflowVariable->expression->left = std::make_unique<ast::Expr>();
+    overflowVariable->expression->left->kind = ast::Expr::Kind::Integer;
+    overflowVariable->expression->left->value = "9223372036854775807";
+    overflowVariable->expression->right = std::make_unique<ast::Expr>();
+    overflowVariable->expression->right->kind = ast::Expr::Kind::Integer;
+    overflowVariable->expression->right->value = "2";
+    multiplyOverflowProgram.statements.push_back(std::move(overflowVariable));
+    auto multiplyOverflowHIR = hir::Lowering::run(multiplyOverflowProgram);
+    assert(multiplyOverflowHIR.ok());
+    const auto multiplyOverflowOptimization =
+        hir::Optimizer::run(multiplyOverflowHIR.module);
+    assert(multiplyOverflowOptimization.ok());
+    bool overflowExpressionPreserved = false;
+    for (const auto& node : multiplyOverflowHIR.module.nodes)
+        if (node.kind == hir::NodeKind::Binary && node.value == "*")
+            overflowExpressionPreserved = true;
+    assert(overflowExpressionPreserved);
+
     ast::Program unaryProgram;
     auto unaryVariable = std::make_unique<ast::Stmt>();
     unaryVariable->kind = ast::Stmt::Kind::Variable;
