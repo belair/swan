@@ -91,6 +91,7 @@ public:
 struct OptimizationStatistics {
     std::size_t passesExecuted{0};
     std::size_t groupExpressionsEliminated{0};
+    std::size_t integerExpressionsFolded{0};
 };
 
 struct OptimizationResult {
