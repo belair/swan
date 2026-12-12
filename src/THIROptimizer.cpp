@@ -466,6 +466,33 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
         return completedPass("THIR typed boolean identity elimination");
     };
 
+    auto pass9 = [&]() -> pipeline::StageResult {
+        // Pass 9: fold typed boolean negation, preserving overloaded operators.
+        ++result.statistics.passesExecuted;
+        for (std::size_t i = module.source.nodes.size(); i-- > 0;) {
+            const hir::Node& node = module.source.nodes[i];
+            TypedNode& typed = module.nodes[i];
+            if (node.kind != hir::NodeKind::Unary ||
+                (node.value != "!" && node.value != "not") ||
+                typed.hasSymbol || !typed.hasType ||
+                typed.type.category != TypeCategory::Boolean) continue;
+            const hir::NodeId operandId = node.left != hir::InvalidNode
+                ? node.left : node.right;
+            if (operandId == hir::InvalidNode ||
+                static_cast<std::size_t>(operandId) > module.nodes.size()) continue;
+            const TypedNode& operand =
+                module.nodes[static_cast<std::size_t>(operandId) - 1];
+            if (!operand.hasConstantValue || !operand.hasType ||
+                operand.type.category != TypeCategory::Boolean) continue;
+            if (operand.constantValue != "true" &&
+                operand.constantValue != "false") continue;
+            typed.constantValue = operand.constantValue == "true" ? "false" : "true";
+            typed.hasConstantValue = true;
+            ++result.statistics.unaryExpressionsFolded;
+        }
+        return completedPass("THIR typed boolean negation");
+    };
+
     std::vector<driver::OptimizationPass> registeredPasses;
     const auto thirStageBit = driver::optimizationStageBit(
         driver::OptimizationStage::THIR);
@@ -485,6 +512,8 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
         driver::OptimizationStage::THIR, thirStageBit, pass7});
     registeredPasses.push_back({"thir-boolean-identity-elimination",
         driver::OptimizationStage::THIR, thirStageBit, pass8});
+    registeredPasses.push_back({"thir-boolean-negation",
+        driver::OptimizationStage::THIR, thirStageBit, pass9});
 
     constexpr driver::OptimizationBudgets budgets{{10, 20, 25, 30, 55, 40, 70}};
     static_assert(budgets[0] + budgets[1] + budgets[2] + budgets[3] +
