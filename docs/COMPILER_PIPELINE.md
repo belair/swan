@@ -72,13 +72,19 @@ The current `swanc` driver has:
 6. Swan-specific IR generation, verification, and optimization.
 7. A legacy C code-generation library.
 
-The current `swanc` driver still uses the legacy Swan IR after semantic
-analysis. HIR and THIR are verified source/typed side representations; THIR
-attaches semantic expression types and resolved symbol identities to HIR nodes.
-SIL, MIR,
-CMM, LLVM lowering, native object emission, linking, and executable emission
-are not yet integrated. The legacy C backend is transitional and will be
-removed after the LLVM backend reaches feature parity.
+The current `swanc` driver still uses the legacy Swan IR as the bridge into
+the existing SIL and MIR implementations. HIR and THIR are verified
+source/typed representations. SIL generation currently consumes the legacy IR
+(as well as accepting THIR as validation input), so it is not yet independent
+of IR generation and therefore does not yet satisfy the final target ordering.
+SIL verification/optimization and MIR construction/verification/optimization
+are called by the compiler. CMM is invoked before lexing, but its new source
+pipeline currently preserves source unchanged; operation planning, lifetime
+analysis, internal-keyword insertion, lowering, and its 15 optimization passes
+are not implemented in that path. The LLVM backend, linker, and emitter APIs
+exist, but are not yet connected to the production `swanc` compile path. The
+legacy C backend is transitional and will be removed after the LLVM backend
+reaches feature parity.
 
 ## Target stage contracts
 
