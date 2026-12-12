@@ -45,9 +45,16 @@ Type typeFromName(
         name.back() == '>') {
         return makeType(TypeKind::Task, name.substr(5, name.size() - 6));
     }
+    if (name.size() > 10 && name.compare(0, 9, "Iterator<") == 0 &&
+        name.back() == '>') {
+        return makeType(TypeKind::Iterator, name.substr(9, name.size() - 10));
+    }
+    if (!name.empty() && name.back() == '*') {
+        return makeType(TypeKind::Pointer, name.substr(0, name.size() - 1));
+    }
     if (name == "function" ||
         (name.size() > 10 && name.compare(0, 9, "Function<") == 0 &&
-         name.back() == '>')) {
+         name.back() == '>') || name.find("->") != std::string::npos) {
         return makeType(TypeKind::Pointer, name);
     }
     if (name == "Null" || name == "null") {
