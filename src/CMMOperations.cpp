@@ -71,6 +71,20 @@ bool isTransferStore(const mir::Function& function,
            use != uses.end() && use->second == 1;
 }
 
+bool mayInvalidateStorageFacts(ir::Opcode opcode) {
+    switch (opcode) {
+    case ir::Opcode::Call:
+    case ir::Opcode::IndirectCall:
+    case ir::Opcode::TaskGet:
+    case ir::Opcode::IteratorBegin:
+    case ir::Opcode::IteratorHasNext:
+    case ir::Opcode::IteratorNext:
+        return true;
+    default:
+        return false;
+    }
+}
+
 std::string storagePlaceForStatement(const mir::Function& function,
                                     const mir::Statement& statement) {
     if (statement.sourceOpcode == ir::Opcode::Store &&
@@ -258,8 +272,7 @@ void InitializationPlanner::run(const mir::Module& module, Plan& plan) {
                 StorageState nextOut = nextIn;
                 for (const auto& statement : block.statements) {
                     const bool unknownCall =
-                        statement.sourceOpcode == ir::Opcode::Call ||
-                        statement.sourceOpcode == ir::Opcode::IndirectCall;
+                        mayInvalidateStorageFacts(statement.sourceOpcode);
                     const bool projectedWrite =
                         statement.sourceOpcode == ir::Opcode::SetMember ||
                         statement.sourceOpcode == ir::Opcode::SetIndex;
@@ -306,8 +319,7 @@ void InitializationPlanner::run(const mir::Module& module, Plan& plan) {
             for (std::size_t i = 0; i < block.statements.size(); ++i) {
                 const auto& statement = block.statements[i];
                 const bool unknownCall =
-                    statement.sourceOpcode == ir::Opcode::Call ||
-                    statement.sourceOpcode == ir::Opcode::IndirectCall;
+                    mayInvalidateStorageFacts(statement.sourceOpcode);
                 const bool projectedWrite =
                     statement.sourceOpcode == ir::Opcode::SetMember ||
                     statement.sourceOpcode == ir::Opcode::SetIndex;
