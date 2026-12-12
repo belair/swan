@@ -575,6 +575,28 @@ int main() {
                    operation.statementIndex == 0;
         }));
 
+    // Canonicalization must preserve cleanup for distinct outgoing edges
+    // from the same predecessor, while removing exact duplicate operations.
+    mir::Module edgeDedupModule;
+    mir::Function edgeDedupFunction;
+    edgeDedupFunction.name = "edge_cleanup_dedup";
+    for (mir::BlockId id : {1u, 2u, 4u, 6u}) {
+        mir::BasicBlock block;
+        block.id = id;
+        edgeDedupFunction.blocks.push_back(block);
+    }
+    edgeDedupModule.functions.push_back(edgeDedupFunction);
+    cmm::Plan edgeDedupPlan;
+    edgeDedupPlan.operations = {
+        {"edge_cleanup_dedup", 2, 0, 1, cmm::InternalOperationKind::Release, 7, 4},
+        {"edge_cleanup_dedup", 2, 0, 1, cmm::InternalOperationKind::Release, 7, 6},
+        {"edge_cleanup_dedup", 2, 0, 1, cmm::InternalOperationKind::Release, 7, 4}
+    };
+    cmm::StorageReleasePlanner::run(edgeDedupModule, edgeDedupPlan);
+    assert(edgeDedupPlan.operations.size() == 2);
+    assert(edgeDedupPlan.operations[0].edgeTarget == 4);
+    assert(edgeDedupPlan.operations[1].edgeTarget == 6);
+
     // When a dead successor is a multi-predecessor join, cleanup must be
     // split onto the exact incoming edge rather than inserted in the join.
     ir::Module joinCleanupIR;
