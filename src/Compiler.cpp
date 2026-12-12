@@ -587,6 +587,17 @@ CompilationResult Compiler::compile(
         result.silModule = sil::Module{};
         return result;
     }
+    // Demand analysis is an explicit pipeline stage. The optimizer also
+    // consults demand information while iterating, but this first analysis
+    // establishes and records the verified module's live-value/reachability
+    // baseline before any SIL rewrites.
+    for (const auto& function : result.silModule.functions) {
+        const sil::DemandAnalysis::Result demand =
+            sil::DemandAnalysis::run(function);
+        result.statistics.silDemandedValueCount += demand.demandedValues.size();
+        result.statistics.silDemandReachableBlockCount += demand.reachableBlocks.size();
+    }
+
     const sil::OptimizationResult silOptimized = sil::Optimizer::run(result.silModule);
     if (!silOptimized.ok()) {
         for (const sil::Diagnostic& diagnostic : silOptimized.diagnostics)
@@ -692,6 +703,7 @@ const char* compilationStageName(CompilationStage stage) noexcept {
     case CompilationStage::IRGeneration: return "IR generation";
     case CompilationStage::SILGeneration: return "SIL generation";
     case CompilationStage::SILVerification: return "SIL verification";
+    case CompilationStage::SILDemandAnalysis: return "SIL demand analysis";
     case CompilationStage::SILOptimization: return "SIL optimization";
     case CompilationStage::Monomorphization: return "monomorphization";
     case CompilationStage::IRVerification: return "IR verification";
