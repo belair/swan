@@ -659,12 +659,12 @@ int main() {
     beforeCallStore.sourceIndex = 0;
     beforeCallStore.sideEffect = true;
     callInvalidationBlock.statements.push_back(beforeCallStore);
-    mir::Statement storageInvalidatingCall;
-    storageInvalidatingCall.kind = mir::StatementKind::Evaluate;
-    storageInvalidatingCall.sourceOpcode = ir::Opcode::Call;
-    storageInvalidatingCall.sourceIndex = 1;
-    storageInvalidatingCall.sideEffect = true;
-    callInvalidationBlock.statements.push_back(storageInvalidatingCall);
+    mir::Statement storageFactInvalidatingCall;
+    storageFactInvalidatingCall.kind = mir::StatementKind::Evaluate;
+    storageFactInvalidatingCall.sourceOpcode = ir::Opcode::Call;
+    storageFactInvalidatingCall.sourceIndex = 1;
+    storageFactInvalidatingCall.sideEffect = true;
+    callInvalidationBlock.statements.push_back(storageFactInvalidatingCall);
     mir::Statement afterCallStore = beforeCallStore;
     afterCallStore.operands = {1, 3};
     afterCallStore.sourceIndex = 2;
