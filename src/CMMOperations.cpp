@@ -157,6 +157,114 @@ void InitializationPlanner::run(const mir::Module& module, Plan& plan) {
             controlFlow.reachableBlocks.begin(), controlFlow.reachableBlocks.end());
         const auto reachableUses = countReachableUses(function, reachableBlocks);
 
+        // Track definitely stored values across CFG joins. A value is eligible
+        // for replacement cleanup only when every reachable incoming path has
+        // stored the same SSA value into the exact same proven storage place.
+        using StorageState = std::unordered_map<std::string, mir::LocalId>;
+        std::unordered_set<std::string> storageKeys;
+        std::unordered_map<mir::BlockId, std::vector<mir::BlockId>> predecessors;
+        auto appendSuccessors = [](const mir::BasicBlock& block,
+                                   std::vector<mir::BlockId>& output) {
+            auto append = [&](mir::BlockId target) {
+                if (target && std::find(output.begin(), output.end(), target) == output.end())
+                    output.push_back(target);
+            };
+            switch (block.terminator.kind) {
+            case mir::TerminatorKind::Goto:
+            case mir::TerminatorKind::Call:
+                append(block.terminator.target);
+                break;
+            case mir::TerminatorKind::Switch:
+                append(block.terminator.target);
+                append(block.terminator.otherwise);
+                for (const auto& target : block.terminator.targets) append(target.target);
+                break;
+            default:
+                break;
+            }
+        };
+        for (const auto& block : function.blocks) {
+            if (!reachableBlocks.count(block.id)) continue;
+            for (const auto& statement : block.statements) {
+                const auto key = storagePlaceForStatement(function, statement);
+                if (!key.empty()) storageKeys.insert(key);
+            }
+            std::vector<mir::BlockId> targets;
+            appendSuccessors(block, targets);
+            for (mir::BlockId target : targets)
+                if (reachableBlocks.count(target))
+                    predecessors[target].push_back(block.id);
+        }
+
+        StorageState unknownStorage;
+        for (const auto& key : storageKeys)
+            unknownStorage.emplace(key, mir::InvalidLocal);
+        std::unordered_map<mir::BlockId, StorageState> incomingStorage;
+        std::unordered_map<mir::BlockId, StorageState> outgoingStorage;
+        const mir::BlockId entryBlock = function.blocks.front().id;
+        for (mir::BlockId block : reachableBlocks) {
+            incomingStorage[block] = unknownStorage;
+            outgoingStorage[block] = unknownStorage;
+        }
+        incomingStorage[entryBlock].clear();
+        outgoingStorage[entryBlock].clear();
+
+        bool storageFactsChanged = true;
+        while (storageFactsChanged) {
+            storageFactsChanged = false;
+            for (const auto& block : function.blocks) {
+                if (!reachableBlocks.count(block.id)) continue;
+                StorageState nextIn;
+                if (block.id != entryBlock) {
+                    const auto predIt = predecessors.find(block.id);
+                    if (predIt != predecessors.end() && !predIt->second.empty()) {
+                        for (const auto& key : storageKeys) {
+                            bool missingOnPath = false;
+                            bool hasKnownValue = false;
+                            mir::LocalId knownValue = mir::InvalidLocal;
+                            for (mir::BlockId predecessor : predIt->second) {
+                                const auto state = outgoingStorage.find(predecessor);
+                                if (state == outgoingStorage.end()) {
+                                    missingOnPath = true;
+                                    break;
+                                }
+                                const auto value = state->second.find(key);
+                                if (value == state->second.end()) {
+                                    missingOnPath = true;
+                                    break;
+                                }
+                                if (value->second == mir::InvalidLocal) continue;
+                                if (!hasKnownValue) {
+                                    knownValue = value->second;
+                                    hasKnownValue = true;
+                                } else if (knownValue != value->second) {
+                                    missingOnPath = true;
+                                    break;
+                                }
+                            }
+                            if (!missingOnPath) {
+                                nextIn.emplace(key, hasKnownValue
+                                    ? knownValue : mir::InvalidLocal);
+                            }
+                        }
+                    }
+                }
+
+                StorageState nextOut = nextIn;
+                for (const auto& statement : block.statements) {
+                    const auto key = storagePlaceForStatement(function, statement);
+                    if (!key.empty() && !statement.operands.empty())
+                        nextOut[key] = statement.operands.back();
+                }
+                if (nextIn != incomingStorage[block.id] ||
+                    nextOut != outgoingStorage[block.id]) {
+                    incomingStorage[block.id] = std::move(nextIn);
+                    outgoingStorage[block.id] = std::move(nextOut);
+                    storageFactsChanged = true;
+                }
+            }
+        }
+
         for (auto argument : function.arguments) {
             auto* item = localFacts(facts, argument);
             if (item && item->ownership == OwnershipKind::Owned)
