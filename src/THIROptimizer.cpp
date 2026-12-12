@@ -598,6 +598,45 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
         return completedPass("THIR checked floating-point folding");
     };
 
+    auto pass11 = [&]() -> pipeline::StageResult {
+        // Pass 11: eliminate floating identities that preserve IEEE signed-zero
+        // behavior. Addition/subtraction by zero are intentionally excluded.
+        ++result.statistics.passesExecuted;
+        for (std::size_t i = 0; i < module.source.nodes.size(); ++i) {
+            const hir::Node& node = module.source.nodes[i];
+            TypedNode& typed = module.nodes[i];
+            if (node.kind != hir::NodeKind::Binary || typed.hasSymbol ||
+                !typed.hasType || typed.type.category != TypeCategory::Floating ||
+                node.left == hir::InvalidNode || node.right == hir::InvalidNode ||
+                static_cast<std::size_t>(node.left) > module.nodes.size() ||
+                static_cast<std::size_t>(node.right) > module.nodes.size()) continue;
+            const TypedNode& lhs = module.nodes[static_cast<std::size_t>(node.left) - 1];
+            const TypedNode& rhs = module.nodes[static_cast<std::size_t>(node.right) - 1];
+            if (!lhs.hasType || !rhs.hasType ||
+                lhs.type.category != TypeCategory::Floating ||
+                rhs.type.category != TypeCategory::Floating ||
+                lhs.type.spelling != rhs.type.spelling ||
+                lhs.type.spelling != typed.type.spelling) continue;
+            double left = 0.0, right = 0.0;
+            const bool leftConstant = lhs.hasConstantValue &&
+                parseFloating(lhs.constantValue, left);
+            const bool rightConstant = rhs.hasConstantValue &&
+                parseFloating(rhs.constantValue, right);
+            hir::NodeId replacement = hir::InvalidNode;
+            if (node.value == "*" && rightConstant && right == 1.0)
+                replacement = node.left;
+            else if (node.value == "*" && leftConstant && left == 1.0)
+                replacement = node.right;
+            else if (node.value == "/" && rightConstant && right == 1.0)
+                replacement = node.left;
+            if (replacement == hir::InvalidNode) continue;
+            typed.hasIdentityReplacement = true;
+            typed.identityReplacement = replacement;
+            ++result.statistics.identityRewrites;
+        }
+        return completedPass("THIR floating-point identity elimination");
+    };
+
     std::vector<driver::OptimizationPass> registeredPasses;
     const auto thirStageBit = driver::optimizationStageBit(
         driver::OptimizationStage::THIR);
@@ -621,6 +660,8 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
         driver::OptimizationStage::THIR, thirStageBit, pass9});
     registeredPasses.push_back({"thir-floating-point-folding",
         driver::OptimizationStage::THIR, thirStageBit, pass10});
+    registeredPasses.push_back({"thir-floating-point-identity-elimination",
+        driver::OptimizationStage::THIR, thirStageBit, pass11});
 
     constexpr driver::OptimizationBudgets budgets{{10, 20, 25, 30, 55, 40, 70}};
     static_assert(budgets[0] + budgets[1] + budgets[2] + budgets[3] +
