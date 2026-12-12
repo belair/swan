@@ -539,7 +539,7 @@ CompilationResult Compiler::compile(
     if (!thirOptimized.ok()) {
         for (const thir::Diagnostic& diagnostic : thirOptimized.diagnostics) {
             result.diagnostics.push_back({
-                CompilationStage::THIROptimization,
+                CompilationStage::THIRVerification,
                 filename,
                 diagnostic.message,
                 diagnostic.location
