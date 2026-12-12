@@ -131,11 +131,11 @@ int main() {
     // Identifiers participating in computed aggregate elements are reads,
     // not stored aliases whose lifetimes must be extended with the container.
     const auto computedAggregateElement = cmm::source::Pipeline::run(
-        "fn build():\\n"
-        "    let payload = 1\\n"
-        "    let index = 2\\n"
-        "    let items = [payload + index]\\n"
-        "    return items\\n");
+        "fn build():\n"
+        "    let payload = 1\n"
+        "    let index = 2\n"
+        "    let items = [payload + index]\n"
+        "    return items\n");
     assert(computedAggregateElement.ok());
     assert(computedAggregateElement.lifetimes.size() == 3);
     assert(!computedAggregateElement.lifetimes[0].escapes);
