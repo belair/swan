@@ -365,10 +365,12 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
     const std::size_t optimizedCount = module.nodes.size();
     bool hasPlusOverload = false;
     bool hasMinusOverload = false;
+    bool hasMultiplyOverload = false;
     for (const Node& node : module.nodes) {
         if (!node.isOperator) continue;
         hasPlusOverload = hasPlusOverload || node.operatorSymbol == "+";
         hasMinusOverload = hasMinusOverload || node.operatorSymbol == "-";
+        hasMultiplyOverload = hasMultiplyOverload || node.operatorSymbol == "*";
     }
     auto evaluateInteger = [&](auto&& self, NodeId id, std::size_t depth,
                                std::int64_t& value) -> bool {
@@ -402,9 +404,10 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
             return true;
         }
         if (node.kind != NodeKind::Binary ||
-            (node.value != "+" && node.value != "-") ||
+            (node.value != "+" && node.value != "-" && node.value != "*") ||
             (node.value == "+" && hasPlusOverload) ||
             (node.value == "-" && hasMinusOverload) ||
+            (node.value == "*" && hasMultiplyOverload) ||
             node.left == InvalidNode || node.right == InvalidNode ||
             node.children.size() != 2 ||
             node.children[0] != node.left || node.children[1] != node.right ||
@@ -418,11 +421,27 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
                 (rhs < 0 && lhs < std::numeric_limits<std::int64_t>::min() - rhs))
                 return false;
             value = lhs + rhs;
-        } else {
+        } else if (node.value == "-") {
             if ((rhs < 0 && lhs > std::numeric_limits<std::int64_t>::max() + rhs) ||
                 (rhs > 0 && lhs < std::numeric_limits<std::int64_t>::min() + rhs))
                 return false;
             value = lhs - rhs;
+        } else {
+            if (lhs != 0 && rhs != 0) {
+                if ((lhs == -1 && rhs == std::numeric_limits<std::int64_t>::min()) ||
+                    (rhs == -1 && lhs == std::numeric_limits<std::int64_t>::min()))
+                    return false;
+                if (lhs > 0) {
+                    if ((rhs > 0 && lhs > std::numeric_limits<std::int64_t>::max() / rhs) ||
+                        (rhs < 0 && rhs < std::numeric_limits<std::int64_t>::min() / lhs))
+                        return false;
+                } else {
+                    if ((rhs > 0 && lhs < std::numeric_limits<std::int64_t>::min() / rhs) ||
+                        (rhs < 0 && lhs < std::numeric_limits<std::int64_t>::max() / rhs))
+                        return false;
+                }
+            }
+            value = lhs * rhs;
         }
         return true;
     };
