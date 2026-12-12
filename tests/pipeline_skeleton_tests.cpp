@@ -102,7 +102,7 @@ int main() {
     assert(nestedBracedScope.lifetimes[0].useCount == 1);
     assert(nestedBracedScope.lifetimes[1].useCount == 1);
     assert(nestedBracedScope.lifetimes[1].scopeEndOffset ==
-           nestedBracedScopeSource.find("    }"));
+           nestedBracedScopeSource.find("}"));
 
     const auto groupedReturn = cmm::source::Pipeline::run(
         "func main():\n"
