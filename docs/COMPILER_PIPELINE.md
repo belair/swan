@@ -119,7 +119,7 @@ production-complete.
 | `src/SIL.cpp` | Finished (S) | Substantial SIL generation, verification, and optimization; generation still depends on legacy IR input. |
 | `src/MIR.cpp` | Finished (S) | MIR construction, verification, dataflow, and optimization are implemented. |
 | `src/CMMAnalysis.cpp`, `src/CMMStoragePlanner.cpp`, `src/CMMOperations.cpp`, `src/CMMVerifier.cpp` | Legacy implementation | Substantial MIR-based CMM work exists, but it is not the required pre-lexer CMM implementation and is disconnected from the current compile path. |
-| `src/CMMSourcePipeline.cpp` | In progress | Structural pre-lexer scanner; conservative indentation-scoped binding/use analysis for single-/multiline return escapes, unknown-call escapes, closure captures, lambda-parameter shadowing, and stack/heap/async-frame storage planning. Internal-keyword insertion, executable storage/cleanup lowering, whole-language lifetime soundness, and the 10-pass manager remain incomplete. |
+| `src/CMMSourcePipeline.cpp` | In progress | Structural pre-lexer scanner; conservative indentation- and brace-scoped binding/use analysis for single-/multiline return escapes, unknown-call escapes, closure captures, lambda-parameter shadowing, and stack/heap/async-frame storage planning. Internal-keyword insertion, executable storage/cleanup lowering, whole-language lifetime soundness, and the 10-pass manager remain incomplete. |
 | `include/basicc/pipeline/PipelinePlan.hpp` | In progress | Canonical target order and compile-time 250-pass budget contract; not yet a complete stage orchestrator. |
 | `src/LLVMIR.cpp`, `src/LLVMBackend.cpp` | In progress | Wired into native-output CLI; the exact 70-pass LLVM optimization budget and final pipeline orchestration are not implemented. |
 | `src/Linker.cpp`, `src/Emitter.cpp` | Finished (S) | Wired into native executable/object/LLVM-IR output paths; platform-specific packaging remains. |
@@ -127,7 +127,7 @@ production-complete.
 No unfinished stage is marked `Finished (S)`. The current compiler path is
 not yet the target pipeline: notably, CMM performs only conservative source-level lifetime planning before lexing, SIL
 generation still consumes legacy IR, the 20/25/30/55/40/70 optimizer budgets
-are not implemented as the specified stage pass managers (THIR currently has seven implemented typed passes). LLVM lowering,
+are not implemented as the specified stage pass managers (THIR currently has nine implemented typed passes). LLVM lowering,
 verification/optimization, machine-code generation, linking, and emission are
 wired into the CLI native-output path, but the LLVM 70-pass budget is not
 implemented.
@@ -188,7 +188,7 @@ The THIR optimizer preserves the one-to-one mapping between typed nodes and
 their source HIR nodes. It records typed literal constants, propagates immutable scalar bindings by resolved symbol ID, performs checked signed-64-bit unary/binary folding and integer comparisons, folds boolean operators, and identifies constant `if` branches. It refuses to fold resolved
 operator overloads, division/remainder by zero, or signed overflow. Immutable scalar propagation iterates through declaration chains to a fixed point and excludes mutable bindings, assignment targets, and destructuring-pattern nodes. Branch
 decisions are recorded as typed metadata rather than destructively rewriting
-the HIR tree. Seven executable passes are currently wired after THIR
+the HIR tree. Nine executable passes are currently wired after THIR
 verification in `Compiler::compile`. Their checked constant-expression and
 constant-branch facts are applied back to the still-owned AST before IR
 generation, so IR generation consumes typed THIR results instead of leaving
