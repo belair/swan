@@ -574,10 +574,10 @@ optimization, MIR, MIR optimization, and CMM planning/lowering.
 The current SIL generator is not yet a standalone THIR-to-SIL lowering:
 THIR does not contain executable basic blocks. The typed overload validates the
 THIR/HIR node sequence, resolves each defined IR function to its typed THIR
-declaration, and checks return types and declared parameter-symbol order before
-the existing IR-to-SIL CFG lowering. A future THIR-native generator requires
-THIR to own executable control-flow and instruction bodies; this is not claimed
-as complete.
+declaration, and checks return types, parameter-symbol order, and available
+resolved parameter types before the existing IR-to-SIL CFG lowering. A future
+THIR-native generator requires THIR to own executable control-flow and
+instruction bodies; this is not claimed as complete.
 
 The LLVM/object/linker path is implemented behind the `argonc` native-output
 driver. Treat a backend capability as supported only when its target-specific
