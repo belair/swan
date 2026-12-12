@@ -340,6 +340,7 @@ int main() {
     mergeFunction.returnType = {TypeKind::Int, "i64"};
     BasicBlock mergeEntry;
     mergeEntry.id = 1;
+    mergeEntry.name = "entry";
     mergeFunction.parameters.push_back(
         Parameter{1, InvalidSymbol, "value", {TypeKind::Int, "i64"}}
     );
