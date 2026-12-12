@@ -199,22 +199,33 @@ bool simplifyIntegerIdentities(Function& function,
     long long left = 0, right = 0;
     const bool hasLeft = constant(lhs, left);
     const bool hasRight = constant(rhs, right);
+    const auto leftDefinition = definitions.find(lhs);
+    const auto rightDefinition = definitions.find(rhs);
+    const bool leftCompatible = leftDefinition != definitions.end() &&
+        leftDefinition->second->type.kind == TypeKind::Int &&
+        sameType(leftDefinition->second->type, instruction.type);
+    const bool rightCompatible = rightDefinition != definitions.end() &&
+        rightDefinition->second->type.kind == TypeKind::Int &&
+        sameType(rightDefinition->second->type, instruction.type);
     ValueId replacement = InvalidValue;
     bool zeroResult = false;
     if (instruction.operation == "+") {
-     if (hasLeft && left == 0) replacement = rhs;
-     else if (hasRight && right == 0) replacement = lhs;
+     if (hasLeft && left == 0 && rightCompatible) replacement = rhs;
+     else if (hasRight && right == 0 && leftCompatible) replacement = lhs;
     } else if (instruction.operation == "-") {
-     if (hasRight && right == 0) replacement = lhs;
-     else if (lhs == rhs) zeroResult = true;
+     if (hasRight && right == 0 && leftCompatible) replacement = lhs;
+     else if (lhs == rhs && leftCompatible) zeroResult = true;
     } else if (instruction.operation == "*") {
-     if ((hasLeft && left == 0) || (hasRight && right == 0))
+     if ((hasLeft && left == 0 && rightCompatible) ||
+         (hasRight && right == 0 && leftCompatible))
       zeroResult = true;
-     else if (hasLeft && left == 1) replacement = rhs;
-     else if (hasRight && right == 1) replacement = lhs;
-    } else if (instruction.operation == "/" && hasRight && right == 1) {
+     else if (hasLeft && left == 1 && rightCompatible) replacement = rhs;
+     else if (hasRight && right == 1 && leftCompatible) replacement = lhs;
+    } else if (instruction.operation == "/" && hasRight && right == 1 &&
+               leftCompatible) {
      replacement = lhs;
-    } else if (instruction.operation == "%" && hasRight && right == 1) {
+    } else if (instruction.operation == "%" && hasRight && right == 1 &&
+               leftCompatible) {
      zeroResult = true;
     }
 
