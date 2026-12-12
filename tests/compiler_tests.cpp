@@ -35,9 +35,13 @@ int main() {
     assert(valid.statistics.mirBlockCount > 0);
     assert(valid.statistics.mirLocalCount > 0);
     assert(basicc::mir::Verifier::verify(valid.mirModule).empty());
+    // CMM now enters before lexing. The old MIR-dependent planner is not
+    // run after MIR construction; the source-level CMM implementation will
+    // populate this plan once its structural lifetime analysis is complete.
     assert(valid.cmmPlan.ok());
-    assert(!valid.cmmPlan.analysis.functions.empty());
-    assert(valid.statistics.cmmOperationCount == valid.cmmPlan.operations.size());
+    assert(valid.cmmPlan.analysis.functions.empty());
+    assert(valid.cmmPlan.operations.empty());
+    assert(valid.statistics.cmmOperationCount == 0);
 
     const std::string genericSource =
         "fn identity<T>(value T) -> T\n"
