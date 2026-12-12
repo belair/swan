@@ -913,6 +913,26 @@ std::vector<Diagnostic> Optimizer::applyToAST(ast::Program& program,
                 selected = std::move(expression.left);
             else if (expression.right.get() == replacement.expression)
                 selected = std::move(expression.right);
+            else if (source.kind == hir::NodeKind::Unary &&
+                     expression.left &&
+                     expression.left->kind == ast::Expr::Kind::Unary &&
+                     expression.left->left.get() == replacement.expression)
+                selected = std::move(expression.left->left);
+            else if (source.kind == hir::NodeKind::Unary &&
+                     expression.left &&
+                     expression.left->kind == ast::Expr::Kind::Unary &&
+                     expression.left->right.get() == replacement.expression)
+                selected = std::move(expression.left->right);
+            else if (source.kind == hir::NodeKind::Unary &&
+                     expression.right &&
+                     expression.right->kind == ast::Expr::Kind::Unary &&
+                     expression.right->left.get() == replacement.expression)
+                selected = std::move(expression.right->left);
+            else if (source.kind == hir::NodeKind::Unary &&
+                     expression.right &&
+                     expression.right->kind == ast::Expr::Kind::Unary &&
+                     expression.right->right.get() == replacement.expression)
+                selected = std::move(expression.right->right);
             else {
                 errors.push_back({"THIR identity replacement is not a direct operand",
                                   source.location});
