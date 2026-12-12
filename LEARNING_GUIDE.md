@@ -631,8 +631,8 @@ conflicting-predecessor diamond tests.
 
 ### Current Argon IR optimization passes
 
-The Argon IR optimizer currently executes seven passes for each non-external
-function at Basic and Aggressive optimization levels:
+The Argon IR optimizer executes seven passes per non-external function at Basic
+level and adds an eighth CFG pass at Aggressive level:
 
 1. Constant-expression folding.
 2. Integer identity simplification.
@@ -643,6 +643,9 @@ function at Basic and Aggressive optimization levels:
    function references, unary operations, and binary operations. It rewrites
    uses in successor blocks without assuming cross-block dominance.
 7. Dead pure-instruction elimination.
+8. At Aggressive level, merge linear basic blocks whose successor has exactly
+   one predecessor. The merge preserves instruction order and refuses conditional
+   edges, entry-block removal, and multi-predecessor join blocks.
 
 The Boolean pass is restricted to Boolean-typed operands. It handles identity
 and absorbing values for `&&`/`||`, and Boolean self-equality/inequality.
