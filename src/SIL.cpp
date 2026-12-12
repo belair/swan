@@ -714,8 +714,9 @@ pipeline::StageResult Generator::run(const thir::Module& typed,
                         function.name);
                     return failed;
                 }
-                if (typedFunction->parameterTypes[index].category !=
-                    thir::TypeCategory::Unknown) {
+                if (!function.isGenericTemplate &&
+                    typedFunction->parameterTypes[index].category !=
+                        thir::TypeCategory::Unknown) {
                     const Type typedParameter =
                         lowerTypedType(typedFunction->parameterTypes[index]);
                     if (!sameType(typedParameter, lowerType(function.parameters[index].type))) {
