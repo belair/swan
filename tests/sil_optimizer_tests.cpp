@@ -728,6 +728,32 @@ static void integerIdentitySimplification() {
     assert(overloadedModule.functions[0].blocks[0].instructions.back().opcode ==
            Opcode::Binary);
 
+    Module mismatchedModule;
+    Function mismatchedFunction;
+    mismatchedFunction.name = "mismatched_integer_identity";
+    mismatchedFunction.returnType = {TypeKind::Int, "i64"};
+    BasicBlock mismatchedBlock;
+    mismatchedBlock.id = 1;
+    Instruction floatingParameter;
+    floatingParameter.opcode = Opcode::Parameter;
+    floatingParameter.result = 1;
+    floatingParameter.type = {TypeKind::Float, "f64"};
+    Instruction integerZero = zero;
+    integerZero.result = 2;
+    Instruction mismatchedAdd = add;
+    mismatchedAdd.result = 3;
+    mismatchedAdd.operands = {1, 2};
+    mismatchedBlock.instructions = {floatingParameter, integerZero, mismatchedAdd};
+    mismatchedBlock.terminator.kind = Terminator::Kind::Return;
+    mismatchedBlock.terminator.value = 3;
+    mismatchedFunction.blocks = {mismatchedBlock};
+    mismatchedModule.functions = {mismatchedFunction};
+    const auto mismatchedResult = Optimizer::run(mismatchedModule);
+    assert(mismatchedResult.ok());
+    assert(mismatchedResult.statistics.integerIdentitiesSimplified == 0);
+    assert(mismatchedModule.functions[0].blocks[0].instructions.back().opcode ==
+           Opcode::Binary);
+
     Module comparisonModule;
     Function comparisonFunction;
     comparisonFunction.name = "integer_self_comparison";
