@@ -105,6 +105,12 @@ private:
                 }
             }
         }
+        const auto generic = model_.genericInstantiations.find(expression);
+        if (generic != model_.genericInstantiations.end()) {
+            typed.genericTypeArguments.reserve(generic->second.typeArguments.size());
+            for (const auto& argument : generic->second.typeArguments)
+                typed.genericTypeArguments.push_back(argument);
+        }
         expr(expression->left.get());
         expr(expression->right.get());
         for (const auto& argument : expression->arguments) expr(argument.get());
