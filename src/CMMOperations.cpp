@@ -71,6 +71,27 @@ bool isTransferStore(const mir::Function& function,
            use != uses.end() && use->second == 1;
 }
 
+std::string storagePlaceForStatement(const mir::Function& function,
+                                    const mir::Statement& statement) {
+    if (statement.sourceOpcode == ir::Opcode::Store &&
+        statement.operands.size() >= 2) {
+        const auto* destination = function.local(statement.operands.front());
+        if (destination && destination->storageAddress)
+            return "storage:" + std::to_string(destination->id);
+    } else if (statement.sourceOpcode == ir::Opcode::SetMember &&
+               statement.operands.size() == 2) {
+        return "member:" + std::to_string(statement.operands[0]) +
+               ":" + statement.operation;
+    } else if (statement.sourceOpcode == ir::Opcode::SetIndex &&
+               statement.operands.size() == 3) {
+        // SSA identity is the alias proof; equal runtime index values with
+        // different SSA IDs remain conservatively distinct.
+        return "index:" + std::to_string(statement.operands[0]) +
+               ":" + std::to_string(statement.operands[1]);
+    }
+    return {};
+}
+
 ir::Type typeByName(const mir::Module& module, const std::string& name) {
     auto declaration = std::find_if(module.types.begin(), module.types.end(),
         [&](const ir::TypeDeclaration& item) { return item.name == name; });
