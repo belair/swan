@@ -443,6 +443,16 @@ static void typedThirSignatureValidation() {
     assert(Generator::run(typed, source, generated).ready());
     assert(generated.functions.size() == 1);
 
+    typed.nodes[1].parameterTypes[0] =
+        {"Array<Int>", argonc::thir::TypeCategory::Array};
+    source.functions[0].parameters[0].type =
+        {argonc::ir::TypeKind::Array, "Int"};
+    assert(Generator::run(typed, source, generated).ready());
+    typed.nodes[1].parameterTypes[0] =
+        {"Int", argonc::thir::TypeCategory::Integer};
+    source.functions[0].parameters[0].type =
+        {argonc::ir::TypeKind::Int, "Int"};
+
     typed.nodes[1].type = {"Bool", argonc::thir::TypeCategory::Boolean};
     const auto returnMismatch = Generator::run(typed, source, generated);
     assert(!returnMismatch.ready());
