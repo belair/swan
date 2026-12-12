@@ -565,16 +565,20 @@ void EscapeAnalysis::run(const mir::Module& module, AnalysisResult& result) {
                         const bool nonEscapingArrayBuiltin =
                             statement.operation == "len" && argumentDeclaration &&
                             resolvedType(module, *argumentDeclaration).kind == ir::TypeKind::Array;
-                        const bool knownArrayParameter =
+                        const ir::TypeKind parameterKind = calleeParameter
+                            ? resolvedType(module, *calleeParameter).kind
+                            : ir::TypeKind::Unknown;
+                        const bool knownBorrowedParameter =
                             directCallee && !directCallee->external && !directCallee->isAsync &&
                             calleeParameter &&
-                            resolvedType(module, *calleeParameter).kind == ir::TypeKind::Array;
+                            (parameterKind == ir::TypeKind::Array ||
+                             parameterKind == ir::TypeKind::Pointer);
                         const bool borrowedArrayArgument =
                             isBorrowedArrayArgument(statement.operands[i]);
                         const bool stableArrayStorage =
                             argumentDeclaration &&
                             argumentDeclaration->symbol != ir::InvalidSymbol;
-                        if ((knownArrayParameter && stableArrayStorage) ||
+                        if ((knownBorrowedParameter && stableArrayStorage) ||
                             nonEscapingArrayBuiltin ||
                             (selfRecursive && borrowedArrayArgument))
                             continue;
@@ -604,16 +608,20 @@ void EscapeAnalysis::run(const mir::Module& module, AnalysisResult& result) {
                         directCallee && i < directCallee->arguments.size()
                             ? directCallee->local(directCallee->arguments[i])
                             : nullptr;
-                    const bool knownArrayParameter =
+                    const ir::TypeKind parameterKind = calleeParameter
+                        ? resolvedType(module, *calleeParameter).kind
+                        : ir::TypeKind::Unknown;
+                    const bool knownBorrowedParameter =
                         directCallee && !directCallee->external && !directCallee->isAsync &&
                         calleeParameter &&
-                        resolvedType(module, *calleeParameter).kind == ir::TypeKind::Array;
+                        (parameterKind == ir::TypeKind::Array ||
+                         parameterKind == ir::TypeKind::Pointer);
                     const auto* argumentDeclaration = function.local(argument);
                     const bool borrowedArrayArgument = isBorrowedArrayArgument(argument);
                     const bool stableArrayStorage =
                         argumentDeclaration &&
                         argumentDeclaration->symbol != ir::InvalidSymbol;
-                    if ((knownArrayParameter && stableArrayStorage) ||
+                    if ((knownBorrowedParameter && stableArrayStorage) ||
                         (selfRecursive && borrowedArrayArgument)) continue;
                     if (auto* item = findFacts(facts, argument))
                         promoteEscape(*item, EscapeKind::UnknownCall);
