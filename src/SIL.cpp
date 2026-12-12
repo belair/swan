@@ -351,6 +351,64 @@ bool simplifyBooleanIdentities(Function& function,
 }
 
 
+
+bool simplifyUnaryBooleanIdentities(Function& function,
+                                    OptimizationStatistics& statistics) {
+ Defs definitions;
+ for (const auto& block : function.blocks)
+  for (const auto& instruction : block.instructions)
+   if (instruction.result) definitions[instruction.result] = &instruction;
+ std::unordered_map<ValueId, ValueId> replacements;
+ for (const auto& block : function.blocks) {
+  for (const auto& instruction : block.instructions) {
+   if (instruction.opcode != Opcode::Unary || instruction.type.kind != TypeKind::Bool ||
+       instruction.operands.size() != 1 || instruction.sideEffect || instruction.mayTrap ||
+       instruction.symbol != ir::InvalidSymbol ||
+       (instruction.operation != "!" && instruction.operation != "not"))
+    continue;
+   const auto inner = definitions.find(instruction.operands.front());
+   if (inner == definitions.end()) continue;
+   const Instruction& nested = *inner->second;
+   if (nested.opcode != Opcode::Unary || nested.type.kind != TypeKind::Bool ||
+       nested.operands.size() != 1 || nested.sideEffect || nested.mayTrap ||
+       nested.symbol != ir::InvalidSymbol ||
+       (nested.operation != "!" && nested.operation != "not") ||
+       !sameType(nested.type, instruction.type))
+    continue;
+   replacements.emplace(instruction.result, nested.operands.front());
+  }
+ }
+ if (replacements.empty()) return false;
+ const auto resolve = [&](ValueId initial) {
+  ValueId value = initial;
+  auto found = replacements.find(value);
+  std::size_t remaining = replacements.size() + 1;
+  while (found != replacements.end() && remaining-- != 0) {
+   value = found->second;
+   found = replacements.find(value);
+  }
+  return value;
+ };
+ for (auto& block : function.blocks) {
+  for (auto& instruction : block.instructions)
+   for (auto& operand : instruction.operands) operand = resolve(operand);
+  block.terminator.condition = resolve(block.terminator.condition);
+  block.terminator.value = resolve(block.terminator.value);
+ }
+ for (auto& block : function.blocks) {
+  const auto oldSize = block.instructions.size();
+  block.instructions.erase(
+   std::remove_if(block.instructions.begin(), block.instructions.end(),
+    [&](const Instruction& instruction) {
+     return instruction.result && replacements.count(instruction.result);
+    }),
+   block.instructions.end());
+  statistics.instructionsRemoved += oldSize - block.instructions.size();
+ }
+ statistics.booleanIdentitiesSimplified += replacements.size();
+ return true;
+}
+
 bool eliminateRedundantCasts(Function& function,
                              OptimizationStatistics& statistics) {
  Defs definitions;
@@ -680,6 +738,7 @@ OptimizationResult Optimizer::run(Module&m,bool verifyInput){
  for(auto&b:f.blocks)for(auto&i:b.instructions){std::string lit;if(fold(i,defs,lit)){i.opcode=Opcode::Constant;i.literal=std::move(lit);i.operation.clear();i.operands.clear();++r.statistics.constantsFolded;changed=true;}}
  if(simplifyIntegerIdentities(f,r.statistics))changed=true;
  if(simplifyBooleanIdentities(f,r.statistics))changed=true;
+ if(simplifyUnaryBooleanIdentities(f,r.statistics))changed=true;
  if(eliminateRedundantCasts(f,r.statistics))changed=true;
  if(eliminateCommonExpressions(f,r.statistics))changed=true;
  defs.clear();for(const auto&b:f.blocks)for(const auto&i:b.instructions)if(i.result)defs[i.result]=&i;
