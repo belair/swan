@@ -165,3 +165,21 @@ region.
 
 This is the language/runtime contract; it is not a claim that every current
 frontend implementation detail is allocation-free.
+
+
+## Optimization pass scheduling
+
+`driver::OptimizationPassManager` now provides a concrete preservation scheduler.
+Each registered optimization declares its preferred stage and an explicit
+compatibility mask covering every IR representation on which it is valid.
+The planner retains every valid registered pass, fills the preferred stage
+within its budget, and carries overflow to the earliest later compatible stage
+with capacity. If no later compatible stage has capacity, it keeps the pass
+at its preferred stage and increases the revised aggregate budget. Invalid
+registrations (missing implementation, empty name, invalid stage, or a
+preferred stage absent from the compatibility mask) are reported rather than
+silently dropped.
+
+This scheduler is now implemented and regression-tested. It is not yet wired
+into the existing HIR/SIL/IR/MIR optimizer implementations, so it does not
+yet establish the 250 concrete pass registrations or their execution order.
