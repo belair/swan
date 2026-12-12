@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-namespace basicc::cmm::source {
+namespace argonc::cmm::source {
 
 enum class Stage {
     OperationPlanning,
@@ -111,4 +111,4 @@ public:
 
 const char* stageName(Stage stage) noexcept;
 
-} // namespace basicc::cmm::source
+} // namespace argonc::cmm::source

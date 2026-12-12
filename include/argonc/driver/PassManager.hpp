@@ -1,5 +1,5 @@
 #pragma once
-#include "basicc/pipeline/Stage.hpp"
+#include "argonc/pipeline/Stage.hpp"
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-namespace basicc::driver {
+namespace argonc::driver {
 class PassManager {
 public:
     using Pass = pipeline::StageResult (*)();

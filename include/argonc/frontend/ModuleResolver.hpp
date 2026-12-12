@@ -1,15 +1,15 @@
 #pragma once
 
-#include "basicc/frontend/SourceManager.hpp"
-#include "basicc/parser/AST.hpp"
-#include "basicc/pipeline/Stage.hpp"
+#include "argonc/frontend/SourceManager.hpp"
+#include "argonc/parser/AST.hpp"
+#include "argonc/pipeline/Stage.hpp"
 
 #include <cstddef>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
-namespace basicc::frontend {
+namespace argonc::frontend {
 
 using ModuleId = std::uint32_t;
 
@@ -60,4 +60,4 @@ private:
     std::unordered_map<std::string, ModuleId> moduleNames_;
 };
 
-} // namespace basicc::frontend
+} // namespace argonc::frontend

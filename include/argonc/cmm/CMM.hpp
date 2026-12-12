@@ -1,13 +1,13 @@
 #pragma once
 
-#include "basicc/mir/MIR.hpp"
+#include "argonc/mir/MIR.hpp"
 
 #include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
 
-namespace basicc::cmm {
+namespace argonc::cmm {
 
 enum class OwnershipKind { Trivial, Owned, Borrowed, Unknown };
 enum class EscapeKind { None, Return, HeapStore, UnknownCall };
@@ -176,4 +176,4 @@ public:
     static Plan run(const mir::Module& module);
 };
 
-} // namespace basicc::cmm
+} // namespace argonc::cmm

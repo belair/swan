@@ -1,7 +1,7 @@
 #pragma once
 
-#include "basicc/Token.hpp"
-#include "basicc/pipeline/Stage.hpp"
+#include "argonc/Token.hpp"
+#include "argonc/pipeline/Stage.hpp"
 
 #include <cstdint>
 #include <deque>
@@ -12,7 +12,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace basicc::frontend {
+namespace argonc::frontend {
 
 struct SourceFileId {
     std::uint32_t value{0};
@@ -68,4 +68,4 @@ private:
     std::unordered_map<std::string_view, SourceFileId> names_;
 };
 
-} // namespace basicc::frontend
+} // namespace argonc::frontend
