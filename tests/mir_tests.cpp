@@ -676,6 +676,7 @@ int main() {
     storedBorrowFunction.nextLocal = 3;
     auto& storedBorrowBlock = storedBorrowFunction.blocks.front();
     storedBorrowBlock.terminator.kind = mir::TerminatorKind::Unreachable;
+    storedBorrowBlock.terminator.returnValue = mir::InvalidLocal;
     mir::Statement storeBorrow;
     storeBorrow.kind = mir::StatementKind::Evaluate;
     storeBorrow.sourceOpcode = ir::Opcode::Store;
@@ -732,6 +733,7 @@ int main() {
     calledBorrowFunction.name = "call_with_borrowed_pointer";
     auto& calledBorrowBlock = calledBorrowFunction.blocks.front();
     calledBorrowBlock.terminator.kind = mir::TerminatorKind::Unreachable;
+    calledBorrowBlock.terminator.returnValue = mir::InvalidLocal;
     mir::Statement unknownCall;
     unknownCall.kind = mir::StatementKind::Evaluate;
     unknownCall.sourceOpcode = ir::Opcode::Call;
