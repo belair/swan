@@ -321,6 +321,7 @@ add_library(swan_compiler_pipeline
     src/SourceManagerAndModuleResolver.cpp
     src/HIR.cpp
     src/THIR.cpp
+    src/THIROptimizer.cpp
     src/MIR.cpp
     src/CMMSourcePipeline.cpp
     src/CMMAnalysis.cpp
