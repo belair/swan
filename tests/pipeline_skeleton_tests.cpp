@@ -156,6 +156,19 @@ int main() {
     assert(capturedClosure.lifetimes.front().storageClass ==
            cmm::source::StorageClass::Heap);
 
+
+    const auto bracedCapturedClosure = cmm::source::Pipeline::run(
+        "fn main() {\n"
+        "    let item = 1\n"
+        "    let callback = fn() { return item }\n"
+        "}\n");
+    assert(bracedCapturedClosure.ok());
+    assert(bracedCapturedClosure.lifetimes.size() == 2);
+    assert(bracedCapturedClosure.lifetimes.front().name == "item");
+    assert(bracedCapturedClosure.lifetimes.front().escapes);
+    assert(bracedCapturedClosure.lifetimes.front().storageClass ==
+           cmm::source::StorageClass::Heap);
+
     const auto shadowedClosureParameter = cmm::source::Pipeline::run(
         "func main():\n"
         "    let item = 1\n"
