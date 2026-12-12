@@ -215,6 +215,44 @@ static void overloadedOperatorsRemainEffectful() {
     assert(generated.functions[0].blocks[0].instructions.size() == 4);
 }
 
+
+static void effectfulIdentityOperationsArePreserved() {
+    Module module;
+    Function function;
+    function.name = "effectful_identity";
+    function.returnType = i64();
+    BasicBlock block;
+    block.id = 1;
+    Instruction parameter;
+    parameter.opcode = Opcode::Parameter;
+    parameter.result = 1;
+    parameter.type = i64();
+    Instruction zero;
+    zero.opcode = Opcode::Constant;
+    zero.result = 2;
+    zero.type = i64();
+    zero.literal = "0";
+    Instruction add;
+    add.opcode = Opcode::Binary;
+    add.result = 3;
+    add.type = i64();
+    add.operation = "+";
+    add.operands = {1, 2};
+    add.sideEffect = true;
+    block.instructions = {parameter, zero, add};
+    block.terminator.kind = Terminator::Kind::Return;
+    block.terminator.value = 3;
+    function.blocks = {block};
+    module.functions = {function};
+
+    const auto result = Optimizer::run(module);
+    assert(result.ok());
+    assert(result.statistics.integerIdentitiesSimplified == 0);
+    assert(module.functions[0].blocks[0].instructions.size() == 3);
+    assert(module.functions[0].blocks[0].instructions.back().opcode == Opcode::Binary);
+    assert(module.functions[0].blocks[0].instructions.back().sideEffect);
+}
+
 static void sideEffectsAndTraps() {
     Module dead; Function df; df.name = "dead"; BasicBlock db; db.id = 1;
     Instruction value; value.opcode = Opcode::Constant; value.result = 1; value.type = i64(); value.literal = "9";
@@ -996,6 +1034,7 @@ int main() {
     booleanConstantsAreFolded();
     narrowIntegerOverflowIsNotFolded();
     sideEffectsAndTraps();
+    effectfulIdentityOperationsArePreserved();
     malformedCfgAndReachability();
     ssaOrderingAndDominance();
     phiValidation();
