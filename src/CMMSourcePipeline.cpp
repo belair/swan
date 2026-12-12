@@ -1,5 +1,6 @@
 #include "basicc/cmm/SourcePipeline.hpp"
 
+#include <algorithm>
 #include <cctype>
 #include <string_view>
 #include <utility>
@@ -362,6 +363,12 @@ Result Pipeline::run(const std::string& source) {
                 OperationKind::EndLifetime, index, lifetime.scopeEndOffset
             });
         }
+        std::stable_sort(
+            result.operations.begin(), result.operations.end(),
+            [](const PlannedOperation& left, const PlannedOperation& right) {
+                return left.offset < right.offset;
+            }
+        );
         result.plannedOperations = result.operations.size();
     }
     return result;
