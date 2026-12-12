@@ -84,9 +84,10 @@ struct Result {
 };
 
 // The pre-lexer CMM scanner preserves source bytes and records structural spans.
-// Its first operation/lifetime planner handles indentation-scoped local bindings,
-// records conservative stack/heap/async-frame storage decisions, and leaves
-// source rewriting and executable storage lowering to later verified stages.
+// Its source planner records lexical bindings, reads/writes, closure captures,
+// aggregate/alias dependencies, conservative escape facts, and stack/heap/
+// async-frame storage decisions. It does not yet rewrite source or lower
+// executable storage operations.
 class Pipeline {
 public:
     static Result run(const std::string& source);
