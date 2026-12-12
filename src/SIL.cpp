@@ -540,7 +540,7 @@ pipeline::StageResult Generator::run(const thir::Module& typed,
         if (declaration == typedFunctions.end()) {
             // The IR generator synthesizes module initialization functions after
             // THIR lowering. They have no source-level THIR declaration to match.
-            if (function.name.rfind("__basic_module_init", 0) == 0) continue;
+            if (function.name.rfind("__argon_module_init", 0) == 0) continue;
             failed.state = pipeline::StageState::Failed;
             failed.diagnostics.push_back(
                 "IR function has no matching typed THIR declaration: " + function.name);
