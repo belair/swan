@@ -486,7 +486,22 @@ Result Pipeline::run(const std::string& source) {
                     next == '^') && index + 2 < result.tokens.size() &&
                     result.tokens[index + 2].kind == TokenKind::Punctuation &&
                     source[result.tokens[index + 2].begin] == '=';
-                writeTarget = (next == '=' && !equality && !arrow) || compound;
+                const bool postfixIncrement = (next == '+' || next == '-') &&
+                    index + 2 < result.tokens.size() &&
+                    result.tokens[index + 2].kind == TokenKind::Punctuation &&
+                    source[result.tokens[index + 2].begin] == next &&
+                    result.tokens[index + 1].end == result.tokens[index + 2].begin;
+                const bool prefixIncrement = index >= 2 &&
+                    result.tokens[index - 1].kind == TokenKind::Punctuation &&
+                    result.tokens[index - 2].kind == TokenKind::Punctuation &&
+                    source[result.tokens[index - 1].begin] ==
+                        source[result.tokens[index - 2].begin] &&
+                    (source[result.tokens[index - 1].begin] == '+' ||
+                     source[result.tokens[index - 1].begin] == '-') &&
+                    result.tokens[index - 2].end == result.tokens[index - 1].begin &&
+                    result.tokens[index - 1].end == token.begin;
+                writeTarget = (next == '=' && !equality && !arrow) || compound ||
+                    postfixIncrement || prefixIncrement;
             }
             lifetime.lastUseOffset = token.begin;
             if (writeTarget) {
