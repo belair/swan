@@ -662,7 +662,7 @@ int main() {
     forwardingEntry.id = 1;
     forwardingEntry.name = "entry";
     mir::Statement forwardingCall;
-    forwardingCall.kind = mir::StatementKind::Nop;
+    forwardingCall.kind = mir::StatementKind::Evaluate;
     forwardingCall.sourceOpcode = ir::Opcode::Call;
     forwardingCall.operation = "return_borrowed_pointer";
     forwardingCall.operands = {1};
@@ -687,7 +687,7 @@ int main() {
     auto& calledBorrowBlock = calledBorrowFunction.blocks.front();
     calledBorrowBlock.terminator.kind = mir::TerminatorKind::Unreachable;
     mir::Statement unknownCall;
-    unknownCall.kind = mir::StatementKind::Nop;
+    unknownCall.kind = mir::StatementKind::Evaluate;
     unknownCall.sourceOpcode = ir::Opcode::Call;
     unknownCall.operation = "external_unknown";
     unknownCall.operands = {1};
