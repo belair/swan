@@ -176,6 +176,35 @@ int main() {
            Terminator::Kind::Branch);
     assert(branchModule.functions.front().blocks.front().terminator.first == 3);
 
+    Module overflowModule;
+    Function overflowFunction;
+    overflowFunction.name = "constant_overflow_fixture";
+    BasicBlock overflowEntry;
+    overflowEntry.id = 1;
+    overflowEntry.name = "entry";
+    overflowEntry.instructions.push_back(
+        makeConstant(1, "9223372036854775807")
+    );
+    overflowEntry.instructions.push_back(makeConstant(2, "1"));
+    Instruction overflowingAdd;
+    overflowingAdd.opcode = Opcode::Binary;
+    overflowingAdd.result = 3;
+    overflowingAdd.type = {TypeKind::Int, "i64"};
+    overflowingAdd.operands = {1, 2};
+    overflowingAdd.text = "+";
+    overflowEntry.instructions.push_back(overflowingAdd);
+    overflowEntry.terminator.kind = Terminator::Kind::Return;
+    overflowEntry.terminator.value = 3;
+    overflowFunction.blocks.push_back(overflowEntry);
+    overflowModule.functions.push_back(overflowFunction);
+
+    const OptimizationResult overflowResult =
+        optimizer.optimize(overflowModule, OptimizationLevel::Basic);
+    assert(overflowResult.ok());
+    assert(overflowResult.statistics.constantExpressionsFolded == 0);
+    assert(overflowModule.functions.front().blocks.front().instructions.back().opcode ==
+           Opcode::Binary);
+
     Module malformedModule;
     Function malformedFunction;
     malformedFunction.name = "malformed";
