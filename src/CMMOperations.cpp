@@ -534,9 +534,7 @@ void StorageReleasePlanner::run(const mir::Module& module, Plan& plan) {
             if (priority(left.kind) != priority(right.kind))
                 return priority(left.kind) < priority(right.kind);
             if (left.local != right.local) return left.local < right.local;
-            if (left.edgeTarget != right.edgeTarget)
-                return left.edgeTarget < right.edgeTarget;
-            return left.sourceInstructionIndex < right.sourceInstructionIndex;
+            return left.edgeTarget < right.edgeTarget;
         });
     // Edge-specific cleanups are distinct operations even when they release
     // the same local at the same predecessor position. Collapsing them by
@@ -545,8 +543,7 @@ void StorageReleasePlanner::run(const mir::Module& module, Plan& plan) {
         [](const InternalOperation& left, const InternalOperation& right) {
             return left.function == right.function && left.block == right.block &&
                    left.statementIndex == right.statementIndex && left.local == right.local &&
-                   left.kind == right.kind && left.edgeTarget == right.edgeTarget &&
-                   left.sourceInstructionIndex == right.sourceInstructionIndex;
+                   left.kind == right.kind && left.edgeTarget == right.edgeTarget;
         }), plan.operations.end());
 }
 
