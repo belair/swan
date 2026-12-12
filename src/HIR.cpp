@@ -626,6 +626,92 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
         result.statistics.passesExecuted += 1;
     }
 
+    // A structurally ordinary while(false) has no iterations. Remove its
+    // condition and body while retaining an empty block at the original
+    // statement position. Never apply this to a loop with extra expression,
+    // pattern, or argument edges.
+    const std::size_t loopCount = module.nodes.size();
+    std::vector<bool> emptyLoops(loopCount + 1, false);
+    std::vector<bool> loopRemoved(loopCount + 1, false);
+    auto markLoopSubtree = [&](auto&& self, NodeId initial) -> void {
+        if (initial == InvalidNode ||
+            static_cast<std::size_t>(initial) > loopCount ||
+            loopRemoved[initial]) return;
+        loopRemoved[initial] = true;
+        const Node& node = module.nodes[static_cast<std::size_t>(initial) - 1];
+        for (NodeId child : node.children) self(self, child);
+        for (NodeId child : node.alternative) self(self, child);
+    };
+
+    for (const Node& node : module.nodes) {
+        if (node.kind != NodeKind::While || node.condition == InvalidNode ||
+            node.expression != InvalidNode || node.pattern != InvalidNode ||
+            node.left != InvalidNode || node.right != InvalidNode ||
+            !node.arguments.empty() || !node.parameterDefaults.empty() ||
+            !node.alternative.empty()) continue;
+        const Node* condition = module.get(node.condition);
+        if (!condition || condition->kind != NodeKind::Boolean ||
+            condition->value != "false") continue;
+        if (node.children.size() != node.body.size() + 1 ||
+            node.children.front() != node.condition) continue;
+        bool bodyMatches = true;
+        for (std::size_t index = 0; index < node.body.size(); ++index)
+            bodyMatches = bodyMatches && node.children[index + 1] == node.body[index];
+        if (!bodyMatches) continue;
+
+        emptyLoops[node.id] = true;
+        markLoopSubtree(markLoopSubtree, node.condition);
+        for (NodeId child : node.body) markLoopSubtree(markLoopSubtree, child);
+    }
+
+    if (std::any_of(emptyLoops.begin(), emptyLoops.end(),
+                    [](bool value) { return value; })) {
+        std::vector<NodeId> loopMap(loopCount + 1, InvalidNode);
+        NodeId loopNext = 1;
+        for (const Node& node : module.nodes)
+            if (!loopRemoved[node.id]) loopMap[node.id] = loopNext++;
+
+        auto remapLoop = [&](NodeId& id) {
+            if (id != InvalidNode && static_cast<std::size_t>(id) <= loopCount)
+                id = loopMap[id];
+        };
+        auto remapLoops = [&](std::vector<NodeId>& ids) {
+            for (NodeId& id : ids) remapLoop(id);
+        };
+        std::vector<Node> compacted;
+        compacted.reserve(static_cast<std::size_t>(loopNext - 1));
+        for (const Node& original : module.nodes) {
+            if (loopRemoved[original.id]) continue;
+            Node node = original;
+            node.id = loopMap[original.id];
+            if (emptyLoops[original.id]) {
+                node.kind = NodeKind::Block;
+                node.condition = InvalidNode;
+                node.children.clear();
+                node.body.clear();
+                node.alternative.clear();
+            } else {
+                remapLoops(node.children);
+                remapLoops(node.alternative);
+                remapLoop(node.left);
+                remapLoop(node.right);
+                remapLoop(node.expression);
+                remapLoop(node.condition);
+                remapLoop(node.pattern);
+                remapLoops(node.arguments);
+                remapLoops(node.body);
+                remapLoops(node.parameterDefaults);
+            }
+            compacted.push_back(std::move(node));
+        }
+        module.root = loopMap[module.root];
+        module.nodes = std::move(compacted);
+        for (std::size_t id = 1; id <= loopCount; ++id)
+            if (emptyLoops[id] && !loopRemoved[id])
+                ++result.statistics.constantLoopsEliminated;
+        result.statistics.passesExecuted += 1;
+    }
+
     result.diagnostics = Verifier::verify(module);
     return result;
 }
