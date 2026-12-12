@@ -321,6 +321,40 @@ Result Pipeline::run(const std::string& source) {
             if (token.kind != TokenKind::Identifier || declarationName[index]) continue;
             const std::string_view spelling(source.data() + token.begin,
                                             token.end - token.begin);
+            // Lambda parameter declarations are not reads of same-named
+            // outer locals. Find the nearest preceding fn(...) parameter list
+            // and recognize only top-level parameter-start identifiers.
+            bool lambdaParameterDeclaration = false;
+            for (std::size_t lambdaIndex = index; lambdaIndex > 0;) {
+                --lambdaIndex;
+                const Token& candidate = result.tokens[lambdaIndex];
+                if (candidate.kind != TokenKind::Identifier ||
+                    source.compare(candidate.begin, candidate.end - candidate.begin, "fn") != 0)
+                    continue;
+                const std::size_t open = lambdaIndex + 1;
+                if (open >= result.tokens.size() ||
+                    result.tokens[open].kind != TokenKind::Punctuation ||
+                    source[result.tokens[open].begin] != '(') break;
+                std::size_t depth = 1;
+                for (std::size_t cursor = open + 1; cursor < index; ++cursor) {
+                    const Token& part = result.tokens[cursor];
+                    if (part.kind == TokenKind::Punctuation) {
+                        const char punctuation = source[part.begin];
+                        if (punctuation == '(' || punctuation == '[' ||
+                            punctuation == '{' || punctuation == '<') ++depth;
+                        else if ((punctuation == ')' || punctuation == ']' ||
+                                  punctuation == '}' || punctuation == '>') && depth > 1)
+                            --depth;
+                        else if (punctuation == ',' && depth == 1 &&
+                                 cursor + 1 == index)
+                            lambdaParameterDeclaration = true;
+                    }
+                }
+                if (index == open + 1) lambdaParameterDeclaration = true;
+                break;
+            }
+            if (lambdaParameterDeclaration) continue;
+
             std::size_t binding = result.lifetimes.size();
             std::size_t latestDeclaration = 0;
             for (std::size_t candidate = 0; candidate < result.lifetimes.size(); ++candidate) {
