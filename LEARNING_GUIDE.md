@@ -588,6 +588,18 @@ preserved; compatible overflow may move to a later stage only when its
 representation and semantic preconditions are satisfied. Do not assume the
 presence of a stage name or allocation means the stage is production-complete.
 
+### Current HIR optimization passes
+
+The HIR optimizer currently performs four structural/source-level transformations:
+1. Remove redundant grouping nodes and compact/remap the HIR arena.
+2. Fold representable signed 64-bit integer unary and binary constant expressions,
+   preserving expressions that overflow, divide by zero, or use overloaded operators.
+3. Select the reachable arm of structurally ordinary literal-Boolean `if` statements.
+4. Eliminate structurally ordinary `while false` loops, including their unreachable
+   bodies. Loops with additional expression/pattern edges are left unchanged.
+
+These are implemented passes, not the 20-pass HIR target allocation.
+
 ### Current Argon IR optimization passes
 
 The Argon IR optimizer currently executes six passes for each non-external
