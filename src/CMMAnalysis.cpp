@@ -268,6 +268,8 @@ void LifetimeAnalysis::run(const mir::Module& module, AnalysisResult& result) {
                                               diagnostic.block, diagnostic.local});
             continue;
         }
+        const std::unordered_set<mir::BlockId> reachable(
+            flow.reachableBlocks.begin(), flow.reachableBlocks.end());
         // Dataflow results are emitted once per block. Index them once rather
         // than linearly rescanning the result vector for every CFG block.
         std::unordered_map<mir::BlockId, const mir::BlockDataflow*> factsByBlock;
@@ -275,6 +277,7 @@ void LifetimeAnalysis::run(const mir::Module& module, AnalysisResult& result) {
         for (const auto& item : flow.blocks) factsByBlock.emplace(item.block, &item);
 
         for (const auto& block : function.blocks) {
+            if (!reachable.count(block.id)) continue;
             std::unordered_set<mir::LocalId> live;
             const auto foundBlockFacts = factsByBlock.find(block.id);
             const mir::BlockDataflow* blockFacts =
