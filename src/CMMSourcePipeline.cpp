@@ -105,7 +105,7 @@ Result Pipeline::run(const std::string& source) {
                 for (std::size_t index = 0; index < quoteWidth; ++index)
                     advance(offset, line, column);
                 const std::string terminator =
-                    std::string(triple ? "\\\"\\\"\\\"" : "\\\"") +
+                    std::string(triple ? "\"\"\"" : "\"") +
                     std::string(hashCount, '#');
                 bool closed = false;
                 while (offset < source.size()) {
