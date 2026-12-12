@@ -14,6 +14,22 @@ enum class Stage {
     Optimization
 };
 
+enum class TokenKind {
+    Identifier,
+    Number,
+    String,
+    Punctuation,
+    Newline
+};
+
+struct Token {
+    TokenKind kind{TokenKind::Punctuation};
+    std::size_t begin{0};
+    std::size_t end{0};
+    std::size_t line{1};
+    std::size_t column{1};
+};
+
 struct Diagnostic {
     std::string message;
     std::size_t offset{0};
@@ -21,15 +37,15 @@ struct Diagnostic {
 
 struct Result {
     std::string source;
+    std::vector<Token> tokens;
     std::vector<Diagnostic> diagnostics;
     std::size_t plannedOperations{0};
     std::size_t insertedKeywords{0};
     bool ok() const noexcept { return diagnostics.empty(); }
 };
 
-// Runs on raw source before the normal Swan lexer. This initial integration
-// preserves source byte-for-byte; semantic lifetime decisions and keyword
-// insertion are implemented incrementally in this dedicated pipeline.
+// A structural scanner for the pre-lexer CMM boundary. It preserves all source
+// bytes and records spans; it deliberately does not make ownership decisions.
 class Pipeline {
 public:
     static Result run(const std::string& source);
