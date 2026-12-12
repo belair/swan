@@ -66,7 +66,7 @@ struct VerificationResult {
     bool ok() const noexcept { return diagnostics.empty(); }
 };
 struct OptimizationStatistics {
-    std::size_t blocksRemoved{0}, instructionsRemoved{0}, constantsFolded{0}, branchesFolded{0}, phiNodesSimplified{0}, integerIdentitiesSimplified{0}, passesExecuted{0};
+    std::size_t blocksRemoved{0}, instructionsRemoved{0}, constantsFolded{0}, branchesFolded{0}, phiNodesSimplified{0}, integerIdentitiesSimplified{0}, commonExpressionsEliminated{0}, passesExecuted{0};
 };
 struct OptimizationResult {
     OptimizationStatistics statistics;
