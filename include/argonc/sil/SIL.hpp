@@ -33,7 +33,7 @@ struct Instruction {
     std::string literal;
     bool sideEffect{false};
     bool mayTrap{false};
-    std::uint32_t symbol{0};
+    std::uint32_t symbol{ir::InvalidSymbol};
 };
 struct Terminator {
     enum class Kind { None, Branch, Conditional, Return, Unreachable };
