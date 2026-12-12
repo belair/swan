@@ -181,7 +181,12 @@ int main() {
     BasicBlock identityEntry;
     identityEntry.id = 1;
     identityEntry.name = "entry";
-    identityEntry.instructions.push_back(makeConstant(1, "123"));
+    Instruction runtimeValue;
+    runtimeValue.opcode = Opcode::Load;
+    runtimeValue.result = 1;
+    runtimeValue.type = {TypeKind::Int, "i64"};
+    runtimeValue.text = "runtime_value";
+    identityEntry.instructions.push_back(runtimeValue);
     identityEntry.instructions.push_back(makeConstant(2, "0"));
     Instruction addZero;
     addZero.opcode = Opcode::Binary;
