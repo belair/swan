@@ -16,9 +16,11 @@ LocalFacts* localFacts(FunctionFacts& facts, mir::LocalId local) {
 
 void addOperation(Plan& plan, const mir::Function& function, mir::BlockId block,
                   std::size_t index, mir::LocalId local, InternalOperationKind kind,
-                  std::size_t sourceIndex = static_cast<std::size_t>(-1)) {
+                  std::size_t sourceIndex = static_cast<std::size_t>(-1),
+                  mir::BlockId edgeTarget = mir::InvalidBlock) {
     if (!local) return;
-    plan.operations.push_back({function.name, block, index, local, kind, sourceIndex});
+    plan.operations.push_back(
+        {function.name, block, index, local, kind, sourceIndex, edgeTarget});
 }
 
 ir::Type typeByName(const mir::Module& module, const std::string& name) {
@@ -257,11 +259,7 @@ void DestructionPlanner::run(const mir::Module& module, Plan& plan) {
             for (const auto successor : successors) {
                 if (!reachableBlocks.count(successor)) continue;
                 const auto* successorBlock = function.block(successor);
-                // Without edge splitting, only insert at a successor with a
-                // single reachable predecessor. At joins, the value may not
-                // be initialized on every incoming path.
-                if (!successorBlock || reachablePredecessorCounts[successor] != 1)
-                    continue;
+                if (!successorBlock) continue;
                 for (const auto local : liveOut[predecessor.id]) {
                     const auto* declaration = function.local(local);
                     auto* item = localFacts(facts, local);
@@ -269,11 +267,23 @@ void DestructionPlanner::run(const mir::Module& module, Plan& plan) {
                         std::find(function.arguments.begin(), function.arguments.end(), local) !=
                             function.arguments.end() ||
                         !item || item->ownership != OwnershipKind::Owned ||
-                        liveIn[successor].count(local) ||
-                        !scheduledBranchReleases[successor].insert(local).second)
+                        liveIn[successor].count(local))
                         continue;
-                    addOperation(plan, function, successor, 0, local,
-                                 InternalOperationKind::Release, 0);
+
+                    if (reachablePredecessorCounts[successor] == 1) {
+                        if (!scheduledBranchReleases[successor].insert(local).second)
+                            continue;
+                        addOperation(plan, function, successor, 0, local,
+                                     InternalOperationKind::Release, 0);
+                    } else {
+                        // A join cannot host unconditional cleanup: another
+                        // incoming path may still need this value. Attach the
+                        // release to this exact predecessor edge instead.
+                        addOperation(plan, function, predecessor.id,
+                                     sourceBlockEnd(predecessor), local,
+                                     InternalOperationKind::Release,
+                                     sourceBlockEnd(predecessor), successor);
+                    }
                 }
             }
         }
