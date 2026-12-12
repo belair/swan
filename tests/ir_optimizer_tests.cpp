@@ -82,6 +82,45 @@ int main() {
     assert(optimizedEntry.instructions[2].opcode == Opcode::Binary);
     assert(optimizedEntry.instructions[2].text == "/");
 
+    // A constant Bool condition becomes an unconditional branch; the
+    // subsequent reachability pass removes the unselected successor.
+    Module branchModule;
+    Function branchFunction;
+    branchFunction.name = "constant_branch_fixture";
+    BasicBlock branchEntry;
+    branchEntry.id = 1;
+    branchEntry.name = "entry";
+    Instruction trueCondition;
+    trueCondition.opcode = Opcode::Constant;
+    trueCondition.result = 1;
+    trueCondition.type = {TypeKind::Bool, "bool"};
+    trueCondition.text = "false";
+    branchEntry.instructions.push_back(trueCondition);
+    branchEntry.terminator.kind = Terminator::Kind::ConditionalBranch;
+    branchEntry.terminator.condition = 1;
+    branchEntry.terminator.first = 2;
+    branchEntry.terminator.second = 3;
+    BasicBlock selected;
+    selected.id = 2;
+    selected.name = "true";
+    selected.terminator.kind = Terminator::Kind::Return;
+    BasicBlock rejectedBlock;
+    rejectedBlock.id = 3;
+    rejectedBlock.name = "false";
+    rejectedBlock.terminator.kind = Terminator::Kind::Return;
+    branchFunction.blocks = {branchEntry, selected, rejectedBlock};
+    branchModule.functions.push_back(branchFunction);
+
+    const OptimizationResult branchResult =
+        optimizer.optimize(branchModule, OptimizationLevel::Basic);
+    assert(branchResult.ok());
+    assert(branchResult.statistics.constantBranchesFolded == 1);
+    assert(branchResult.statistics.blocksRemoved == 1);
+    assert(branchModule.functions.front().blocks.size() == 2);
+    assert(branchModule.functions.front().blocks.front().terminator.kind ==
+           Terminator::Kind::Branch);
+    assert(branchModule.functions.front().blocks.front().terminator.first == 3);
+
     Module malformedModule;
     Function malformedFunction;
     malformedFunction.name = "malformed";
