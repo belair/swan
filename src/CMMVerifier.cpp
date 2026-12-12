@@ -113,9 +113,9 @@ std::vector<Diagnostic> Verifier::verify(const mir::Module& module, const Plan& 
                 const auto& right = facts.locals[static_cast<std::size_t>(rightLocal.id - 1)];
                 if (left.storage != right.storage ||
                     right.offset == static_cast<std::size_t>(-1)) continue;
-                const bool overlapsBytes =
-                    left.offset < right.offset + right.size &&
-                    right.offset < left.offset + left.size;
+                const bool overlapsBytes = left.offset <= right.offset
+                    ? right.offset - left.offset < left.size
+                    : left.offset - right.offset < right.size;
                 if (!overlapsBytes) continue;
                 bool overlapsLifetime = left.liveBlocks.empty() || right.liveBlocks.empty();
                 if (!overlapsLifetime) {
