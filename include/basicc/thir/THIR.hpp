@@ -38,6 +38,7 @@ struct TypedNode {
     bool hasConstantLoopCondition{false};
     bool constantLoopCondition{false};
     bool hasIdentityReplacement{false};
+    bool negateIdentityReplacement{false};
     hir::NodeId identityReplacement{hir::InvalidNode};
 };
 
