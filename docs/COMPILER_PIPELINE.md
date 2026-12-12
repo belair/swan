@@ -113,7 +113,7 @@ production-complete.
 | `src/SourceManagerAndModuleResolver.cpp` | Finished (S) | Source identity and dependency resolution are implemented and tested. |
 | `src/HIR.cpp` | In progress | AST-to-HIR lowering, structural verification, and three tested passes (group-expression elimination, checked signed-64-bit integer folding for unary negation and +, -, *, /, and % (with overload, overflow, and divide-by-zero guards), and constant-boolean branch elimination) execute in the compiler; the 20-pass target manager is not complete. |
 | `src/SemanticAnalyzer.cpp` | Finished (S) | Production semantic analysis; see the limitations below. |
-| `src/THIR.cpp`, `src/THIROptimizer.cpp` | In progress | Typed HIR representation/verification, eleven checked typed optimization passes (including immutable propagation, branch folding, and type-preserving integer/boolean identity rewrites, boolean negation, and checked floating-point folding) consumed before IR generation, and THIR generic-instantiation collection/validation; 25-pass target manager and THIR-native body specialization remain incomplete. |
+| `src/THIR.cpp`, `src/THIROptimizer.cpp` | In progress | Typed HIR representation/verification, twelve checked typed optimization passes (including immutable propagation, branch folding, and type-preserving integer/boolean identity rewrites, boolean negation, and checked floating-point folding and signed-zero-safe floating identities) consumed before IR generation, and THIR generic-instantiation collection/validation; 25-pass target manager and THIR-native body specialization remain incomplete. |
 | `src/Monomorphization.cpp` | Finished (S) | Generic specialization currently consumes the legacy IR representation. |
 | `src/IR.cpp`, `src/Optimizer.cpp` | In progress | Production IR generation; five conservative optimizer passes (checked integer constant folding, safe integer identity simplification, constant-boolean branch folding, unreachable-block elimination, dead pure-instruction elimination) execute per function. The 55-pass target manager is not complete. |
 | `src/SIL.cpp` | Finished (S) | Substantial SIL generation, verification, and optimization; generation still depends on legacy IR input. |
@@ -127,7 +127,7 @@ production-complete.
 No unfinished stage is marked `Finished (S)`. The current compiler path is
 not yet the target pipeline: notably, CMM performs only conservative source-level lifetime planning before lexing, SIL
 generation still consumes legacy IR, the 20/25/30/55/40/70 optimizer budgets
-are not implemented as the specified stage pass managers (THIR currently has eleven implemented typed passes). LLVM lowering,
+are not implemented as the specified stage pass managers (THIR currently has twelve implemented typed passes). LLVM lowering,
 verification/optimization, machine-code generation, linking, and emission are
 wired into the CLI native-output path, but the LLVM 70-pass budget is not
 implemented.
@@ -188,7 +188,7 @@ The THIR optimizer preserves the one-to-one mapping between typed nodes and
 their source HIR nodes. It records typed literal constants, propagates immutable scalar bindings by resolved symbol ID, performs checked signed-64-bit unary/binary folding and integer comparisons, folds boolean operators, and identifies constant `if` branches. It refuses to fold resolved
 operator overloads, division/remainder by zero, or signed overflow. Immutable scalar propagation iterates through declaration chains to a fixed point and excludes mutable bindings, assignment targets, and destructuring-pattern nodes. Branch
 decisions are recorded as typed metadata rather than destructively rewriting
-the HIR tree. Eleven executable passes are currently wired after THIR
+the HIR tree. Twelve executable passes are currently wired after THIR
 verification in `Compiler::compile`. Their checked constant-expression and
 constant-branch facts are applied back to the still-owned AST before IR
 generation, so IR generation consumes typed THIR results instead of leaving
