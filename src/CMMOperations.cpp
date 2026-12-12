@@ -428,18 +428,25 @@ LoweringResult Lowering::apply(const mir::Module& mirModule, const Plan& plan,
         }
     }
 
+    // CMM plans can contain several operations per MIR function. Build one
+    // immutable index instead of performing a linear function scan per operation.
+    std::unordered_map<std::string, const mir::Function*> mirFunctionsByName;
+    mirFunctionsByName.reserve(mirModule.functions.size());
+    for (const auto& function : mirModule.functions)
+        mirFunctionsByName.emplace(function.name, &function);
+
     for (const auto& operation : plan.operations) {
         if (operation.kind == InternalOperationKind::Initialize ||
             operation.kind == InternalOperationKind::StorageLive ||
             operation.kind == InternalOperationKind::StorageDead) continue;
 
-        auto function = std::find_if(mirModule.functions.begin(), mirModule.functions.end(),
-            [&](const mir::Function& item) { return item.name == operation.function; });
-        if (function == mirModule.functions.end()) {
+        const auto foundFunction = mirFunctionsByName.find(operation.function);
+        if (foundFunction == mirFunctionsByName.end()) {
             result.diagnostics.push_back({"CMM operation references an unknown MIR function",
                                           operation.function, operation.block, operation.local});
             continue;
         }
+        const auto* function = foundFunction->second;
         const auto* local = function->local(operation.local);
         if (!local || local->sourceValue == ir::InvalidValue) {
             result.diagnostics.push_back({"CMM operation has no corresponding source IR value",
