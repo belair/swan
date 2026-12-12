@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <unordered_set>
 
 namespace basicc::driver {
 namespace {
@@ -29,10 +30,15 @@ OptimizationSchedule OptimizationPassManager::plan(
     }
     schedule.revisedBudget = schedule.targetBudget;
 
+    std::unordered_set<std::string> registeredNames;
     for (const OptimizationPass& pass : passes) {
         const auto preferred = static_cast<std::size_t>(pass.preferredStage);
         if (pass.name.empty()) {
             schedule.diagnostics.emplace_back("optimization pass has an empty name");
+            continue;
+        }
+        if (!registeredNames.insert(pass.name).second) {
+            schedule.diagnostics.push_back("duplicate optimization pass name '" + pass.name + "'");
             continue;
         }
         if (!pass.run) {
@@ -95,6 +101,11 @@ pipeline::StageResult OptimizationPassManager::run(
     if (!schedule.ok()) return failed("cannot execute an invalid optimization schedule");
     for (std::size_t stage = 0; stage < schedule.stages.size(); ++stage) {
         for (const auto& scheduled : schedule.stages[stage]) {
+            if (static_cast<std::size_t>(scheduled.assignedStage) != stage ||
+                static_cast<std::size_t>(scheduled.pass.preferredStage) > stage ||
+                (scheduled.pass.compatibleStages & optimizationStageBit(scheduled.assignedStage)) == 0)
+                return failed("scheduled optimization pass '" + scheduled.pass.name +
+                              "' violates its stage compatibility contract");
             if (!scheduled.pass.run)
                 return failed("scheduled optimization pass '" + scheduled.pass.name +
                               "' has no implementation");
