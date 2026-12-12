@@ -255,7 +255,7 @@ int main() {
         optimizer.optimize(booleanIdentityModule, OptimizationLevel::Basic);
     assert(booleanIdentityResult.ok());
     assert(booleanIdentityResult.statistics.booleanIdentitiesSimplified == 6);
-    assert(booleanIdentityResult.statistics.passesExecuted == 6);
+    assert(booleanIdentityResult.statistics.passesExecuted == 7);
     const auto& booleanIdentityOptimized =
         booleanIdentityModule.functions.front().blocks.front();
     assert(booleanIdentityOptimized.instructions.empty());
