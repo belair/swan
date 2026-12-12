@@ -157,6 +157,13 @@ std::vector<Diagnostic> verifyStructure(const Module& module) {
                 }
             }
         }
+        if (typed.negateIdentityReplacement &&
+            (!typed.hasIdentityReplacement || source.kind != hir::NodeKind::Binary ||
+             (source.value != "==" && source.value != "!=") || typed.hasSymbol ||
+             !typed.hasType || typed.type.category != TypeCategory::Boolean)) {
+            errors.push_back({"THIR negating identity rewrite is not a built-in boolean comparison",
+                              source.location});
+        }
         if (typed.hasIdentityReplacement) {
             bool validReplacement = false;
             if (source.kind == hir::NodeKind::Binary) {
@@ -872,6 +879,47 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
         return completedPass("THIR boolean comparison identity elimination");
     };
 
+    auto pass17 = [&]() -> pipeline::StageResult {
+        // Pass 17: express boolean comparisons against the inverse constant
+        // as logical negation, retaining exactly one evaluation of the value.
+        ++result.statistics.passesExecuted;
+        for (std::size_t i = 0; i < module.source.nodes.size(); ++i) {
+            const hir::Node& node = module.source.nodes[i];
+            TypedNode& typed = module.nodes[i];
+            if (node.kind != hir::NodeKind::Binary || typed.hasSymbol ||
+                !typed.hasType || typed.type.category != TypeCategory::Boolean ||
+                (node.value != "==" && node.value != "!=") ||
+                node.left == hir::InvalidNode || node.right == hir::InvalidNode ||
+                static_cast<std::size_t>(node.left) > module.nodes.size() ||
+                static_cast<std::size_t>(node.right) > module.nodes.size()) continue;
+            const TypedNode& lhs = module.nodes[
+                static_cast<std::size_t>(node.left) - 1];
+            const TypedNode& rhs = module.nodes[
+                static_cast<std::size_t>(node.right) - 1];
+            if (!lhs.hasType || !rhs.hasType ||
+                lhs.type.category != TypeCategory::Boolean ||
+                rhs.type.category != TypeCategory::Boolean) continue;
+            const TypedNode* constant = nullptr;
+            hir::NodeId replacement = hir::InvalidNode;
+            if (rhs.hasConstantValue) {
+                constant = &rhs;
+                replacement = node.left;
+            } else if (lhs.hasConstantValue) {
+                constant = &lhs;
+                replacement = node.right;
+            }
+            if (!constant ||
+                ((node.value == "==" && constant->constantValue != "false") ||
+                 (node.value == "!=" && constant->constantValue != "true")))
+                continue;
+            typed.hasIdentityReplacement = true;
+            typed.negateIdentityReplacement = true;
+            typed.identityReplacement = replacement;
+            ++result.statistics.identityRewrites;
+        }
+        return completedPass("THIR boolean comparison negation elimination");
+    };
+
     std::vector<driver::OptimizationPass> registeredPasses;
     const auto thirStageBit = driver::optimizationStageBit(
         driver::OptimizationStage::THIR);
@@ -907,6 +955,8 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
         driver::OptimizationStage::THIR, thirStageBit, pass15});
     registeredPasses.push_back({"thir-boolean-comparison-identities",
         driver::OptimizationStage::THIR, thirStageBit, pass16});
+    registeredPasses.push_back({"thir-boolean-comparison-negation",
+        driver::OptimizationStage::THIR, thirStageBit, pass17});
 
     constexpr driver::OptimizationBudgets budgets{{10, 20, 25, 30, 55, 40, 70}};
     static_assert(budgets[0] + budgets[1] + budgets[2] + budgets[3] +
@@ -1060,7 +1110,15 @@ std::vector<Diagnostic> Optimizer::applyToAST(ast::Program& program,
                                   source.location});
                 return errors;
             }
-            expression = std::move(*selected);
+            if (typed.negateIdentityReplacement) {
+                auto negated = std::make_unique<ast::Expr>();
+                negated->kind = ast::Expr::Kind::Unary;
+                negated->value = "!";
+                negated->left = std::move(selected);
+                expression = std::move(*negated);
+            } else {
+                expression = std::move(*selected);
+            }
         }
 
         const bool immutableRead = source.kind == hir::NodeKind::Identifier &&
