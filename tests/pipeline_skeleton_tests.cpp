@@ -159,6 +159,36 @@ let value = "ok"
     assert(lowered.module.get(loweredBinary->right)->value == "1");
     assert(sawTrait && sawImpl);
 
+    ast::Program groupedProgram;
+    auto groupedVariable = std::make_unique<ast::Stmt>();
+    groupedVariable->kind = ast::Stmt::Kind::Variable;
+    groupedVariable->name = "answer";
+    groupedVariable->expression = std::make_unique<ast::Expr>();
+    groupedVariable->expression->kind = ast::Expr::Kind::Group;
+    groupedVariable->expression->left = std::make_unique<ast::Expr>();
+    groupedVariable->expression->left->kind = ast::Expr::Kind::Binary;
+    groupedVariable->expression->left->value = "+";
+    groupedVariable->expression->left->left = std::make_unique<ast::Expr>();
+    groupedVariable->expression->left->left->kind = ast::Expr::Kind::Integer;
+    groupedVariable->expression->left->left->value = "20";
+    groupedVariable->expression->left->right = std::make_unique<ast::Expr>();
+    groupedVariable->expression->left->right->kind = ast::Expr::Kind::Integer;
+    groupedVariable->expression->left->right->value = "22";
+    groupedProgram.statements.push_back(std::move(groupedVariable));
+    auto groupedHIR = hir::Lowering::run(groupedProgram);
+    assert(groupedHIR.ok());
+    std::size_t groupsBefore = 0;
+    for (const auto& node : groupedHIR.module.nodes)
+        if (node.kind == hir::NodeKind::Group) ++groupsBefore;
+    assert(groupsBefore == 1);
+    const auto hirOptimization = hir::Optimizer::run(groupedHIR.module);
+    assert(hirOptimization.ok());
+    assert(hirOptimization.statistics.passesExecuted == 1);
+    assert(hirOptimization.statistics.groupExpressionsEliminated == 1);
+    for (const auto& node : groupedHIR.module.nodes)
+        assert(node.kind != hir::NodeKind::Group);
+    assert(hir::Verifier::verify(groupedHIR.module).empty());
+
     auto malformed = lowered.module;
     malformed.root = hir::InvalidNode;
     assert(!hir::Verifier::verify(malformed).empty());
