@@ -15,6 +15,11 @@ LocalFacts* findFacts(FunctionFacts& function, mir::LocalId id) {
 }
 
 const semantic::SymbolInfo* symbolInfo(const mir::Module& module, ir::SymbolId id) {
+    // Semantic symbol IDs are dense and normally index the symbol table
+    // directly. Keep a defensive fallback for externally constructed modules.
+    if (static_cast<std::size_t>(id) < module.symbols.size() &&
+        module.symbols[static_cast<std::size_t>(id)].id == id)
+        return &module.symbols[static_cast<std::size_t>(id)];
     auto found = std::find_if(module.symbols.begin(), module.symbols.end(),
         [&](const semantic::SymbolInfo& symbol) { return symbol.id == id; });
     return found == module.symbols.end() ? nullptr : &*found;
@@ -255,11 +260,18 @@ void LifetimeAnalysis::run(const mir::Module& module, AnalysisResult& result) {
                                               diagnostic.block, diagnostic.local});
             continue;
         }
+        // Dataflow results are emitted once per block. Index them once rather
+        // than linearly rescanning the result vector for every CFG block.
+        std::unordered_map<mir::BlockId, const mir::BlockDataflow*> factsByBlock;
+        factsByBlock.reserve(flow.blocks.size());
+        for (const auto& item : flow.blocks) factsByBlock.emplace(item.block, &item);
+
         for (const auto& block : function.blocks) {
             std::unordered_set<mir::LocalId> live;
-            auto blockFacts = std::find_if(flow.blocks.begin(), flow.blocks.end(),
-                [&](const mir::BlockDataflow& item) { return item.block == block.id; });
-            if (blockFacts != flow.blocks.end()) {
+            const auto foundBlockFacts = factsByBlock.find(block.id);
+            const mir::BlockDataflow* blockFacts =
+                foundBlockFacts == factsByBlock.end() ? nullptr : foundBlockFacts->second;
+            if (blockFacts) {
                 live.insert(blockFacts->liveOut.begin(), blockFacts->liveOut.end());
                 live.insert(blockFacts->liveIn.begin(), blockFacts->liveIn.end());
             }
@@ -275,10 +287,9 @@ void LifetimeAnalysis::run(const mir::Module& module, AnalysisResult& result) {
             }
 
             if (!function.isAsync) continue;
-            std::unordered_set<mir::LocalId> liveAfter = blockFacts == flow.blocks.end()
-                ? std::unordered_set<mir::LocalId>{}
-                : std::unordered_set<mir::LocalId>(blockFacts->liveOut.begin(),
-                                                   blockFacts->liveOut.end());
+            std::unordered_set<mir::LocalId> liveAfter;
+            if (blockFacts)
+                liveAfter.insert(blockFacts->liveOut.begin(), blockFacts->liveOut.end());
             for (auto it = block.statements.rbegin(); it != block.statements.rend(); ++it) {
                 if (it->sourceOpcode == ir::Opcode::TaskGet) {
                     for (auto local : liveAfter) {
