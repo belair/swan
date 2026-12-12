@@ -592,4 +592,42 @@ let value = "ok"
     driver::PassManager manager;
     manager.add(&hir::Lowering::run);
     assert(manager.run().state == pipeline::StageState::Scaffolded);
+
+    const driver::OptimizationBudgets optimizerBudgets{{1, 1, 0, 0, 0, 0, 0}};
+    const auto hirOnly = driver::optimizationStageBit(driver::OptimizationStage::HIR);
+    const auto hirOrThir = hirOnly |
+        driver::optimizationStageBit(driver::OptimizationStage::THIR);
+    const std::vector<driver::OptimizationPass> registeredPasses{
+        {"hir-constant-fold", driver::OptimizationStage::HIR, hirOrThir,
+         static_cast<driver::PassManager::Pass>(&hir::Lowering::run)},
+        {"hir-target-specific", driver::OptimizationStage::HIR, hirOnly,
+         static_cast<driver::PassManager::Pass>(&hir::Lowering::run)},
+        {"hir-scalar-rewrite", driver::OptimizationStage::HIR, hirOrThir,
+         static_cast<driver::PassManager::Pass>(&hir::Lowering::run)}
+    };
+    const auto scheduled = driver::OptimizationPassManager::plan(
+        registeredPasses, optimizerBudgets);
+    assert(scheduled.ok());
+    assert(scheduled.targetBudget == 2);
+    assert(scheduled.revisedBudget == 3);
+    assert(scheduled.carriedPasses == 1);
+    assert(scheduled.overflowPasses == 1);
+    assert(scheduled.stages[static_cast<std::size_t>(
+        driver::OptimizationStage::HIR)].size() == 2);
+    assert(scheduled.stages[static_cast<std::size_t>(
+        driver::OptimizationStage::THIR)].size() == 1);
+    std::size_t retainedPasses = 0;
+    for (const auto& stage : scheduled.stages) retainedPasses += stage.size();
+    assert(retainedPasses == registeredPasses.size());
+    assert(scheduled.stages[static_cast<std::size_t>(
+        driver::OptimizationStage::THIR)].front().carriedForward);
+    assert(scheduled.stages[static_cast<std::size_t>(
+        driver::OptimizationStage::HIR)].back().exceedsAggregateBudget);
+
+    auto incompatiblePasses = registeredPasses;
+    incompatiblePasses.front().compatibleStages =
+        driver::optimizationStageBit(driver::OptimizationStage::THIR);
+    const auto invalidSchedule = driver::OptimizationPassManager::plan(
+        incompatiblePasses, optimizerBudgets);
+    assert(!invalidSchedule.ok());
 }
