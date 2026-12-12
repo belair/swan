@@ -644,6 +644,42 @@ int main() {
             return diagnostic.message.find("borrowed value escapes") != std::string::npos;
         }));
 
+    // A known synchronous callee may borrow a pointer, but if its
+    // parameter escapes by return the caller's parameter must be promoted
+    // through the interprocedural escape fixed point as well.
+    auto propagatedBorrowModule = borrowedEscapeModule;
+    mir::Function forwardingCaller;
+    forwardingCaller.name = "forward_borrowed_pointer";
+    forwardingCaller.returnType = {ir::TypeKind::Void, "void"};
+    mir::LocalDecl forwardedParameter;
+    forwardedParameter.id = 1;
+    forwardedParameter.name = "borrowed";
+    forwardedParameter.type = {ir::TypeKind::Pointer, "ptr"};
+    forwardedParameter.argument = true;
+    forwardingCaller.locals.push_back(forwardedParameter);
+    forwardingCaller.nextLocal = 2;
+    forwardingCaller.arguments.push_back(1);
+    mir::BasicBlock forwardingEntry;
+    forwardingEntry.id = 1;
+    forwardingEntry.name = "entry";
+    mir::Statement forwardingCall;
+    forwardingCall.kind = mir::StatementKind::Nop;
+    forwardingCall.sourceOpcode = ir::Opcode::Call;
+    forwardingCall.operation = "return_borrowed_pointer";
+    forwardingCall.operands = {1};
+    forwardingCall.sideEffect = true;
+    forwardingEntry.statements.push_back(forwardingCall);
+    forwardingEntry.terminator.kind = mir::TerminatorKind::Unreachable;
+    forwardingCaller.blocks.push_back(forwardingEntry);
+    propagatedBorrowModule.functions.insert(
+        propagatedBorrowModule.functions.begin(), forwardingCaller);
+    const auto propagatedBorrowPlan = cmm::Pipeline::run(propagatedBorrowModule);
+    assert(!propagatedBorrowPlan.ok());
+    assert(propagatedBorrowPlan.analysis.functions.size() == 2);
+    assert(propagatedBorrowPlan.analysis.functions.front().locals.front().borrowedEscape);
+    assert(propagatedBorrowPlan.analysis.functions.front().locals.front().escape ==
+           cmm::EscapeKind::Return);
+
     // Passing a borrowed pointer to an unresolved/unknown callee is also an
     // escape boundary and must fail conservatively.
     auto calledBorrowModule = borrowedEscapeModule;
