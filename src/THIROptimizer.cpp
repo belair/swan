@@ -123,6 +123,23 @@ std::vector<Diagnostic> verifyStructure(const Module& module) {
                 errors.push_back({"THIR constant fact is invalid for its resolved type",
                                   source.location});
         }
+        if (typed.hasConstantLoopCondition) {
+            if (source.kind != hir::NodeKind::While ||
+                source.condition == hir::InvalidNode ||
+                static_cast<std::size_t>(source.condition) > module.nodes.size()) {
+                errors.push_back({"THIR constant-loop fact is attached to an invalid loop",
+                                  source.location});
+            } else {
+                const TypedNode& condition = module.nodes[
+                    static_cast<std::size_t>(source.condition) - 1];
+                if (!condition.hasConstantValue || !condition.hasType ||
+                    condition.type.category != TypeCategory::Boolean ||
+                    typed.constantLoopCondition != (condition.constantValue == "true")) {
+                    errors.push_back({"THIR constant-loop fact disagrees with its condition",
+                                      source.location});
+                }
+            }
+        }
         if (typed.hasConstantBranch) {
             if (source.kind != hir::NodeKind::If ||
                 source.condition == hir::InvalidNode ||
@@ -668,6 +685,28 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
         return completedPass("THIR floating-point identity elimination");
     };
 
+    auto pass12 = [&]() -> pipeline::StageResult {
+        // Pass 12: remove while-loops whose typed condition is provably false.
+        // The condition is a side-effect-free boolean constant by construction.
+        ++result.statistics.passesExecuted;
+        for (std::size_t i = 0; i < module.source.nodes.size(); ++i) {
+            const hir::Node& node = module.source.nodes[i];
+            TypedNode& typed = module.nodes[i];
+            if (node.kind != hir::NodeKind::While ||
+                node.condition == hir::InvalidNode ||
+                static_cast<std::size_t>(node.condition) > module.nodes.size()) continue;
+            const TypedNode& condition =
+                module.nodes[static_cast<std::size_t>(node.condition) - 1];
+            if (!condition.hasConstantValue || !condition.hasType ||
+                condition.type.category != TypeCategory::Boolean ||
+                condition.constantValue != "false") continue;
+            typed.hasConstantLoopCondition = true;
+            typed.constantLoopCondition = false;
+            ++result.statistics.constantLoopsEliminated;
+        }
+        return completedPass("THIR constant-false loop elimination");
+    };
+
     std::vector<driver::OptimizationPass> registeredPasses;
     const auto thirStageBit = driver::optimizationStageBit(
         driver::OptimizationStage::THIR);
@@ -693,6 +732,8 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
         driver::OptimizationStage::THIR, thirStageBit, pass10});
     registeredPasses.push_back({"thir-floating-point-identity-elimination",
         driver::OptimizationStage::THIR, thirStageBit, pass11});
+    registeredPasses.push_back({"thir-constant-false-loop-elimination",
+        driver::OptimizationStage::THIR, thirStageBit, pass12});
 
     constexpr driver::OptimizationBudgets budgets{{10, 20, 25, 30, 55, 40, 70}};
     static_assert(budgets[0] + budgets[1] + budgets[2] + budgets[3] +
@@ -772,6 +813,20 @@ std::vector<Diagnostic> Optimizer::applyToAST(ast::Program& program,
         const TypedNode& typed = module.nodes[index];
         const hir::Node& source = module.source.nodes[index];
         AstNodeRef target = nodes[index];
+        if (typed.hasConstantLoopCondition &&
+            source.kind == hir::NodeKind::While) {
+            if (typed.constantLoopCondition || !target.statement ||
+                target.statement->kind != ast::Stmt::Kind::While) {
+                errors.push_back({"THIR constant-loop fact does not map to a false AST while loop",
+                                  source.location});
+                return errors;
+            }
+            target.statement->kind = ast::Stmt::Kind::Block;
+            target.statement->condition.reset();
+            target.statement->body.clear();
+            target.statement->alternative.clear();
+        }
+
         if (typed.hasConstantBranch && source.kind == hir::NodeKind::If) {
             if (!target.statement || target.statement->kind != ast::Stmt::Kind::If) {
                 errors.push_back({"THIR constant branch does not map to an AST if statement",
