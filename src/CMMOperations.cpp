@@ -365,13 +365,108 @@ void DestructionPlanner::run(const mir::Module& module, Plan& plan) {
         const std::unordered_set<mir::BlockId> reachableBlocks(
             flow.reachableBlocks.begin(), flow.reachableBlocks.end());
         const auto reachableUses = countReachableUses(function, reachableBlocks);
-        std::unordered_map<mir::BlockId, std::unordered_set<mir::LocalId>> liveIn;
-        std::unordered_map<mir::BlockId, std::unordered_set<mir::LocalId>> liveOut;
-        for (const auto& blockFacts : flow.blocks) {
-            liveIn[blockFacts.block] = std::unordered_set<mir::LocalId>(
-                blockFacts.liveIn.begin(), blockFacts.liveIn.end());
-            liveOut[blockFacts.block] = std::unordered_set<mir::LocalId>(
-                blockFacts.liveOut.begin(), blockFacts.liveOut.end());
+        using LiveSet = std::unordered_set<mir::LocalId>;
+        struct ReplacementUse {
+            mir::LocalId local{mir::InvalidLocal};
+            std::size_t sourceIndex{static_cast<std::size_t>(-1)};
+        };
+        std::unordered_map<mir::BlockId,
+            std::unordered_map<std::size_t, std::vector<ReplacementUse>>> replacementUses;
+        std::unordered_set<mir::LocalId> transferredLocals;
+        for (const auto& operation : plan.operations) {
+            if (operation.function != function.name) continue;
+            if (operation.kind == InternalOperationKind::Transfer)
+                transferredLocals.insert(operation.local);
+            if (operation.kind == InternalOperationKind::ReleaseReplacedValue)
+                replacementUses[operation.block][operation.statementIndex].push_back(
+                    {operation.local, operation.sourceInstructionIndex});
+        }
+
+        // CMM operations are real uses of their MIR locals. Recompute liveness
+        // with replacement-release uses included so their source values cannot
+        // be destroyed or have their frame slots reused before the release.
+        std::unordered_map<mir::BlockId, LiveSet> blockUse, blockDef, liveIn, liveOut;
+        for (const auto& block : function.blocks) {
+            if (!reachableBlocks.count(block.id)) continue;
+            LiveSet defined;
+            for (std::size_t index = 0; index <= block.statements.size(); ++index) {
+                const auto usesAtPosition = replacementUses.find(block.id);
+                if (usesAtPosition != replacementUses.end()) {
+                    const auto position = usesAtPosition->second.find(index);
+                    if (position != usesAtPosition->second.end()) {
+                        for (const auto& use : position->second)
+                            if (use.local && !defined.count(use.local))
+                                blockUse[block.id].insert(use.local);
+                    }
+                }
+                if (index == block.statements.size()) break;
+                const auto& statement = block.statements[index];
+                for (mir::LocalId operand : statement.operands)
+                    if (operand && !defined.count(operand))
+                        blockUse[block.id].insert(operand);
+                if (statement.kind == mir::StatementKind::Assign &&
+                    statement.destination) {
+                    defined.insert(statement.destination);
+                    blockDef[block.id].insert(statement.destination);
+                }
+            }
+            if (block.terminator.condition &&
+                !defined.count(block.terminator.condition))
+                blockUse[block.id].insert(block.terminator.condition);
+            if (block.terminator.returnValue &&
+                !defined.count(block.terminator.returnValue))
+                blockUse[block.id].insert(block.terminator.returnValue);
+            if (block.terminator.callDestination)
+                blockDef[block.id].insert(block.terminator.callDestination);
+            for (mir::LocalId argument : block.terminator.callArguments)
+                if (argument && !defined.count(argument))
+                    blockUse[block.id].insert(argument);
+        }
+
+        auto appendLiveSuccessors = [](const mir::BasicBlock& block,
+                                       std::vector<mir::BlockId>& output) {
+            auto append = [&](mir::BlockId target) {
+                if (target && std::find(output.begin(), output.end(), target) == output.end())
+                    output.push_back(target);
+            };
+            switch (block.terminator.kind) {
+            case mir::TerminatorKind::Goto:
+            case mir::TerminatorKind::Call:
+                append(block.terminator.target);
+                break;
+            case mir::TerminatorKind::Switch:
+                append(block.terminator.target);
+                append(block.terminator.otherwise);
+                for (const auto& target : block.terminator.targets) append(target.target);
+                break;
+            default:
+                break;
+            }
+        };
+        bool livenessChanged = true;
+        while (livenessChanged) {
+            livenessChanged = false;
+            for (auto blockIt = function.blocks.rbegin();
+                 blockIt != function.blocks.rend(); ++blockIt) {
+                const auto& block = *blockIt;
+                if (!reachableBlocks.count(block.id)) continue;
+                LiveSet nextOut;
+                std::vector<mir::BlockId> targets;
+                appendLiveSuccessors(block, targets);
+                for (mir::BlockId target : targets) {
+                    const auto found = liveIn.find(target);
+                    if (found != liveIn.end())
+                        nextOut.insert(found->second.begin(), found->second.end());
+                }
+                LiveSet nextIn = blockUse[block.id];
+                for (mir::LocalId local : nextOut)
+                    if (!blockDef[block.id].count(local)) nextIn.insert(local);
+                if (nextOut != liveOut[block.id] || nextIn != liveIn[block.id]) {
+                    liveOut[block.id] = std::move(nextOut);
+                    liveIn[block.id] = std::move(nextIn);
+                    livenessChanged = true;
+                }
+            }
         }
 
         // Block-level liveOut is the union of all successors. A value needed
