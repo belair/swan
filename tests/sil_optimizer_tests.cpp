@@ -272,12 +272,18 @@ static void typedThirSignatureValidation() {
     typed.nodes[1].symbol = 77;
     typed.nodes[1].hasType = true;
     typed.nodes[1].type = {"Void", argonc::thir::TypeCategory::Void};
+    typed.nodes[1].parameters = {88};
+    typed.nodes[1].parameterTypes = {
+        {"Int", argonc::thir::TypeCategory::Integer}
+    };
 
     argonc::ir::Module source;
     argonc::ir::Function function;
     function.symbol = 77;
     function.name = "typed_entry";
     function.returnType = {argonc::ir::TypeKind::Void, "Void"};
+    function.parameters.push_back(
+        {1, 88, "input", {argonc::ir::TypeKind::Int, "Int"}});
     argonc::ir::BasicBlock entry;
     entry.id = 1;
     entry.name = "entry";
@@ -290,9 +296,16 @@ static void typedThirSignatureValidation() {
     assert(generated.functions.size() == 1);
 
     typed.nodes[1].type = {"Bool", argonc::thir::TypeCategory::Boolean};
-    const auto mismatch = Generator::run(typed, source, generated);
-    assert(!mismatch.ready());
-    assert(!mismatch.diagnostics.empty());
+    const auto returnMismatch = Generator::run(typed, source, generated);
+    assert(!returnMismatch.ready());
+    assert(!returnMismatch.diagnostics.empty());
+
+    typed.nodes[1].type = {"Void", argonc::thir::TypeCategory::Void};
+    typed.nodes[1].parameterTypes[0] =
+        {"Bool", argonc::thir::TypeCategory::Boolean};
+    const auto parameterMismatch = Generator::run(typed, source, generated);
+    assert(!parameterMismatch.ready());
+    assert(!parameterMismatch.diagnostics.empty());
 }
 
 int main() {
