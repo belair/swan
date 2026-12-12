@@ -616,8 +616,54 @@ int main() {
             return diagnostic.message.find("borrowed value escapes") != std::string::npos;
         }));
 
+    // Borrowed pointer arguments must also be rejected when stored into
+    // escaping object storage, not only when directly returned.
+    auto storedBorrowModule = borrowedEscapeModule;
+    auto& storedBorrowFunction = storedBorrowModule.functions.front();
+    storedBorrowFunction.name = "store_borrowed_pointer";
+    mir::LocalDecl objectLocal;
+    objectLocal.id = 2;
+    objectLocal.name = "object";
+    objectLocal.type = {ir::TypeKind::Pointer, "ptr"};
+    objectLocal.originOpcode = ir::Opcode::Constant;
+    storedBorrowFunction.locals.push_back(objectLocal);
+    storedBorrowFunction.nextLocal = 3;
+    auto& storedBorrowBlock = storedBorrowFunction.blocks.front();
+    storedBorrowBlock.terminator.kind = mir::TerminatorKind::Unreachable;
+    mir::Statement storeBorrow;
+    storeBorrow.kind = mir::StatementKind::Assign;
+    storeBorrow.destination = 2;
+    storeBorrow.sourceOpcode = ir::Opcode::SetMember;
+    storeBorrow.operands = {2, 1};
+    storeBorrow.sideEffect = true;
+    storedBorrowBlock.statements.push_back(storeBorrow);
+    const auto storedBorrowPlan = cmm::Pipeline::run(storedBorrowModule);
+    assert(!storedBorrowPlan.ok());
+    assert(std::any_of(storedBorrowPlan.diagnostics.begin(),
+        storedBorrowPlan.diagnostics.end(), [](const cmm::Diagnostic& diagnostic) {
+            return diagnostic.message.find("borrowed value escapes") != std::string::npos;
+        }));
 
-
+    // Passing a borrowed pointer to an unresolved/unknown callee is also an
+    // escape boundary and must fail conservatively.
+    auto calledBorrowModule = borrowedEscapeModule;
+    auto& calledBorrowFunction = calledBorrowModule.functions.front();
+    calledBorrowFunction.name = "call_with_borrowed_pointer";
+    auto& calledBorrowBlock = calledBorrowFunction.blocks.front();
+    calledBorrowBlock.terminator.kind = mir::TerminatorKind::Unreachable;
+    mir::Statement unknownCall;
+    unknownCall.kind = mir::StatementKind::Nop;
+    unknownCall.sourceOpcode = ir::Opcode::Call;
+    unknownCall.operation = "external_unknown";
+    unknownCall.operands = {1};
+    unknownCall.sideEffect = true;
+    calledBorrowBlock.statements.push_back(unknownCall);
+    const auto calledBorrowPlan = cmm::Pipeline::run(calledBorrowModule);
+    assert(!calledBorrowPlan.ok());
+    assert(std::any_of(calledBorrowPlan.diagnostics.begin(),
+        calledBorrowPlan.diagnostics.end(), [](const cmm::Diagnostic& diagnostic) {
+            return diagnostic.message.find("borrowed value escapes") != std::string::npos;
+        }));
 
     auto malformed = built.module;
     malformed.functions.front().blocks.front().terminator.target = 999;
