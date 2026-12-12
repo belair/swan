@@ -508,6 +508,73 @@ int main() {
             return operation.block == 2;
         }));
 
+    // A value live on one branch must be cleaned up on the sibling branch
+    // where it is dead. Block-level liveOut is a union, so cleanup belongs at
+    // the dead successor entry rather than after the branch's shared prefix.
+    mir::Module branchCleanupModule;
+    mir::Function branchCleanupFunction;
+    branchCleanupFunction.name = "branch_sensitive_cleanup";
+    branchCleanupFunction.returnType = {ir::TypeKind::Void, "void"};
+    branchCleanupFunction.locals = {
+        {1, "branch_value", {ir::TypeKind::String, "String"}, false, false, ir::InvalidSymbol},
+        {2, "condition", {ir::TypeKind::Bool, "Bool"}, false, false, ir::InvalidSymbol}
+    };
+    branchCleanupFunction.nextLocal = 3;
+    mir::BasicBlock branchEntry;
+    branchEntry.id = 1;
+    branchEntry.name = "entry";
+    mir::Statement branchValueDefinition;
+    branchValueDefinition.kind = mir::StatementKind::Assign;
+    branchValueDefinition.destination = 1;
+    branchValueDefinition.sourceOpcode = ir::Opcode::Constant;
+    branchValueDefinition.type = {ir::TypeKind::String, "String"};
+    branchEntry.statements.push_back(branchValueDefinition);
+    mir::Statement conditionDefinition;
+    conditionDefinition.kind = mir::StatementKind::Assign;
+    conditionDefinition.destination = 2;
+    conditionDefinition.sourceOpcode = ir::Opcode::Constant;
+    conditionDefinition.type = {ir::TypeKind::Bool, "Bool"};
+    branchEntry.statements.push_back(conditionDefinition);
+    branchEntry.terminator.kind = mir::TerminatorKind::Switch;
+    branchEntry.terminator.condition = 2;
+    branchEntry.terminator.target = 2;
+    branchEntry.terminator.otherwise = 3;
+    mir::BasicBlock deadBranch;
+    deadBranch.id = 2;
+    deadBranch.name = "dead_branch";
+    deadBranch.terminator.kind = mir::TerminatorKind::Return;
+    mir::BasicBlock liveBranch;
+    liveBranch.id = 3;
+    liveBranch.name = "live_branch";
+    mir::Statement branchValueUse;
+    branchValueUse.kind = mir::StatementKind::Evaluate;
+    branchValueUse.sourceOpcode = ir::Opcode::Unary;
+    branchValueUse.operands = {1};
+    liveBranch.statements.push_back(branchValueUse);
+    liveBranch.terminator.kind = mir::TerminatorKind::Return;
+    branchCleanupFunction.blocks = {branchEntry, deadBranch, liveBranch};
+    mir::Module branchCleanupPlanModule;
+    branchCleanupPlanModule.functions.push_back(branchCleanupFunction);
+    cmm::Plan branchCleanupPlan;
+    cmm::FunctionFacts branchCleanupFacts;
+    branchCleanupFacts.name = branchCleanupFunction.name;
+    cmm::LocalFacts branchValueFacts;
+    branchValueFacts.local = 1;
+    branchValueFacts.ownership = cmm::OwnershipKind::Owned;
+    branchCleanupFacts.locals.push_back(branchValueFacts);
+    cmm::LocalFacts conditionFacts;
+    conditionFacts.local = 2;
+    conditionFacts.ownership = cmm::OwnershipKind::Borrowed;
+    branchCleanupFacts.locals.push_back(conditionFacts);
+    branchCleanupPlan.analysis.functions.push_back(branchCleanupFacts);
+    cmm::DestructionPlanner::run(branchCleanupPlanModule, branchCleanupPlan);
+    assert(std::any_of(branchCleanupPlan.operations.begin(), branchCleanupPlan.operations.end(),
+        [](const cmm::InternalOperation& operation) {
+            return operation.block == 2 && operation.local == 1 &&
+                   operation.kind == cmm::InternalOperationKind::Release &&
+                   operation.instructionIndex == 0;
+        }));
+
     // Returning a borrowed array parameter is rejected rather than silently
     // transferring a caller-owned reference.
     mir::Module escapingArrayModule;
