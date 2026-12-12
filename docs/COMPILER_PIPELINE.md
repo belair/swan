@@ -14,38 +14,38 @@ CMM (pre-lexer)
   2. lifetime analysis
   3. internal keyword insertion
   4. CMM lowering
-  5. CMM optimization (15 passes)
+  5. CMM optimization (10 passes)
 Lexer
 Macro expansion
 Parser
 Module resolution
 HIR lowering and verification
-HIR optimization (25 passes)
+HIR optimization (20 passes)
 Semantic analysis
 THIR lowering and verification
-THIR optimization (35 passes)
+THIR optimization (25 passes)
 Monomorphization
 SIL generation
 SIL verification
 SIL demand analysis
-SIL optimization (40 passes)
+SIL optimization (30 passes)
 IR generation
-IR optimization (90 passes)
+IR optimization (55 passes)
 MIR construction and verification
-MIR optimization (65 passes)
+MIR optimization (40 passes)
 LLVM backend and machine-code generation
-LLVM optimization (100 passes)
+LLVM optimization (70 passes)
 Linker
 Emitter
 ```
 
 The machine-readable canonical stage manifest is
 `include/basicc/pipeline/PipelinePlan.hpp`. It fixes all 27 stage positions
-and uses compile-time assertions to prevent accidental changes to the 370-pass
+and uses compile-time assertions to prevent accidental changes to the 250-pass
 budget. The manifest defines the target contract; it does not silently reorder
 or pretend to implement compiler stages.
 
-The optimization budget is exactly **370 passes**: CMM 15 + HIR 25 + THIR
+The optimization budget is exactly **250 passes**: CMM 15 + HIR 25 + THIR
 35 + SIL 40 + IR 90 + MIR 65 + LLVM 100. These are planned budgets, not a
 claim that 370 optimizer passes currently exist or execute. A pass is counted
 only when it has a concrete implementation, is registered in its stage's pass
@@ -83,10 +83,10 @@ spans, nested comments, string-literal handling, delimiter validation, and
 newline preservation. It also records conservative indentation-scoped local
 binding declarations, uses, last-use offsets, scope ends, and escape candidates
 for grouped returns and unknown call arguments. Source rewriting, storage
-selection, internal-keyword insertion, cleanup lowering, and the 15 CMM
+selection, internal-keyword insertion, cleanup lowering, and the 10 CMM
 optimization passes are not implemented. LLVM, linker, and emitter are wired
-through the CLI, but their target 100-pass LLVM optimization budget is not
-implemented as a 100-pass compiler pass manager. The legacy C code-generation
+through the CLI, but their target 70-pass LLVM optimization budget is not
+implemented as a 70-pass compiler pass manager. The legacy C code-generation
 library remains transitional.
 
 ## Implementation status
@@ -102,7 +102,7 @@ production-complete.
 | `src/MacroExpansion.cpp` | Finished (S) | Token-tree macro expansion with diagnostics and limits; hygiene is not implemented. |
 | `src/Parser.cpp` | Finished (S) | Production parser used by `swanc`. |
 | `src/SourceManagerAndModuleResolver.cpp` | Finished (S) | Source identity and dependency resolution are implemented and tested. |
-| `src/HIR.cpp` | In progress | AST-to-HIR lowering, structural verification, and three tested passes (group-expression elimination, checked signed-64-bit integer folding for unary negation and +, -, *, /, and % (with overload, overflow, and divide-by-zero guards), and constant-boolean branch elimination) execute in the compiler; the 25-pass target manager is not complete. |
+| `src/HIR.cpp` | In progress | AST-to-HIR lowering, structural verification, and three tested passes (group-expression elimination, checked signed-64-bit integer folding for unary negation and +, -, *, /, and % (with overload, overflow, and divide-by-zero guards), and constant-boolean branch elimination) execute in the compiler; the 20-pass target manager is not complete. |
 | `src/SemanticAnalyzer.cpp` | Finished (S) | Production semantic analysis; see the limitations below. |
 | `src/THIR.cpp` | Finished (S) | Typed HIR representation and verification. |
 | `src/Monomorphization.cpp` | Finished (S) | Generic specialization currently consumes the legacy IR representation. |
@@ -111,16 +111,16 @@ production-complete.
 | `src/MIR.cpp` | Finished (S) | MIR construction, verification, dataflow, and optimization are implemented. |
 | `src/CMMAnalysis.cpp`, `src/CMMStoragePlanner.cpp`, `src/CMMOperations.cpp`, `src/CMMVerifier.cpp` | Legacy implementation | Substantial MIR-based CMM work exists, but it is not the required pre-lexer CMM implementation and is disconnected from the current compile path. |
 | `src/CMMSourcePipeline.cpp` | In progress | Structural pre-lexer scanner plus conservative indentation-scoped binding/use analysis that marks grouped returns and unknown call arguments as escapes; storage selection, internal-keyword insertion, lowering, and the 15-pass manager remain incomplete. |
-| `include/basicc/pipeline/PipelinePlan.hpp` | In progress | Canonical target order and compile-time 370-pass budget contract; not yet a complete stage orchestrator. |
-| `src/LLVMIR.cpp`, `src/LLVMBackend.cpp` | In progress | Wired into native-output CLI; the exact 100-pass LLVM optimization budget and final pipeline orchestration are not implemented. |
+| `include/basicc/pipeline/PipelinePlan.hpp` | In progress | Canonical target order and compile-time 250-pass budget contract; not yet a complete stage orchestrator. |
+| `src/LLVMIR.cpp`, `src/LLVMBackend.cpp` | In progress | Wired into native-output CLI; the exact 70-pass LLVM optimization budget and final pipeline orchestration are not implemented. |
 | `src/Linker.cpp`, `src/Emitter.cpp` | Finished (S) | Wired into native executable/object/LLVM-IR output paths; platform-specific packaging remains. |
 
 No unfinished stage is marked `Finished (S)`. The current compiler path is
 not yet the target pipeline: notably, CMM performs only conservative source-level lifetime planning before lexing, SIL
-generation still consumes legacy IR, the 25/35/40/90/65/100 optimizer budgets
+generation still consumes legacy IR, the 20/25/30/55/40/70 optimizer budgets
 are not implemented as the specified stage pass managers. LLVM lowering,
 verification/optimization, machine-code generation, linking, and emission are
-wired into the CLI native-output path, but the LLVM 100-pass budget is not
+wired into the CLI native-output path, but the LLVM 70-pass budget is not
 implemented.
 
 ## Target stage contracts
