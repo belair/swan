@@ -572,6 +572,17 @@ Result Pipeline::run(const std::string& source) {
                 bool insideBody = expressionBody && token.line == lambdaToken.line &&
                     index >= bodyStart;
                 if (!expressionBody) {
+                    // Braced closure bodies do not depend on indentation.
+                    // Select the first brace pair opened after the parameter
+                    // list that encloses this candidate use.
+                    std::size_t bodyBraceOpen = source.size() + 1;
+                    for (const auto& [openOffset, closeOffset] : bracePairs) {
+                        if (openOffset < result.tokens[closeIndex].end ||
+                            openOffset >= token.begin || closeOffset <= token.begin)
+                            continue;
+                        bodyBraceOpen = std::min(bodyBraceOpen, openOffset);
+                    }
+                    if (bodyBraceOpen <= token.begin) insideBody = true;
                     std::size_t firstBody = result.tokens.size();
                     for (std::size_t cursor = close; cursor < result.tokens.size(); ++cursor) {
                         if (result.tokens[cursor].kind == TokenKind::Newline) continue;
