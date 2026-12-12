@@ -782,6 +782,16 @@ int main() {
                     operation.kind == cmm::InternalOperationKind::Release);
         }));
 
+    auto aliasedTransferModule = transferModule;
+    mir::Statement extraFreshUse;
+    extraFreshUse.kind = mir::StatementKind::Evaluate;
+    extraFreshUse.sourceOpcode = ir::Opcode::Unary;
+    extraFreshUse.operands = {2};
+    extraFreshUse.sourceIndex = 5;
+    aliasedTransferModule.functions.front().blocks.front().statements.push_back(
+        extraFreshUse);
+    assert(!cmm::Verifier::verify(aliasedTransferModule, transferPlan).empty());
+
     // Returning a borrowed array parameter is rejected rather than silently
     // transferring a caller-owned reference.
     mir::Module escapingArrayModule;

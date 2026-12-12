@@ -134,21 +134,43 @@ std::vector<Diagnostic> Verifier::verify(const mir::Module& module, const Plan& 
             continue;
         }
         if (operation.kind == InternalOperationKind::Transfer) {
-            const bool validTransfer =
-                operation.statementIndex < block->statements.size() &&
-                operation.sourceInstructionIndex != static_cast<std::size_t>(-1) &&
-                block->statements[operation.statementIndex].sourceOpcode == ir::Opcode::Store &&
-                block->statements[operation.statementIndex].operands.size() >= 2 &&
-                block->statements[operation.statementIndex].operands.back() == operation.local &&
-                operationLocal->originOpcode != ir::Opcode::Load &&
-                operationLocal->originOpcode != ir::Opcode::GetMember &&
-                !operationLocal->argument && !operationLocal->storageAddress &&
-                (operationLocal->originOpcode == ir::Opcode::Binary ||
-                 operationLocal->originOpcode == ir::Opcode::ArrayConstruct ||
-                 operationLocal->originOpcode == ir::Opcode::EnumConstruct ||
-                 operationLocal->originOpcode == ir::Opcode::TaskConstruct);
+            bool validTransfer = false;
+            if (operation.statementIndex < block->statements.size()) {
+                const auto& statement = block->statements[operation.statementIndex];
+                const auto* destination = statement.operands.empty()
+                    ? nullptr : function->local(statement.operands.front());
+                const bool freshValue =
+                    (operationLocal->originOpcode == ir::Opcode::Binary &&
+                     operationLocal->type.kind == ir::TypeKind::String) ||
+                    operationLocal->originOpcode == ir::Opcode::ArrayConstruct ||
+                    operationLocal->originOpcode == ir::Opcode::EnumConstruct ||
+                    operationLocal->originOpcode == ir::Opcode::TaskConstruct;
+                const auto flow = mir::DataflowAnalysis::run(*function);
+                const std::unordered_set<mir::BlockId> reachable(
+                    flow.reachableBlocks.begin(), flow.reachableBlocks.end());
+                std::size_t reachableUses = 0;
+                for (const auto& candidate : function->blocks) {
+                    if (!reachable.count(candidate.id)) continue;
+                    for (const auto& use : candidate.statements)
+                        reachableUses += static_cast<std::size_t>(std::count(
+                            use.operands.begin(), use.operands.end(), operation.local));
+                    reachableUses += candidate.terminator.condition == operation.local;
+                    reachableUses += candidate.terminator.returnValue == operation.local;
+                    reachableUses += static_cast<std::size_t>(std::count(
+                        candidate.terminator.callArguments.begin(),
+                        candidate.terminator.callArguments.end(), operation.local));
+                }
+                validTransfer = flow.ok() &&
+                    statement.sourceOpcode == ir::Opcode::Store &&
+                    statement.sourceIndex == operation.sourceInstructionIndex &&
+                    statement.operands.size() == 2 &&
+                    statement.operands.back() == operation.local &&
+                    destination && destination->storageAddress &&
+                    !operationLocal->argument && !operationLocal->storageAddress &&
+                    freshValue && reachableUses == 1;
+            }
             if (!validTransfer)
-                report("ownership transfer is not a fresh value stored into local storage",
+                report("ownership transfer is not a unique-use fresh value stored into local storage",
                        operation.function, operation.block, operation.local);
         }
         const auto facts = std::find_if(plan.analysis.functions.begin(),
