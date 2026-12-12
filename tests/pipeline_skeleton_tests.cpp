@@ -180,6 +180,18 @@ int main() {
 
 
 
+
+    const auto bracedShadowedClosureParameter = cmm::source::Pipeline::run(
+        "fn main() {\n"
+        "    let item = 1\n"
+        "    let callback = fn(item: Int) { return item }\n"
+        "}\n");
+    assert(bracedShadowedClosureParameter.ok());
+    assert(bracedShadowedClosureParameter.lifetimes.size() == 2);
+    assert(bracedShadowedClosureParameter.lifetimes.front().name == "item");
+    assert(bracedShadowedClosureParameter.lifetimes.front().useCount == 0);
+    assert(!bracedShadowedClosureParameter.lifetimes.front().escapes);
+
     const auto blockCapturedClosure = cmm::source::Pipeline::run(
         "fn main():\n"
         "    let item = 1\n"
