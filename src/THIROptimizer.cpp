@@ -107,8 +107,39 @@ std::vector<Diagnostic> verifyStructure(const Module& module) {
             errors.push_back({"THIR typed node has an empty type spelling", source.location});
         if (typed.hasConstantValue && !typed.hasType)
             errors.push_back({"THIR constant fact has no resolved type", source.location});
-        if (typed.hasConstantBranch && source.kind != hir::NodeKind::If)
-            errors.push_back({"THIR branch fact is attached to a non-branch node", source.location});
+        if (typed.hasConstantValue && typed.hasType) {
+            bool validConstant = false;
+            if (typed.type.category == TypeCategory::Integer) {
+                std::int64_t value = 0;
+                validConstant = parseInteger(typed.constantValue, value);
+            } else if (typed.type.category == TypeCategory::Boolean) {
+                validConstant = typed.constantValue == "true" ||
+                                typed.constantValue == "false";
+            } else if (typed.type.category == TypeCategory::Floating) {
+                double value = 0.0;
+                validConstant = parseFloating(typed.constantValue, value);
+            }
+            if (!validConstant)
+                errors.push_back({"THIR constant fact is invalid for its resolved type",
+                                  source.location});
+        }
+        if (typed.hasConstantBranch) {
+            if (source.kind != hir::NodeKind::If ||
+                source.condition == hir::InvalidNode ||
+                static_cast<std::size_t>(source.condition) > module.nodes.size()) {
+                errors.push_back({"THIR branch fact is attached to an invalid branch",
+                                  source.location});
+            } else {
+                const TypedNode& condition = module.nodes[
+                    static_cast<std::size_t>(source.condition) - 1];
+                if (!condition.hasConstantValue || !condition.hasType ||
+                    condition.type.category != TypeCategory::Boolean ||
+                    typed.constantBranchTaken != (condition.constantValue == "true")) {
+                    errors.push_back({"THIR constant branch fact disagrees with its condition",
+                                      source.location});
+                }
+            }
+        }
         if (typed.hasIdentityReplacement) {
             if (source.kind != hir::NodeKind::Binary ||
                 (typed.identityReplacement != source.left &&
