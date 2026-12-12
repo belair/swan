@@ -66,33 +66,26 @@ toolchain to build.
 
 ## Current implementation boundary
 
-The current `swanc` driver has:
+The production `swanc` path includes the lexer, macro expander, parser,
+module resolver, AST-to-HIR lowering and verification, HIR group-expression
+elimination, semantic analysis, trait resolution, THIR lowering and
+verification, generic specialization, legacy IR generation/optimization,
+SIL generation/verification/optimization, and MIR construction/verification/
+optimization. The CLI's native-output path then invokes LLVM IR generation,
+LLVM verification and optimization, target machine-code generation, artifact
+emission, and linking for executable output.
 
-1. Lexer and recursive-descent parser.
-2. Arena-backed AST-to-HIR lowering and structural verification, executed for
-   every successfully parsed source file and exposed in the compilation result.
-3. Semantic analyzer.
-4. Built-in trait-constraint resolution and basic user-defined trait/implementation validation.
-5. THIR semantic annotation and verification, integrated into the production compiler.
-6. Generic function collection and specialization, integrated into the current IR pipeline.
-6. Swan-specific IR generation, verification, and optimization.
-7. A legacy C code-generation library.
-
-The current `swanc` driver still uses the legacy Swan IR as the bridge into
-the existing SIL and MIR implementations. HIR and THIR are verified
-source/typed representations. SIL generation currently consumes the legacy IR
-(as well as accepting THIR as validation input), so it is not yet independent
-of IR generation and therefore does not yet satisfy the final target ordering.
-SIL verification/optimization and MIR construction/verification/optimization
-are called by the compiler. CMM is invoked before lexing. Its new source
-pipeline now performs a structural scan with source spans, nested block-comment
-handling, string-literal handling, delimiter validation, and newline
-preservation. It still preserves source unchanged: operation planning, lifetime
-analysis, internal-keyword insertion, lowering, and its 15 optimization passes
-are not implemented in that path. The LLVM backend, linker, and emitter APIs
-exist, but are not yet connected to the production `swanc` compile path. The
-legacy C backend is transitional and will be removed after the LLVM backend
-reaches feature parity.
+The compiler still uses legacy IR as the bridge into SIL and MIR. SIL accepts
+THIR as validation input but currently derives its instructions from legacy IR,
+so it is not independent of IR generation and does not yet satisfy the target
+ordering. CMM runs before lexing and performs structural scanning with source
+spans, nested comments, string-literal handling, delimiter validation, and
+newline preservation. It still preserves source unchanged: operation planning,
+lifetime analysis, internal-keyword insertion, lowering, and its 15 optimization
+passes are not implemented in that path. LLVM, linker, and emitter are wired
+through the CLI, but their target 100-pass LLVM optimization budget is not
+implemented as a 100-pass compiler pass manager. The legacy C code-generation
+library remains transitional.
 
 ## Implementation status
 
@@ -107,7 +100,7 @@ production-complete.
 | `src/MacroExpansion.cpp` | Finished (S) | Token-tree macro expansion with diagnostics and limits; hygiene is not implemented. |
 | `src/Parser.cpp` | Finished (S) | Production parser used by `swanc`. |
 | `src/SourceManagerAndModuleResolver.cpp` | Finished (S) | Source identity and dependency resolution are implemented and tested. |
-| `src/HIR.cpp` | Finished (S) | AST-to-HIR lowering and structural verification. |
+| `src/HIR.cpp` | In progress | AST-to-HIR lowering, structural verification, and one tested group-expression elimination pass; 25-pass target manager is not complete. |
 | `src/SemanticAnalyzer.cpp` | Finished (S) | Production semantic analysis; see the limitations below. |
 | `src/THIR.cpp` | Finished (S) | Typed HIR representation and verification. |
 | `src/Monomorphization.cpp` | Finished (S) | Generic specialization currently consumes the legacy IR representation. |
@@ -116,9 +109,9 @@ production-complete.
 | `src/MIR.cpp` | Finished (S) | MIR construction, verification, dataflow, and optimization are implemented. |
 | `src/CMMAnalysis.cpp`, `src/CMMStoragePlanner.cpp`, `src/CMMOperations.cpp`, `src/CMMVerifier.cpp` | Legacy implementation | Substantial MIR-based CMM work exists, but it is not the required pre-lexer CMM implementation and is disconnected from the current compile path. |
 | `src/CMMSourcePipeline.cpp` | In progress | Structural pre-lexer scanner and diagnostics are implemented; no ownership planning or source rewriting yet. |
-| `include/basicc/pipeline/PipelinePlan.hpp` | Unfinished | Canonical target order and compile-time 370-pass budget contract; no stage execution. |
-| `src/LLVMIR.cpp`, `src/LLVMBackend.cpp` | Unfinished integration | Backend components exist, but the production compiler does not yet lower the current compile result through LLVM. |
-| `src/Linker.cpp`, `src/Emitter.cpp` | Unfinished integration | Components exist, but are not connected to the production compile path. |
+| `include/basicc/pipeline/PipelinePlan.hpp` | In progress | Canonical target order and compile-time 370-pass budget contract; not yet a complete stage orchestrator. |
+| `src/LLVMIR.cpp`, `src/LLVMBackend.cpp` | In progress | Wired into native-output CLI; the exact 100-pass LLVM optimization budget and final pipeline orchestration are not implemented. |
+| `src/Linker.cpp`, `src/Emitter.cpp` | Finished (S) | Wired into native executable/object/LLVM-IR output paths; platform-specific packaging remains. |
 
 No unfinished stage is marked `Finished (S)`. The current compiler path is
 not yet the target pipeline: notably, CMM is a no-op before lexing, SIL
