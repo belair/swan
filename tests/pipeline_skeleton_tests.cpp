@@ -695,6 +695,16 @@ let value = "ok"
             (typedNode.hasConstantValue && typedNode.constantValue == "42");
     assert(typedAnswerFolded);
 
+
+    const auto appliedTypedFacts = thir::Optimizer::applyToAST(
+        typedConstantsProgram, typedConstants.module);
+    assert(appliedTypedFacts.empty());
+    assert(typedConstantsProgram.statements.front()->expression->kind ==
+           ast::Expr::Kind::Integer);
+    assert(typedConstantsProgram.statements.front()->expression->value == "42");
+    assert(!typedConstantsProgram.statements.front()->expression->left);
+    assert(!typedConstantsProgram.statements.front()->expression->right);
+
     ast::Program typedOverflowProgram;
     auto typedOverflowVariable = std::make_unique<ast::Stmt>();
     typedOverflowVariable->kind = ast::Stmt::Kind::Variable;
