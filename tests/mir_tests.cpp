@@ -533,6 +533,102 @@ int main() {
                    operation.local == 2 && operation.sourceInstructionIndex == 1;
         }));
 
+    // A value stored on every incoming path is a definite prior storage
+    // owner at a join. Conflicting or missing path values must stay unknown.
+    const auto buildStorageJoinPlan = [](int rightPathMode) {
+        mir::Module module;
+        mir::Function function;
+        function.name = "storage_join";
+        function.returnType = {ir::TypeKind::Void, "void"};
+        mir::LocalDecl slot;
+        slot.id = 1; slot.name = "slot";
+        slot.type = {ir::TypeKind::String, "String"};
+        slot.storageAddress = true;
+        function.locals.push_back(slot);
+        for (mir::LocalId id = 2; id <= 4; ++id) {
+            mir::LocalDecl value;
+            value.id = id;
+            value.name = "owned" + std::to_string(id);
+            value.type = {ir::TypeKind::String, "String"};
+            value.originOpcode = ir::Opcode::GetMember;
+            function.locals.push_back(value);
+        }
+        mir::LocalDecl condition;
+        condition.id = 5; condition.name = "condition";
+        condition.type = {ir::TypeKind::Bool, "bool"};
+        function.locals.push_back(condition);
+        function.nextLocal = 6;
+
+        mir::BasicBlock entry;
+        entry.id = 1;
+        entry.terminator.kind = mir::TerminatorKind::Switch;
+        entry.terminator.condition = 5;
+        entry.terminator.target = 2;
+        entry.terminator.otherwise = 3;
+
+        mir::BasicBlock left;
+        left.id = 2;
+        mir::Statement leftStore;
+        leftStore.kind = mir::StatementKind::Evaluate;
+        leftStore.sourceOpcode = ir::Opcode::Store;
+        leftStore.operands = {1, 2};
+        leftStore.sourceIndex = 0;
+        leftStore.sideEffect = true;
+        left.statements.push_back(leftStore);
+        left.terminator.kind = mir::TerminatorKind::Goto;
+        left.terminator.target = 4;
+
+        mir::BasicBlock right;
+        right.id = 3;
+        if (rightPathMode != 0) {
+            mir::Statement rightStore = leftStore;
+            rightStore.operands = {1, rightPathMode == 1 ? 2u : 4u};
+            rightStore.sourceIndex = 1;
+            right.statements.push_back(rightStore);
+        }
+        right.terminator.kind = mir::TerminatorKind::Goto;
+        right.terminator.target = 4;
+
+        mir::BasicBlock join;
+        join.id = 4;
+        mir::Statement replacementStore = leftStore;
+        replacementStore.operands = {1, 3};
+        replacementStore.sourceIndex = 2;
+        join.statements.push_back(replacementStore);
+        join.terminator.kind = mir::TerminatorKind::Return;
+
+        function.blocks = {entry, left, right, join};
+        module.functions.push_back(function);
+        cmm::Plan plan;
+        cmm::FunctionFacts facts;
+        facts.name = function.name;
+        for (mir::LocalId id = 1; id <= 4; ++id) {
+            cmm::LocalFacts local;
+            local.local = id;
+            local.ownership = cmm::OwnershipKind::Owned;
+            facts.locals.push_back(local);
+        }
+        plan.analysis.functions.push_back(facts);
+        cmm::InitializationPlanner::run(module, plan);
+        return plan;
+    };
+    const auto samePathStorage = buildStorageJoinPlan(1);
+    assert(std::any_of(samePathStorage.operations.begin(), samePathStorage.operations.end(),
+        [](const cmm::InternalOperation& operation) {
+            return operation.kind == cmm::InternalOperationKind::ReleaseReplacedValue &&
+                   operation.block == 4 && operation.local == 2 &&
+                   operation.sourceInstructionIndex == 3;
+        }));
+    for (int mode : {0, 2}) {
+        const auto uncertainPathStorage = buildStorageJoinPlan(mode);
+        assert(std::none_of(uncertainPathStorage.operations.begin(),
+            uncertainPathStorage.operations.end(),
+            [](const cmm::InternalOperation& operation) {
+                return operation.kind == cmm::InternalOperationKind::ReleaseReplacedValue &&
+                       operation.block == 4 && operation.sourceInstructionIndex == 3;
+            }));
+    }
+
     // Repeated writes to the same aggregate member or provably identical
     // indexed place release the previous owned element after retaining the new one.
     mir::Module projectedReplacementModule;
