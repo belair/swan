@@ -279,9 +279,9 @@ void InitializationPlanner::run(const mir::Module& module, Plan& plan) {
         std::unordered_set<mir::LocalId> initializedStorage;
         for (const auto& block : function.blocks) {
             if (!reachableBlocks.count(block.id)) continue;
-            // Track only writes proven to occur earlier in this same basic
-            // block. That gives us a definite previous value without making
-            // an unsound assumption about predecessor/branch initialization.
+            // Seed from the CFG dataflow fact only when every reachable
+            // predecessor proves the same prior value. Writes in this block
+            // then refine that fact in statement order.
             StorageState previousStoredPlaces = incomingStorage[block.id];
             for (std::size_t i = 0; i < block.statements.size(); ++i) {
                 const auto& statement = block.statements[i];
