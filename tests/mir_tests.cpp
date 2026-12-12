@@ -625,7 +625,8 @@ int main() {
             uncertainPathStorage.operations.end(),
             [](const cmm::InternalOperation& operation) {
                 return operation.kind == cmm::InternalOperationKind::ReleaseReplacedValue &&
-                       operation.block == 4 && operation.sourceInstructionIndex == 3;
+                       operation.block == 4 && operation.local == 2 &&
+                       operation.sourceInstructionIndex == 2;
             }));
     }
 
