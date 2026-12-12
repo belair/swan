@@ -765,6 +765,54 @@ let value = "ok"
     assert(typedOverflowOptimization.ok());
     assert(typedOverflowOptimization.statistics.binaryExpressionsFolded == 0);
 
+
+    thir::Module genericTHIR;
+    genericTHIR.root = 1;
+    genericTHIR.source.root = 1;
+    hir::Node genericRoot;
+    genericRoot.id = 1;
+    genericRoot.kind = hir::NodeKind::Program;
+    genericRoot.children = {2, 3, 4};
+    hir::Node genericFunctionNode;
+    genericFunctionNode.id = 2;
+    genericFunctionNode.kind = hir::NodeKind::Function;
+    genericFunctionNode.name = "identity";
+    genericFunctionNode.genericParameters.push_back({"T", {}});
+    hir::Node genericCallOne;
+    genericCallOne.id = 3;
+    genericCallOne.kind = hir::NodeKind::Call;
+    hir::Node genericCallTwo;
+    genericCallTwo.id = 4;
+    genericCallTwo.kind = hir::NodeKind::Call;
+    genericTHIR.source.nodes = {
+        genericRoot, genericFunctionNode, genericCallOne, genericCallTwo
+    };
+    thir::TypedNode typedRoot{1};
+    thir::TypedNode typedGenericFunction{2};
+    typedGenericFunction.hasSymbol = true;
+    typedGenericFunction.symbol = 42;
+    thir::TypedNode typedGenericCallOne{3};
+    typedGenericCallOne.hasSymbol = true;
+    typedGenericCallOne.symbol = 42;
+    typedGenericCallOne.genericTypeArguments.push_back({"T", "Int"});
+    thir::TypedNode typedGenericCallTwo{4};
+    typedGenericCallTwo.hasSymbol = true;
+    typedGenericCallTwo.symbol = 42;
+    typedGenericCallTwo.genericTypeArguments.push_back({"T", "Int"});
+    genericTHIR.nodes = {
+        typedRoot, typedGenericFunction, typedGenericCallOne, typedGenericCallTwo
+    };
+    const auto genericPlan = thir::Monomorphizer::collect(genericTHIR);
+    assert(genericPlan.ok());
+    assert(genericPlan.callSites.size() == 2);
+    assert(genericPlan.uniqueSpecializations == 1);
+    assert(genericPlan.callSites.front().genericFunction == 42);
+    assert(genericPlan.callSites.front().typeArguments.front().second == "Int");
+
+    auto invalidGenericTHIR = genericTHIR;
+    invalidGenericTHIR.nodes[2].genericTypeArguments.front().second = "unknown";
+    assert(!thir::Monomorphizer::collect(invalidGenericTHIR).ok());
+
     driver::PassManager manager;
     manager.add(&hir::Lowering::run);
     assert(manager.run().state == pipeline::StageState::Scaffolded);
