@@ -34,6 +34,68 @@ static void arithmeticAndAdapters() {
     assert(m.functions[0].blocks[0].terminator.value == 3);
 }
 
+
+static void narrowIntegerOverflowIsNotFolded() {
+    Module module;
+    Function function;
+    function.name = "i32_overflow";
+    function.returnType = {TypeKind::Int, "i32"};
+    BasicBlock block;
+    block.id = 1;
+    Instruction maximum;
+    maximum.opcode = Opcode::Constant;
+    maximum.result = 1;
+    maximum.type = {TypeKind::Int, "i32"};
+    maximum.literal = "2147483647";
+    Instruction one = maximum;
+    one.result = 2;
+    one.literal = "1";
+    Instruction add;
+    add.opcode = Opcode::Binary;
+    add.result = 3;
+    add.type = {TypeKind::Int, "i32"};
+    add.operation = "+";
+    add.operands = {1, 2};
+    block.instructions = {maximum, one, add};
+    block.terminator.kind = Terminator::Kind::Return;
+    block.terminator.value = 3;
+    function.blocks = {block};
+    module.functions = {function};
+
+    const auto result = Optimizer::run(module);
+    assert(result.ok());
+    assert(result.statistics.constantsFolded == 0);
+    assert(module.functions[0].blocks[0].instructions.size() == 3);
+    assert(module.functions[0].blocks[0].instructions.back().opcode == Opcode::Binary);
+
+    Module unary;
+    Function unaryFunction;
+    unaryFunction.name = "i32_negation_overflow";
+    unaryFunction.returnType = {TypeKind::Int, "i32"};
+    BasicBlock unaryBlock;
+    unaryBlock.id = 1;
+    Instruction minimum;
+    minimum.opcode = Opcode::Constant;
+    minimum.result = 1;
+    minimum.type = {TypeKind::Int, "i32"};
+    minimum.literal = "-2147483648";
+    Instruction negate;
+    negate.opcode = Opcode::Unary;
+    negate.result = 2;
+    negate.type = {TypeKind::Int, "i32"};
+    negate.operation = "-";
+    negate.operands = {1};
+    unaryBlock.instructions = {minimum, negate};
+    unaryBlock.terminator.kind = Terminator::Kind::Return;
+    unaryBlock.terminator.value = 2;
+    unaryFunction.blocks = {unaryBlock};
+    unary.functions = {unaryFunction};
+    const auto unaryResult = Optimizer::run(unary);
+    assert(unaryResult.ok());
+    assert(unaryResult.statistics.constantsFolded == 0);
+    assert(unary.functions[0].blocks[0].instructions.back().opcode == Opcode::Unary);
+}
+
 static void sideEffectsAndTraps() {
     Module dead; Function df; df.name = "dead"; BasicBlock db; db.id = 1;
     Instruction value; value.opcode = Opcode::Constant; value.result = 1; value.type = i64(); value.literal = "9";
@@ -726,6 +788,7 @@ static void typedThirSignatureValidation() {
 
 int main() {
     arithmeticAndAdapters();
+    narrowIntegerOverflowIsNotFolded();
     sideEffectsAndTraps();
     malformedCfgAndReachability();
     ssaOrderingAndDominance();
