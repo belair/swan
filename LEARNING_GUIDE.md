@@ -554,7 +554,7 @@ an unsafe storage lifetime.
 | THIR | Attaches semantic types, resolved symbol identities, and function parameter symbol IDs to HIR nodes. |
 | Argon IR | Represents functions, values, instructions, and control-flow blocks for compiler transformations. |
 | Monomorphization | Clones generic functions for concrete type substitutions and rewrites generic calls. |
-| SIL | A higher-level lowered IR with SSA-like values and explicit control flow; it has verification and optimization passes. |
+| SIL | A higher-level SSA-like IR with explicit control flow; current executable instructions/CFG are lowered from Argon IR, while the THIR-aware entry point validates typed function declarations and signatures before lowering. It has verification and optimization passes. |
 | MIR | A lower-level representation with locals, basic blocks, statements, and terminators, suitable for storage analysis. |
 | CMM | Computes storage/lifetime facts, builds and verifies plans, then lowers internal retain/release/destroy operations. |
 | LLVM backend | Converts compiler IR/semantic information into verified LLVM IR, optimizes it, and emits target objects. |
@@ -566,6 +566,14 @@ The production `Compiler::compile` path currently invokes the frontend and middl
 through CMM: lexing, macro expansion, parsing, module resolution, HIR, semantic
 analysis, trait resolution, THIR, Argon IR, monomorphization, SIL, Argon IR
 optimization, MIR, MIR optimization, and CMM planning/lowering.
+
+The current SIL generator is not yet a standalone THIR-to-SIL lowering:
+THIR does not contain executable basic blocks. The typed overload validates the
+THIR/HIR node sequence, resolves each defined IR function to its typed THIR
+declaration, and checks return types and declared parameter-symbol order before
+the existing IR-to-SIL CFG lowering. A future THIR-native generator requires
+THIR to own executable control-flow and instruction bodies; this is not claimed
+as complete.
 
 The LLVM/object/linker path is implemented behind the `argonc` native-output
 driver. Treat a backend capability as supported only when its target-specific
