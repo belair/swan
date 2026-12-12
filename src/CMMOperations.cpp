@@ -257,10 +257,29 @@ void InitializationPlanner::run(const mir::Module& module, Plan& plan) {
 
                 StorageState nextOut = nextIn;
                 for (const auto& statement : block.statements) {
+                    const bool unknownCall =
+                        statement.sourceOpcode == ir::Opcode::Call ||
+                        statement.sourceOpcode == ir::Opcode::IndirectCall;
+                    const bool projectedWrite =
+                        statement.sourceOpcode == ir::Opcode::SetMember ||
+                        statement.sourceOpcode == ir::Opcode::SetIndex;
                     const auto key = storagePlaceForStatement(function, statement);
+                    if (unknownCall || (statement.sourceOpcode == ir::Opcode::Store &&
+                                        key.empty()))
+                        nextOut.clear();
+                    else if (projectedWrite) {
+                        for (auto stored = nextOut.begin(); stored != nextOut.end();) {
+                            if (stored->first.compare(0, 8, "storage:") != 0)
+                                stored = nextOut.erase(stored);
+                            else
+                                ++stored;
+                        }
+                    }
                     if (!key.empty() && !statement.operands.empty())
                         nextOut[key] = statement.operands.back();
                 }
+                if (block.terminator.kind == mir::TerminatorKind::Call)
+                    nextOut.clear();
                 if (nextIn != incomingStorage[block.id] ||
                     nextOut != outgoingStorage[block.id]) {
                     incomingStorage[block.id] = std::move(nextIn);
@@ -285,6 +304,26 @@ void InitializationPlanner::run(const mir::Module& module, Plan& plan) {
             StorageState previousStoredPlaces = incomingStorage[block.id];
             for (std::size_t i = 0; i < block.statements.size(); ++i) {
                 const auto& statement = block.statements[i];
+                const bool unknownCall =
+                    statement.sourceOpcode == ir::Opcode::Call ||
+                    statement.sourceOpcode == ir::Opcode::IndirectCall;
+                const bool projectedWrite =
+                    statement.sourceOpcode == ir::Opcode::SetMember ||
+                    statement.sourceOpcode == ir::Opcode::SetIndex;
+                const std::string storagePlace =
+                    storagePlaceForStatement(function, statement);
+                if (unknownCall || (statement.sourceOpcode == ir::Opcode::Store &&
+                                    storagePlace.empty())) {
+                    previousStoredPlaces.clear();
+                } else if (projectedWrite) {
+                    for (auto stored = previousStoredPlaces.begin();
+                         stored != previousStoredPlaces.end();) {
+                        if (stored->first.compare(0, 8, "storage:") != 0)
+                            stored = previousStoredPlaces.erase(stored);
+                        else
+                            ++stored;
+                    }
+                }
                 if (statement.kind == mir::StatementKind::Assign && statement.destination) {
                     const auto* declaration = function.local(statement.destination);
                     auto* item = localFacts(facts, statement.destination);
@@ -322,8 +361,6 @@ void InitializationPlanner::run(const mir::Module& module, Plan& plan) {
                 // previous owned value before the raw store. The retain-first
                 // order also makes self-assignment safe. Cross-block facts are
                 // accepted only when every reachable predecessor agrees.
-                const std::string storagePlace =
-                    storagePlaceForStatement(function, statement);
                 const bool writesStorage =
                     (statement.sourceOpcode == ir::Opcode::Store &&
                      statement.operands.size() >= 2) ||
