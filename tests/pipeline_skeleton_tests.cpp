@@ -144,11 +144,11 @@ int main() {
     assert(!computedAggregateElement.lifetimes[2].aggregateMember);
 
     const auto indexedAggregateElement = cmm::source::Pipeline::run(
-        "fn build():\\n"
-        "    let payload = [1, 2, 3]\\n"
-        "    let index = 1\\n"
-        "    let items = [payload[index]]\\n"
-        "    return items\\n");
+        "fn build():\n"
+        "    let payload = [1, 2, 3]\n"
+        "    let index = 1\n"
+        "    let items = [payload[index]]\n"
+        "    return items\n");
     assert(indexedAggregateElement.ok());
     assert(indexedAggregateElement.lifetimes.size() == 3);
     assert(!indexedAggregateElement.lifetimes[0].escapes);
