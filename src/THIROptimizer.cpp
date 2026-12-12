@@ -163,6 +163,12 @@ std::vector<Diagnostic> verifyStructure(const Module& module) {
                 validReplacement = typed.identityReplacement == source.left ||
                     typed.identityReplacement == source.right;
             } else if (source.kind == hir::NodeKind::Unary &&
+                       source.value == "+" && !typed.hasSymbol && typed.hasType &&
+                       (typed.type.category == TypeCategory::Integer ||
+                        typed.type.category == TypeCategory::Floating)) {
+                validReplacement = typed.identityReplacement == source.left ||
+                    typed.identityReplacement == source.right;
+            } else if (source.kind == hir::NodeKind::Unary &&
                        (source.value == "!" || source.value == "not") &&
                        !typed.hasSymbol && typed.hasType &&
                        typed.type.category == TypeCategory::Boolean) {
