@@ -87,4 +87,20 @@ public:
     static std::vector<Diagnostic> verify(const Module& module);
     static pipeline::StageResult run();
 };
+
+struct OptimizationStatistics {
+    std::size_t passesExecuted{0};
+    std::size_t groupExpressionsEliminated{0};
+};
+
+struct OptimizationResult {
+    OptimizationStatistics statistics;
+    std::vector<Diagnostic> diagnostics;
+    bool ok() const noexcept { return diagnostics.empty(); }
+};
+
+class Optimizer {
+public:
+    static OptimizationResult run(Module& module, bool verifyInput = true);
+};
 } // namespace basicc::hir
