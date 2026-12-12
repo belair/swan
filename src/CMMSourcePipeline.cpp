@@ -941,6 +941,7 @@ Result Pipeline::run(const std::string& source) {
         std::vector<std::size_t> storageSelections(result.lifetimes.size(), 0);
         std::vector<std::size_t> lifetimeEnds(result.lifetimes.size(), 0);
         std::vector<std::size_t> escapes(result.lifetimes.size(), 0);
+        std::vector<std::size_t> aggregates(result.lifetimes.size(), 0);
         for (const PlannedOperation& operation : result.operations) {
             if (operation.bindingIndex >= result.lifetimes.size()) {
                 result.diagnostics.push_back({
@@ -974,7 +975,9 @@ Result Pipeline::run(const std::string& source) {
                 ++escapes[operation.bindingIndex];
                 break;
             case OperationKind::CaptureBinding:
+                break;
             case OperationKind::AggregateBinding:
+                ++aggregates[operation.bindingIndex];
                 break;
             }
         }
@@ -994,11 +997,23 @@ Result Pipeline::run(const std::string& source) {
             if (uses[index] != lifetime.useCount ||
                 writes[index] != lifetime.writeCount || declarations[index] != 1 ||
                 storageSelections[index] != 1 || lifetimeEnds[index] != 1 ||
-                escapes[index] != (lifetime.escapes ? 1u : 0u)) {
+                escapes[index] != (lifetime.escapes ? 1u : 0u) ||
+                aggregates[index] != (lifetime.aggregateMember ? 1u : 0u)) {
                 result.diagnostics.push_back({
                     "CMM binding facts do not match their planned operations",
                     lifetime.declarationOffset
                 });
+            }
+            for (const std::size_t contained : lifetime.containedBindings) {
+                if (contained >= result.lifetimes.size() || contained == index ||
+                    (contained < result.lifetimes.size() &&
+                     result.lifetimes[contained].declarationOffset >=
+                         lifetime.declarationOffset)) {
+                    result.diagnostics.push_back({
+                        "CMM aggregate/alias dependency is invalid",
+                        lifetime.declarationOffset
+                    });
+                }
             }
             if ((lifetime.escapes &&
                  lifetime.storageClass != StorageClass::Heap) ||
