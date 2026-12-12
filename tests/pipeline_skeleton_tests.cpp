@@ -702,7 +702,7 @@ let value = "ok"
     assert(typedConstants.ok());
     const auto typedOptimization = thir::Optimizer::run(typedConstants.module);
     assert(typedOptimization.ok());
-    assert(typedOptimization.statistics.passesExecuted == 9);
+    assert(typedOptimization.statistics.passesExecuted == 10);
     assert(typedOptimization.statistics.integerConstantsDiscovered == 2);
     assert(typedOptimization.statistics.binaryExpressionsFolded == 1);
     bool typedAnswerFolded = false;
@@ -894,7 +894,7 @@ let value = "ok"
     auto integerIdentityOptimization = thir::Optimizer::run(integerIdentityTHIR.module);
     assert(integerIdentityOptimization.ok());
     assert(integerIdentityOptimization.statistics.identityRewrites == 1);
-    assert(integerIdentityOptimization.statistics.passesExecuted == 9);
+    assert(integerIdentityOptimization.statistics.passesExecuted == 10);
     assert(thir::Optimizer::applyToAST(
         integerIdentityProgram, integerIdentityTHIR.module).empty());
     assert(integerIdentityProgram.statements[1]->expression->kind ==
@@ -936,6 +936,33 @@ let value = "ok"
     assert(booleanIdentityProgram.statements[1]->expression->kind ==
            ast::Expr::Kind::Identifier);
     assert(booleanIdentityProgram.statements[1]->expression->value == "identityCondition");
+
+
+    ast::Program booleanNegationProgram;
+    auto booleanNegationResult = std::make_unique<ast::Stmt>();
+    booleanNegationResult->kind = ast::Stmt::Kind::Variable;
+    booleanNegationResult->name = "negated";
+    booleanNegationResult->expression = std::make_unique<ast::Expr>();
+    booleanNegationResult->expression->kind = ast::Expr::Kind::Unary;
+    booleanNegationResult->expression->value = "!";
+    booleanNegationResult->expression->left = std::make_unique<ast::Expr>();
+    booleanNegationResult->expression->left->kind = ast::Expr::Kind::Boolean;
+    booleanNegationResult->expression->left->value = "true";
+    booleanNegationProgram.statements.push_back(std::move(booleanNegationResult));
+    auto booleanNegationSemantics = semanticAnalyzer.analyze(booleanNegationProgram);
+    assert(booleanNegationSemantics.ok());
+    auto booleanNegationTHIR = thir::Lowering::run(
+        booleanNegationProgram, booleanNegationSemantics.model);
+    assert(booleanNegationTHIR.ok());
+    auto booleanNegationOptimization = thir::Optimizer::run(booleanNegationTHIR.module);
+    assert(booleanNegationOptimization.ok());
+    assert(booleanNegationOptimization.statistics.unaryExpressionsFolded == 1);
+    assert(booleanNegationOptimization.statistics.passesExecuted == 10);
+    assert(thir::Optimizer::applyToAST(
+        booleanNegationProgram, booleanNegationTHIR.module).empty());
+    assert(booleanNegationProgram.statements.front()->expression->kind ==
+           ast::Expr::Kind::Boolean);
+    assert(booleanNegationProgram.statements.front()->expression->value == "false");
 
     thir::Module genericTHIR;
     genericTHIR.root = 1;
