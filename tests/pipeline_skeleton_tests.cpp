@@ -1,16 +1,16 @@
-#include "basicc/pipeline/Stages.hpp"
-#include "basicc/pipeline/PipelinePlan.hpp"
-#include "basicc/cmm/SourcePipeline.hpp"
-#include "basicc/hir/HIR.hpp"
-#include "basicc/semantic/SemanticAnalyzer.hpp"
-#include "basicc/thir/THIR.hpp"
+#include "argonc/pipeline/Stages.hpp"
+#include "argonc/pipeline/PipelinePlan.hpp"
+#include "argonc/cmm/SourcePipeline.hpp"
+#include "argonc/hir/HIR.hpp"
+#include "argonc/semantic/SemanticAnalyzer.hpp"
+#include "argonc/thir/THIR.hpp"
 #include <cassert>
 #include <memory>
 #include <string>
-#include "basicc/driver/PassManager.hpp"
+#include "argonc/driver/PassManager.hpp"
 
 int main() {
-    using namespace basicc;
+    using namespace argonc;
 
     assert(pipeline::TargetPipeline.size() == 27);
     assert(pipeline::targetOptimizationPassBudget() == 250);
@@ -972,7 +972,7 @@ let value = "ok"
     stringFoldVariable->expression->value = "+";
     stringFoldVariable->expression->left = std::make_unique<ast::Expr>();
     stringFoldVariable->expression->left->kind = ast::Expr::Kind::String;
-    stringFoldVariable->expression->left->value = "swan";
+    stringFoldVariable->expression->left->value = "argon";
     stringFoldVariable->expression->right = std::make_unique<ast::Expr>();
     stringFoldVariable->expression->right->kind = ast::Expr::Kind::String;
     stringFoldVariable->expression->right->value = "ui";
@@ -986,10 +986,10 @@ let value = "ok"
     stringEqualityVariable->expression->value = "==";
     stringEqualityVariable->expression->left = std::make_unique<ast::Expr>();
     stringEqualityVariable->expression->left->kind = ast::Expr::Kind::String;
-    stringEqualityVariable->expression->left->value = "swan";
+    stringEqualityVariable->expression->left->value = "argon";
     stringEqualityVariable->expression->right = std::make_unique<ast::Expr>();
     stringEqualityVariable->expression->right->kind = ast::Expr::Kind::String;
-    stringEqualityVariable->expression->right->value = "swan";
+    stringEqualityVariable->expression->right->value = "argon";
     stringFoldProgram.statements.push_back(std::move(stringEqualityVariable));
     auto stringAliasVariable = std::make_unique<ast::Stmt>();
     stringAliasVariable->kind = ast::Stmt::Kind::Variable;
@@ -1027,13 +1027,13 @@ let value = "ok"
         stringFoldProgram, stringFoldTHIR.module).empty());
     assert(stringFoldProgram.statements.front()->expression->kind ==
            ast::Expr::Kind::String);
-    assert(stringFoldProgram.statements.front()->expression->value == "swanui");
+    assert(stringFoldProgram.statements.front()->expression->value == "argonui");
     assert(stringFoldProgram.statements[1]->expression->kind ==
            ast::Expr::Kind::Boolean);
     assert(stringFoldProgram.statements[1]->expression->value == "true");
     assert(stringFoldProgram.statements.back()->expression->kind ==
            ast::Expr::Kind::String);
-    assert(stringFoldProgram.statements.back()->expression->value == "swanui!");
+    assert(stringFoldProgram.statements.back()->expression->value == "argonui!");
 
     auto immutableAnswer = std::make_unique<ast::Stmt>();
     immutableAnswer->kind = ast::Stmt::Kind::Variable;

@@ -1,15 +1,15 @@
-#include "basicc/Lexer.hpp"
-#include "basicc/parser/Parser.hpp"
+#include "argonc/Lexer.hpp"
+#include "argonc/parser/Parser.hpp"
 
 #include <cassert>
 #include <string>
 #include <utility>
 
-static basicc::parser::ParseResult parse(const std::string& source) {
-    basicc::Lexer lexer(source, "swan-parser-test.swan");
+static argonc::parser::ParseResult parse(const std::string& source) {
+    argonc::Lexer lexer(source, "argon-parser-test.argon");
     auto lexed = lexer.tokenize();
     assert(lexed.ok());
-    basicc::parser::Parser parser(std::move(lexed.tokens));
+    argonc::parser::Parser parser(std::move(lexed.tokens));
     return parser.parse();
 }
 
@@ -25,14 +25,14 @@ int main() {
         assert(parsed.ok());
         assert(parsed.program.statements.size() == 2);
         const auto& variable = parsed.program.statements[0];
-        assert(variable->kind == basicc::ast::Stmt::Kind::Variable);
+        assert(variable->kind == argonc::ast::Stmt::Kind::Variable);
         assert(variable->name == "age");
         assert(variable->annotation == "int");
         assert(variable->expression);
-        assert(variable->expression->kind == basicc::ast::Expr::Kind::Integer);
+        assert(variable->expression->kind == argonc::ast::Expr::Kind::Integer);
 
         const auto& conditional = parsed.program.statements[1];
-        assert(conditional->kind == basicc::ast::Stmt::Kind::If);
+        assert(conditional->kind == argonc::ast::Stmt::Kind::If);
         assert(conditional->body.size() == 1);
         assert(conditional->alternative.size() == 1);
     }
@@ -48,12 +48,12 @@ int main() {
         assert(parsed.ok());
         assert(parsed.program.statements.size() == 2);
         const auto& add = parsed.program.statements[0];
-        assert(add->kind == basicc::ast::Stmt::Kind::Function);
+        assert(add->kind == argonc::ast::Stmt::Kind::Function);
         assert(add->parameters.size() == 2);
         assert(add->annotation == "int");
         assert(add->body.size() == 1);
-        assert(add->body[0]->kind == basicc::ast::Stmt::Kind::Return);
-        assert(parsed.program.statements[1]->kind == basicc::ast::Stmt::Kind::Function);
+        assert(add->body[0]->kind == argonc::ast::Stmt::Kind::Return);
+        assert(parsed.program.statements[1]->kind == argonc::ast::Stmt::Kind::Function);
     }
 
     {
@@ -68,16 +68,16 @@ int main() {
         assert(parsed.ok());
         assert(parsed.program.statements.size() == 2);
         const auto& player = parsed.program.statements[0];
-        assert(player->kind == basicc::ast::Stmt::Kind::Struct);
+        assert(player->kind == argonc::ast::Stmt::Kind::Struct);
         assert(player->body.size() == 2);
-        assert(player->body[0]->kind == basicc::ast::Stmt::Kind::Field);
+        assert(player->body[0]->kind == argonc::ast::Stmt::Kind::Field);
         assert(player->body[0]->annotation == "int");
-        assert(player->body[0]->visibility == basicc::ast::Stmt::Visibility::Public);
-        assert(player->body[1]->visibility == basicc::ast::Stmt::Visibility::Private);
+        assert(player->body[0]->visibility == argonc::ast::Stmt::Visibility::Public);
+        assert(player->body[1]->visibility == argonc::ast::Stmt::Visibility::Private);
         const auto& state = parsed.program.statements[1];
-        assert(state->kind == basicc::ast::Stmt::Kind::Enum);
+        assert(state->kind == argonc::ast::Stmt::Kind::Enum);
         assert(state->body.size() == 2);
-        assert(state->body[0]->kind == basicc::ast::Stmt::Kind::Variant);
+        assert(state->body[0]->kind == argonc::ast::Stmt::Kind::Variant);
     }
 
     {
@@ -94,11 +94,11 @@ int main() {
 
         assert(parsed.ok());
         const auto& main = parsed.program.statements[0];
-        assert(main->kind == basicc::ast::Stmt::Kind::Function);
+        assert(main->kind == argonc::ast::Stmt::Kind::Function);
         assert(main->body.size() == 3);
-        assert(main->body[1]->kind == basicc::ast::Stmt::Kind::For);
+        assert(main->body[1]->kind == argonc::ast::Stmt::Kind::For);
         assert(main->body[1]->annotation == "range");
-        assert(main->body[2]->kind == basicc::ast::Stmt::Kind::Match);
+        assert(main->body[2]->kind == argonc::ast::Stmt::Kind::Match);
         assert(main->body[2]->body.size() == 2);
     }
 
@@ -112,8 +112,8 @@ int main() {
 
         assert(parsed.ok());
         assert(parsed.program.statements.size() == 3);
-        assert(parsed.program.statements[0]->kind == basicc::ast::Stmt::Kind::Function);
-        assert(parsed.program.statements[1]->kind == basicc::ast::Stmt::Kind::Function);
+        assert(parsed.program.statements[0]->kind == argonc::ast::Stmt::Kind::Function);
+        assert(parsed.program.statements[1]->kind == argonc::ast::Stmt::Kind::Function);
         assert(parsed.program.statements[2]->isExtern);
     }
 
@@ -125,9 +125,9 @@ int main() {
 
         assert(parsed.ok());
         assert(parsed.program.statements.size() == 3);
-        assert(parsed.program.statements[0]->expression->kind == basicc::ast::Expr::Kind::Boolean);
-        assert(parsed.program.statements[1]->expression->kind == basicc::ast::Expr::Kind::Boolean);
-        assert(parsed.program.statements[2]->expression->kind == basicc::ast::Expr::Kind::Null);
+        assert(parsed.program.statements[0]->expression->kind == argonc::ast::Expr::Kind::Boolean);
+        assert(parsed.program.statements[1]->expression->kind == argonc::ast::Expr::Kind::Boolean);
+        assert(parsed.program.statements[2]->expression->kind == argonc::ast::Expr::Kind::Null);
     }
 
     {
@@ -142,10 +142,10 @@ int main() {
 
         assert(parsed.ok());
         const auto& factory = parsed.program.statements[1];
-        assert(factory->kind == basicc::ast::Stmt::Kind::Function);
+        assert(factory->kind == argonc::ast::Stmt::Kind::Function);
         assert(factory->body.size() == 3);
-        assert(factory->body[0]->expression->kind == basicc::ast::Expr::Kind::Call);
-        assert(factory->body[1]->expression->kind == basicc::ast::Expr::Kind::Unary);
+        assert(factory->body[0]->expression->kind == argonc::ast::Expr::Kind::Call);
+        assert(factory->body[1]->expression->kind == argonc::ast::Expr::Kind::Unary);
         assert(factory->body[1]->expression->value == "cast");
     }
 
@@ -173,7 +173,7 @@ int main() {
             "let values = [1, 2, 3]\n");
         assert(parsed.ok());
         assert(parsed.program.statements[0]->expression->kind ==
-               basicc::ast::Expr::Kind::Array);
+               argonc::ast::Expr::Kind::Array);
         assert(parsed.program.statements[0]->expression->arguments.size() == 3);
     }
 
@@ -188,11 +188,11 @@ int main() {
             "let result int = 1 + 2 * 3 ** 2\n");
         assert(parsed.ok());
         const auto& expression = parsed.program.statements[0]->expression;
-        assert(expression->kind == basicc::ast::Expr::Kind::Binary);
+        assert(expression->kind == argonc::ast::Expr::Kind::Binary);
         assert(expression->value == "+");
-        assert(expression->right->kind == basicc::ast::Expr::Kind::Binary);
+        assert(expression->right->kind == argonc::ast::Expr::Kind::Binary);
         assert(expression->right->value == "*");
-        assert(expression->right->right->kind == basicc::ast::Expr::Kind::Binary);
+        assert(expression->right->right->kind == argonc::ast::Expr::Kind::Binary);
         assert(expression->right->right->value == "**");
     }
 
@@ -225,16 +225,16 @@ int main() {
         const auto& main = parsed.program.statements[0];
         assert(main->body.size() == 3);
         assert(main->body[0]->expression->kind ==
-               basicc::ast::Expr::Kind::Member);
+               argonc::ast::Expr::Kind::Member);
         assert(main->body[0]->expression->isOptionalAccess);
         assert(main->body[0]->expression->left->kind ==
-               basicc::ast::Expr::Kind::Index);
+               argonc::ast::Expr::Kind::Index);
         assert(main->body[0]->expression->left->isOptionalAccess);
         assert(main->body[1]->expression->kind ==
-               basicc::ast::Expr::Kind::Unary);
-        assert(main->body[2]->kind == basicc::ast::Stmt::Kind::If);
+               argonc::ast::Expr::Kind::Unary);
+        assert(main->body[2]->kind == argonc::ast::Stmt::Kind::If);
         assert(main->body[2]->alternative[0]->kind ==
-               basicc::ast::Stmt::Kind::Guard);
+               argonc::ast::Stmt::Kind::Guard);
     }
 
     {
@@ -270,11 +270,11 @@ int main() {
             "        pass\n");
         assert(parsed.ok());
         assert(parsed.program.statements[0]->kind ==
-               basicc::ast::Stmt::Kind::Struct);
+               argonc::ast::Stmt::Kind::Struct);
         assert(parsed.program.statements[0]->annotation == "class");
         assert(parsed.program.statements[1]->annotation == "union");
         assert(parsed.program.statements[2]->body[0]->pattern->kind ==
-               basicc::ast::Expr::Kind::Binary);
+               argonc::ast::Expr::Kind::Binary);
         assert(parsed.program.statements[2]->body[0]->pattern->value == "..");
     }
 
@@ -297,17 +297,17 @@ int main() {
         assert(function->parameterDefaults.size() == 2);
         assert(function->parameterDefaults[0]);
         assert(function->parameterDefaults[0]->kind ==
-               basicc::ast::Expr::Kind::Integer);
+               argonc::ast::Expr::Kind::Integer);
         assert(function->parameterDefaults[0]->value == "3");
         assert(function->parameterDefaults[1]);
         assert(function->parameterDefaults[1]->kind ==
-               basicc::ast::Expr::Kind::String);
+               argonc::ast::Expr::Kind::String);
         const auto& match = parsed.program.statements[1];
-        assert(match->kind == basicc::ast::Stmt::Kind::Match);
+        assert(match->kind == argonc::ast::Stmt::Kind::Match);
         assert(match->body.size() == 1);
         assert(match->body[0]->condition);
         assert(match->body[0]->condition->kind ==
-               basicc::ast::Expr::Kind::Identifier);
+               argonc::ast::Expr::Kind::Identifier);
         assert(match->body[0]->condition->value == "ready");
     }
 
@@ -323,21 +323,21 @@ int main() {
 
         const auto& point = parsed.program.statements[0];
         assert(point->annotation == "(int,String)");
-        assert(point->expression->kind == basicc::ast::Expr::Kind::Tuple);
+        assert(point->expression->kind == argonc::ast::Expr::Kind::Tuple);
         assert(point->expression->arguments.size() == 2);
 
         const auto& origin = parsed.program.statements[1];
         assert(origin->annotation == "(int,int)");
         assert(origin->body[0]->expression->kind ==
-               basicc::ast::Expr::Kind::Tuple);
+               argonc::ast::Expr::Kind::Tuple);
 
         const auto& unit = parsed.program.statements[2];
-        assert(unit->expression->kind == basicc::ast::Expr::Kind::Tuple);
+        assert(unit->expression->kind == argonc::ast::Expr::Kind::Tuple);
         assert(unit->expression->arguments.empty());
 
         const auto& singleton = parsed.program.statements[3];
         assert(singleton->expression->kind ==
-               basicc::ast::Expr::Kind::Tuple);
+               argonc::ast::Expr::Kind::Tuple);
         assert(singleton->expression->arguments.size() == 1);
     }
 
@@ -373,12 +373,12 @@ int main() {
         assert(compare->genericParameters[0].constraints[1] == "Equatable");
 
         const auto& box = parsed.program.statements[2];
-        assert(box->kind == basicc::ast::Stmt::Kind::Struct);
+        assert(box->kind == argonc::ast::Stmt::Kind::Struct);
         assert(box->genericParameters.size() == 1);
         assert(box->genericParameters[0].name == "T");
 
         const auto& outcome = parsed.program.statements[3];
-        assert(outcome->kind == basicc::ast::Stmt::Kind::Enum);
+        assert(outcome->kind == argonc::ast::Stmt::Kind::Enum);
         assert(outcome->genericParameters.size() == 2);
         assert(outcome->genericParameters[0].name == "T");
         assert(outcome->genericParameters[1].name == "E");
@@ -403,28 +403,28 @@ int main() {
         assert(parsed.program.statements.size() == 5);
 
         const auto& pair = parsed.program.statements[0];
-        assert(pair->kind == basicc::ast::Stmt::Kind::Variable);
+        assert(pair->kind == argonc::ast::Stmt::Kind::Variable);
         assert(pair->pattern);
-        assert(pair->pattern->kind == basicc::ast::Expr::Kind::Tuple);
+        assert(pair->pattern->kind == argonc::ast::Expr::Kind::Tuple);
         assert(pair->pattern->arguments.size() == 2);
 
         const auto& array = parsed.program.statements[1];
         assert(array->pattern);
-        assert(array->pattern->kind == basicc::ast::Expr::Kind::Array);
+        assert(array->pattern->kind == argonc::ast::Expr::Kind::Array);
 
         const auto& nested = parsed.program.statements[2];
         assert(nested->pattern->arguments[1]->kind ==
-               basicc::ast::Expr::Kind::Tuple);
+               argonc::ast::Expr::Kind::Tuple);
 
         const auto& transform = parsed.program.statements[3]->expression;
-        assert(transform->kind == basicc::ast::Expr::Kind::Lambda);
+        assert(transform->kind == argonc::ast::Expr::Kind::Lambda);
         assert(transform->parameters.size() == 1);
         assert(transform->parameters[0] == "value:int");
         assert(transform->value == "int");
-        assert(transform->left->kind == basicc::ast::Expr::Kind::Binary);
+        assert(transform->left->kind == argonc::ast::Expr::Kind::Binary);
 
         const auto& add = parsed.program.statements[4]->expression;
-        assert(add->kind == basicc::ast::Expr::Kind::Lambda);
+        assert(add->kind == argonc::ast::Expr::Kind::Lambda);
         assert(add->parameters.size() == 2);
     }
 
@@ -432,7 +432,7 @@ int main() {
         const auto parsed = parse("let (x, [y, z]) = values\n");
         assert(parsed.ok());
         assert(parsed.program.statements[0]->pattern->arguments[1]->kind ==
-               basicc::ast::Expr::Kind::Array);
+               argonc::ast::Expr::Kind::Array);
     }
 
     {
@@ -448,20 +448,20 @@ int main() {
         assert(parsed.ok());
         assert(parsed.program.statements.size() == 1);
         const auto& graphics = parsed.program.statements[0];
-        assert(graphics->kind == basicc::ast::Stmt::Kind::Namespace);
+        assert(graphics->kind == argonc::ast::Stmt::Kind::Namespace);
         assert(graphics->name == "Graphics");
         assert(graphics->body.size() == 3);
-        assert(graphics->body[0]->kind == basicc::ast::Stmt::Kind::Function);
-        assert(graphics->body[0]->visibility == basicc::ast::Stmt::Visibility::Public);
-        assert(graphics->body[1]->kind == basicc::ast::Stmt::Kind::Function);
-        assert(graphics->body[1]->visibility == basicc::ast::Stmt::Visibility::Internal);
+        assert(graphics->body[0]->kind == argonc::ast::Stmt::Kind::Function);
+        assert(graphics->body[0]->visibility == argonc::ast::Stmt::Visibility::Public);
+        assert(graphics->body[1]->kind == argonc::ast::Stmt::Kind::Function);
+        assert(graphics->body[1]->visibility == argonc::ast::Stmt::Visibility::Internal);
         const auto& shapes = graphics->body[2];
-        assert(shapes->kind == basicc::ast::Stmt::Kind::Namespace);
+        assert(shapes->kind == argonc::ast::Stmt::Kind::Namespace);
         assert(shapes->name == "Shapes");
-        assert(shapes->body[0]->kind == basicc::ast::Stmt::Kind::Struct);
-        assert(shapes->body[0]->visibility == basicc::ast::Stmt::Visibility::Private);
+        assert(shapes->body[0]->kind == argonc::ast::Stmt::Kind::Struct);
+        assert(shapes->body[0]->visibility == argonc::ast::Stmt::Visibility::Private);
         assert(shapes->body[0]->body[0]->visibility ==
-               basicc::ast::Stmt::Visibility::Protected);
+               argonc::ast::Stmt::Visibility::Protected);
     }
 
 
@@ -475,13 +475,13 @@ int main() {
         assert(parsed.ok());
         assert(parsed.program.statements.size() == 2);
         const auto& trait = parsed.program.statements[0];
-        assert(trait->kind == basicc::ast::Stmt::Kind::Trait);
+        assert(trait->kind == argonc::ast::Stmt::Kind::Trait);
         assert(trait->name == "Printable");
         assert(trait->genericParameters.size() == 1);
         assert(trait->body.size() == 1);
-        assert(trait->body[0]->kind == basicc::ast::Stmt::Kind::Function);
+        assert(trait->body[0]->kind == argonc::ast::Stmt::Kind::Function);
         const auto& implementation = parsed.program.statements[1];
-        assert(implementation->kind == basicc::ast::Stmt::Kind::Impl);
+        assert(implementation->kind == argonc::ast::Stmt::Kind::Impl);
         assert(implementation->name == "Printable");
         assert(implementation->annotation == "Player");
         assert(implementation->body.size() == 1);
@@ -500,10 +500,10 @@ int main() {
         const auto& load = parsed.program.statements[0];
         assert(load->body.size() == 1);
         const auto& attempt = load->body[0];
-        assert(attempt->kind == basicc::ast::Stmt::Kind::Try);
+        assert(attempt->kind == argonc::ast::Stmt::Kind::Try);
         assert(attempt->body.size() == 1);
         assert(attempt->alternative.size() == 2);
-        assert(attempt->alternative[0]->kind == basicc::ast::Stmt::Kind::Catch);
+        assert(attempt->alternative[0]->kind == argonc::ast::Stmt::Kind::Catch);
         assert(attempt->alternative[0]->name == "error");
         assert(attempt->alternative[0]->annotation == "Failure");
         assert(attempt->alternative[1]->name.empty());
@@ -525,17 +525,17 @@ int main() {
         assert(parsed.ok());
         assert(parsed.program.statements.size() == 5);
         const auto& addition = parsed.program.statements[0];
-        assert(addition->kind == basicc::ast::Stmt::Kind::Function);
+        assert(addition->kind == argonc::ast::Stmt::Kind::Function);
         assert(addition->isOperator);
         assert(addition->operatorSymbol == "+");
         assert(addition->parameters.size() == 2);
 
         const auto& helper = parsed.program.statements[1];
-        assert(helper->kind == basicc::ast::Stmt::Kind::Function);
+        assert(helper->kind == argonc::ast::Stmt::Kind::Function);
         assert(helper->modifiers.size() == 2);
 
         const auto& immutable = parsed.program.statements[2];
-        assert(immutable->kind == basicc::ast::Stmt::Kind::Struct);
+        assert(immutable->kind == argonc::ast::Stmt::Kind::Struct);
         assert(immutable->modifiers.size() == 1);
         assert(immutable->modifiers[0] == "final");
 
@@ -552,12 +552,12 @@ int main() {
             "let comparison = left < right(1)\n");
         assert(parsed.ok());
         const auto& call = parsed.program.statements[1]->expression;
-        assert(call->kind == basicc::ast::Expr::Kind::Call);
+        assert(call->kind == argonc::ast::Expr::Kind::Call);
         assert(call->typeArguments.size() == 1);
         assert(call->typeArguments[0] == "Map<String,Array<Int>>");
         assert(call->arguments.size() == 1);
         const auto& comparison = parsed.program.statements[2]->expression;
-        assert(comparison->kind == basicc::ast::Expr::Kind::Binary);
+        assert(comparison->kind == argonc::ast::Expr::Kind::Binary);
         assert(comparison->value == "<");
     }
 
@@ -585,11 +585,11 @@ int main() {
             "type IntList = Array<Int>\n");
         assert(parsed.ok());
         const auto& imported = parsed.program.statements[0];
-        assert(imported->kind == basicc::ast::Stmt::Kind::Import);
+        assert(imported->kind == argonc::ast::Stmt::Kind::Import);
         assert(imported->name == "std.io");
         assert(imported->annotation == "io");
         const auto& alias = parsed.program.statements[1];
-        assert(alias->kind == basicc::ast::Stmt::Kind::Type);
+        assert(alias->kind == argonc::ast::Stmt::Kind::Type);
         assert(alias->name == "IntList");
         assert(alias->annotation == "Array<Int>");
         assert(!alias->expression);
@@ -603,17 +603,17 @@ int main() {
             "let fallback = value ?? defaultValue\n");
         assert(parsed.ok());
         const auto& isTest = parsed.program.statements[0]->expression;
-        assert(isTest->kind == basicc::ast::Expr::Kind::Binary);
+        assert(isTest->kind == argonc::ast::Expr::Kind::Binary);
         assert(isTest->value == "is");
         assert(isTest->right->value == "Array<Int>");
         const auto& cast = parsed.program.statements[1]->expression;
         assert(cast->value == "as");
         assert(cast->right->value == "Array<Int>");
         const auto& membership = parsed.program.statements[2]->expression;
-        assert(membership->kind == basicc::ast::Expr::Kind::Binary);
+        assert(membership->kind == argonc::ast::Expr::Kind::Binary);
         assert(membership->value == "in");
         const auto& coalesce = parsed.program.statements[3]->expression;
-        assert(coalesce->kind == basicc::ast::Expr::Kind::Binary);
+        assert(coalesce->kind == argonc::ast::Expr::Kind::Binary);
         assert(coalesce->value == "??");
     }
 
@@ -627,10 +627,10 @@ int main() {
         assert(parsed.program.statements.size() == 2);
         assert(parsed.program.statements[0]->pattern);
         assert(parsed.program.statements[0]->pattern->kind ==
-               basicc::ast::Expr::Kind::Tuple);
+               argonc::ast::Expr::Kind::Tuple);
         assert(parsed.program.statements[1]->pattern);
         assert(parsed.program.statements[1]->pattern->kind ==
-               basicc::ast::Expr::Kind::Array);
+               argonc::ast::Expr::Kind::Array);
     }
 
     {
@@ -642,11 +642,11 @@ int main() {
         assert(parsed.ok());
         assert(parsed.program.statements.size() == 2);
         const auto& lambda = parsed.program.statements[0]->expression;
-        assert(lambda->kind == basicc::ast::Expr::Kind::Lambda);
+        assert(lambda->kind == argonc::ast::Expr::Kind::Lambda);
         assert(!lambda->left);
         assert(lambda->body.size() == 2);
-        assert(lambda->body[0]->kind == basicc::ast::Stmt::Kind::Variable);
-        assert(lambda->body[1]->kind == basicc::ast::Stmt::Kind::Return);
+        assert(lambda->body[0]->kind == argonc::ast::Stmt::Kind::Variable);
+        assert(lambda->body[1]->kind == argonc::ast::Stmt::Kind::Return);
     }
 
     {
@@ -658,10 +658,10 @@ int main() {
         assert(!recovered.ok());
         assert(recovered.program.statements.size() == 3);
         assert(recovered.program.statements[1]->kind ==
-               basicc::ast::Stmt::Kind::Variable);
+               argonc::ast::Stmt::Kind::Variable);
         assert(recovered.program.statements[1]->name == "valid");
         assert(recovered.program.statements[2]->kind ==
-               basicc::ast::Stmt::Kind::Function);
+               argonc::ast::Stmt::Kind::Function);
         assert(recovered.program.statements[2]->body.size() == 1);
     }
 

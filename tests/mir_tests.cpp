@@ -1,12 +1,12 @@
-#include "basicc/mir/MIR.hpp"
-#include "basicc/cmm/CMM.hpp"
+#include "argonc/mir/MIR.hpp"
+#include "argonc/cmm/CMM.hpp"
 
 #include <cassert>
 #include <string>
 #include <algorithm>
 
 int main() {
-    using namespace basicc;
+    using namespace argonc;
 
     ir::Module source;
     source.name = "mir.test";
@@ -683,7 +683,7 @@ int main() {
     assert(cleanupEdgeBlock != loweredJoinFunction->blocks.end());
     assert(cleanupEdgeBlock->instructions.size() == 1);
     assert(cleanupEdgeBlock->instructions.front().opcode == ir::Opcode::Call);
-    assert(cleanupEdgeBlock->instructions.front().text == "__swan_release");
+    assert(cleanupEdgeBlock->instructions.front().text == "__argon_release");
     assert(cleanupEdgeBlock->instructions.front().operands == std::vector<ir::ValueId>{1});
     assert(cleanupEdgeBlock->terminator.kind == ir::Terminator::Kind::Branch);
     assert(cleanupEdgeBlock->terminator.first == 4);
@@ -838,14 +838,14 @@ int main() {
     assert(runtimeLowered.ok());
     auto runtimeDeclaration = std::find_if(
         runtimeLoweringIR.functions.begin(), runtimeLoweringIR.functions.end(),
-        [](const ir::Function& item) { return item.name == "__swan_release"; });
+        [](const ir::Function& item) { return item.name == "__argon_release"; });
     assert(runtimeDeclaration != runtimeLoweringIR.functions.end());
     assert(runtimeDeclaration->external);
     assert(runtimeDeclaration->symbol != ir::InvalidSymbol);
     const auto& loweredInstructions = runtimeLoweringIR.functions.front().blocks.front().instructions;
     auto runtimeCall = std::find_if(loweredInstructions.begin(), loweredInstructions.end(),
         [](const ir::Instruction& item) {
-            return item.opcode == ir::Opcode::Call && item.text == "__swan_release";
+            return item.opcode == ir::Opcode::Call && item.text == "__argon_release";
         });
     assert(runtimeCall != loweredInstructions.end());
     assert(runtimeCall->symbol == runtimeDeclaration->symbol);
@@ -892,7 +892,7 @@ int main() {
     assert(escapingInstructions[0].opcode == ir::Opcode::Constant);
     assert(escapingInstructions[1].opcode == ir::Opcode::FunctionReference);
     assert(escapingInstructions[2].opcode == ir::Opcode::Call);
-    assert(escapingInstructions[2].text == "__swan_allocate");
+    assert(escapingInstructions[2].text == "__argon_allocate");
     assert(escapingInstructions[2].result == 1);
     assert(escapingInstructions[2].operands.size() == 2);
     {
@@ -935,7 +935,7 @@ int main() {
     assert(runtimeLowering.ok());
     const auto runtimeDeclaration = std::find_if(runtimeIR.functions.begin(),
         runtimeIR.functions.end(), [](const ir::Function& item) {
-            return item.name == "__swan_release" && item.external;
+            return item.name == "__argon_release" && item.external;
         });
     assert(runtimeDeclaration != runtimeIR.functions.end());
     const auto loweredRuntimeFunction = std::find_if(runtimeIR.functions.begin(),
@@ -944,7 +944,7 @@ int main() {
         });
     assert(loweredRuntimeFunction != runtimeIR.functions.end());
     assert(loweredRuntimeFunction->blocks.front().instructions.size() == 3);
-    assert(loweredRuntimeFunction->blocks.front().instructions.back().text == "__swan_release");
+    assert(loweredRuntimeFunction->blocks.front().instructions.back().text == "__argon_release");
     }
     ir::Module heapIR;
     ir::Function heapFunction;
@@ -974,7 +974,7 @@ int main() {
         [](const ir::Function& item) { return item.name == "return_allocated_slot"; });
     assert(heapFunctionIR != heapIR.functions.end());
     assert(heapFunctionIR->blocks.front().instructions.size() == 3);
-    assert(heapFunctionIR->blocks.front().instructions.back().text == "__swan_allocate");
+    assert(heapFunctionIR->blocks.front().instructions.back().text == "__argon_allocate");
     ir::Module aggregateHeapIR;
     semantic::SymbolInfo boxSymbol;
     boxSymbol.id = 1;
@@ -1025,12 +1025,12 @@ int main() {
     assert(aggregateHeapLowering.ok());
     const auto generatedDrop = std::find_if(aggregateHeapIR.functions.begin(),
         aggregateHeapIR.functions.end(), [](const ir::Function& item) {
-            return item.name == "__swan_drop_Box";
+            return item.name == "__argon_drop_Box";
         });
     assert(generatedDrop != aggregateHeapIR.functions.end());
     assert(generatedDrop->blocks.front().instructions.size() == 2);
     assert(generatedDrop->blocks.front().instructions[0].opcode == ir::Opcode::Load);
-    assert(generatedDrop->blocks.front().instructions[1].text == "__swan_release");
+    assert(generatedDrop->blocks.front().instructions[1].text == "__argon_release");
     mir::Module borrowedEscapeModule;
     mir::Function borrowedEscapeFunction;
     borrowedEscapeFunction.name = "return_borrowed_pointer";

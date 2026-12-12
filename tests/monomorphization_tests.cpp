@@ -1,9 +1,9 @@
-#include "basicc/pipeline/Stages.hpp"
+#include "argonc/pipeline/Stages.hpp"
 #include <cassert>
 #include <string>
 
 int main() {
-    using namespace basicc;
+    using namespace argonc;
     ir::Module module;
     semantic::SymbolInfo genericSymbol;
     genericSymbol.id = 0;
