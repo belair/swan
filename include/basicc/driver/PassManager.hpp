@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -34,7 +35,7 @@ struct OptimizationPass {
     std::string name;
     OptimizationStage preferredStage{OptimizationStage::HIR};
     std::uint32_t compatibleStages{0};
-    PassManager::Pass run{nullptr};
+    std::function<pipeline::StageResult()> run;
 };
 
 struct ScheduledOptimizationPass {
