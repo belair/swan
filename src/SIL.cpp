@@ -671,7 +671,13 @@ pipeline::StageResult Generator::run(const thir::Module& typed,
         case thir::TypeCategory::Function: lowered.kind = TypeKind::Pointer; break;
         case thir::TypeCategory::Aggregate: lowered.kind = TypeKind::Aggregate; break;
         case thir::TypeCategory::Enum: lowered.kind = TypeKind::Enum; break;
-        case thir::TypeCategory::Pointer: lowered.kind = TypeKind::Pointer; break;
+        case thir::TypeCategory::Pointer:
+            lowered.kind = TypeKind::Pointer;
+            lowered.name = !sourceType.spelling.empty() &&
+                           sourceType.spelling.back() == '*'
+                ? sourceType.spelling.substr(0, sourceType.spelling.size() - 1)
+                : sourceType.spelling;
+            return lowered;
         case thir::TypeCategory::Task:
             lowered.kind = TypeKind::Task;
             lowered.name = genericArgument("Task<");
