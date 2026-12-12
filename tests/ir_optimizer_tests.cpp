@@ -130,22 +130,25 @@ int main() {
     assert(arithmeticInstructions[3].text == "48");
     assert(arithmeticInstructions[4].opcode == Opcode::Binary);
 
-    // A constant Bool condition becomes an unconditional branch; the
-    // subsequent reachability pass removes the unselected successor.
+    // A constant integer comparison becomes a Bool constant, then an
+    // unconditional branch; reachability removes the unselected successor.
     Module branchModule;
     Function branchFunction;
     branchFunction.name = "constant_branch_fixture";
     BasicBlock branchEntry;
     branchEntry.id = 1;
     branchEntry.name = "entry";
+    branchEntry.instructions.push_back(makeConstant(1, "5"));
+    branchEntry.instructions.push_back(makeConstant(2, "8"));
     Instruction trueCondition;
-    trueCondition.opcode = Opcode::Constant;
-    trueCondition.result = 1;
+    trueCondition.opcode = Opcode::Binary;
+    trueCondition.result = 3;
     trueCondition.type = {TypeKind::Bool, "bool"};
-    trueCondition.text = "false";
+    trueCondition.operands = {1, 2};
+    trueCondition.text = "<";
     branchEntry.instructions.push_back(trueCondition);
     branchEntry.terminator.kind = Terminator::Kind::ConditionalBranch;
-    branchEntry.terminator.condition = 1;
+    branchEntry.terminator.condition = 3;
     branchEntry.terminator.first = 2;
     branchEntry.terminator.second = 3;
     BasicBlock selected;
