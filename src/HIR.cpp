@@ -487,6 +487,95 @@ OptimizationResult Optimizer::run(Module& module, bool verifyInput) {
         result.statistics.passesExecuted += 1;
     }
 
+    // A literal boolean condition has no effects. Replace a structurally
+    // ordinary if with its selected branch, deleting the condition and the
+    // unreachable branch. Keep this conservative around initializer/pattern
+    // forms and any node carrying additional expression edges.
+    const std::size_t branchCount = module.nodes.size();
+    std::vector<bool> branchFolded(branchCount + 1, false);
+    std::vector<bool> branchRemoved(branchCount + 1, false);
+    std::vector<std::vector<NodeId>> selectedBranches(branchCount + 1);
+    auto markSubtree = [&](auto&& self, NodeId initial) -> void {
+        if (initial == InvalidNode ||
+            static_cast<std::size_t>(initial) > branchCount ||
+            branchRemoved[initial]) return;
+        branchRemoved[initial] = true;
+        const Node& node = module.nodes[static_cast<std::size_t>(initial) - 1];
+        for (NodeId child : node.children) self(self, child);
+        for (NodeId child : node.alternative) self(self, child);
+    };
+
+    for (const Node& node : module.nodes) {
+        if (node.kind != NodeKind::If || node.condition == InvalidNode ||
+            node.expression != InvalidNode || node.pattern != InvalidNode ||
+            node.left != InvalidNode || node.right != InvalidNode ||
+            !node.arguments.empty() || !node.parameterDefaults.empty()) continue;
+        const Node* condition = module.get(node.condition);
+        if (!condition || condition->kind != NodeKind::Boolean ||
+            (condition->value != "true" && condition->value != "false")) continue;
+        if (node.children.size() != node.body.size() + 1 ||
+            node.children.front() != node.condition) continue;
+        bool bodyMatches = true;
+        for (std::size_t index = 0; index < node.body.size(); ++index)
+            bodyMatches = bodyMatches && node.children[index + 1] == node.body[index];
+        if (!bodyMatches) continue;
+
+        const bool takeBody = condition->value == "true";
+        selectedBranches[node.id] = takeBody ? node.body : node.alternative;
+        branchFolded[node.id] = true;
+        markSubtree(markSubtree, node.condition);
+        const auto& discarded = takeBody ? node.alternative : node.body;
+        for (NodeId child : discarded) markSubtree(markSubtree, child);
+    }
+
+    if (std::any_of(branchFolded.begin(), branchFolded.end(),
+                    [](bool value) { return value; })) {
+        std::vector<NodeId> branchMap(branchCount + 1, InvalidNode);
+        NodeId branchNext = 1;
+        for (const Node& node : module.nodes)
+            if (!branchRemoved[node.id]) branchMap[node.id] = branchNext++;
+
+        auto remapBranch = [&](NodeId& id) {
+            if (id != InvalidNode && static_cast<std::size_t>(id) <= branchCount)
+                id = branchMap[id];
+        };
+        auto remapBranches = [&](std::vector<NodeId>& ids) {
+            for (NodeId& id : ids) remapBranch(id);
+        };
+
+        std::vector<Node> compacted;
+        compacted.reserve(static_cast<std::size_t>(branchNext - 1));
+        for (const Node& original : module.nodes) {
+            if (branchRemoved[original.id]) continue;
+            Node node = original;
+            node.id = branchMap[original.id];
+            if (branchFolded[original.id]) {
+                node.kind = NodeKind::Block;
+                node.condition = InvalidNode;
+                node.children = selectedBranches[original.id];
+                node.body = selectedBranches[original.id];
+                node.alternative.clear();
+            }
+            remapBranches(node.children);
+            remapBranches(node.alternative);
+            remapBranch(node.left);
+            remapBranch(node.right);
+            remapBranch(node.expression);
+            remapBranch(node.condition);
+            remapBranch(node.pattern);
+            remapBranches(node.arguments);
+            remapBranches(node.body);
+            remapBranches(node.parameterDefaults);
+            compacted.push_back(std::move(node));
+        }
+        module.root = branchMap[module.root];
+        module.nodes = std::move(compacted);
+        for (std::size_t id = 1; id <= branchCount; ++id)
+            if (branchFolded[id] && !branchRemoved[id])
+                ++result.statistics.constantBranchesFolded;
+        result.statistics.passesExecuted += 1;
+    }
+
     result.diagnostics = Verifier::verify(module);
     return result;
 }
