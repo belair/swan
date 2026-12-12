@@ -691,6 +691,32 @@ int main() {
                    operation.local == 2;
         }));
 
+    // A Store through a pointer whose provenance is not a known
+    // allocation slot invalidates every prior storage-place fact.
+    mir::Module unknownPointerStoreModule = callInvalidationModule;
+    auto& unknownPointerStoreFunction = unknownPointerStoreModule.functions.front();
+    unknownPointerStoreFunction.name = "storage_unknown_pointer_store";
+    mir::LocalDecl unknownPointer;
+    unknownPointer.id = 4;
+    unknownPointer.name = "unknown_pointer";
+    unknownPointer.type = {ir::TypeKind::Pointer, "String*"};
+    unknownPointerStoreFunction.locals.push_back(unknownPointer);
+    unknownPointerStoreFunction.nextLocal = 5;
+    auto& unknownPointerStoreBlock = unknownPointerStoreFunction.blocks.front();
+    unknownPointerStoreBlock.statements[1].sourceOpcode = ir::Opcode::Store;
+    unknownPointerStoreBlock.statements[1].operands = {4, 3};
+    cmm::Plan unknownPointerStorePlan;
+    cmm::FunctionFacts unknownPointerStoreFacts = callInvalidationFacts;
+    unknownPointerStoreFacts.name = unknownPointerStoreFunction.name;
+    unknownPointerStorePlan.analysis.functions.push_back(unknownPointerStoreFacts);
+    cmm::InitializationPlanner::run(unknownPointerStoreModule, unknownPointerStorePlan);
+    assert(std::none_of(unknownPointerStorePlan.operations.begin(),
+        unknownPointerStorePlan.operations.end(),
+        [](const cmm::InternalOperation& operation) {
+            return operation.kind == cmm::InternalOperationKind::ReleaseReplacedValue &&
+                   operation.local == 2;
+        }));
+
     for (const ir::Opcode invalidatingOpcode : {
              ir::Opcode::TaskGet, ir::Opcode::IteratorBegin,
              ir::Opcode::IteratorHasNext, ir::Opcode::IteratorNext}) {
