@@ -38,6 +38,16 @@ bool sameType(const Type& left, const Type& right) {
  switch (left.kind) {
  case TypeKind::Int:
  case TypeKind::Float: {
+  if (left.kind == TypeKind::Int) {
+   const bool leftUnsigned = !left.name.empty() && left.name.front() == 'u';
+   const bool rightUnsigned = !right.name.empty() && right.name.front() == 'u';
+   const bool leftSigned = left.name == "Int" || left.name == "int" ||
+       (!left.name.empty() && left.name.front() == 'i');
+   const bool rightSigned = right.name == "Int" || right.name == "int" ||
+       (!right.name.empty() && right.name.front() == 'i');
+   if ((leftUnsigned && rightSigned) || (rightUnsigned && leftSigned))
+    return false;
+  }
   auto width = [](const std::string& name) {
    std::size_t first = name.find_first_of("0123456789");
    if (first == std::string::npos) return std::size_t{0};
