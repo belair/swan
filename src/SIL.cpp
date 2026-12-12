@@ -91,7 +91,7 @@ bool fitsIntegerType(const Type& type, long long value) {
         value >= minimum && value <= maximum;
 }
 bool fold(const Instruction&i,const Defs&d,std::string&out){
- if(i.mayTrap || i.symbol != ir::InvalidSymbol)return false;
+ if(i.mayTrap || i.sideEffect || i.symbol != ir::InvalidSymbol)return false;
  if(i.opcode==Opcode::Unary&&i.operands.size()==1){
   auto operand=d.find(i.operands[0]);
   if(operand==d.end()||operand->second->opcode!=Opcode::Constant||
