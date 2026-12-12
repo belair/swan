@@ -734,16 +734,18 @@ static void integerIdentitySimplification() {
     mismatchedFunction.returnType = {TypeKind::Int, "i64"};
     BasicBlock mismatchedBlock;
     mismatchedBlock.id = 1;
-    Instruction floatingParameter;
-    floatingParameter.opcode = Opcode::Parameter;
-    floatingParameter.result = 1;
-    floatingParameter.type = {TypeKind::Float, "f64"};
+    Instruction mismatchedFloatingParameter;
+    mismatchedFloatingParameter.opcode = Opcode::Parameter;
+    mismatchedFloatingParameter.result = 1;
+    mismatchedFloatingParameter.type = {TypeKind::Float, "f64"};
     Instruction integerZero = zero;
     integerZero.result = 2;
     Instruction mismatchedAdd = add;
     mismatchedAdd.result = 3;
     mismatchedAdd.operands = {1, 2};
-    mismatchedBlock.instructions = {floatingParameter, integerZero, mismatchedAdd};
+    mismatchedBlock.instructions = {
+        mismatchedFloatingParameter, integerZero, mismatchedAdd
+    };
     mismatchedBlock.terminator.kind = Terminator::Kind::Return;
     mismatchedBlock.terminator.value = 3;
     mismatchedFunction.blocks = {mismatchedBlock};
