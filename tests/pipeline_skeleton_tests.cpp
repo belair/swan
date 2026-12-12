@@ -88,6 +88,30 @@ int main() {
     assert(nestedCallArgument.lifetimes.size() == 1);
     assert(nestedCallArgument.lifetimes.front().escapes);
 
+
+    const auto capturedClosure = cmm::source::Pipeline::run(
+        "func main():\n"
+        "    let item = 1\n"
+        "    let callback = fn() => item\n");
+    assert(capturedClosure.ok());
+    assert(capturedClosure.lifetimes.size() == 2);
+    assert(capturedClosure.lifetimes.front().name == "item");
+    assert(capturedClosure.lifetimes.front().escapes);
+    bool captureOperationFound = false;
+    for (const auto& operation : capturedClosure.operations)
+        captureOperationFound = captureOperationFound ||
+            operation.kind == cmm::source::OperationKind::CaptureBinding;
+    assert(captureOperationFound);
+
+    const auto shadowedClosureParameter = cmm::source::Pipeline::run(
+        "func main():\n"
+        "    let item = 1\n"
+        "    let callback = fn(item: Int) => item\n");
+    assert(shadowedClosureParameter.ok());
+    assert(shadowedClosureParameter.lifetimes.size() == 2);
+    assert(!shadowedClosureParameter.lifetimes.front().escapes);
+    assert(shadowedClosureParameter.lifetimes.front().useCount == 0);
+
     const auto nestedComments = cmm::source::Pipeline::run(
         R"(let value = (1 /* outer
  /* nested */ comment */ + 2) // tail
