@@ -32,10 +32,10 @@ jobs:
           rustup toolchain install stable
           rustup default stable
 
-      - name: Build Swan compiler
+      - name: Build Argon compiler
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Release
-          cmake --build build --target swanc --parallel 2
+          cmake --build build --target argonc --parallel 2
 
       - name: Compile benchmark programs
         shell: bash
@@ -50,8 +50,8 @@ jobs:
             end=$(date +%s%N)
             awk -v a="$start" -v b="$end" 'BEGIN { printf "%.6f\n", (b-a)/1000000000 }' > "build/quicksort-results/$name.compile_seconds"
           }
-          measure_compile swan ./build/swanc -O2 benchmarks/quicksort10.swan -o build/quicksort_swan
-          ./build/swanc -O0 --emit-llvm benchmarks/quicksort10.swan -o build/quicksort10-debug.ll
+          measure_compile argon ./build/argonc -O2 benchmarks/quicksort10.argon -o build/quicksort_argon
+          ./build/argonc -O0 --emit-llvm benchmarks/quicksort10.argon -o build/quicksort10-debug.ll
           measure_compile rust rustc --edition=2021 -C opt-level=2 -C codegen-units=1 benchmarks/quicksort10.rs -o build/quicksort_rust
           measure_compile go go build -trimpath -ldflags="-s -w" -o build/quicksort_go benchmarks/quicksort10.go
           measure_compile javascript node --check benchmarks/quicksort10.js
@@ -84,13 +84,13 @@ jobs:
             return 1
           }
           for trial in 1 2 3; do
-            run_one_trial swan "$trial" ./build/quicksort_swan || true
+            run_one_trial argon "$trial" ./build/quicksort_argon || true
             run_one_trial rust "$trial" ./build/quicksort_rust || true
             run_one_trial go "$trial" ./build/quicksort_go || true
             run_one_trial javascript "$trial" node benchmarks/quicksort10.js || true
             run_one_trial python "$trial" python3 benchmarks/quicksort10.py || true
           done
-          for name in swan rust go javascript python; do
+          for name in argon rust go javascript python; do
             if [ "$(cat "build/quicksort-results/$name.run1.status" 2>/dev/null)" = PASS ] &&
                [ "$(cat "build/quicksort-results/$name.run2.status" 2>/dev/null)" = PASS ] &&
                [ "$(cat "build/quicksort-results/$name.run3.status" 2>/dev/null)" = PASS ]; then
@@ -100,19 +100,19 @@ jobs:
             fi
           done
 
-      - name: Diagnose Swan benchmark failure
+      - name: Diagnose Argon benchmark failure
         if: failure()
         run: |
-          if [ -x build/quicksort_swan ]; then
+          if [ -x build/quicksort_argon ]; then
             timeout 12s gdb --batch --quiet \
               -ex 'set pagination off' \
-              -ex 'break __swan_array_get' \
+              -ex 'break __argon_array_get' \
               -ex 'ignore 1 10000' \
               -ex run \
               -ex bt \
               -ex 'info registers rdi rsi rdx' \
               -ex 'disassemble main' \
-              --args ./build/quicksort_swan || true
+              --args ./build/quicksort_argon || true
           fi
 
       - name: Generate benchmark report
@@ -123,7 +123,7 @@ jobs:
           from pathlib import Path
 
           root = Path("build/quicksort-results")
-          languages = ["swan", "rust", "go", "javascript", "python"]
+          languages = ["argon", "rust", "go", "javascript", "python"]
           rows = []
           for name in languages:
               compile_file = root / f"{name}.compile_seconds"
