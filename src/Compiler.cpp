@@ -113,6 +113,12 @@ CompilationResult Compiler::compile(
     // until compile() returns needlessly overlaps it with every later IR stage.
     // CMM runs on raw source before the normal lexer.
     const cmm::source::Result cmmSource = cmm::source::Pipeline::run(source);
+    result.statistics.cmmPlannedOperationCount += cmmSource.plannedOperations;
+    result.statistics.cmmBindingCount += cmmSource.lifetimes.size();
+    result.statistics.cmmEscapeCount += static_cast<std::size_t>(std::count_if(
+        cmmSource.lifetimes.begin(), cmmSource.lifetimes.end(),
+        [](const cmm::source::BindingLifetime& binding) { return binding.escapes; }
+    ));
     if (!cmmSource.ok()) {
         for (const auto& diagnostic : cmmSource.diagnostics)
             result.diagnostics.push_back({CompilationStage::CMMPreprocessing, filename, diagnostic.message, sourceLocationAt(source, diagnostic.offset)});
@@ -243,6 +249,12 @@ CompilationResult Compiler::compile(
 
             // Transfer the file buffer and release it as soon as tokenization ends.
             const cmm::source::Result moduleCmm = cmm::source::Pipeline::run(moduleSource);
+            result.statistics.cmmPlannedOperationCount += moduleCmm.plannedOperations;
+            result.statistics.cmmBindingCount += moduleCmm.lifetimes.size();
+            result.statistics.cmmEscapeCount += static_cast<std::size_t>(std::count_if(
+                moduleCmm.lifetimes.begin(), moduleCmm.lifetimes.end(),
+                [](const cmm::source::BindingLifetime& binding) { return binding.escapes; }
+            ));
             if (!moduleCmm.ok()) {
                 for (const auto& diagnostic : moduleCmm.diagnostics)
                     result.diagnostics.push_back({CompilationStage::CMMPreprocessing, moduleFilename, diagnostic.message, sourceLocationAt(moduleSource, diagnostic.offset)});
