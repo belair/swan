@@ -594,6 +594,45 @@ static void redundantCastElimination() {
     assert(conversion.functions[0].blocks[0].instructions.back().opcode == Opcode::Cast);
 }
 
+
+static void iteratorProtocolEffectsArePreserved() {
+    Module module;
+    Function function;
+    function.name = "iterator_protocol_effects";
+    function.returnType = {TypeKind::Void, "void"};
+    BasicBlock block;
+    block.id = 1;
+
+    Instruction iterator;
+    iterator.opcode = Opcode::Parameter;
+    iterator.result = 1;
+    iterator.type = {TypeKind::Iterator, "Iterator<i64>"};
+
+    Instruction hasNext;
+    hasNext.opcode = Opcode::IteratorHasNext;
+    hasNext.result = 2;
+    hasNext.type = {TypeKind::Bool, "bool"};
+    hasNext.operands = {1};
+    hasNext.sideEffect = true;
+
+    Instruction repeatedHasNext = hasNext;
+    repeatedHasNext.result = 3;
+
+    block.instructions = {iterator, hasNext, repeatedHasNext};
+    block.terminator.kind = Terminator::Kind::Return;
+    function.blocks = {block};
+    module.functions = {function};
+
+    const auto result = Optimizer::run(module);
+    assert(result.ok());
+    std::size_t protocolCalls = 0;
+    for (const auto& instruction : module.functions[0].blocks[0].instructions)
+        if (instruction.opcode == Opcode::IteratorHasNext) ++protocolCalls;
+    assert(protocolCalls == 2);
+    assert(result.statistics.commonExpressionsEliminated == 0);
+    assert(result.statistics.instructionsRemoved == 0);
+}
+
 static void typedThirSignatureValidation() {
     argonc::thir::Module typed;
     typed.root = 1;
@@ -696,5 +735,6 @@ int main() {
     integerIdentitySimplification();
     booleanIdentitySimplification();
     redundantCastElimination();
+    iteratorProtocolEffectsArePreserved();
     commonSubexpressionElimination();
 }
