@@ -59,6 +59,14 @@ int main() {
            lifetimeSource.find("func next"));
     assert(lifetimePlan.lifetimes[1].useCount == 0);
     assert(lifetimePlan.lifetimes[1].storageClass == cmm::source::StorageClass::Stack);
+    assert(lifetimePlan.insertedKeywords == 2);
+    assert(lifetimePlan.internalKeywords.size() == 2);
+    assert(lifetimePlan.internalKeywords[0].kind ==
+           cmm::source::InternalKeywordKind::HeapStorage);
+    assert(lifetimePlan.internalKeywords[1].kind ==
+           cmm::source::InternalKeywordKind::StackStorage);
+    assert(lifetimePlan.internalKeywords[0].bindingIndex == 0);
+    assert(lifetimePlan.internalKeywords[1].bindingIndex == 1);
     assert(lifetimePlan.plannedOperations == lifetimePlan.operations.size());
     bool plannedEscape = false;
     for (const auto& operation : lifetimePlan.operations)
