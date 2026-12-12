@@ -24,6 +24,7 @@ struct OptimizationStatistics {
     std::size_t integerIdentitiesSimplified{0};
     std::size_t booleanIdentitiesSimplified{0};
     std::size_t commonExpressionsEliminated{0};
+    std::size_t blocksMerged{0};
 };
 
 struct OptimizationResult {
@@ -70,6 +71,10 @@ private:
         OptimizationStatistics& statistics
     );
     static bool eliminateCommonSubexpressions(
+        Function& function,
+        OptimizationStatistics& statistics
+    );
+    static bool mergeLinearBlocks(
         Function& function,
         OptimizationStatistics& statistics
     );
