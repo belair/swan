@@ -399,9 +399,13 @@ std::vector<Diagnostic> Optimizer::applyToAST(ast::Program& program,
             statement.kind = ast::Stmt::Kind::Block;
         }
 
-        if (!typed.hasConstantValue || typed.hasSymbol ||
-            (source.kind != hir::NodeKind::Unary &&
-             source.kind != hir::NodeKind::Binary)) continue;
+        const bool immutableRead = source.kind == hir::NodeKind::Identifier &&
+            typed.hasConstantValue;
+        const bool foldedOperator =
+            (source.kind == hir::NodeKind::Unary ||
+             source.kind == hir::NodeKind::Binary) &&
+            typed.hasConstantValue && !typed.hasSymbol;
+        if (!immutableRead && !foldedOperator) continue;
         if (!target.expression) {
             errors.push_back({"THIR constant expression does not map to an AST expression",
                               source.location});
